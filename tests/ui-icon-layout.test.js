@@ -7,6 +7,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const source=fs.readFileSync(path.join(__dirname,"../redesign.js"),"utf8");
+const dashboard=fs.readFileSync(path.join(__dirname,"../modules/dashboard.js"),"utf8");
 const alignmentFiles=["ui-alignment.css","ui-alignment-orders.css",
  "ui-alignment-home-calendar.css","ui-alignment-mobile.css"];
 const css=alignmentFiles.map(file=>fs.readFileSync(path.join(__dirname,"..",file),"utf8")).join("");
@@ -40,16 +41,16 @@ test("icon alignment covers desktop and compact phone widths",()=>{
  assert.ok(css.includes("flex:0 0 38px"));
 });
 test("AI controls have exactly one decoration rather than duplicated glyphs",()=>{
- assert.ok(source.includes('panel("ИИ-помощник"'));
- assert.ok(!source.includes('panel("✦ ИИ-помощник"'));
- assert.ok(source.includes('makeNode("button","rd-quick",label)'));
- assert.ok(!source.includes('label+"  ›"'));
+ assert.ok(dashboard.includes('panel("ai","ИИ-помощник"'));
+ assert.ok(!dashboard.includes('✦ ИИ-помощник'));
+ assert.ok(dashboard.includes('makeNode("button","rd-quick",label)'));
+ assert.ok(!dashboard.includes('label+"  ›"'));
 });
 test("chart tooltips are event-driven; missing customer names cannot crash summary",()=>{
- assert.ok(source.includes("hideChartTip()"));
- assert.ok(source.includes('svg.addEventListener("mouseleave",hideChartTip)'));
- assert.ok(source.includes('String(o.name||"").toLocaleLowerCase("ru")'));
- new Function(source);
+ assert.ok(dashboard.includes("hideChartTip()"));
+ assert.ok(dashboard.includes('svg.addEventListener("mouseleave",hideChartTip)'));
+ assert.ok(dashboard.includes('String(o.name||"").toLocaleLowerCase("ru")'));
+ new Function(dashboard);
 });
 
 test("order KPI cards cannot collapse headings into old 46px CSS grid column",()=>{
