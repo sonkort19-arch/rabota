@@ -146,14 +146,17 @@ async function openFieldReport(page) {
 }
 
 async function assertSummary(panel, expected) {
-  const values = await Promise.all([
+  const metrics = [
     ["count", "Заказы"], ["revenue", "Оплаты клиентов"], ["profit", "Прибыль"],
-  ].map(async ([key, label]) => {
-    const metric = panel.locator(`.of-summary [data-metric="${key}"]:visible`);
-    assert.equal(await metric.locator("dt").innerText(), label);
-    return amount(await metric.locator("dd").innerText());
-  }));
-  assert.deepEqual(values, expected);
+  ];
+  // Read one published render. Background refreshes can replace the summary.
+  const actual = await panel.locator(".of-summary:visible").evaluate((summary, keys) =>
+    keys.map(key => {
+      const metric = summary.querySelector(`[data-metric="${key}"]`);
+      return [metric.querySelector("dt").innerText, metric.querySelector("dd").innerText];
+    }), metrics.map(([key]) => key));
+  assert.deepEqual(actual.map(([label]) => label), metrics.map(([, label]) => label));
+  assert.deepEqual(actual.map(([, value]) => amount(value)), expected);
 }
 
 async function assertSourceOverview(page, panel) {
@@ -323,14 +326,18 @@ async function incompleteOverview(browser, engine) {
     await page.evaluate(() => {
       const complete = window.__rdOwnerReportOrders;
       window.__rdOwnerReportOrders = () => complete().filter(row => ["refunded", "unpaid", "no-source"].includes(row.id));
+      window.fixtureRestoreOrders = () => {
+        window.__rdOwnerReportOrders = complete;
+        delete window.fixtureRestoreOrders;
+      };
       window.__rdReportUpdated();
-      window.__rdOwnerReportOrders = complete;
     });
     await assertSummary(panel, [3, 8000, 7119.99]);
     assert.equal(await panel.locator(".of-source-leader").isVisible(), false,
       "neither an unknown source with a profit nor a known source with a loss receives a recommendation");
 
     await page.evaluate(() => {
+      window.fixtureRestoreOrders();
       const complete = window.__rdPayrollSnapshot;
       const snapshot = complete();
       window.__rdPayrollSnapshot = () => ({ ...snapshot, accounting: { ...snapshot.accounting,
