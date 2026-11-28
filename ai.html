@@ -139,6 +139,7 @@ const AUTH_KEY="rabota-auth-session-v1";
 let session=null,refreshPromise=null,activeChat=null,chats=[],messages=[],busy=false,pendingDraft=null,pendingImageData=null,photoProcessing=false,photoSequence=0;
 let sessionVersion=0,ownerReady=false,chatLoad=null,chatLoadError="";
 let chatListVersion=0,chatListRead=null,chatListReady=false,chatListError=false;
+let assistantRequest=null;
 const deletingChats=new Set();
 const $=id=>document.getElementById(id);
 const allowedReturnPages=new Set(["home","orders","calendar","leads","clients","finance","reports","settings","expenses","growth"]);
@@ -162,12 +163,18 @@ function setSession(data){
  expires_at:Math.floor(Date.now()/1000)+Number(data.expires_in||3600)};
  localStorage.setItem(AUTH_KEY,JSON.stringify(session))
 }
+function authRequest(path,method,payload,authenticated){
+ return services.withRequestDeadline(
+  signal=>services.authRequest(path,method,payload,authenticated,{signal}),
+  12000,"Сервис авторизации не ответил. Повторите попытку."
+ );
+}
 async function ensureSession(){
  if(!session||!session.refresh_token)throw new Error("Сначала войдите в приложение «Работа».");
  if(Number(session.expires_at||0)>Math.floor(Date.now()/1000)+90)return;
  if(!refreshPromise){
   const previous=session,version=sessionVersion;
-  refreshPromise=services.authRequest("token?grant_type=refresh_token","POST",{refresh_token:previous.refresh_token},false)
+  refreshPromise=authRequest("token?grant_type=refresh_token","POST",{refresh_token:previous.refresh_token},false)
    .then(data=>{
     if(version!==sessionVersion)throw new Error("Сеанс изменился. Откройте чат из CRM.");
     if(session!==previous)return;
@@ -542,9 +549,30 @@ function setBusy(value){
  $("confirmOrder").disabled=value;$("cancelOrder").disabled=value;
  busy=value;$("mic").disabled=value;$("attachPhoto").disabled=value;$("photoFile").disabled=value;$("newChat").disabled=value;$("input").disabled=value;syncSendAvailability()
 }
+async function askAssistant(messages,image){
+ const controller=new AbortController();
+ assistantRequest=controller;
+ try{
+  return await services.withRequestDeadline(async deadline=>{
+   deadline.addEventListener("abort",()=>controller.abort(),{once:true});
+   const response=await fetch("/api/ai-chat",{method:"POST",headers:{
+    "Content-Type":"application/json",Authorization:"Bearer "+session.access_token
+   },body:JSON.stringify({messages,image}),signal:controller.signal});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok||!data?.reply)throw new Error(data?.error||"Ошибка сервера ИИ.");
+   return data;
+  },80000,"ИИ не ответил вовремя. Повторите запрос.");
+ }catch(error){
+  if(error instanceof TypeError)throw new Error("Не удалось связаться с ИИ. Проверьте подключение и повторите запрос.");
+  throw error;
+ }finally{
+  if(assistantRequest===controller)assistantRequest=null;
+ }
+}
 async function send(event){
  event.preventDefault();
  if(!ownerReady||busy||photoProcessing||chatLoad||chatLoadError||deletingChats.has(activeChat))return;
+ if(navigator.onLine===false)return failure(new Error("Нет подключения к интернету. Сообщение не отправлено."));
  const version=sessionVersion;
  setPendingDraft(null);
  if(speechActive)stopDictation(true);
@@ -578,12 +606,8 @@ async function send(event){
   }
   await ensureSession();
   if(version!==sessionVersion)return;
-  const response=await fetch("/api/ai-chat",{method:"POST",headers:{
-   "Content-Type":"application/json",Authorization:"Bearer "+session.access_token
-  },body:JSON.stringify({messages:context,image})});
-  const data=await response.json().catch(()=>({}));
+  const data=await askAssistant(context,image);
   if(version!==sessionVersion)return;
-  if(!response.ok||!data.reply)throw new Error(data.error||"Ошибка сервера ИИ.");
   if(data.proposal){
     const p=data.proposal;
     const withTravel=p.action==="create"&&p.travel_amount>0;
@@ -620,6 +644,7 @@ $("input").addEventListener("input",()=>{
 });
 function invalidateSession(){
  sessionVersion++;chatListVersion++;ownerReady=false;session=null;activeChat=null;
+ assistantRequest?.abort();assistantRequest=null;
  chatLoad=null;chatLoadError="";chatListRead=null;chatListReady=false;chatListError=false;
  chats=[];messages=[];deletingChats.clear();
  sessionStorage.removeItem("rabota-ai-active-chat");
@@ -639,7 +664,7 @@ window.addEventListener("storage",event=>{
  const version=sessionVersion;
  try{
   await ensureSession();
-  const user=await services.authRequest("user","GET",null,true);
+  const user=await authRequest("user","GET",null,true);
   if(version!==sessionVersion)return;
   if(!user?.id)throw new Error("Сессия истекла. Снова войдите в «Работа».");
   const membership=await db("rabota_members?select=role,active&user_id=eq."+encodeURIComponent(user.id)+"&limit=1");

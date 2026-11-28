@@ -42,7 +42,7 @@ const payrollWithAccounting={
  ]
 };
 
-function fixture(t,{authorized=true,payroll=payrollWithAccounting,payrollError=null,orderData=orders,proposal}={}){
+function fixture(t,{authorized=true,payroll=payrollWithAccounting,payrollError=null,orderData=orders,proposal,override}={}){
  const oldKey=process.env.OPENAI_API_KEY;
  process.env.OPENAI_API_KEY="isolated-fixture";
  t.after(()=>{
@@ -54,6 +54,8 @@ function fixture(t,{authorized=true,payroll=payrollWithAccounting,payrollError=n
   const url=new URL(input);
   const table=url.pathname.split("/").at(-1);
   calls.push({url,table,options});
+  const intercepted=override?.(table,url,options);
+  if(intercepted)return intercepted;
   if(url.hostname==="api.openai.com")return Response.json({output:proposal?[{
    type:"function_call",name:"prepare_order_action",arguments:JSON.stringify(proposal)
   }]:[{type:"message",role:"assistant",content:[{type:"output_text",text:"Итог проверен"}]}]});
@@ -289,4 +291,71 @@ test("malformed JSON returns a client error after the access backstop",async t=>
  await f.run({body:"{"});
  assert.equal(f.response.code,400);
  assert.deepEqual(f.calls.map(call=>call.table),["user","rabota_members"]);
+});
+
+test("AI distinguishes expired identity, missing membership and an unavailable access service",async t=>{
+ const cases=[
+  ["user",401,401],
+  ["user",503,502],
+  ["rabota_members",401,401],
+  ["rabota_members",403,502],
+  ["rabota_members",503,502]
+ ];
+ for(const [table,upstreamStatus,status] of cases)await t.test(table+" "+upstreamStatus,async subtest=>{
+  const f=fixture(subtest,{override:stage=>stage===table?
+   Response.json({message:"private upstream diagnostic"},{status:upstreamStatus}):null});
+  await f.run();
+  assert.equal(f.response.code,status);
+  assert.doesNotMatch(f.response.payload.error,/private upstream diagnostic/);
+  assert.deepEqual(f.calls.map(call=>call.table),table==="user"?["user"]:["user","rabota_members"]);
+ });
+});
+
+test("AI requires an owner membership for the authenticated user",async t=>{
+ const f=fixture(t,{override:table=>table==="rabota_members"?Response.json([{user_id:"different-user"}]):null});
+ await f.run();
+ assert.equal(f.response.code,403);
+ assert.deepEqual(f.calls.map(call=>call.table),["user","rabota_members"]);
+});
+
+test("order detail queries preserve names without sending phone numbers and addresses from the database",async t=>{
+ const f=fixture(t);
+ await f.run({body:{messages:[{role:"user",content:"Покажи список заказов."}]}});
+ assert.equal(f.response.code,200);
+ const {summary,prompt}=aiContext(f);
+ assert.equal(summary.order_examples[0].client,"Тестовый клиент");
+ assert.doesNotMatch(prompt,/79000000001|Закрытый адрес/);
+});
+
+test("AI provider failures keep status distinctions without exposing diagnostics",async t=>{
+ for(const [upstreamStatus,status] of [[400,502],[401,503],[429,429],[503,502]])await t.test(String(upstreamStatus),async subtest=>{
+  const f=fixture(subtest,{override:table=>table==="responses"?
+   Response.json({error:{message:"private provider diagnostic"}},{status:upstreamStatus}):null});
+  await f.run();
+  assert.equal(f.response.code,status);
+  assert.doesNotMatch(f.response.payload.error,/private provider diagnostic/);
+ });
+ await t.test("invalid response",async subtest=>{
+  const f=fixture(subtest,{override:table=>table==="responses"?Response.json({output:"invalid"}):null});
+  await f.run();
+  assert.equal(f.response.code,502);
+ });
+});
+
+test("all pages share the Supabase deadline and a timed-out snapshot never reaches OpenAI",async t=>{
+ const deadline = new AbortController();
+ const nativeTimeout = AbortSignal.timeout;
+ t.mock.method(AbortSignal,"timeout",milliseconds=>
+  milliseconds===25000?deadline.signal:nativeTimeout(milliseconds));
+ const f=fixture(t,{override(table,url){
+  if(table!=="rabota_orders")return null;
+  assert.equal(url.searchParams.get("offset"),"0");
+  deadline.abort(new DOMException("snapshot timed out","TimeoutError"));
+  return Response.json(Array(500).fill(orders[0]));
+ }});
+ await f.run();
+ assert.equal(f.response.code,504);
+ assert.equal(f.calls.filter(call=>call.table==="rabota_orders").length,1);
+ assert.ok(!f.calls.some(call=>call.table==="responses"));
+ assert.ok(f.calls.every(call=>call.options.signal.aborted));
 });
