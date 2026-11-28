@@ -36,6 +36,20 @@ docker run --rm --network none --user postgres \
 
 Интеграционные проверки прав, параллельных оплат и выплат запускаются по последовательности в объединённом workflow. Проверка восстановления создаёт отдельные исходную и восстановленную базы. [PostgreSQL и права](.github/workflows/release-step04-combined.yml) · [Резервная копия и восстановление](.github/workflows/release-step05-backup.yml)
 
+## Локальная проверка Auth и PostgREST
+
+`tests/supabase-http-local.sh` запускает Supabase Auth, PostgREST и PostgreSQL на loopback. Проверены Supabase Auth 2.187.0, PostgREST 14.5 и PostgreSQL 17.12. Укажите путь к установленным бинарникам и каталог миграций Auth, если он расположен отдельно. Сценарий создаёт одноразовый кластер, случайные локальные секреты и четыре синтетических аккаунта. Он проверяет парольный вход, обновление JWT, видимость заказов, отзыв роли и повторную оплату через HTTP.
+
+```bash
+RABOTA_PG_BIN=/path/to/postgres/bin \
+RABOTA_AUTH_BIN=/path/to/auth \
+RABOTA_AUTH_MIGRATIONS=/path/to/auth/migrations \
+RABOTA_POSTGREST_BIN=/path/to/postgrest \
+bash tests/supabase-http-local.sh
+```
+
+Полный стенд выпуска требует совместимой схемы, API gateway и проверок внешних интеграций. [HTTP-сценарий](tests/supabase-http-local.sh)
+
 ## Матрица выпуска
 
 | Сценарий | Что должно быть подтверждено |
