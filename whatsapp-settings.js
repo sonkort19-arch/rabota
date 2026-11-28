@@ -8,9 +8,10 @@
   };
   let nextId=0;
   const mounted=[];
-  function mount(target,{embedded=false}={}){
+  function mount(target,{header}={}){
     if(!target||target.querySelector(".wa-settings-root"))return;
     if(!wa())return;
+    const embedded=Boolean(header);
     const id=++nextId;
     const rootBox=create("div","wa-settings-root");
     const entry=create("button","wa-settings-entry");
@@ -136,9 +137,9 @@
       }catch(_){forms.review.preview.textContent="Проверьте текст или ссылку.";}
     }
     function syncHeader(){
-      if(!embedded||target.hidden||root.__rdCurrentPage!=="settings")return;
-      if(editor.hidden)root.__rdSetScreenHeader?.("Настройки");
-      else root.__rdSetScreenHeader?.("WhatsApp",closeEditor,"Назад к настройкам");
+      if(!header||target.hidden||!header.isActive())return;
+      if(editor.hidden)header.setTitle("Настройки");
+      else header.setTitle("WhatsApp",closeEditor,"Назад к настройкам");
     }
     function closeEditor(){
       const stored=wa().getSettings();
@@ -146,7 +147,7 @@
           !root.confirm("Несохранённые изменения будут потеряны. Закрыть?"))return;
       editor.hidden=true;entry.hidden=false;entry.setAttribute("aria-expanded","false");
       syncHeader();
-      if(embedded)root.__rdViewportScroll?.restore(0);
+      header?.scrollToTop();
       entry.focus({preventScroll:true});
     }
     entry.addEventListener("click",(event)=>{
@@ -155,10 +156,9 @@
       const keyboardActivation=!event||event.detail===0;
       if(embedded){
         syncHeader();
-        root.__rdViewportScroll?.restore(0);
-        const headerBack=document.getElementById("rdScreenBack");
-        headerBack?.setAttribute("data-keyboard-open",String(keyboardActivation));
-        const focusTarget=keyboardActivation?headerBack:document.getElementById("appTitle");
+        header.scrollToTop();
+        header.back?.setAttribute("data-keyboard-open",String(keyboardActivation));
+        const focusTarget=keyboardActivation?header.back:header.heading;
         focusTarget?.focus({preventScroll:true});
         return;
       }

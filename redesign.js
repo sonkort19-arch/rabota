@@ -603,7 +603,10 @@ function build(){
    ownerSalaryReport?.render();
  };
  const settings=sectionView("rdSettings","Настройки");
- window.__rdWhatsAppSettings?.mount(settings,{embedded:true});
+ window.__rdWhatsAppSettings?.mount(settings,{header:{
+  isActive:()=>activePage==="settings",setTitle:(...args)=>window.__rdSetScreenHeader?.(...args),
+  scrollToTop:()=>restoreVerticalScroll(0),back:$("rdScreenBack"),heading:$("appTitle")
+ }});
  app.insertBefore(settings,$("ordersArea"));
  app.insertBefore(reports,$("ordersArea"));
  app.insertBefore(home,$("ordersArea"));
