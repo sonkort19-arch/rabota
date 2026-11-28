@@ -70,8 +70,17 @@ jobs:
             --prefix "$RUNNER_TEMP/rabota-test" "playwright@$PLAYWRIGHT_VERSION"
       - name: Exercise browser workflows with synthetic data and no external network
         run: |
-          # WebKit otherwise reports offline on a loopback-only Linux network.
-          docker run --rm --init --network none --shm-size 1g \
+          network=none
+          dns=()
+          # Chromium needs a non-loopback interface to report online. Docker's
+          # internal bridge supplies one without a route to external services.
+          if [[ "$TEST_BROWSER" == chromium ]]; then
+            network=$(docker network create --internal "rabota-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}")
+            trap 'docker network rm "$network" >/dev/null' EXIT
+            dns=(--dns 127.0.0.1)
+          fi
+          # WebKit uses the GLib base monitor on its loopback-only network.
+          docker run --rm --init --network "$network" "${dns[@]}" --shm-size 1g \
             -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo \
             -v "$RUNNER_TEMP/rabota-test/node_modules:/qa-deps:ro" \
             -e NODE_PATH=/qa-deps -e TEST_BROWSER -e GIO_USE_NETWORK_MONITOR=base \
