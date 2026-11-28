@@ -356,6 +356,31 @@
       operationsGeneration++;
       operationsRead=null;
     }
+    async function readLedger(table,{isCurrent,readError,invalidRow,limitError}){
+      const pageSize=1000,maxRows=100000;
+      const rows=new Map();
+      for(let offset=0;offset<=maxRows;offset+=pageSize){
+        if(!isCurrent())return null;
+        const limit=offset===maxRows?1:pageSize;
+        const page=await deps.dbRequest(
+          table+"?select=*&order=created_at.desc,id.desc&limit="+limit+"&offset="+offset,"GET");
+        if(!isCurrent())return null;
+        if(!Array.isArray(page)||page.length>limit)throw Error(readError);
+        if(offset===maxRows&&page.length)throw Error(limitError);
+        for(const row of page){
+          if(typeof row?.id!=="string"||!row.id)throw Error(invalidRow);
+          rows.set(row.id,row);
+        }
+        if(page.length<limit)return [...rows.values()];
+      }
+    }
+    function readCashbook({isCurrent}){
+      return readLedger("rabota_cashbook_entries",{
+        isCurrent,readError:"Не удалось загрузить движения денег.",
+        invalidRow:"Сервер вернул неверную запись кассы.",
+        limitError:"История кассы превышает лимит загрузки."
+      });
+    }
     function readOperations({fresh=false}={}){
       const role=deps.getRole(),userId=deps.getUserId();
       if(role!=="owner"&&role!=="master")
@@ -368,20 +393,14 @@
         if(previous)await previous.promise.catch(()=>{});
         if(generation!==operationsGeneration)
           throw new Error("Аккаунт изменился во время загрузки операций.");
-        const rows=new Map();
-        for(let offset=0;offset<100000;offset+=1000){
-          const page=await deps.dbRequest(
-            "rabota_finance_operations?select=*&order=created_at.desc,id.desc&limit=1000&offset="+offset,"GET");
-          if(generation!==operationsGeneration)
-            throw new Error("Аккаунт изменился во время загрузки операций.");
-          if(!Array.isArray(page))throw Error("Не удалось загрузить финансовые операции");
-          for(const row of page){
-            if(typeof row?.id!=="string"||!row.id)throw Error("Сервер вернул неверную финансовую операцию.");
-            rows.set(row.id,row);
-          }
-          if(page.length<1000)return [...rows.values()];
-        }
-        throw Error("История финансовых операций превышает лимит загрузки.");
+        const rows=await readLedger("rabota_finance_operations",{
+          isCurrent:()=>generation===operationsGeneration,
+          readError:"Не удалось загрузить финансовые операции",
+          invalidRow:"Сервер вернул неверную финансовую операцию.",
+          limitError:"История финансовых операций превышает лимит загрузки."
+        });
+        if(rows===null)throw new Error("Аккаунт изменился во время загрузки операций.");
+        return rows;
       })().finally(()=>{
         if(operationsRead===read)operationsRead=null;
       });
@@ -405,7 +424,7 @@
       deps.onSnapshot?.(snapshot);
       return snapshot;
     }
-    return {loadFinance,readOperations,resetOperations,readPayrollSnapshot:()=>readPayrollSnapshot(deps.dbRequest),
+    return {loadFinance,readOperations,readCashbook,resetOperations,readPayrollSnapshot:()=>readPayrollSnapshot(deps.dbRequest),
       calculateRecordedCashFlow,money,sumBy,roundMoney,payrollSplitV3,fullyPaidAmount};
   }
   if(root){root.__rdCreateFinanceModel=createFinanceModel;root.__rdCreateFinanceReader=createFinanceReader;}

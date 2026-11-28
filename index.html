@@ -854,7 +854,7 @@
   <script src="/order-model.js?v=20261128-import"></script>
   <script src="/calendar-load.js?v=20261117-completed-v1"></script>
    <script src="/calendar-model.js?v=20261128-date-index"></script>
-  <script src="/finance-model.js?v=20261125-travel"></script>
+  <script src="/finance-model.js?v=20261128-paging"></script>
   <script src="/master-ui.js?v=20261125-travel"></script>
   <script src="/lead-ai-bridge.js?v=20261125-agreed-price"></script>
   <script src="/app-services.js?v=20261126-ios-auth"></script>
@@ -2749,19 +2749,8 @@
     // Role-aware adapters: the database RPC/RLS remains the final authority.
     // Keep credentials inside dbRequest; UI modules never read localStorage tokens.
     const financePreview=/^rabota-(?:git-[a-z0-9-]+-|[a-z0-9]{7,}-)sonkort19-6069s-projects\.vercel\.app$/i.test(location.hostname);
-    async function readCashbook({isCurrent}){
-      const rows=new Map();
-      for(let offset=0;offset<100000;offset+=1000){
-        const page=await dbRequest("rabota_cashbook_entries?select=*&order=created_at.desc,id.desc&limit=1000&offset="+offset,"GET");
-        if(!isCurrent())return null;
-        if(!Array.isArray(page))throw Error("Не удалось загрузить движения денег.");
-        for(const row of page)rows.set(String(row.id),row);
-        if(page.length<1000)break;
-      }
-      return [...rows.values()];
-    }
     const cashbookReader=window.__rdCreateFinanceReader({
-      load:readCashbook,
+      load:financeModel.readCashbook,
       equal:(previous,next)=>JSON.stringify(previous)===JSON.stringify(next),
       onUpdate:()=>{
         window.__rdMoneyUpdated?.();
