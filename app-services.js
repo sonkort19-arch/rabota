@@ -11,6 +11,10 @@
     if(number.length===10)number="7"+number;
     return number.length>=10&&number.length<=15?number:"";
   }
+  function normalizeRussianPhone(phone){
+    const digits=normalizePhone(phone);
+    return /^7\d{10}$/.test(digits)?digits:null;
+  }
   function friendlyError(error){
     if(error&&error.code==="23505")return "В это время у выбранного мастера уже есть заказ либо запись дублируется.";
     return error instanceof Error?error.message:String(error);
@@ -225,7 +229,8 @@
     root.__rdCreateSharedServices=createSharedServices;
     root.__rdCreateWriteIntents=createWriteIntents;
     root.__rdFocusModal=focusModal;
+    root.__rdNormalizeRussianPhone=normalizeRussianPhone;
   }
   if(typeof module!=="undefined"&&module.exports)
-    module.exports={createSharedServices,createWriteIntents,withRequestDeadline,phoneForDisplay,normalizePhone,friendlyError,sameAuthSession,authTokenSubject};
+    module.exports={createSharedServices,createWriteIntents,withRequestDeadline,phoneForDisplay,normalizePhone,normalizeRussianPhone,friendlyError,sameAuthSession,authTokenSubject};
 })(typeof window!=="undefined"?window:null);

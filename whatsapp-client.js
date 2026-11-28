@@ -3,10 +3,12 @@
  * Нет API WhatsApp, автоотправки или изменения заказов.
  */
 (function(root,factory){
-  const api=factory(root);
-  if(typeof module==="object"&&module.exports)module.exports=api;
+  const commonJs=typeof module==="object"&&module.exports;
+  const normalizePhone=commonJs?require("./app-services.js").normalizeRussianPhone:root.__rdNormalizeRussianPhone;
+  const api=factory(root,normalizePhone);
+  if(commonJs)module.exports=api;
   if(root&&root.document)root.__rdClientWhatsApp=api;
-})(typeof window!=="undefined"?window:globalThis,function(root){
+})(typeof window!=="undefined"?window:globalThis,function(root,normalizePhone){
   "use strict";
   const STORAGE_KEY="rd-client-wa-message-templates-v1";
   // Keep legacy defaults so previously saved links survive a text upgrade.
@@ -36,12 +38,6 @@
   const validSource=value=>CLIENT_SOURCES.some(item=>item.value===value)?value:"";
   const emptyReviewUrls=()=>Object.fromEntries(REVIEW_SOURCE_KEYS.map(key=>[key,""]));
   const clean=value=>String(value??"").trim().replace(/\s+/g," ");
-  function normalizePhone(value){
-    let digits=String(value??"").replace(/\D/g,"");
-    if(digits.length===10)digits="7"+digits;
-    if(digits.length===11&&digits[0]==="8")digits="7"+digits.slice(1);
-    return /^7\d{10}$/.test(digits)?digits:null;
-  }
   function prettyDate(value){
     const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(clean(value));
     if(!match)throw new Error("Выберите дату записи.");

@@ -4,7 +4,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {webcrypto}=require("node:crypto");
-const {createSharedServices,createWriteIntents,normalizePhone,phoneForDisplay,friendlyError,sameAuthSession,authTokenSubject,
+const {createSharedServices,createWriteIntents,normalizePhone,normalizeRussianPhone,phoneForDisplay,friendlyError,sameAuthSession,authTokenSubject,
   withRequestDeadline}=require("../app-services.js");
 
 function fixture({initialToken="old-token",refreshTo=null,status=200,data=[{id:"x"}],jsonThrows=false}={}){
@@ -172,6 +172,14 @@ test("phone display and normalization match existing owner form semantics",()=>{
   assert.equal(normalizePhone("123"),"");
   assert.equal(normalizePhone("1234567890123456"),"");
   assert.equal(normalizePhone(null),"");
+});
+test("WhatsApp normalization shares the CRM conversion but preserves its +7 destination rule",()=>{
+  for(const input of ["8 (900) 111-22-33","9001112233","+7 900 111 22 33"]){
+    assert.equal(normalizeRussianPhone(input),"79001112233");
+  }
+  assert.equal(normalizePhone("+491234567890"),"491234567890");
+  assert.equal(normalizeRussianPhone("+491234567890"),null);
+  assert.equal(normalizeRussianPhone(""),null);
 });
 test("new shared service requires explicit dependencies",()=>{
   assert.throws(()=>createSharedServices({}),/Неверные зависимости/);
