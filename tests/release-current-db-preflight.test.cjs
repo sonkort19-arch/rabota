@@ -22,6 +22,10 @@ test("the report only returns catalog metadata and integrity flags", () => {
   assert.match(projection, /'critical_order_triggers_enabled'/u);
   assert.match(projection, /'rpc_catalog'/u);
   assert.match(projection, /'financial_checks'/u);
+  for (const flag of ["current_payment_history_exists", "current_master_payment_history_exists",
+    "refund_history_exists", "archived_cash_history_exists"]) {
+    assert.match(statements[1], new RegExp("\\b" + flag + "\\b", "u"));
+  }
   assert.doesNotMatch(sql, /\b(?:phone|address|client_name|email|webhook_secret)\b/iu);
   assert.doesNotMatch(projection, /\b(?:amount|backup_reference|master_user_id|order_id)\b/iu);
 });

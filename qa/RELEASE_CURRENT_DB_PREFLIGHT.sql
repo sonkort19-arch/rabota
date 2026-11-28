@@ -1,6 +1,7 @@
 -- Read-only release evidence for the current CRM accounting and notifications.
 -- Run as an authorized database operator. The report contains only structural
 -- metadata and boolean checks. It does not certify actual bank/cash transfers.
+-- The sample flags show when an integrity check evaluated a nonempty history.
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 
 WITH notification_table AS (
@@ -74,6 +75,11 @@ finance_checks AS (
   SELECT
     (SELECT count(*) = 1 AND coalesce(bool_and(length(btrim(backup_reference)) > 0), false) FROM policy)
       AS payroll_configured_with_backup_reference,
+    EXISTS (SELECT FROM current_paid) AS current_payment_history_exists,
+    EXISTS (SELECT FROM current_paid o JOIN policy p ON o.assigned_user_id = p.master_user_id)
+      AS current_master_payment_history_exists,
+    EXISTS (SELECT FROM private.rabota_payroll_refunds_v3) AS refund_history_exists,
+    EXISTS (SELECT FROM public.rabota_cash_collections) AS archived_cash_history_exists,
     NOT EXISTS (SELECT FROM receipts GROUP BY order_id HAVING count(*) > 1) AS one_receipt_per_order,
     NOT EXISTS (
       SELECT FROM current_paid o LEFT JOIN receipts r ON r.order_id = o.id
