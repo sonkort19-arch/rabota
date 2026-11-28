@@ -15,6 +15,7 @@ const runtimeSource=read("pwa-runtime.js");
 function shell(version){
  return `<form id="loginForm"></form><main id="appScreen">Release ${version}</main>
  <script src="/orders.js?v=${version}" defer></script><link rel="stylesheet" href="/shell.css">
+ <script src="/modules/clients.js?v=1" defer></script>
  <script src="https://external.invalid/library.js"></script><script src="/api/data.js"></script>`;
 }
 function content(text,type,status=200,extra={}){
@@ -64,12 +65,19 @@ function worker(){
  function request(path,{mode="navigate",method="GET",destination="",headers={}}={}){
   return dispatch("fetch",{request:{url:new URL(path,origin).href,method,mode,destination,headers:new Headers(headers)}});
  }
- function online(version,{css="shell "+version,omitScript=false,status=200}={}){
-  network=url=>{
+ function online(version,{css="shell "+version,omitScript=false,status=200,moduleVersion=1,moduleCacheControl}={}){
+  network=(url,options)=>{
    if(url.pathname==="/"||url.pathname==="/index.html")return content(shell(version),"text/html",status);
    if(url.pathname==="/orders.js"&&url.searchParams.get("v")===String(version)&&!omitScript)
     return content("orders "+version,"application/javascript");
    if(url.pathname==="/shell.css")return content(css,"text/css");
+   if(url.pathname==="/modules/clients.js"){
+    const etag='"clients-'+moduleVersion+'"';
+    const headers={ETag:etag};
+    if(moduleCacheControl)headers["Cache-Control"]=moduleCacheControl;
+    if(options.headers?.["If-None-Match"]===etag)return new Response(null,{status:304,headers});
+    return content("clients "+moduleVersion,"application/javascript",200,headers);
+   }
    return content("missing","text/plain",404);
   };
  }
@@ -87,17 +95,41 @@ test("a complete shell becomes the offline fallback and reuses exact versioned a
  await Promise.all([env.dispatch("message",{data:{type:"RABOTA_WARM_SHELL"}}).done,
   env.dispatch("message",{data:{type:"RABOTA_WARM_SHELL"}}).done]);
  assert.deepEqual(env.requests.map(entry=>entry.url).sort(),
-  [shellUrl,origin+"/orders.js?v=1",origin+"/shell.css"].sort());
+  [shellUrl,origin+"/orders.js?v=1",origin+"/shell.css",origin+"/modules/clients.js?v=1"].sort());
  assert(env.requests.every(entry=>entry.options.credentials==="omit"));
- assert.equal(env.requests.find(entry=>entry.url.endsWith(".js?v=1")).options.cache,"force-cache");
+ assert.equal(env.requests.find(entry=>entry.url.endsWith(".js?v=1")).options.cache,"no-cache");
  const cached=env.request("/orders.js?v=1",{mode:"same-origin",destination:"script"});
  assert.equal(await (await cached.response).text(),"orders 1");
- assert.equal(env.requests.length,3);
+ assert.equal(env.requests.length,4);
  env.network=(_url,{signal})=>new Promise((_,reject)=>signal.addEventListener("abort",()=>reject(signal.reason),{once:true}));
  const stalled=env.request("/?view=expenses");
  assert.match(await (await stalled.response).text(),/Release 1/);
  await stalled.done;
  assert.equal(await (await env.request("/shell.css",{mode:"same-origin",destination:"style"}).response).text(),"shell 1");
+});
+
+test("module assets are revalidated without downloading unchanged bytes or trusting a reused version",async()=>{
+ const env=worker();
+ const moduleUrl=origin+"/modules/clients.js?v=1";
+ const readModule=()=>env.request(moduleUrl,{mode:"cors",destination:"script"}).response;
+ env.online(1);
+ await env.request("/").done;
+ assert.equal(await (await readModule()).text(),"clients 1");
+
+ env.online(2);
+ await env.request("/").done;
+ assert.equal(env.requests.filter(entry=>entry.url===moduleUrl).at(-1).options.headers["If-None-Match"],'"clients-1"');
+ assert.equal(await (await readModule()).text(),"clients 1");
+
+ env.online(3,{moduleVersion:2});
+ await env.request("/").done;
+ assert.equal(await (await readModule()).text(),"clients 2");
+
+ env.online(4,{moduleVersion:2,moduleCacheControl:"private, no-store"});
+ const rejected=env.request("/");
+ assert.match(await (await rejected.response).text(),/Release 3/);
+ await rejected.done;
+ assert.equal(await (await readModule()).text(),"clients 2");
 });
 
 test("new releases are live online and a partial release cannot replace a complete fallback",async()=>{
@@ -135,6 +167,7 @@ test("a slow release is prepared for the next opening while the current opening 
  env.network=url=>{
   if(url.pathname==="/")return new Promise(resolve=>{finishDocument=resolve;});
   if(url.pathname==="/orders.js")return content("orders 2","application/javascript");
+  if(url.pathname==="/modules/clients.js")return new Response(null,{status:304});
   return content("shell 2","text/css");
  };
  const slow=env.request("/?view=calendar");
@@ -152,6 +185,7 @@ test("the worker bypasses API, account data, protected requests and writes",asyn
   ["https://supabase.invalid/rest/v1/rabota_orders",{mode:"cors"}],
   ["/",{method:"POST"}],["/",{headers:{Authorization:"Bearer fake"}}],
   ["/orders.js?v=1",{mode:"cors",destination:"script",headers:{Range:"bytes=0-100"}}],
+  ["/modules/clients.js",{mode:"cors"}],["/modules/private/data.js",{mode:"cors",destination:"script"}],
   ["/orders.js?v=1",{mode:"cors"}],["/.rabota-shell-metadata",{mode:"cors"}]
  ]) assert.equal(env.request(url,options).response,undefined,url);
  assert.equal(env.requests.length,0);

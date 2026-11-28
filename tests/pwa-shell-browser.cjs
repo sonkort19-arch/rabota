@@ -18,6 +18,7 @@ function fixtureHtml(release) {
   <title>Работа QA ${release}</title>
   <link rel="stylesheet" href="/fixture-shell.css?v=${release}">
   <script defer src="/pwa-runtime.js?v=fixture"></script>
+  <script defer src="/modules/clients.js?v=fixture"></script>
   <script defer src="/fixture-shell.js?v=${release}"></script></head>
   <body><form id="loginForm"></form><main id="appScreen" data-html-release="${release}">
   <input id="draft" aria-label="Черновик"></main></body></html>`;
@@ -28,9 +29,14 @@ async function startServer() {
   const server = http.createServer((request, reply) => {
     const url = new URL(request.url, "http://localhost");
     const assetVersion = url.searchParams.get("v");
-    state.requests.push({ path: url.pathname, assetVersion, method: request.method });
-    const send = (status, type, value, cache = "public, max-age=0, must-revalidate") =>
-      reply.writeHead(status, { "Content-Type": type, "Cache-Control": cache }).end(value);
+    const recorded = { path: url.pathname, assetVersion, method: request.method,
+      validator: request.headers["if-none-match"] };
+    state.requests.push(recorded);
+    const send = (status, type, value, cache = "public, max-age=0, must-revalidate") => {
+      recorded.status = status;
+      recorded.bodyBytes = Buffer.byteLength(value);
+      return reply.writeHead(status, { "Content-Type": type, "Cache-Control": cache }).end(value);
+    };
     if (state.document === "disconnected") return request.socket.destroy();
 
     if (url.pathname === "/" || url.pathname === "/index.html") {
@@ -50,7 +56,18 @@ async function startServer() {
       return send(200, "application/javascript", worker + reportActivation);
     }
     if (url.pathname === "/fixture-worker-activated") return send(204, "text/plain", "", "no-store");
-    if (url.pathname === "/pwa-runtime.js") return send(200, "application/javascript", runtime);
+    if (url.pathname === "/pwa-runtime.js") {
+      reply.setHeader("ETag", '"fixture-runtime"');
+      return recorded.validator === '"fixture-runtime"' ? send(304, "application/javascript", "") :
+        send(200, "application/javascript", runtime);
+    }
+    if (url.pathname === "/modules/clients.js") {
+      const revision = state.release === 1 ? 1 : 2;
+      const etag = '"clients-' + revision + '"';
+      reply.setHeader("ETag", etag);
+      return recorded.validator === etag ? send(304, "application/javascript", "") :
+        send(200, "application/javascript", `document.getElementById("appScreen").dataset.clientsRevision = "${revision}";`);
+    }
     if (url.pathname === "/fixture-shell.css") {
       const content = `#appScreen { --test-release: ${Number(assetVersion)}; }`;
       if (assetVersion === state.missingCss) {
@@ -114,6 +131,7 @@ async function assertRelease(page, release) {
   const main = page.locator("#appScreen");
   assert.equal(await main.getAttribute("data-html-release"), String(release), "HTML release");
   assert.equal(await main.getAttribute("data-script-release"), String(release), "script release");
+  assert.equal(await main.getAttribute("data-clients-revision"), release === 1 ? "1" : "2", "module release");
   assert.equal(await main.evaluate(el => getComputedStyle(el).getPropertyValue("--test-release").trim()),
     String(release), "stylesheet release");
 }
@@ -144,7 +162,7 @@ async function verify(browserType, executablePath) {
     const first = await waitForSnapshot(page, 1);
     assert.deepEqual(first.urls.sort(), [
       origin + "/", origin + "/fixture-shell.css?v=1", origin + "/fixture-shell.js?v=1",
-      origin + "/pwa-runtime.js?v=fixture"
+      origin + "/modules/clients.js?v=fixture", origin + "/pwa-runtime.js?v=fixture"
     ].sort());
     assert.deepEqual(await fetchPrivate(page), { status: 200, payload: { account: "synthetic-only" } });
     assert.equal((await snapshot(page)).urls.some(url => url.includes("/api/")), false);
@@ -167,11 +185,20 @@ async function verify(browserType, executablePath) {
 
     state.document = "healthy";
     state.release = 2;
+    const beforeDeploy = state.requests.length;
     await page.goto(origin + "/?view=after-deploy");
     await assertRelease(page, 2);
     const second = await waitForSnapshot(page, 2);
     assert.notEqual(second.current, first.current);
     assert.equal(second.previous, first.current, "the earlier complete snapshot remains available");
+    const refreshed = state.requests.slice(beforeDeploy);
+    assert.equal(refreshed.filter(request => request.path === "/pwa-runtime.js").length, 1);
+    assert.ok(refreshed.some(request => request.path === "/pwa-runtime.js" &&
+      request.validator === '"fixture-runtime"' && request.status === 304 && request.bodyBytes === 0),
+      "unchanged asset validates without a response body");
+    assert.ok(refreshed.some(request => request.path === "/modules/clients.js" &&
+      request.validator === '"clients-1"' && request.status === 200),
+      "updated bytes are downloaded even when the release URL itself did not change");
 
     state.release = 3;
     state.missingCss = "3";
