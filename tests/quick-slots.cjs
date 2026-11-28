@@ -99,7 +99,8 @@ test("Quick selection fills unsaved order and refreshes before display/selection
   assert.ok(html.includes("window.__rdOrderAvailability?.checkTime(slotTime,slotDate,slotMaster)"));
   assert.ok(html.includes("openForm();"));
   assert.match(html,/src="\/quick-slots\.js\?v=[^"]+"/);
-  assert.ok(redesign.includes("function homeSlotPicker("));
+  assert.match(html,/src="\/modules\/dashboard\.js\?v=[^"]+"/);
+  assert.ok(redesign.includes("window.__rdCreateDashboardView({"));
   assert.ok(redesign.includes("rd-cal-slots"));
   assert.ok(redesign.includes("rd-orders-quick-slots"));
 });
