@@ -60,9 +60,10 @@ jobs:
             --prefix "$RUNNER_TEMP/rabota-test" "playwright@$PLAYWRIGHT_VERSION"
       - name: Exercise browser workflows with synthetic data and no external network
         run: |
+          # WebKit otherwise reports offline on a loopback-only Linux network.
           docker run --rm --init --network none --shm-size 1g \
             -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo \
             -v "$RUNNER_TEMP/rabota-test/node_modules:/qa-deps:ro" \
-            -e NODE_PATH=/qa-deps -e TEST_BROWSER \
+            -e NODE_PATH=/qa-deps -e TEST_BROWSER -e GIO_USE_NETWORK_MONITOR=base \
             "mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble" \
             bash scripts/test-crm.sh browser
