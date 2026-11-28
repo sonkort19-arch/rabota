@@ -951,6 +951,15 @@ async function dataFlow(browser) {
       await dialog.locator("#exClose").click();
       await dialog.waitFor({state:"hidden"});
     }
+    async function reloadExpenses(tab){
+      const previousDocument=await tab.evaluate(()=>window.fixtureDocument);
+      // Recovery needs the new app document and the Expenses UI. The full load
+      // event also waits for resources outside this receipt scenario.
+      await tab.reload({waitUntil:"domcontentloaded"});
+      const currentDocument=await tab.evaluate(()=>window.fixtureDocument);
+      assert.ok(currentDocument&&currentDocument!==previousDocument,"the same tab loaded a fresh app document");
+      await tab.locator("#exMain").waitFor();
+    }
     state.loseResponse.add(expenseRecordRpc);
     const lostNote="Сбой доставки ответа";
     editor=await submitExpense(page,lostNote);
@@ -960,7 +969,7 @@ async function dataFlow(browser) {
     const committed=page.locator("#exList .ex-item").filter({hasText:lostNote});
     await committed.waitFor();
 
-    await page.reload();
+    await reloadExpenses(page);
     editor=await submitExpense(page,"Сбой  доставки ответа","40,00");
     await editor.locator("#exMessage").getByText("Предыдущий расход уже сохранён.").waitFor();
     const beforeAcknowledgement=writes.length;
@@ -991,7 +1000,7 @@ async function dataFlow(browser) {
     assert.notEqual(writes.at(-1).payload.p_request_id,firstTabId,"an independent tab never inherits the first tab's pending ID");
     await secondTab.close();
 
-    await page.reload();
+    await reloadExpenses(page);
     editor=await submitExpense(page,twoTabsNote,"42.75");
     await editor.locator("#exMessage").getByText(/Предыдущий расход .* не подтверждён/).waitFor();
     state.invalidReceipt.add(expenseRecordRpc);
