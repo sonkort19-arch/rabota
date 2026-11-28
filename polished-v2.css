@@ -1,10 +1,23 @@
 /* РАБОТА — polished light design v2
    UI-only layer: production business operations stay in index.html.
    Real data is rendered by redesign.js; mockup contents are never hard-coded. */
-:root{color-scheme:light;--rd-ink:#111a32;--rd-secondary:#66768f;--rd-brand:#4656f5;--rd-line:#e7edf7;--rd-paper:#fff;--rd-soft:#f5f8ff;--rd-shadow:0 8px 30px rgba(34,55,105,.045)}
+:root{
+ color-scheme:light;
+ --rd-font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+ --rd-ink:#111a32;
+ --rd-secondary:#66768f;
+ --rd-brand:#4656f5;
+ --rd-line:#e7edf7;
+ --rd-paper:#fff;
+ --rd-soft:#f5f8ff;
+ --rd-shadow:0 8px 30px rgba(34,55,105,.045);
+ --rd-focus-ring:#a5b6fa;
+ --rd-touch-target:44px;
+ --rd-interaction-duration:150ms;
+}
 body.rd{
  background:linear-gradient(115deg,#f6f9ff 0%,#fbfdff 52%,#f4f8ff 100%);
- color:var(--rd-ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+ color:var(--rd-ink);font-family:var(--rd-font-family);
  -webkit-font-smoothing:antialiased;
 }
 body.rd #appScreen{max-width:1680px;padding:101px 29px 90px 272px;background:transparent}
@@ -14,7 +27,7 @@ body.rd .rd-logo{height:44px;width:44px;display:grid;place-items:center;backgrou
 body.rd .rd-brand strong{font-size:22px;letter-spacing:-.7px;color:#171e31}
 body.rd .rd-brand small{color:#8492ad;font-weight:520;font-size:10px;line-height:1.6}
 body.rd .rd-nav{gap:6px}
-body.rd .rd-nav-btn{border-radius:12px;min-height:47px;padding:11px 12px;font-size:14px;color:#455471;font-weight:650;transition:background .15s,color .15s}
+body.rd .rd-nav-btn{border-radius:12px;min-height:47px;padding:11px 12px;font-size:14px;color:#455471;font-weight:650;transition:background var(--rd-interaction-duration),color var(--rd-interaction-duration)}
 body.rd .rd-nav-btn:hover{background:#f3f5ff;color:#3547dc}
 body.rd .rd-nav-btn[aria-current="page"]{color:#3349e6;background:#eff1ff;border:1px solid transparent}
 body.rd .rd-nav-btn .rd-icon{display:grid;place-items:center;width:22px;height:23px;font-size:18px;color:#7181a5}
@@ -143,7 +156,7 @@ body.rd .finance-hero-primary .finance-hero-value{color:#3c56dc}
 body.rd .finance-title{color:#223251}
 body.rd .rd-more-sheet h2{color:#26345c}
 body.rd .rd-footer{color:#92a0b7}
-body.rd :is(button,input,select,textarea,a):focus-visible{outline:3px solid #a5b6fa;outline-offset:2px}
+body.rd :is(button,input,select,textarea,a):focus-visible{outline:3px solid var(--rd-focus-ring);outline-offset:2px}
 @media(max-width:1220px){
  body.rd .rd-grid-main{grid-template-columns:minmax(0,1fr) minmax(275px,.9fr)}
  body.rd .rd-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
