@@ -190,6 +190,36 @@ async function travelPreview(browser,width){
   assert.equal(orderWrites[1].params.p_draft_id,"travel-preview");
  }finally{await f.close();}
 }
+async function interruptedConnection(browser){
+ const f=await fixture(browser,390);
+ const {context,page,state,writes,sentToAI}=f;
+ try{
+  await page.locator("#layout").waitFor();
+  await openChat(page,"Чат B");
+  await page.getByText("Начало чата B").waitFor();
+  await page.locator("#input").fill("Сообщение при потере сети");
+  await context.setOffline(true);
+  await page.waitForFunction(()=>!navigator.onLine);
+  await page.locator("#send").click();
+  await page.getByText("Нет подключения к интернету. Сообщение не отправлено.").waitFor();
+  assert.equal(await page.locator("#input").inputValue(),"Сообщение при потере сети");
+  assert.deepEqual(writes,[]);
+  assert.deepEqual(sentToAI,[]);
+  await context.setOffline(false);
+  await page.waitForFunction(()=>navigator.onLine);
+
+  await page.evaluate(()=>{
+   const setTimer=window.setTimeout.bind(window);
+   window.setTimeout=(callback,delay,...args)=>setTimer(callback,delay===80000?300:delay,...args);
+  });
+  state.holdAI=deferred();
+  await page.locator("#send").click();
+  await page.getByText("ИИ не ответил вовремя. Повторите запрос.").waitFor();
+  assert.equal(await page.locator("#input").isEnabled(),true);
+  assert.equal(sentToAI.length,1);
+  assert.deepEqual(writes.map(row=>row.role),["user"]);
+ }finally{await f.close();}
+}
 (async()=>{
  const name=process.env.TEST_BROWSER||"chromium";
  const engine=name==="webkit"?webkit:chromium;
@@ -198,6 +228,7 @@ async function travelPreview(browser,width){
   args:name==="chromium"?["--no-sandbox"]:[]
  });
  try{
+  await interruptedConnection(browser);
   for(const width of [320,375,390,430]){
    await owner(browser,width);
    for(const role of ["manager","master"])await denied(browser,width,role);

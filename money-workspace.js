@@ -63,7 +63,11 @@
     payments.setAttribute("aria-label","Платежи мастера");
     const settings=el("section","mw-master-settings");settings.id="mwMasterSettings";settings.hidden=true;
     settings.setAttribute("aria-label","Настройки мастера");
-    window.__rdWhatsAppSettings?.mount(settings,{embedded:typeof window.__rdSetScreenHeader==="function"});
+    const settingsHeader=typeof window.__rdSetScreenHeader==="function"?{
+      isActive:()=>page==="settings",setTitle:(...args)=>window.__rdSetScreenHeader(...args),
+      scrollToTop:()=>window.__rdViewportScroll?.restore(0),back:$("rdScreenBack"),heading:$("appTitle")
+    }:undefined;
+    window.__rdWhatsAppSettings?.mount(settings,{header:settingsHeader});
     const toolbar=el("section","mw-master-filterbar");toolbar.id="mwMasterFilterbar";
     toolbar.setAttribute("aria-label","Фильтры заказов");
     const search=el("input","mw-filter-search");search.type="search";

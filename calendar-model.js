@@ -58,9 +58,10 @@
       stripOrdersRef=orders;stripRevision=revision;
       stripDayData.clear();stripOrdersByDate=new Map();
       for(const order of orders){
-        if(!order?.date)continue;
-        if(!stripOrdersByDate.has(order.date))stripOrdersByDate.set(order.date,[]);
-        stripOrdersByDate.get(order.date).push(order);
+        const date=order?.date;
+        if(!date)continue;
+        if(!stripOrdersByDate.has(date))stripOrdersByDate.set(date,[]);
+        stripOrdersByDate.get(date).push(order);
       }
       return true;
     }
@@ -243,6 +244,19 @@
           deps.restoreVerticalScroll(scrollY);
       });
     }
+    function clearStrip(){
+      stripStart=null;stripEnd=null;stripReady=false;stripTarget=null;
+      stripRenderedSelection=null;stripTiles.clear();
+      weekDays.replaceChildren();
+    }
+    function reset(){
+      clearStrip();
+      stripOrdersRef=null;stripRevision=null;
+      stripOrdersByDate.clear();stripDayData.clear();
+      stripViewportDate=null;stripViewportFraction=0;
+      stripWidth=0;stripUnit=0;stripTargetAction=false;
+      ordersWeekDays.replaceChildren();
+    }
     function renderCalendar(){
       const selectedDate=getSelectedDate();
       calendarDate.value=selectedDate;
@@ -259,23 +273,23 @@
         parseDate(sunday).toLocaleDateString("ru-RU",{day:"numeric",month:"short"});
       const orders=getOrders();
       const isMaster=getCurrentRole()==="master";
+      const estimateLoad=!isMaster&&deps.isUnified?.()&&typeof deps.estimateDayLoad==="function";
       if(isMaster)renderMasterStrip(selectedDate,orders);
       else{
-        stripStart=null;stripEnd=null;stripReady=false;stripTarget=null;
-        stripRenderedSelection=null;stripTiles.clear();stripOrdersRef=null;
-        stripDayData.clear();stripOrdersByDate.clear();
-        weekDays.replaceChildren();
+        clearStrip();
+        updateSource(orders);
       }
       ordersWeekDays.replaceChildren();
       for(const date of days){
         const day=parseDate(date);
-        const hasOrders=orders.some(o=>o.date===date&&o.status!=="Отменён");
+        const dayOrders=stripOrdersByDate.get(date)||[];
+        const hasOrders=dayOrders.some(order=>order.status!=="Отменён");
         if(!isMaster){
           const btn=make("button","day"+(date===selectedDate?" active":"")+
             (hasOrders?" has-orders":""));
           btn.type="button";btn.dataset.date=date;
-          if(deps.isUnified?.()&&typeof deps.estimateDayLoad==="function"){
-            const load=deps.estimateDayLoad(orders.filter(order=>order.date===date),date);
+          if(estimateLoad){
+            const load=deps.estimateDayLoad(dayOrders,date);
             if(load)btn.classList.add("workload-"+load.level);
           }
           btn.setAttribute("aria-label",day.toLocaleDateString("ru-RU"));
@@ -336,7 +350,7 @@
         deps.requestAnimationFrame(observeStripResize);
 
     }
-    return {renderCalendar,bindNavigation};
+    return {renderCalendar,bindNavigation,reset};
   }
   if(root){
     root.__rdCalendarUtils={localDate,parseDate,addDays,formatDate,weekDates,canPrefillSlot};

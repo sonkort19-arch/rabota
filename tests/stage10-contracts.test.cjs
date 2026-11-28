@@ -39,6 +39,31 @@ test("standalone AI page and server endpoint still exist",()=>{
   assert.match(read("ai.html"),/rabota_ai_confirm_order_v2/);
   assert.match(read("api/ai-chat.js"),/\/v1\/responses/);
 });
+test("the AI entry point has an acyclic local module dependency graph",()=>{
+  const visited=new Set();
+  function visit(file,importers){
+    assert.ok(!importers.includes(file),[...importers,file].join(" -> "));
+    if(visited.has(file))return;
+    visited.add(file);
+    const imports=read(file).matchAll(/\brequire\(["'](\.[^"']+)["']\)/g);
+    for(const [,target] of imports){
+      const resolved=path.posix.normalize(path.posix.join(path.posix.dirname(file),target));
+      visit(resolved,[...importers,file]);
+    }
+  }
+  visit("api/ai-chat.js",[]);
+  for(const file of ["server/ai-supabase.js","server/ai-snapshot.js","finance-model.js"])
+    assert.ok(visited.has(file),file);
+});
+test("the client, team and dashboard factories receive their state from the shell",()=>{
+  for(const name of ["clients","staff","dashboard"]){
+    const file="modules/"+name+".js";
+    const source=read(file);
+    assert.equal(scripts.filter(item=>item===file).length,1,file);
+    assert.doesNotMatch(source,/\b(?:localStorage|sessionStorage|fetch\s*\()/,file);
+    assert.doesNotMatch(source,/\bwindow\.__rd/,file);
+  }
+});
 test("one order form, calendar and master summary remain wired",()=>{
   assert.equal((html.match(/id="orderForm"/g)||[]).length,1);
   assert.equal((html.match(/id="masterTodaySummary"/g)||[]).length,1);

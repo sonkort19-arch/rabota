@@ -205,7 +205,7 @@ test("index references module before inline application and keeps adapters",()=>
  assert.ok(script);
  assert.ok(script.index<
    html.indexOf("const orderModel=window.__rdCreateOrdersModel"));
- for (const method of ["readOrder","serializeOrder","persistOrder","hasConflict","findTightBookings","orderHasFinancialHistory"])
+ for (const method of ["readOrder","persistOrder","hasConflict","findTightBookings","orderHasFinancialHistory"])
    assert.ok(html.includes("orderModel."+method+"("),method);
  const inline=html.split("<script>\n").at(-1).split("</script>")[0];
  assert.doesNotThrow(()=>new Function(inline));

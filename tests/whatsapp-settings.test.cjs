@@ -45,18 +45,21 @@ test("No claimed save when local storage throws",()=>{
  try{assert.throws(()=>wa.saveSettings(wa.defaults()),/Не удалось сохранить/);}
  finally{globalThis.localStorage=old;}
 });
-test("Owner and master both expose settings, master nav has five items",()=>{
+test("Owner and master provide the WhatsApp editor with their settings navigation",()=>{
  const master=repoFile("money-workspace.js");
  const owner=repoFile("redesign.js");
+ const settings=repoFile("whatsapp-settings.js");
  const index=repoFile("index.html");
  const style=repoFile("whatsapp-settings.css");
  assert.match(master,/\["settings","Настройки","settings"\]/);
  assert.match(master,/mwMasterSettings/);
- assert.match(master,/window\.__rdWhatsAppSettings\?\.mount\(settings,\{embedded:typeof window\.__rdSetScreenHeader==="function"\}\)/);
+ assert.match(master,/isActive:\(\)=>page==="settings"/);
+ assert.match(master,/window\.__rdWhatsAppSettings\?\.mount\(settings,\{header:settingsHeader\}\)/);
  assert.match(owner,/settings:"Настройки"/);
  assert.match(owner,/id="rdSettings"|sectionView\("rdSettings"/);
- assert.match(owner,/window\.__rdWhatsAppSettings\?\.mount\(settings,\{embedded:true\}\)/);
+ assert.match(owner,/window\.__rdWhatsAppSettings\?\.mount\(settings,\{header:\{\s*isActive:\(\)=>activePage==="settings"/);
+ assert.doesNotMatch(settings,/__rd(?:SetScreenHeader|ViewportScroll|CurrentPage)/);
  assert.match(style,/repeat\(5,minmax\(0,1fr\)\)/);
- assert.match(index,/whatsapp-settings\.js\?v=20261125-template-reset/);
+ assert.match(index,/whatsapp-settings\.js\?v=[\w-]+/);
  assert.match(index,/whatsapp-settings\.css\?v=20261124-wa-focus-v1/);
 });

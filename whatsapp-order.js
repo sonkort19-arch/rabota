@@ -3,20 +3,16 @@
  * No database or WhatsApp API writes. Raul's number is local to this device.
  */
 (function(root,factory){
-  const api=factory(root);
-  if(typeof module==="object" && module.exports)module.exports=api;
+  const commonJs=typeof module==="object"&&module.exports;
+  const normalizePhone=commonJs?require("./app-services.js").normalizeRussianPhone:root.__rdNormalizeRussianPhone;
+  const api=factory(root,normalizePhone);
+  if(commonJs)module.exports=api;
   if(root && root.document)root.__rdWhatsApp=api;
-})(typeof window!=="undefined"?window:globalThis,function(root){
+})(typeof window!=="undefined"?window:globalThis,function(root,normalizePhone){
   "use strict";
   const PHONE_KEY="rd-raul-whatsapp-phone-v1";
   const MOSCOW="Europe/Moscow";
   function clean(value){return String(value??"").trim().replace(/\s+/g," ");}
-  function normalizePhone(value){
-    let digits=String(value??"").replace(/\D/g,"");
-    if(digits.length===10)digits="7"+digits;
-    if(digits.length===11 && digits.startsWith("8"))digits="7"+digits.slice(1);
-    return /^7\d{10}$/.test(digits)?digits:null;
-  }
   function isRaul(order){
     return clean(order?.master).toLocaleLowerCase("ru")==="рауль";
   }

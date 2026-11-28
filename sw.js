@@ -37,7 +37,10 @@ function appDocument(url){
  return url.origin===origin&&(url.pathname==="/"||url.pathname==="/index.html");
 }
 function appAsset(url){
- return url.origin===origin&&/^\/[a-z0-9_-]+\.(?:js|css)$/i.test(url.pathname);
+ return url.origin===origin&&(
+  /^\/[a-z0-9_-]+\.(?:js|css)$/i.test(url.pathname)||
+  /^\/modules\/[a-z0-9_-]+\.js$/i.test(url.pathname)
+ );
 }
 function shellAssets(html){
  const references=[];
@@ -51,10 +54,11 @@ function shellAssets(html){
  }
  return [...new Set(references)];
 }
-function publicResponse(response){
- return response.status===200&&!response.redirected&&
+function publicCacheHeaders(response){
+ return !response.redirected&&
   !/(?:^|,)\s*(?:private|no-store)\b/i.test(response.headers.get("cache-control")||"");
 }
+function publicResponse(response){return response.status===200&&publicCacheHeaders(response);}
 function within(work,timeout){
  let timer;
  const limit=new Promise(resolve=>{timer=setTimeout(resolve,timeout);});
@@ -72,6 +76,17 @@ async function fetchWithDeadline(request,options,timeout,consume=false){
   if(consume&&publicResponse(response))await response.clone().arrayBuffer();
   return response;
  }finally{clearTimeout(timer);}
+}
+async function revalidateAsset(asset,current,signal){
+ const cached=current?await caches.match(asset,{cacheName:current}):null;
+ const etag=cached?.headers.get("etag");
+ // Release query parameters are manually maintained. An origin validator checks the bytes.
+ const headers=etag?.startsWith('"')?{"If-None-Match":etag}:undefined;
+ const response=await fetch(asset,{
+  credentials:"omit",cache:headers?"no-store":"no-cache",redirect:"error",headers,signal
+ });
+ if(response.status===304&&headers&&publicCacheHeaders(response))return cached;
+ return response;
 }
 async function buildSnapshot(response){
  if(!publicResponse(response)||!response.headers.get("content-type")?.includes("text/html"))return "other";
@@ -91,10 +106,7 @@ async function buildSnapshot(response){
    try{
     const results=await Promise.allSettled(assets.map(async asset=>{
      const url=new URL(asset);
-     const resource=await fetch(asset,{
-      credentials:"omit",cache:url.searchParams.has("v")?"force-cache":"no-cache",
-      redirect:"error",signal:controller.signal
-     });
+     const resource=await revalidateAsset(asset,current,controller.signal);
      const type=resource.headers.get("content-type")||"";
      if(!publicResponse(resource)||!(url.pathname.endsWith(".css")?type.includes("text/css"):
        /(?:java|ecma)script/i.test(type)))throw new Error("Unavailable shell asset: "+url.pathname);

@@ -254,14 +254,17 @@
     try{
       await ensureSession();
       if(!ownsAccess(version,account))return;
-      const res=await fetch(SUPABASE_URL+"/functions/v1/rabota-push",{
-        method:"POST",
-        headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY,Authorization:"Bearer "+session.access_token},
-        body:JSON.stringify({action:"test"})
-      });
-      const data=await res.json().catch(()=>({}));
+      const delivered=await sharedServices.withRequestDeadline(async signal=>{
+        const response=await fetch(SUPABASE_URL+"/functions/v1/rabota-push",{
+          method:"POST",signal,
+          headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY,Authorization:"Bearer "+session.access_token},
+          body:JSON.stringify({action:"test"})
+        });
+        const data=await response.json().catch(()=>null);
+        return response.ok&&data?.delivered;
+      },12000,"Сервис уведомлений не ответил. Проверьте телефон перед повторной отправкой.");
       if(!ownsAccess(version,account))return;
-      if(!res.ok||!data.delivered)throw new Error("Проверочное уведомление не доставлено.");
+      if(!delivered)throw new Error("Проверочное уведомление не доставлено.");
       feedback("Проверочное уведомление отправлено на телефон.");
     }catch(err){if(ownsAccess(version,account))feedback(friendlyError(err),true);}
     finally{if(ownsAccess(version,account))test.disabled=false;}

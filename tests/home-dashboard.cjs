@@ -2,7 +2,7 @@
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const vm=require("node:vm");
+const {createDashboardView}=require("../modules/dashboard.js");
 const {candidateSlots}=require("../quick-slots.js");
 const source=fs.readFileSync("redesign.js","utf8");
 const index=fs.readFileSync("index.html","utf8");
@@ -11,10 +11,11 @@ const styles=fs.readFileSync("ui-alignment-mobile.css","utf8");
 class Node {
  constructor(tag,cls="",value){
   this.tag=tag;this.className=cls;this.textContent=value??"";
-  this.children=[];this.handlers={};this.attributes={};this.dataset={};this.disabled=false;
-  this.classList={add:className=>{this.className+=" "+className;}};
+  this.children=[];this.handlers={};this.attributes={};this.dataset={};this.style={};this.disabled=false;
+  this.classList={add:(...names)=>{this.className+=" "+names.join(" ");}};
  }
- append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node);}}
+ append(...nodes){for(const node of nodes){node.parentNode=this;this.children.push(node);}}
+ replaceChildren(){for(const child of this.children)child.parentNode=null;this.children=[];}
  addEventListener(name,fn){this.handlers[name]=fn}
  setAttribute(name,value){this.attributes[name]=value}
  querySelector(selector){
@@ -22,41 +23,34 @@ class Node {
   return traverse(this).find(node=>hasClass(node,className)&&(!state||node.disabled));
  }
  replaceWith(node){
-  node.parent=this.parent;
-  this.parent.children[this.parent.children.indexOf(this)]=node;
+  node.parentNode=this.parentNode;
+  this.parentNode.children[this.parentNode.children.indexOf(this)]=node;
+  this.parentNode=null;
  }
 }
 const traverse=node=>[node,...node.children.flatMap(traverse)];
 const hasClass=(node,cls)=>node.className.split(" ").includes(cls);
-function pickerFor(masters,checkTime=(time,date,master)=>"available") {
+function renderDashboard({masters=[],checkTime=()=>"available",orders=[],role="owner",openAssignOrder=()=>false}={}){
  const calls=[];
- const window={
-  __rdQuickSlotsSnapshot:()=>({masters}),
-  __rdOrderAvailability:{checkTime},
-  __rdQuickSlots:{
-   core:{candidateSlots},
-   open(){calls.push({type:"all"})},
-   async book(slot){calls.push({type:"book",slot});return true}
-  }
- };
- const fragment=source.slice(source.indexOf("function homeSlotOptions(){"),source.indexOf("function drawHome(){"));
- assert.ok(fragment.startsWith("function homeSlotOptions(){"));
+ const stats=[];
  const home=new Node("section");
- home.dataset.date="2026-11-24";
- const context={window,Date,Intl,makeNode:(...params)=>new Node(...params),
-  boxText:(tag,txt,cls)=>new Node(tag,cls,txt),
-  smText:value=>String(value||"").trim(),
-  dateLong:date=>date,
-  todayMoscow:()=>home.dataset.date,ready:true,activePage:"home",$:()=>home};
- vm.createContext(context);
- vm.runInContext(fragment+";this.makeHomeSlotPicker=homeSlotPicker;this.refresh=refreshHomeSlots;",context);
- const picker=context.makeHomeSlotPicker();
- home.append(new Node("h1"),picker);
- return {picker,calls,home,refresh:context.refresh};
+ home.ownerDocument={createElement:tag=>new Node(tag),createElementNS:(_namespace,tag)=>new Node(tag)};
+ const view=createDashboardView({
+  root:home,makeNode:(...params)=>new Node(...params),uiIcon:name=>new Node("svg",name),
+  stats:(_root,items)=>stats.push(items),isActive:()=>true,getRole:()=>role,getOrders:()=>orders,
+  todayMoscow:()=>"2026-11-24",parseDate:date=>new Date(date+"T12:00:00"),dateLong:date=>date,
+  cash:amount=>amount+" ₽",normalizePhone:phone=>phone,customerAmount:order=>order.price??null,
+  getSlotSnapshot:()=>({masters}),findSlots:params=>candidateSlots({...params,checkTime}),
+  openSlots:()=>calls.push({type:"all"}),async bookSlot(slot){calls.push({type:"book",slot});return true},
+  openDashboardOrders:filter=>calls.push({type:"orders",filter}),openAssignOrder,
+  createOrder(){},openOrders(){},openCalendar(){},openAiChat(){}
+ });
+ view.draw();
+ return {picker:home.querySelector(".rd-home-slot-picker"),calls,home,view,stats};
 }
 
 test("dashboard shows three upcoming actionable slots without opening the booking modal",async()=>{
- const {picker,calls}=pickerFor(["Рауль"]);
+ const {picker,calls}=renderDashboard({masters:["Рауль"]});
  const rows=traverse(picker);
  const buttons=rows.filter(n=>hasClass(n,"rd-home-slot-choice"));
  assert.equal(buttons.length,3);
@@ -70,7 +64,7 @@ test("dashboard shows three upcoming actionable slots without opening the bookin
 });
 
 test("prioritizes Raul and never shows a slot rejected by calendar checks",()=>{
- const {picker}=pickerFor(["Другой","Рауль"],(t,d,m)=>m==="Рауль"&&t==="18:00"?"available":"busy");
+ const {picker}=renderDashboard({masters:["Другой","Рауль"],checkTime:(t,d,m)=>m==="Рауль"&&t==="18:00"?"available":"busy"});
  const slots=traverse(picker).filter(n=>hasClass(n,"rd-home-slot-choice"));
  assert.ok(slots.length>0);
  assert.ok(slots.every(n=>n.children[0].textContent==="18:00"));
@@ -78,18 +72,25 @@ test("prioritizes Raul and never shows a slot rejected by calendar checks",()=>{
 });
 
 test("no fictitious availability when no master exists",()=>{
- const {picker}=pickerFor([]);
+ const {picker}=renderDashboard();
  assert.equal(traverse(picker).filter(n=>hasClass(n,"rd-home-slot-choice")).length,0);
  assert.ok(traverse(picker).some(n=>n.className==="rd-home-slots-empty"));
 });
 
 test("action hierarchy puts paid-order summary below booking and action blocks",()=>{
- const home=source.slice(source.indexOf("function drawHome(){"),source.indexOf("function drawCalendar(){"));
- assert.ok(home.indexOf("homeSlotPicker()")<home.indexOf("root.append(metrics)"));
- assert.ok(home.indexOf("root.append(upcoming)")<home.indexOf("root.append(paidSummary)"));
- assert.ok(home.indexOf("root.append(actions)")<home.indexOf("root.append(paidSummary)"));
- assert.ok(home.includes("window.__rdOpenAssignOrder?.(first.id)"));
- assert.ok(home.includes("first.date?dateLong(first.date)"));
+ const assigned=[];
+ const {home,calls}=renderDashboard({orders:[{id:"needs-master",name:"Синтетический заказ",date:"2026-11-25",status:"Записан"}],
+  openAssignOrder:id=>{assigned.push(id);return false;}});
+ const childIndex=cls=>home.children.findIndex(child=>hasClass(child,cls));
+ assert.equal(childIndex("rd-home-slot-picker"),0);
+ assert.ok(childIndex("rd-home-metrics")>0);
+ assert.ok(childIndex("rd-home-upcoming")<childIndex("rd-home-paid-summary"));
+ assert.ok(childIndex("rd-home-actions")<childIndex("rd-home-paid-summary"));
+ const attention=home.querySelector(".rd-home-attention");
+ assert.ok(traverse(attention).some(node=>node.textContent.startsWith("2026-11-25")));
+ attention.querySelector(".rd-row").handlers.click();
+ assert.deepEqual(assigned,["needs-master"]);
+ assert.deepEqual(calls,[{type:"orders",filter:{filter:"unassigned"}}]);
  assert.ok(index.includes("window.__rdQuickSlotsSnapshot="));
  assert.ok(index.includes("window.__rdQuickSlotFill="));
  assert.ok(styles.includes("rd-home-slot-picker"));
@@ -98,15 +99,64 @@ test("action hierarchy puts paid-order summary below booking and action blocks",
 
 test("background recalculation leaves the homepage mounted and changes only affected slots",()=>{
  let state="available";
- const {home,picker,refresh}=pickerFor(["Рауль"],()=>state);
- const heading=home.children[0];
- refresh();
- assert.equal(home.children[1],picker);
+ const {home,picker,view}=renderDashboard({masters:["Рауль"],checkTime:()=>state});
+ const metrics=home.children[1];
+ view.refreshSlots();
+ assert.equal(home.children[0],picker);
  state="busy";
- refresh();
- assert.equal(home.children[0],heading);
- assert.notEqual(home.children[1],picker);
- assert.ok(home.children[1].querySelector(".rd-home-slots-empty"));
+ view.refreshSlots();
+ assert.equal(home.children[1],metrics);
+ assert.notEqual(home.children[0],picker);
+ assert.ok(home.children[0].querySelector(".rd-home-slots-empty"));
+});
+
+test("closed analytics reads no history; opening renders the chart once for the current snapshot",()=>{
+ let historyReads=0;
+ const orders=[
+  {id:"first",date:"2026-11-24",status:"Выполнен",paid:true,price:1234.56,phone:"123",get createdAt(){historyReads++;return "2026-11-24";}},
+  {id:"next",date:"2026-11-25",status:"Записан",master:"Рауль",phone:"123",createdAt:"2026-11-25"}
+ ];
+ const {home,view,stats}=renderDashboard({orders});
+ const first=home.querySelector(".rd-home-analytics");
+ assert.equal(first.open,false);
+ assert.equal(first.children.length,1);
+ assert.equal(historyReads,0);
+ assert.deepEqual(stats,[]);
+ assert.equal(home.querySelector(".rd-home-paid-total").textContent,"1234.56 ₽");
+ first.open=true;
+ first.handlers.toggle();
+ assert.ok(first.querySelector(".rd-chart-v2"));
+ assert.deepEqual(stats[0].map(value=>value.value),["1","1"]);
+ assert.ok(historyReads>0);
+ first.handlers.toggle();
+ assert.equal(stats.length,1);
+ view.draw();
+ const current=home.querySelector(".rd-home-analytics");
+ assert.equal(current.open,true);
+ assert.ok(current.querySelector(".rd-chart-v2"));
+ view.reset();
+ assert.deepEqual(home.children,[]);
+ assert.equal(home.dataset.date,undefined);
+ current.handlers.toggle();
+ view.draw();
+ assert.equal(home.querySelector(".rd-home-analytics").open,false);
+ assert.equal(home.querySelector(".rd-chart-v2"),undefined);
+});
+
+test("history keeps only the five latest orders and preserves the input order of ties",()=>{
+ const dates=[null,"2026-11-20","2026-11-25","2026-10-31","2026-11-25","2026-11-21","2026-11-25","2026-11-20"];
+ let historyReads=0;
+ const orders=dates.map((date,index)=>({id:String(index),name:"Заказ "+index,status:"Выполнен",
+  get createdAt(){historyReads++;return date;}}));
+ const {home}=renderDashboard({orders});
+ const details=home.querySelector(".rd-home-analytics");
+ details.open=true;
+ details.handlers.toggle();
+ const history=traverse(details).find(node=>hasClass(node,"rd-panel")&&
+  traverse(node).some(child=>child.textContent==="Последние заказы"));
+ assert.deepEqual(history.children.filter(child=>hasClass(child,"rd-row")).map(row=>row.children[0].children[0].textContent),
+  ["Заказ 2","Заказ 4","Заказ 6","Заказ 5","Заказ 1"]);
+ assert.equal(historyReads,dates.length);
 });
 
 test("fixed mobile navigation exposes additional sections through the More menu",()=>{

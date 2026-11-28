@@ -11,14 +11,14 @@ function testStorage(){
   const keys=new Map();
   return {getItem:key=>keys.get(key),setItem:(key,value)=>keys.set(key,value),removeItem:key=>keys.delete(key)};
 }
-function harness({orders=[],storage=testStorage(),request=async(path,method,data)=>
+function harness({orders=[],storage=testStorage(),getScope=()=>actor,request=async(path,method,data)=>
   [{...data,id:method==="PATCH"?new URL(path,"https://crm.test").searchParams.get("id").slice(3):data.id,created_by:actor}],
   reload=async()=>{}}={}){
   const calls=[];
   const model=createOrdersModel({
     statuses:["Записан","В работе","Выполнен","Отменён"],
     dbRequest:async(...args)=>{calls.push(args);return request(...args);},
-    reloadOrders:reload,getOrders:()=>orders,getCurrentUserId:()=>actor,
+    reloadOrders:reload,getOrders:()=>orders,getCurrentUserId:()=>actor,getScope,
     getFinanceOperations:()=>[],
     writeIntents:createWriteIntents("test-order",{getStorage:()=>storage,crypto:webcrypto}),
     refundIntents:createWriteIntents("test-refund",{getStorage:()=>storage,crypto:webcrypto})
@@ -371,4 +371,34 @@ test("retry after the write never arrived reuses its UUID, and another actor can
   }});
   await assert.rejects(collision.model.persistOrder(fresh),/уже сохранён или изменился/);
   assert.deepEqual(collision.calls.map(call=>call[1]),["POST","GET"]);
+});
+
+
+test("legacy import stops when the active account changes during a write",async()=>{
+  let scope=1,complete;
+  const {model,calls}=harness({getScope:()=>scope,request:()=>new Promise(resolve=>{complete=resolve;})});
+  const pending=model.importUnpaidLegacyOrders([{...sample,id:"first"},{...sample,id:"second"}]);
+  assert.equal(calls.length,1);
+  scope++;
+  complete([{id:"saved",legacy_id:"rabota-local-first"}]);
+  assert.deepEqual(await pending,{imported:0,skipped:0,paidSkipped:0,interrupted:true});
+  assert.equal(calls.length,1);
+});
+
+test("legacy import skips paid and repeated records and counts only acknowledged writes",async()=>{
+  const {model,calls}=harness({
+    orders:[{legacyId:"rabota-local-known"}],
+    request:async(_path,_method,row)=>row.legacy_id==="rabota-local-uncertain"
+      ?[]:[{id:"db-row",legacy_id:row.legacy_id}]
+  });
+  const records=[
+    {...sample,id:"paid",paid:true},{...sample,id:"known"},{...sample,id:"new"},
+    {...sample,id:"new"},{...sample,id:"uncertain"}
+  ];
+  assert.deepEqual(await model.importUnpaidLegacyOrders(records),{
+    imported:1,skipped:4,paidSkipped:1,interrupted:false
+  });
+  assert.deepEqual(calls.map(call=>call[2].legacy_id),["rabota-local-new","rabota-local-uncertain"]);
+  assert.equal(records.length,5);
+  assert.equal(records[0].paid,true);
 });

@@ -10,7 +10,11 @@ function between(begin,end){
   return html.slice(a,b);
 }
 test("Client WhatsApp draft module is loaded by CRM",()=>{
-  assert.match(html,/<script src="\/whatsapp-client\.js\?v=20261125-reschedule" defer><\/script>/);
+  assert.match(html,/<script src="\/whatsapp-client\.js\?v=[^"]+" defer><\/script>/);
+  assert.ok(html.indexOf('src="/app-services.js')<html.indexOf('src="/whatsapp-client.js'));
+  const demo=fs.readFileSync(require("node:path").join(__dirname,"..","whatsapp-client-test.html"),"utf8");
+  assert.ok(demo.indexOf('src="./app-services.js')>=0);
+  assert.ok(demo.indexOf('src="./app-services.js')<demo.indexOf('src="./whatsapp-client.js'));
 });
 test("New order draft only opens after successful database save and not for edits",()=>{
   const block=between('form.addEventListener("submit",async event => {','function updateImportButton()');

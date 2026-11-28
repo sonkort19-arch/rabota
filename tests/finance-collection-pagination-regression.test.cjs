@@ -55,3 +55,31 @@ test("ledger deduplication uses operation identity across separate pages",async(
   assert.deepEqual(calls.map(([path])=>Number(/offset=(\d+)/.exec(path)[1])),[0,1000]);
   assert.ok(calls.every(([,method])=>method==="GET"));
 });
+
+test("cashbook rejects an over-limit snapshot instead of publishing partial totals",async()=>{
+  let hasMore=true;
+  const {model,calls}=fixture(async path=>{
+    assert.match(path,/^rabota_cashbook_entries\?/);
+    const params=new URL(path,"https://cashbook.invalid/").searchParams;
+    const offset=Number(params.get("offset")),limit=Number(params.get("limit"));
+    if(offset===100000)return hasMore?[{id:"synthetic-100000"}]:[];
+    return Array.from({length:limit},(_,i)=>({id:"synthetic-"+(offset+i)}));
+  });
+  await assert.rejects(model.readCashbook({isCurrent:()=>true}),/превышает лимит загрузки/);
+  assert.match(calls.at(-1)[0],/limit=1&offset=100000$/);
+  assert.equal(calls.length,101);
+  hasMore=false;
+  const complete=await model.readCashbook({isCurrent:()=>true});
+  assert.equal(complete.length,100000);
+  assert.equal(complete.at(-1).id,"synthetic-99999");
+});
+
+test("cashbook drops an invalidated read and rejects a malformed receipt row",async()=>{
+  let current=true;
+  const {model,calls}=fixture(async()=>{current=false;return [{id:null}];});
+  assert.equal(await model.readCashbook({isCurrent:()=>current}),null);
+  assert.equal(calls.length,1);
+  await model.readCashbook({isCurrent:()=>current});
+  assert.equal(calls.length,1,"an already invalidated read does not request data");
+  await assert.rejects(model.readCashbook({isCurrent:()=>true}),/неверную запись кассы/);
+});

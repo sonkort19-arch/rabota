@@ -262,7 +262,7 @@
   </style>
   <link rel="stylesheet" href="/redesign.css?v=20261113-clean-v3">
   <link rel="stylesheet" href="/light-theme.css?v=20261113-clean-v3">
-  <link rel="stylesheet" href="/polished-v2.css?v=20261113-clean-v3">
+  <link rel="stylesheet" href="/polished-v2.css?v=20261128-ui-tokens">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
   <link rel="stylesheet" href="/mobile-order-form.css?v=20261125-travel">
@@ -406,7 +406,7 @@
   <link rel="stylesheet" href="/expenses.css?v=20261125-write-integrity">
   <link rel="stylesheet" href="/growth.css?v=20261125-reconcile">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261125-order-pages">
-  <link rel="stylesheet" href="/app-shell.css?v=20261126-ios">
+  <link rel="stylesheet" href="/app-shell.css?v=20261128-ui-tokens">
   <script src="/app-viewport.js?v=20261126-ios" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -851,14 +851,15 @@
 
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261124-stable-reads"></script>
-  <script src="/order-model.js?v=20261125-travel"></script>
+  <script src="/order-model.js?v=20261128-import"></script>
   <script src="/calendar-load.js?v=20261117-completed-v1"></script>
-   <script src="/calendar-model.js?v=20261124-unified-v1"></script>
-  <script src="/finance-model.js?v=20261125-travel"></script>
+   <script src="/calendar-model.js?v=20261128-date-index"></script>
+  <script src="/finance-model.js?v=20261128-paging"></script>
   <script src="/master-ui.js?v=20261125-travel"></script>
   <script src="/lead-ai-bridge.js?v=20261125-agreed-price"></script>
-  <script src="/app-services.js?v=20261126-ios-auth"></script>
+  <script src="/app-services.js?v=20261128-contacts"></script>
   <script src="/order-reschedule.js?v=20261125-reschedule"></script>
+  <script src="/modules/staff.js?v=20261128-staff"></script>
   <script>
 
     "use strict";
@@ -906,7 +907,6 @@
     let currentUser = null;
     let currentRole = null;
     let currentMasterName = "";
-    let activeMasterNames = null;
     // Raul may register new bookings for himself, but may not edit existing jobs.
     function raulCanCreateOrder() {
       return currentRole==="master" && String(currentMasterName||"").trim().toLocaleLowerCase("ru")==="рауль";
@@ -1047,7 +1047,8 @@
       if(ordersLoaded)window.__rdOrdersRevision=(window.__rdOrdersRevision||0)+1;
       currentUser=null;currentRole=null;currentMasterName="";cloudOrders=[];ordersLoaded=false;
       backgroundSync=null;backgroundSyncAt=0;
-      resetStaffData();
+      staffModule.reset();
+      calendarModule.reset();
       window.__rdOrderSync?.reset();
       window.__rdOrdersWorkspace?.resetForAccount?.();
       currentTab="calendar";orderListDateFilter="";orderHistoryDateFilter="";
@@ -1161,7 +1162,6 @@
       focusModal:window.__rdFocusModal,writeIntents:window.__rdCreateWriteIntents("order-reschedule")
     });
     function readOrder(row) {return orderModel.readOrder(row);}
-    function serializeOrder(order) {return orderModel.serializeOrder(order);}
     function friendlyError(error){return sharedServices.friendlyError(error);}
     function reportSync(error, source="orders") {
       const node=document.getElementById("syncStatus");
@@ -2374,35 +2374,24 @@
       } catch(e) {btn.hidden=true;}
     }
     document.getElementById("importBtn").addEventListener("click",async () => {
+      const btn=document.getElementById("importBtn");
+      if(btn.disabled||!["owner","manager"].includes(currentRole))return;
       let old=[];
-      try {old=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");}catch(e){}
+      try {old=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");}catch(error){}
       if(!Array.isArray(old)||!old.length)return;
       if(!confirm("Перенести "+old.length+" заказ(ов) с этого устройства в общую базу?"))return;
-      const btn=document.getElementById("importBtn");
+      const generation=accessGeneration;
       btn.disabled=true;
-      let success=0,skipped=0,paidSkipped=0;
-      const existingIds=new Set(getOrders().map(o=>o.legacyId).filter(Boolean));
-      for(let i=0;i<old.length;i++) {
-        const order=old[i];
-        if(!order||!String(order.name||"").trim()){skipped++;continue;}
-        if(order.paid){skipped++;paidSkipped++;continue;}
-        const legacyId="rabota-local-"+String(order.id ?? i);
-        if(existingIds.has(legacyId)){skipped++;continue;}
-        const record=serializeOrder({...order,legacyId,
-          radiators:order.radiators??"",floorLoops:order.floorLoops??"",
-          completedAt:order.status==="Выполнен"?order.completedAt||order.createdAt||new Date().toISOString():null});
-        try {
-          await dbRequest("rabota_orders","POST",record);
-          existingIds.add(legacyId);success++;
-        } catch(e) {skipped++;}
-      }
-      try {await reloadOrders();}catch(e){alert(friendlyError(e));}
-      btn.disabled=false;
-      alert("Перенесено: "+success+". Пропущено: "+skipped+"."+
-        (paidSkipped?" Оплаченные записи сохранены на устройстве для отдельной сверки.":""));
+      try{
+        const result=await orderModel.importUnpaidLegacyOrders(old);
+        if(result.interrupted||generation!==accessGeneration)return;
+        try {await reloadOrders();}
+        catch(error){if(generation===accessGeneration)alert(friendlyError(error));}
+        if(generation===accessGeneration)
+          alert("Перенесено: "+result.imported+". Пропущено: "+result.skipped+"."+
+            (result.paidSkipped?" Оплаченные записи сохранены на устройстве для отдельной сверки.":""));
+      }finally{btn.disabled=false;}
     });
-
-
 
     // The finance reader and the payroll RPC share one account-scoped snapshot.
     const financeModel=window.__rdCreateFinanceModel({
@@ -2537,114 +2526,15 @@
     }
     window.__rdOpenFinanceView=openFinanceView;
 
-    let teamSnapshot=null,teamRead=null,teamRendered=null,teamUpdatedAt=0;
-    function resetStaffData(){
-      teamSnapshot=null;teamRead=null;teamRendered=null;teamUpdatedAt=0;activeMasterNames=null;
-      document.getElementById("teamRequests").replaceChildren();
-      document.getElementById("teamMembers").replaceChildren();
-      setTeamStatus("");
-    }
-    function setTeamStatus(message){
-      const node=document.getElementById("teamStatus");
-      node.textContent=message;
-      node.hidden=!message;
-    }
-    function renderTeam(rows){
-      if(teamRendered===rows||window.__rdCurrentPage!=="settings")return;
-      teamRendered=rows;
-      const requests=document.getElementById("teamRequests");
-      const active=document.getElementById("teamMembers");
-      const focused=requests.contains(document.activeElement)?document.activeElement:null;
-      const previous=new Map([...requests.querySelectorAll("[data-member-id]")].map(row=>[row.dataset.memberId,row]));
-      requests.replaceChildren();active.replaceChildren();
-      const pending=rows.filter(m=>!m.active);
-      requests.append(make("div","team-title","Запросы на доступ: "+pending.length));
-      if(!pending.length) requests.append(make("div","team-empty","Новых запросов нет"));
-      pending.forEach(member=>{
-        const existing=previous.get(member.user_id);
-        if(existing){
-          existing.firstElementChild.textContent=member.email||"Аккаунт "+member.user_id;
-          requests.append(existing);
-          return;
-        }
-        const wrap=make("div","team-item");
-        wrap.dataset.memberId=member.user_id;
-        wrap.append(make("div","muted",member.email||"Аккаунт "+member.user_id));
-        const name=make("input","team-name");
-        name.type="text";name.maxLength=100;
-        name.placeholder="Имя мастера";
-        name.setAttribute("aria-label","Имя мастера для "+(member.email||member.user_id));
-        const btn=make("button","primary team-approve","Подтвердить мастера");
-        btn.type="button";
-        btn.addEventListener("click",async()=>{
-          if(btn.disabled)return;
-          const masterName=name.value.trim();
-          if(!masterName){alert("Введите имя мастера.");name.focus();return;}
-          if(!confirm("Открыть доступ для "+(member.email||member.user_id)+" как мастеру «"+masterName+"»?")) return;
-          btn.disabled=true;
-          try{
-            await dbRequest("rpc/rabota_approve_master","POST",{p_user_id:member.user_id,p_master_name:masterName});
-          }catch(error){alert(friendlyError(error));btn.disabled=false;return;}
-          setTeamStatus("Доступ подтверждён. Обновляем список…");
-          try {await loadTeam({afterWrite:true});await reloadOrders();}
-          catch(error){setTeamStatus("Доступ подтверждён. Не удалось обновить данные.");}
-        });
-        wrap.append(name,btn);requests.append(wrap);
-      });
-      const workers=rows.filter(m=>m.active&&m.role==="master");
-      active.append(make("div","team-title","Подключённые мастера: "+workers.length));
-      workers.forEach(member=>{
-        const wrap=make("div","team-item");
-        wrap.append(make("strong","",member.master_name||"Мастер"));
-        wrap.append(make("div","muted",member.email||member.user_id));
-        active.append(wrap);
-      });
-      if(focused?.isConnected)focused.focus({preventScroll:true});
-    }
-    function loadTeam({force=false,afterWrite=false}={}){
-      if(currentRole!=="owner")return Promise.resolve([]);
-      if(teamSnapshot)renderTeam(teamSnapshot);
-      if(teamRead&&!afterWrite)return teamRead;
-      if(!force&&!afterWrite&&teamSnapshot&&Date.now()-teamUpdatedAt<30000)
-        return Promise.resolve(teamSnapshot);
-      if(afterWrite)teamUpdatedAt=0;
-      if(!teamSnapshot)setTeamStatus("Загружаем сотрудников…");
-      const generation=accessGeneration;
-      const pending=(async()=>{
-        const rows=[];
-        for(let offset=0;;offset+=200){
-          const page=await dbRequest("rabota_members?select=user_id,email,role,active,master_name&order=created_at.desc,user_id.asc&limit=200&offset="+offset,"GET");
-          if(generation!==accessGeneration)return [];
-          if(pending!==teamRead)return teamRead||teamSnapshot||[];
-          if(!Array.isArray(page))throw Error("Не удалось загрузить сотрудников.");
-          rows.push(...page);
-          if(page.length<200)break;
-        }
-        teamUpdatedAt=Date.now();
-        if(JSON.stringify(rows)!==JSON.stringify(teamSnapshot))teamSnapshot=rows;
-        renderTeam(teamSnapshot);
-        setTeamStatus("");
-        const names=teamSnapshot.filter(member=>member.active&&member.role==="master")
-          .map(member=>String(member.master_name||"").trim()).filter(Boolean);
-        if(JSON.stringify(names)!==JSON.stringify(activeMasterNames)){
-          activeMasterNames=names;
-          window.__rdQuickSlotsRefresh?.();
-        }
-        return teamSnapshot;
-      })().catch(error=>{
-        if(teamRead===pending&&generation===accessGeneration)
-          setTeamStatus(teamSnapshot?"Список сотрудников может быть устаревшим. Нажмите «Обновить».":"Не удалось загрузить сотрудников. Нажмите «Обновить».");
-        throw error;
-      }).finally(()=>{
-        if(teamRead===pending)teamRead=null;
-      });
-      teamRead=pending;
-      return pending;
-    }
-    window.__rdLoadTeam=()=>loadTeam().catch(error=>console.warn("Team refresh",error));
-    document.getElementById("refreshTeam").addEventListener("click",async()=>{
-      try{await loadTeam({force:true});}catch(error){console.warn("Team refresh",error);}
+    const staffModule=window.__rdCreateStaffModule({
+      elements:{requests:document.getElementById("teamRequests"),members:document.getElementById("teamMembers"),
+        status:document.getElementById("teamStatus"),refresh:document.getElementById("refreshTeam")},
+      make,dbRequest,getRole:()=>currentRole,getScope:()=>accessGeneration,getPage:()=>window.__rdCurrentPage,
+      getActiveElement:()=>document.activeElement,reloadOrders,friendlyError,
+      confirm:message=>confirm(message),alert:message=>alert(message),
+      onMastersChange:()=>window.__rdQuickSlotsRefresh?.(),onError:error=>console.warn("Team refresh",error)
     });
+    window.__rdLoadTeam=()=>staffModule.loadTeam().catch(error=>console.warn("Team refresh",error));
     document.getElementById("requestAccess").addEventListener("click",async()=>{
       const btn=document.getElementById("requestAccess");
       btn.disabled=true;accessMessage.textContent="";
@@ -2673,8 +2563,8 @@
     // Selection only pre-fills an unsaved order. No direct database write.
     window.__rdQuickSlotsSnapshot=()=>{
       if(!["owner","manager"].includes(currentRole))return {masters:[]};
-      const masters=currentRole==="owner"&&Array.isArray(activeMasterNames)
-        ?activeMasterNames:getOrders().map(o=>o.master);
+      const staff=currentRole==="owner"?staffModule.getActiveMasterNames():null;
+      const masters=staff??getOrders().map(o=>o.master);
       return {masters:window.__rdQuickSlots?.core.normalizeMasterNames(masters)??[]};
     };
     window.__rdQuickSlotsRead=async()=>{
@@ -2684,7 +2574,7 @@
       await loadOrderData();
       // Owners can read active staff with current RLS. Managers cannot: do not
       // bypass their permissions, infer active staff from visible booking names.
-      if(generation===accessGeneration&&currentRole==="owner")await loadTeam({force:true});
+      if(generation===accessGeneration&&currentRole==="owner")await staffModule.loadTeam({force:true});
       if(generation!==accessGeneration)throw new Error("Сеанс изменился. Повторите проверку.");
       return window.__rdQuickSlotsSnapshot();
     };
@@ -2859,19 +2749,8 @@
     // Role-aware adapters: the database RPC/RLS remains the final authority.
     // Keep credentials inside dbRequest; UI modules never read localStorage tokens.
     const financePreview=/^rabota-(?:git-[a-z0-9-]+-|[a-z0-9]{7,}-)sonkort19-6069s-projects\.vercel\.app$/i.test(location.hostname);
-    async function readCashbook({isCurrent}){
-      const rows=new Map();
-      for(let offset=0;offset<100000;offset+=1000){
-        const page=await dbRequest("rabota_cashbook_entries?select=*&order=created_at.desc,id.desc&limit=1000&offset="+offset,"GET");
-        if(!isCurrent())return null;
-        if(!Array.isArray(page))throw Error("Не удалось загрузить движения денег.");
-        for(const row of page)rows.set(String(row.id),row);
-        if(page.length<1000)break;
-      }
-      return [...rows.values()];
-    }
     const cashbookReader=window.__rdCreateFinanceReader({
-      load:readCashbook,
+      load:financeModel.readCashbook,
       equal:(previous,next)=>JSON.stringify(previous)===JSON.stringify(next),
       onUpdate:()=>{
         window.__rdMoneyUpdated?.();
@@ -3264,22 +3143,24 @@
   <script src="/order-availability.js?v=20261125-midnight" defer></script>
   <script src="/master-quick-order.js?v=20261117-mock-v1" defer></script>
   <script src="/quick-slots.js?v=20261125-reschedule" defer></script>
-  <script src="/whatsapp-order.js?v=20261125-travel" defer></script>
-  <script src="/whatsapp-client.js?v=20261125-reschedule" defer></script>
-  <script src="/whatsapp-settings.js?v=20261125-template-reset" defer></script>
+  <script src="/whatsapp-order.js?v=20261128-contacts" defer></script>
+  <script src="/whatsapp-client.js?v=20261128-contacts" defer></script>
+  <script src="/whatsapp-settings.js?v=20261128-settings-header" defer></script>
   <script src="/profit-report.js?v=20261127-profit-audit" defer></script>
   <script src="/order-field-report-model.js?v=20261126-sources" defer></script>
   <script src="/order-field-report.js?v=20261126-sources" defer></script>
   <script src="/expenses.js?v=20261125-durable-intent" defer></script>
   <script src="/growth.js?v=20261125-reconcile" defer></script>
-  <script src="/redesign.js?v=20261127-profit-audit" defer></script>
-  <script src="/master-notifications.js?v=20261126-pwa" defer></script>
+  <script src="/modules/clients.js?v=20261128-clients" defer></script>
+  <script src="/modules/dashboard.js?v=20261128-dashboard-latest" defer></script>
+  <script src="/redesign.js?v=20261128-settings-header" defer></script>
+  <script src="/master-notifications.js?v=20261128-deadline" defer></script>
   <script src="/orders-list.js?v=20261126-sources" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
   <script src="/lead-assistant.js?v=20261125-confirmed-price" defer></script>
   <script src="/orders-workspace.js?v=20261126-sources" defer></script>
   <script src="/app-start.js?v=20261126-ios" defer></script>
   <script src="/finance-payroll.js?v=20261125-travel" defer></script>
-  <script src="/money-workspace.js?v=20261127-profit" defer></script>
+  <script src="/money-workspace.js?v=20261128-settings-header" defer></script>
 </body>
 </html>

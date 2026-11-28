@@ -132,6 +132,25 @@ test("owner calendar keeps its original date classes and labels",()=>{
   assert.doesNotMatch(day.attrs["aria-label"],/Загрузка|загрузка/);
 });
 
+test("unchanged orders keep the week date index, invalidated by the snapshot or revision",()=>{
+  let dateReads=0;
+  const orders=Array.from({length:1000},()=>({
+    get date(){dateReads++;return "2026-11-20";},
+    status:"Записан"
+  }));
+  const app=build({orders});
+  app.module.renderCalendar();
+  assert.equal(dateReads,1000);
+  app.module.renderCalendar();
+  assert.equal(dateReads,1000);
+  app.setOrders(orders);
+  app.module.renderCalendar();
+  assert.equal(dateReads,2000);
+  app.setOrders([]);
+  app.module.renderCalendar();
+  assert.equal(dateReads,2000);
+});
+
 test("owner changing day updates date and redraws once",()=>{
   const app=build();app.module.renderCalendar();
   app.elements.weekDays.children[1].fire("click");
@@ -189,13 +208,13 @@ test("quick-slot validation rejects invalid roles, times, and unavailable slots"
 });
 test("app loads calendar before use while preserving availability scripts",()=>{
   const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
-  assert.match(html,/src="\/calendar-model\.js\?v=20261124-unified-v1"/);
+  assert.match(html,/src="\/calendar-model\.js\?v=20261128-date-index"/);
   assert.match(html,/src="\/order-availability\.js(?:\?[^"]*)?"/);
   assert.match(html,/src="\/quick-slots\.js\?v=[^"]+"/);
   assert.match(html,/calendarModule\.renderCalendar\(\)/);
   assert.match(html,/calendarModule\.bindNavigation\(\)/);
   assert.match(html,/__rdCalendarUtils\.canPrefillSlot/);
-  assert.ok(html.indexOf('src="/calendar-model.js?v=20261124-unified-v1"')<
+  assert.ok(html.indexOf('src="/calendar-model.js?v=20261128-date-index"')<
     html.indexOf("const calendarModule=window.__rdCreateCalendarModule"));
   const inline=html.split("<script>\n").at(-1).split("</script>")[0];
   assert.doesNotThrow(()=>new Function(inline));
