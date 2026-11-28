@@ -13,6 +13,7 @@ on:
       - 'modules/**'
       - 'server/**'
       - 'api/**'
+      - 'supabase/functions/**'
       - 'tests/**'
       - 'sql/**'
       - 'scripts/**'
@@ -43,6 +44,20 @@ jobs:
             -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo node:22-bookworm-slim \
             bash scripts/test-crm.sh unit
           node scripts/release-go-no-go.cjs --status
+      - name: Check the Deno push worker and simulate encrypted delivery
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund \
+            --cache "$RUNNER_TEMP/rabota-deno-npm-cache" \
+            --prefix "$RUNNER_TEMP/rabota-deno" @deno/linux-x64-glibc@2.9.6
+          deno="$RUNNER_TEMP/rabota-deno/node_modules/@deno/linux-x64-glibc/deno"
+          export DENO_DIR="$RUNNER_TEMP/rabota-deno-cache"
+          worker=supabase/functions/rabota-push
+          transport=tests/push-worker-transport.ts
+          "$deno" cache --no-lock "$worker/index.ts" "$transport"
+          "$deno" check --no-lock --cached-only "$worker/index.ts" "$transport"
+          "$deno" lint "$worker/index.ts" "$worker/handler.mjs" "$transport"
+          env -i DENO_DIR="$DENO_DIR" "$deno" run --no-lock --cached-only \
+            --deny-net --allow-env "$transport"
 
   browser:
     runs-on: ubuntu-24.04
