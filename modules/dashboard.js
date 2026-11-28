@@ -313,6 +313,21 @@
    });
    root.append(details);
   }
+  function latestOrders(orders){
+   const latest=[];
+   for(const order of orders){
+    const createdAt=String(order.createdAt||"");
+    // Keep the input order for equal timestamps, as the original stable sort did.
+    const earlier=latest.findIndex(item=>createdAt.localeCompare(item.createdAt)>0);
+    if(earlier===-1){
+     if(latest.length<5)latest.push({order,createdAt});
+    }else{
+     latest.splice(earlier,0,{order,createdAt});
+     if(latest.length>5)latest.pop();
+    }
+   }
+   return latest.map(item=>item.order);
+  }
   function drawAnalytics(details,allOrders,thisMonth,today,month,role){
    const customers=new Set(thisMonth.map(o=>normalizePhone(o.phone)||String(o.name||"").toLocaleLowerCase("ru")).filter(Boolean));
    const completed=thisMonth.filter(o=>o.status==="Выполнен");
@@ -335,7 +350,7 @@
    drawChart(chart,series,month);
    analytics.append(chart);
    const latest=panel("orders","Последние заказы");
-   const recent=[...allOrders].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).slice(0,5);
+   const recent=latestOrders(allOrders);
    if(!recent.length)latest.append(boxText("div","Заказов пока нет","rd-empty"));
    recent.forEach(o=>{
     const amount=customerAmount(o);

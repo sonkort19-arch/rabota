@@ -143,6 +143,22 @@ test("closed analytics reads no history; opening renders the chart once for the 
  assert.equal(home.querySelector(".rd-chart-v2"),undefined);
 });
 
+test("history keeps only the five latest orders and preserves the input order of ties",()=>{
+ const dates=[null,"2026-11-20","2026-11-25","2026-10-31","2026-11-25","2026-11-21","2026-11-25","2026-11-20"];
+ let historyReads=0;
+ const orders=dates.map((date,index)=>({id:String(index),name:"Заказ "+index,status:"Выполнен",
+  get createdAt(){historyReads++;return date;}}));
+ const {home}=renderDashboard({orders});
+ const details=home.querySelector(".rd-home-analytics");
+ details.open=true;
+ details.handlers.toggle();
+ const history=traverse(details).find(node=>hasClass(node,"rd-panel")&&
+  traverse(node).some(child=>child.textContent==="Последние заказы"));
+ assert.deepEqual(history.children.filter(child=>hasClass(child,"rd-row")).map(row=>row.children[0].children[0].textContent),
+  ["Заказ 2","Заказ 4","Заказ 6","Заказ 5","Заказ 1"]);
+ assert.equal(historyReads,dates.length);
+});
+
 test("fixed mobile navigation exposes additional sections through the More menu",()=>{
  assert.ok(source.includes('mobile.append(navMore);'));
  assert.ok(source.includes('navMore.setAttribute("aria-controls","rdMobileMoreSheet");'));
