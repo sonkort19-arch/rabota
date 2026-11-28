@@ -5,6 +5,7 @@
 const fs=require("node:fs");
 const path=require("node:path");
 const assert=require("node:assert/strict");
+const {withRequestDeadline}=require("../app-services.js");
 const src=fs.readFileSync(path.join(__dirname,"..","master-notifications.js"),"utf8");
 const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
 assert.doesNotThrow(()=>new Function(src));
@@ -68,6 +69,8 @@ async function run(){
   const navigator={userAgent:"iPhone",standalone:true,serviceWorker:{getRegistration:async()=>reg,register:async()=>reg,ready:Promise.resolve(reg)}};
   const window={isSecureContext:true,matchMedia:()=>({matches:true}),PushManager:function(){},Notification:function(){}};
   let notificationReads=0,pauseNextRead=null;
+  const pushRequests=[];
+  let pushResponse=()=>new Promise(()=>{});
   const dbRequest=async(request,method)=>{
     if(request.includes("rabota_order_notifications")&&method==="GET"){
       notificationReads++;
@@ -97,7 +100,18 @@ async function run(){
     formatDate:value=>value,friendlyError:err=>String(err.message||err),
     Notification:{permission:"granted",requestPermission:async()=> "granted"},
     ensureSession:async()=>{},SUPABASE_URL:"https://test.invalid",SUPABASE_KEY:"public",PUSH_PUBLIC_KEY:"dGVzdA",
-    session:{access_token:"synthetic"},fetch:async()=>({ok:true,json:async()=>({delivered:true})}),
+    session:{access_token:"synthetic"},fetch:async(url,options)=>{
+      assert.equal(url,"https://test.invalid/functions/v1/rabota-push");
+      assert.equal(options.method,"POST");
+      assert.equal(options.headers.Authorization,"Bearer synthetic");
+      assert.deepEqual(JSON.parse(options.body),{action:"test"});
+      pushRequests.push(options.signal);
+      return pushResponse();
+    },
+    sharedServices:{withRequestDeadline(work,ms,message){
+      assert.equal(ms,12000);
+      return withRequestDeadline(work,20,message);
+    }},
     atob:base64=>Buffer.from(base64,"base64").toString("binary"),Uint8Array
   };
   const setAccess=new Function(...Object.keys(vars),src+"\nreturn (role,id)=>{currentRole=role;currentUser=id?{id}:null;};")(...Object.values(vars));
@@ -153,6 +167,15 @@ async function run(){
   assert.equal(subscriptionActive,true);
   assert.equal(serverActive,true);
   assert.equal(els.pushToggle.checked,true);
+  await els.testPushBtn.fire("click");
+  assert.match(els.pushStatus.textContent,/Сервис уведомлений не ответил/);
+  assert.equal(els.testPushBtn.disabled,false);
+  assert.equal(pushRequests.length,1);
+  assert.equal(pushRequests[0].aborted,true);
+  pushResponse=()=>Response.json({delivered:true});
+  await els.testPushBtn.fire("click");
+  assert.match(els.pushStatus.textContent,/отправлено на телефон/);
+  assert.equal(pushRequests.length,2);
   const oldAccount=deferred();pauseNextRead=oldAccount;
   const previousRead=window.__rdRefreshMasterNotices();
   const expectedReads=notificationReads;
@@ -166,11 +189,13 @@ async function run(){
     assert.equal(els.pushUnreadCount.textContent,"");
     await window.__rdDisableMasterPush();
     await markRead.fire("click");
+    await els.testPushBtn.fire("click");
     assert.equal(reads,1);assert.equal(deletes,1);
     await els.closePushPopover.fire("click");
   }
   oldAccount.resolve();await previousRead;
   assert.equal(notificationReads,expectedReads,"Other roles never call master notification endpoints");
+  assert.equal(pushRequests.length,2,"Other roles never request a test notification");
   assert.equal(els.pushUnreadCount.hidden,true,"A stale master response cannot restore old data");
   console.log("Header bell, role scopes, unread races and push switch: PASS");
 }
