@@ -92,7 +92,7 @@ test("Quick selection fills unsaved order and refreshes before display/selection
   const redesign=fs.readFileSync(path.join(__dirname,"../redesign.js"),"utf8");
   const read=html.slice(html.indexOf("window.__rdQuickSlotsRead=async"),html.indexOf("window.__rdQuickSlotFill="));
   assert.ok(read.includes("await loadOrderData();"));
-  assert.ok(read.includes("await loadTeam({force:true})"));
+  assert.ok(read.includes("await staffModule.loadTeam({force:true})"));
   assert.ok(!read.includes("reloadOrders"));
   assert.ok(html.includes("window.__rdQuickSlotFill="));
   assert.ok(html.includes("window.__rdCalendarUtils.canPrefillSlot("));

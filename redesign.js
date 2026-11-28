@@ -1,5 +1,5 @@
 
-/* Presentation-only upgrade. All auth, orders, finances and mutations stay in index.html. */
+/* Presentation-only upgrade. Navigation and presentation for the main CRM shell. */
 "use strict";
 (()=>{
 const app=document.getElementById("appScreen");
@@ -66,8 +66,9 @@ function uiIcon(name,extra=""){
  if(extra)svg.classList.add(extra);
  svg.innerHTML=iconPaths[name]||iconPaths.orders;return svg;
 }
-let activePage="home",ready=false,lastOrderKey="",rdSearchTerm="",selectedClientKey=null,builtRole=null,calendarMode="week",calendarMaster="",calendarStatus="",calendarHideDone=false,calendarOpened=false,profitReport=null,salaryRoot=null,ownerSalaryReport=null;
-let orderFieldReport=null;
+let activePage="home",ready=false,lastOrderKey="",rdSearchTerm="",builtRole=null,calendarMode="week",calendarMaster="",calendarStatus="",calendarHideDone=false,calendarOpened=false,profitReport=null,salaryRoot=null,ownerSalaryReport=null;
+let orderFieldReport=null,clientsView=null;
+window.__rdResetClientView=()=>clientsView?.reset();
 let resetOwnerSalaryReport=()=>{};
 let leadsSearchTerm="";
 let calendarWeekCache="",calendarDetailCache="",calendarMastersCache="";
@@ -276,14 +277,14 @@ function build(){
  leads.append(leadSearch);
  const leadsRoot=makeNode("div","rd-leads-mount");leadsRoot.id="rdLeadsMount";leads.append(leadsRoot);
  const clients=sectionView("rdClients","Клиенты");
- const clientsToolbar=makeNode("div","rd-toolbar");
- const clientsInput=makeNode("input","rd-inline-search");clientsInput.id="rdClientSearch";clientsInput.type="search";clientsInput.placeholder="Найти клиента или телефон";clientsInput.setAttribute("aria-label","Поиск клиентов");
- clientsInput.addEventListener("input",()=>{selectedClientKey=null;drawClients()});
- clientsToolbar.id="rdClientToolbar";clientsToolbar.append(clientsInput);clients.append(clientsToolbar);
- const clientsList=makeNode("div","rd-client-list");clientsList.id="rdClientsList";
- clientsList.tabIndex=-1;
- clients.append(clientsList);
- const clientHistory=makeNode("section","rd-panel rd-client-history");clientHistory.id="rdClientHistory";clientHistory.hidden=true;clients.append(clientHistory);
+ clientsView=window.__rdCreateClientsView({
+  section:clients,title:titles.clients,makeNode,getOrders,
+  isActive:()=>ready&&activePage==="clients",getSearch:()=>rdSearchTerm,normalizePhone,
+  canOpenOrder:()=>currentRole==="owner"||currentRole==="manager",openForm,
+  setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
+  focusHeaderBack:()=>$("rdScreenBack")?.focus({preventScroll:true}),
+  verticalScrollPosition,restoreVerticalScroll,customerAmount,dateLong,cash
+ });
  const calendar=sectionView("rdCalendarIntro","Действия календаря");
  calendar.classList.add("rd-calendar-intro");
  const quickCalendar=makeNode("button","rd-cal-slots","Подбор времени");
@@ -717,7 +718,7 @@ function navigate(key,updateHistory=true){
   if(isOrders)restoreOrderFilters(currentTab);
   render(); // Legacy render triggers __rdRefresh, which rebuilds the selected view.
  }else if(key==="home"){drawHome();void window.__rdLoadTeam?.();}
- else if(key==="clients")drawClients();
+ else if(key==="clients")clientsView?.draw();
  else if(key==="leads"){window.__rdLeadsRender?.();window.__rdLeadsSearch?.(leadsSearchTerm);}
  else if(key==="settings"){window.__rdWhatsAppSettings?.refresh();void window.__rdLoadTeam?.();}
  else if(key==="reports"){
@@ -1309,89 +1310,6 @@ function drawCalendar(){
  if(!total)detail.append(boxText("p","На выбранный период записей нет.","rd-empty"));
  calendarDetailCache=detailKey;
 }
-let clientOrders=null,clientGroups=null,lastClientRender=null,clientListScroll=0;
-function indexClients(){
- const orders=getOrders();
- if(orders===clientOrders&&clientGroups)return clientGroups;
- const groups=new Map();
- for(const o of orders){
-  const clientName=smText(o.name).toLocaleLowerCase("ru");
-  const phoneKey=normalizePhone(o.phone);
-  // A phone can be shared by family members: do not merge different names by phone alone.
-  const key=(phoneKey?"phone:"+phoneKey+"|":"")+"name:"+clientName;
-  if(!groups.has(key))groups.set(key,{
-   key,name:o.name,phone:o.phone,items:[],last:"",
-   search:(o.name+" "+o.phone).toLocaleLowerCase("ru"),phoneKey:phoneKey||String(o.phone||"").replace(/\D/g,"")
-  });
-  const item=groups.get(key);item.items.push(o);if((o.date||"")>item.last)item.last=o.date;
- }
- clientOrders=orders;
- clientGroups={groups,suggested:[...groups.values()].sort((a,b)=>b.last.localeCompare(a.last)||a.name.localeCompare(b.name,"ru"))};
- return clientGroups;
-}
-window.__rdResetClientView=()=>{
- clientOrders=null;clientGroups=null;lastClientRender=null;selectedClientKey=null;clientListScroll=0;
- if($("rdClientSearch"))$("rdClientSearch").value="";
- $("rdClientsList")?.replaceChildren();
- $("rdClientHistory")?.replaceChildren();
-};
-function closeClientHistory(){
- selectedClientKey=null;
- drawClients();
- restoreVerticalScroll(clientListScroll);
- $("rdClientsList").focus({preventScroll:true});
-}
-function drawClients(){
- if(!ready||activePage!=="clients")return;
- const list=$("rdClientsList"),history=$("rdClientHistory"),toolbar=$("rdClientToolbar");
- const index=indexClients(),selected=index.groups.get(selectedClientKey);
- if(selected)window.__rdSetScreenHeader?.(selected.name||"История клиента",closeClientHistory,"Назад к клиентам");
- else window.__rdSetScreenHeader?.(titles.clients);
- const local=$("rdClientSearch").value.toLocaleLowerCase("ru").trim(),global=rdSearchTerm;
- if(lastClientRender?.index===index&&lastClientRender.selected===selected&&
-    lastClientRender.local===local&&lastClientRender.global===global)return;
- lastClientRender={index,selected,local,global};
- list.replaceChildren();history.replaceChildren();
- if(selected){
-  list.hidden=true;toolbar.hidden=true;history.hidden=false;
-  history.setAttribute("aria-label","История заказов клиента");
-  history.append(boxText("p",(selected.phone||"Телефон не указан")+" · "+selected.items.length+" заказ(ов)","rd-muted"));
-  const entries=[...selected.items].sort((a,b)=>String(b.date||b.createdAt||"").localeCompare(String(a.date||a.createdAt||""))||
-    String(b.time||"").localeCompare(String(a.time||"")));
-  for(const o of entries){
-   const card=makeNode("article","rd-history-row");
-   const total=customerAmount(o);
-   card.append(boxText("strong",(o.date?dateLong(o.date):"Без даты")+(o.time?" · "+o.time:"")),
-     boxText("span",(o.status||"Записан")+(o.master?" · "+o.master:"")),
-     boxText("span",o.address||"Адрес не указан"),
-     boxText("span",(total===null?"Стоимость не указана":cash(total))+" · "+(o.paid?"Оплачено":"Не оплачено")));
-   if(currentRole==="owner"||currentRole==="manager"){
-    const btn=makeNode("button","secondary","Открыть заявку");btn.type="button";btn.addEventListener("click",()=>openForm(o.id));card.append(btn);
-   }
-   history.append(card);
-  }
-  return;
- }
- history.hidden=true;toolbar.hidden=false;list.hidden=false;
- const digits=/^[\d+()\s-]+$/.test(local)?normalizePhone(local)||local.replace(/\D/g,""):"";
- const values=index.suggested.filter(item=>
-  (item.search.includes(local)||digits&&item.phoneKey.includes(digits))&&item.search.includes(global));
- if(!values.length){list.append(boxText("div","Клиенты не найдены","rd-empty"));return}
- for(const g of values.slice(0,150)){
-  const card=makeNode("article","rd-client");
-  card.append(boxText("strong",g.name||"Без имени"),boxText("span",g.phone||"Телефон не указан"),
-   boxText("span","Заказов: "+g.items.length+" · Последняя запись: "+(g.last?dateLong(g.last):"—")));
-  const btn=makeNode("button","","Вся история клиента");btn.type="button";
-  btn.addEventListener("click",()=>{
-   clientListScroll=verticalScrollPosition();
-   selectedClientKey=g.key;
-   drawClients();
-   restoreVerticalScroll(0);
-   $("rdScreenBack")?.focus({preventScroll:true});
-  });card.append(btn);list.append(card);
- }
- if(values.length>150)list.append(boxText("div","Показаны первые 150 клиентов. Уточните поиск.","rd-note"));
-}
 function compactOrderCard(card){
  if(currentRole==="master"||!card)return;
  const top=card.querySelector(".card-top");
@@ -1512,7 +1430,7 @@ window.__rdRefresh=()=>{
  if(!ready)return;
  if(activePage==="home")drawHome();
  if(activePage==="calendar")drawCalendar();
- if(activePage==="clients")drawClients();
+ if(activePage==="clients")clientsView?.draw();
  if(activePage==="orders"){drawOrderSummary();filterCards();}
  if(activePage==="reports"){
   profitReport?.render();orderFieldReport?.render();

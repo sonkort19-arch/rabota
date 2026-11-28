@@ -67,6 +67,8 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
     master: fixtureMaster.master_name, status: "Записан", price: 1000, appointment_date: today,
     appointment_time: "12:00:00", created_at: stamp, updated_at: stamp,
   }));
+  orders[0].phone = "+7 (900) 123-45-67";
+  orders[1].phone = "89001234567";
   const member = role === "master" ? fixtureMaster : { user_id: "fixture-" + role, role, active: true };
   const requests = [], documents = [], writes = [], errors = [];
   await context.addInitScript(standalone => {
@@ -1188,13 +1190,55 @@ async function orderFocus(browser, role, width) {
   } finally { await f.close(); }
 }
 
+async function clientsAndStaff(browser) {
+  for (const role of ["owner", "manager"]) {
+    const f = await fixture(browser, root, 390, role);
+    try {
+      const {page} = f;
+      await page.goto(origin + "/");
+      await go(page, "clients");
+      const search = page.getByRole("searchbox", {name:"Поиск клиентов"});
+      await search.fill("79001234567");
+      const cards = page.locator("#rdClientsList .rd-client");
+      await cards.nth(1).waitFor();
+      assert.equal(await cards.count(), 2, "Shared numbers keep distinct client names");
+      await cards.filter({hasText:"Тестовый заказ 0"}).getByRole("button", {name:"Вся история клиента"}).click();
+      const history = page.getByRole("region", {name:"История заказов клиента"});
+      await history.waitFor();
+      await history.getByRole("button", {name:"Открыть заявку"}).click();
+      await page.locator("#orderOverlay").waitFor();
+      assert.equal(await page.locator("#clientName").inputValue(), "Тестовый заказ 0");
+      await page.keyboard.press("Escape");
+      await page.locator("#orderOverlay").waitFor({state:"hidden"});
+      await page.getByRole("button", {name:"Назад к клиентам"}).click();
+      assert.equal(await search.inputValue(), "79001234567");
+
+      await go(page, "settings");
+      const panel = page.locator("#teamPanel");
+      if(role==="owner"){
+        await panel.getByText("Рауль", {exact:true}).waitFor();
+        const previousCount=f.requests.filter(item=>item==="staff").length;
+        const staffResponse=page.waitForResponse(response=>response.url().includes("/rabota_members?")&&
+          !new URL(response.url()).searchParams.has("user_id"));
+        await panel.getByRole("button", {name:"Обновить"}).click();
+        await staffResponse;
+        assert.equal(f.requests.filter(item=>item==="staff").length, previousCount+1);
+      }else{
+        assert.equal(await panel.isVisible(), false);
+        assert.equal(f.requests.includes("staff"), false);
+      }
+      assert.deepEqual(f.writes, []);
+    } finally { await f.close(); }
+  }
+}
+
 async function modalFocus(browser) {
   await cashbookFocus(browser);
   for (const [role, width] of [["owner", 390], ["manager", 375], ["master", 320]])
     await orderFocus(browser, role, width);
 }
 
-module.exports = { fixture, go, assertHeaderLayout, modalFocus };
+module.exports = { fixture, go, assertHeaderLayout, modalFocus, clientsAndStaff };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,
@@ -1224,6 +1268,8 @@ if (require.main === module) (async () => {
       await safeAreaLayout(browser, 844, role, 390, {top:21, right:44, bottom:21, left:44});
     await desktopScrollLayout(browser);
     console.log("PASS", browserName, "safe areas, standalone portrait and landscape, the shared header, expenses and scrolling");
+    await clientsAndStaff(browser);
+    console.log("PASS", browserName, "client search, history and staff by role");
     await dataFlow(browser);
     await growthRecovery(browser);
     await modalFocus(browser);

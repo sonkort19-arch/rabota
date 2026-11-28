@@ -313,6 +313,34 @@ function orderHasFinancialHistory(order){
       }
     }
 
+    async function importUnpaidLegacyOrders(orders){
+      const scope=getScope();
+      const existingIds=new Set(getOrders().map(order=>order.legacyId).filter(Boolean));
+      const totals={imported:0,skipped:0,paidSkipped:0,interrupted:false};
+      for(const [index,order] of orders.entries()){
+        if(scope!==getScope())return {...totals,interrupted:true};
+        if(!order||!String(order.name||"").trim()){totals.skipped++;continue;}
+        if(order.paid){totals.skipped++;totals.paidSkipped++;continue;}
+        const legacyId="rabota-local-"+String(order.id??index);
+        if(existingIds.has(legacyId)){totals.skipped++;continue;}
+        try{
+          const record=serializeOrder({...order,legacyId,
+            radiators:order.radiators??"",floorLoops:order.floorLoops??"",
+            completedAt:order.status==="Выполнен"?order.completedAt||order.createdAt||new Date().toISOString():null});
+          const rows=await dbRequest("rabota_orders","POST",record);
+          if(scope!==getScope())return {...totals,interrupted:true};
+          if(!Array.isArray(rows)||rows.length!==1||rows[0]?.legacy_id!==legacyId||!rows[0]?.id)
+            throw new Error("Сервер не подтвердил перенос заказа.");
+          existingIds.add(legacyId);
+          totals.imported++;
+        }catch(error){
+          if(scope!==getScope())return {...totals,interrupted:true};
+          totals.skipped++;
+        }
+      }
+      return totals;
+    }
+
     function resetPaymentAttempts(){
       paymentGeneration++;
       paymentAttempts.clear();
@@ -469,7 +497,7 @@ function findTightBookings(date,time,master,excludeId) {
         Number.isFinite(minutes(o.time)) && Math.abs(minutes(o.time)-target)<200);
     }
 
-    return {readOrder,serializeOrder,orderHasFinancialHistory,persistOrder,recordFullPayment,recordFullRefund,
+    return {readOrder,serializeOrder,orderHasFinancialHistory,persistOrder,importUnpaidLegacyOrders,recordFullPayment,recordFullRefund,
       resetPaymentAttempts,hasConflict,findTightBookings};
   }
 
