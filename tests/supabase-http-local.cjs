@@ -137,6 +137,46 @@ async function run() {
   assert.deepEqual(await markRead(restored, mine[0].id), { status: 200, body: [] });
   assert.equal(db("SELECT count(*) FROM public.rabota_order_notifications"), "4");
 
+  const { createPushHandler } = await import("../supabase/functions/rabota-push/handler.mjs");
+  const endpoint = "https://fcm.googleapis.com/fcm/send/synthetic-test";
+  db(`INSERT INTO public.rabota_push_subscriptions(endpoint,subscription,user_id)
+      VALUES ('${endpoint}',jsonb_build_object('endpoint','${endpoint}'),'${other.id}')`);
+  const notices = [];
+  const pushWorker = createPushHandler({
+    databaseUrl: "https://synthetic-gateway.invalid",
+    serviceRoleKey: adminToken(),
+    requestFetch(input, options) {
+      const url = new URL(input);
+      assert.equal(url.origin, "https://synthetic-gateway.invalid");
+      const authPath = url.pathname.startsWith("/auth/v1/");
+      return fetch((authPath ? auth : rest) + url.pathname.slice(8) + url.search, options);
+    },
+    async send(subscription, notice, key) {
+      assert.equal(subscription.endpoint, endpoint);
+      assert.equal(key, "synthetic-vapid");
+      notices.push(notice);
+      return 201;
+    },
+  });
+  const push = (body, headers) => pushWorker(new Request("https://synthetic-edge.invalid/rabota-push", {
+    method: "POST", headers, body: JSON.stringify(body),
+  }));
+  const testPush = await push({ action: "test" }, { authorization: "Bearer " + other.token });
+  assert.equal(testPush.status, 200);
+  assert.equal((await testPush.json()).sent, 1);
+  const hook = { "x-rabota-hook": "synthetic-hook" };
+  const outcomes = await Promise.all([push({ event_id: theirs[0].id }, hook), push({ event_id: theirs[0].id }, hook)]);
+  const deliveries = await Promise.all(outcomes.map(response => response.json()));
+  assert.ok(deliveries.some(result => result.delivered === true));
+  assert.ok(deliveries.some(result => result.skipped === "already_processed"));
+  assert.deepEqual(await (await push({ event_id: mine[0].id }, hook)).json(),
+    { ok: true, skipped: "inactive_recipient" });
+  assert.equal(db(`SELECT count(*) FROM public.rabota_order_notifications WHERE id=${theirs[0].id}
+      AND sent_at IS NOT NULL AND delivery_error IS NULL`), "1");
+  assert.equal(db(`SELECT delivery_error FROM public.rabota_order_notifications WHERE id=${mine[0].id}`), "inactive_recipient");
+  assert.deepEqual(notices.map(row => row.tag), ["rabota-test", "rabota-order-" + orders[1]]);
+  assert.doesNotMatch(JSON.stringify(notices), /Synthetic second client/);
+
   const pay = () => request(rest, "/rpc/rabota_record_order_payment", {
     token: owner.token, method: "POST",
     data: { p_order_id: orders[0], p_amount: 6000, p_method: "card" }
@@ -145,7 +185,7 @@ async function run() {
   assert.deepEqual(payments.map(response => response.status).sort(), [200, 400]);
   assert.equal(db(`SELECT payment_amount FROM public.rabota_orders WHERE id='${orders[0]}' AND paid`), "6000");
 
-  console.log("PASS: synthetic Supabase Auth sign-in, refresh, PostgREST role scopes, revoked master notifications and duplicate payment");
+  console.log("PASS: Supabase Auth sign-in/refresh, PostgREST scopes, Push claim/replay/revocation, duplicate payment (synthetic)");
 }
 
 run().catch(error => {

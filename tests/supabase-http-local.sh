@@ -57,15 +57,34 @@ CREATE TABLE public.rabota_order_notifications (
   visit_date date,
   visit_time time,
   created_at timestamptz NOT NULL DEFAULT now(),
-  read_at timestamptz
+  read_at timestamptz,
+  sent_at timestamptz,
+  delivery_error text
 );
 ALTER TABLE public.rabota_order_notifications ENABLE ROW LEVEL SECURITY;
 GRANT SELECT, UPDATE (read_at) ON public.rabota_order_notifications TO authenticated;
+GRANT SELECT ON public.rabota_members, public.rabota_orders TO service_role;
+GRANT SELECT, UPDATE ON public.rabota_order_notifications TO service_role;
 CREATE POLICY rabota_order_notifications_self_read ON public.rabota_order_notifications
   FOR SELECT TO authenticated USING (recipient_id = (SELECT auth.uid()));
 CREATE POLICY rabota_order_notifications_self_mark_read ON public.rabota_order_notifications
   FOR UPDATE TO authenticated USING (recipient_id = (SELECT auth.uid()))
     WITH CHECK (recipient_id = (SELECT auth.uid()));
+
+CREATE TABLE public.rabota_push_subscriptions (
+  endpoint text PRIMARY KEY,
+  subscription jsonb NOT NULL,
+  user_id uuid NOT NULL,
+  active boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT, UPDATE ON public.rabota_push_subscriptions TO service_role;
+CREATE FUNCTION public.rabota_internal_push_secrets() RETURNS jsonb
+LANGUAGE SQL AS $$
+  SELECT '{"private_key": "synthetic-vapid", "webhook_secret": "synthetic-hook"}'::jsonb
+$$;
+REVOKE ALL ON FUNCTION public.rabota_internal_push_secrets() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.rabota_internal_push_secrets() TO service_role;
 SQL
 db -f sql/20261128165448_rabota_active_master_notifications.sql
 
