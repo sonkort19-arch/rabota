@@ -12,6 +12,8 @@ on:
       - '.github/workflows/release-step04-combined.yml'
 permissions:
   contents: read
+env:
+  CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 jobs:
   architecture:
     runs-on: ubuntu-24.04
@@ -19,7 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ env.CANDIDATE_SHA }}
           persist-credentials: false
+      - name: Verify the tested revision
+        run: git rev-parse --verify HEAD | grep -Fx "$CANDIDATE_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -61,7 +66,10 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ env.CANDIDATE_SHA }}
           persist-credentials: false
+      - name: Verify the tested revision
+        run: git rev-parse --verify HEAD | grep -Fx "$CANDIDATE_SHA"
       - name: Install psql client
         run: |
           sudo apt-get update -qq
@@ -113,7 +121,10 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ env.CANDIDATE_SHA }}
           persist-credentials: false
+      - name: Verify the tested revision
+        run: git rev-parse --verify HEAD | grep -Fx "$CANDIDATE_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
