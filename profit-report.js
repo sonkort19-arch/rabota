@@ -408,6 +408,7 @@
   const reportTitle="Прибыль по заказам";
   const periods=[["month","Текущий месяц"],["today","Сегодня"],["yesterday","Вчера"],["week","Эта неделя"],
     ["previous","Прошлый месяц"],["all","За всё время"],["custom","Свой период"]];
+  const quickPeriods=["month","previous","today","custom"];
   const dateBases=[["closed","По дате закрытия"],["created","По дате создания"],["appointment","По дате записи"]];
   const statuses=[["","Все статусы"],["Записан","Записан"],["В работе","В работе"],["Выполнен","Выполнен"],
     ["Отменён","Отменён"],["paid","Оплачены"],["unpaid","Не оплачены"]];
@@ -422,10 +423,9 @@
   const plural=new Intl.PluralRules("ru-RU");
   const defaultFilters={period:"month",basis:"closed",status:"",from:"",to:""};
   const empty=[];
-  const titleByView={overview:reportTitle,orders:reportTitle,review:"Финансовая сверка",net:"Чистая прибыль",filters:"Период и фильтры"};
+  const titleByView={overview:reportTitle,orders:reportTitle,review:"Финансовая сверка",net:"Чистая прибыль"};
   const icons={
     calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
-    filter:'<path d="M3 6h18M6 12h12m-9 6h6"/><circle cx="7" cy="6" r="2" fill="white"/><circle cx="15" cy="12" r="2" fill="white"/>',
     down:'<path d="m6 9 6 6 6-6"/>',next:'<path d="m9 6 6 6-6 6"/>',
     search:'<circle cx="10.7" cy="10.7" r="6"/><path d="m15.1 15.1 4.3 4.3"/>',
     download:'<path d="M12 3v11m-4-4 4 4 4-4M4 16v4h16v-4"/>',
@@ -515,13 +515,14 @@
     if(localBack)detail.append(append(node("header","pr-heading"),localBack,localTitle));
     const headerBack=()=>embedded?doc.getElementById("rdScreenBack"):localBack;
     const periodName=node("span");
-    const periodButton=button("","pr-period-control",event=>enter("filters",event.currentTarget));
+    const periodButton=button("","pr-period-control",openFilters);
+    periodButton.setAttribute("aria-haspopup","dialog");
+    periodButton.setAttribute("aria-controls","pr-filter-sheet-"+id);
+    periodButton.setAttribute("aria-describedby","pr-period-caption-"+id);
     periodButton.append(icon("calendar"),periodName,icon("down"));
-    const filterButton=button("","pr-filter-button",event=>enter("filters",event.currentTarget));
-    filterButton.setAttribute("aria-label","Фильтры отчёта");
-    filterButton.append(icon("filter"));
     const periodCaption=node("p","pr-period-caption");
-    const toolbar=append(node("div","pr-toolbar"),periodButton,filterButton,periodCaption);
+    periodCaption.id="pr-period-caption-"+id;
+    const toolbar=append(node("div","pr-toolbar"),periodButton,periodCaption);
     const tabs=node("div","pr-tabs");
     tabs.setAttribute("aria-label","Экраны отчёта");
     const tabButtons={};
@@ -602,63 +603,116 @@
     reconcileView.append(append(node("div","pr-review-intro"),reviewCount,reviewPeriod,
       node("p","","Сверка охватывает все заказы за период.")),reviewRows,reviewMore);
     const netView=node("section","pr-company-detail");
+    const filterSheet=node("dialog","pr-filter-sheet");
+    filterSheet.id="pr-filter-sheet-"+id;
+    const filterTitle=node("h3","","Период и фильтры");
+    filterTitle.id="pr-filter-title-"+id;
+    filterSheet.setAttribute("aria-labelledby",filterTitle.id);
+    filterSheet.addEventListener("click",event=>{
+      if(event.target===filterSheet)filterSheet.close();
+    });
+    const closeFilters=button("✕","pr-filter-close",()=>filterSheet.close());
+    closeFilters.setAttribute("aria-label","Закрыть фильтры");
+    closeFilters.autofocus=true;
     const filterView=node("form","pr-filter-view");
     filterView.noValidate=true;
+    const filterHead=append(node("div","pr-filter-head"),filterTitle,closeFilters);
+    const quick=node("div","pr-filter-quick");
+    const quickButtons=quickPeriods.map(key=>{
+      const choice=button(periods.find(([value])=>value===key)[1],"",()=>{
+        if(key==="custom"||hasDraftOptions())setDraftPeriod(key);
+        else applyFilters({...filters,period:key});
+      });
+      choice.dataset.period=key;
+      return choice;
+    });
+    quick.append(...quickButtons);
     const customDates=node("div","pr-custom");
     const dateInputs={};
-    for(const [key,label] of [["from","Начало периода"],["to","Конец периода"]]){
+    for(const [key,label] of [["from","С"],["to","По"]]){
       const input=node("input");input.type="date";
       input.min="0001-01-01";input.max="9999-12-31";
-      input.setAttribute("aria-label",label);
+      input.setAttribute("aria-label",key==="from"?"Начало периода":"Конец периода");
       input.addEventListener("input",()=>{filterError.hidden=true;});
       customDates.append(append(node("label"),node("span","",label),input));
       dateInputs[key]=input;
     }
-    function choices(items,title,key){
-      const group=node("fieldset","pr-filter-group");group.setAttribute("aria-label",title);
-      group.append(node("legend","",title));
-      const rows=node("div","pr-filter-options");
-      for(const [value,label] of items){
-        const option=node("input");option.type="radio";option.name="pr-"+key+"-"+id;option.value=value;
-        option.addEventListener("change",()=>{
-          if(!option.checked)return;
-          if(key==="period")customDates.hidden=value!=="custom";
-          filterError.hidden=true;
-        });
-        rows.append(append(node("label","pr-radio"),node("span","",label),option));
-      }
-      group.append(rows);return group;
-    }
-    const periodOptions=choices(periods,"Период отчёта","period");
-    const basisOptions=choices(dateBases,"Тип даты отчёта","basis");
+    const otherPeriod=select([["","Как выбрано выше"],...periods.filter(([key])=>!quickPeriods.includes(key))],"Другой период");
+    const basis=select(dateBases,"Тип даты отчёта");
     const status=select(statuses,"Статус заказов");
+    basis.addEventListener("change",updateFilterActions);
+    status.addEventListener("change",updateFilterActions);
+    const field=(label,control)=>append(node("label","pr-filter-status"),node("span","",label),control);
+    const advanced=append(node("div","pr-filter-advanced"),field("Другой период",otherPeriod),
+      field("Считать по",basis),field("Статус заказа",status));
+    advanced.id="pr-filter-advanced-"+id;
+    const moreFilters=button("Ещё фильтры","pr-filter-more",()=>{
+      advanced.hidden=!advanced.hidden;
+      moreFilters.setAttribute("aria-expanded",String(!advanced.hidden));
+      updateFilterActions();
+    });
+    moreFilters.append(icon("down"));
+    moreFilters.setAttribute("aria-controls",advanced.id);
+    otherPeriod.addEventListener("change",()=>setDraftPeriod(otherPeriod.value||
+      (quickPeriods.includes(filters.period)?filters.period:"month")));
     const filterError=node("p","pr-filter-error");filterError.hidden=true;filterError.setAttribute("role","alert");
     const apply=node("button","pr-apply","Применить");apply.type="submit";
-    filterView.append(periodOptions,customDates,basisOptions,
-      append(node("label","pr-filter-status"),node("span","","Статус"),status),filterError,apply);
+    const filterActions=append(node("div","pr-filter-actions"),apply);
+    const filterContent=append(node("div","pr-filter-content"),quick,customDates,moreFilters,advanced);
+    filterView.append(filterHead,filterContent,filterError,filterActions);
+    filterSheet.append(filterView);
+    let draftPeriod=filters.period;
+
+    function hasDraftOptions(){
+      return basis.value!==filters.basis||status.value!==filters.status;
+    }
+    function updateFilterActions(){
+      filterActions.hidden=customDates.hidden&&advanced.hidden&&draftPeriod===filters.period&&!hasDraftOptions();
+    }
+    function setDraftPeriod(period){
+      draftPeriod=period;
+      for(const choice of quickButtons)choice.setAttribute("aria-pressed",String(choice.dataset.period===period));
+      otherPeriod.value=quickPeriods.includes(period)?"":period;
+      customDates.hidden=period!=="custom";
+      filterError.hidden=true;
+      updateFilterActions();
+    }
+    function openFilters(){
+      if(filterSheet.open)return;
+      advanced.hidden=quickPeriods.includes(filters.period)&&filters.basis===defaultFilters.basis&&!filters.status;
+      moreFilters.setAttribute("aria-expanded",String(!advanced.hidden));
+      basis.value=filters.basis;
+      status.value=filters.status;
+      dateInputs.from.value=filters.from;
+      dateInputs.to.value=filters.to;
+      setDraftPeriod(filters.period);
+      periodButton.focus({preventScroll:true});
+      filterSheet.showModal();
+    }
+    function applyFilters(next){
+      const changed=Object.keys(next).some(key=>next[key]!==filters[key]);
+      filterSheet.close();
+      if(!changed)return;
+      filters=next;orderLimit=reviewLimit=PAGE_SIZE;chartKey=null;
+      tabScroll.overview=tabScroll.orders=0;
+      render();scrollTo(0);
+    }
     filterView.addEventListener("submit",event=>{
       event.preventDefault();
-      const next={period:periodOptions.querySelector("input:checked").value,
-        basis:basisOptions.querySelector("input:checked").value,status:status.value,
+      const next={period:draftPeriod,basis:basis.value,status:status.value,
         from:dateInputs.from.value,to:dateInputs.to.value};
       if(next.period==="custom"){
         const invalidStart=!validReportDay(next.from),invalidEnd=!validReportDay(next.to);
         if(invalidStart||invalidEnd||next.from>next.to){
-          filterError.textContent=invalidStart||invalidEnd?"Укажите действительные даты с четырёхзначным годом.":
-            "Дата начала позже даты окончания.";
+          filterError.textContent=invalidStart||invalidEnd?"Укажите обе даты.":"Дата начала позже даты окончания.";
           filterError.hidden=false;
           (invalidStart?dateInputs.from:dateInputs.to).focus();return;
         }
       }
-      if(Object.keys(next).some(key=>next[key]!==filters[key])){
-        filters=next;orderLimit=reviewLimit=PAGE_SIZE;chartKey=null;
-        tabScroll.overview=tabScroll.orders=0;
-        trail.at(-1).scroll=0;
-      }
-      back();
+      applyFilters(next);
     });
-    const views={overview,orders:list,order:orderView,review:reconcileView,net:netView,filters:filterView};
-    detail.append(toolbar,tabs,warning,...Object.values(views));
+    const views={overview,orders:list,order:orderView,review:reconcileView,net:netView};
+    detail.append(toolbar,tabs,warning,...Object.values(views),filterSheet);
     rootEl.append(menu,detail);
 
     function retryFinance(){return (onRetry??root?.__rdMoneyUi?.refreshFinance)?.();}
@@ -726,12 +780,14 @@
     }
     function close(){
       if(!active)return;
+      if(filterSheet.open)filterSheet.close();
       active=false;menu.hidden=false;detail.hidden=true;trail.length=0;view="overview";orderId=null;
       onOpenChange?.(false);
       scrollTo(0);
       entry.focus({preventScroll:true});
     }
     function back(){
+      if(filterSheet.open){filterSheet.close();return;}
       const previous=trail.pop();
       if(!previous){if(onBack)onBack();else close();return;}
       view=previous.view;
@@ -747,16 +803,6 @@
     function enter(next,trigger,row=null){
       trail.push({view,scroll:scrollPosition(),trigger,id:trigger?.dataset.orderId});
       orderId=row?String(row.id):null;view=next;
-      if(next==="filters"){
-        for(const counter of [periodOptions,basisOptions]){
-          const key=counter===periodOptions?"period":"basis";
-          for(const option of counter.querySelectorAll("input"))option.checked=option.value===filters[key];
-        }
-        status.value=filters.status;
-        dateInputs.from.value=filters.from;dateInputs.to.value=filters.to;
-        customDates.hidden=filters.period!=="custom";
-        filterError.hidden=true;
-      }
       render();updateHeader();scrollTo(0);
       headerBack()?.focus({preventScroll:true});
     }
@@ -1051,13 +1097,14 @@
         periodName.textContent=filters.period==="month"||filters.period==="previous"?
           formatDay(bounds(filters.period,today,filters.from,filters.to)[0],monthFormat).replace(/^./u,letter=>letter.toLocaleUpperCase("ru-RU")):
           periods.find(([key])=>key===filters.period)?.[1];
+        periodButton.setAttribute("aria-label","Период и фильтры: "+periodName.textContent);
         periodCaption.textContent=periodContext(today);
       }
       const finance=getFinanceStatus?.();
       const ready=finance?(finance.ready??!(finance.loading||finance.error)):true;
       const stale=Boolean(finance?.stale||finance?.refreshError);
       const unavailable=finance?.error?"Не удалось загрузить расчёты. "+finance.error:"Загружаем данные отчёта…";
-      setStatus(view==="filters"?"":!ready?unavailable:stale?"Показан последний рассчитанный отчёт. Перед выгрузкой обновите данные.":"",
+      setStatus(!ready?unavailable:stale?"Показан последний рассчитанный отчёт. Перед выгрузкой обновите данные.":"",
         !ready&&Boolean(finance?.error)||stale,Boolean(finance?.error||finance?.refreshError));
       const data=ready?readReport(finance,today):null;
       csv.disabled=!data||stale;

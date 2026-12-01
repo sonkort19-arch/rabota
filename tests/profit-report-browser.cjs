@@ -42,15 +42,40 @@ async function capture(page,filename){
   await page.screenshot({path:path.join(directory,filename+".png")});
 }
 
+const quickPeriod=(sheet,period)=>sheet.locator('.pr-filter-quick button[data-period="'+period+'"]');
+const applyFilterButton=sheet=>sheet.getByRole("button",{name:"Применить",exact:true});
+
+async function openFilters(panel){
+  await panel.locator(".pr-period-control").click();
+  const sheet=panel.locator(".pr-filter-sheet");
+  await sheet.waitFor();
+  return sheet;
+}
+
+async function expandFilterParameters(sheet){
+  const advanced=sheet.locator(".pr-filter-advanced");
+  if(!(await advanced.isVisible()))await sheet.locator(".pr-filter-more").click();
+  await advanced.waitFor();
+  return advanced;
+}
+
 async function applyFilters(panel,{period,basis,status,from,to}={}){
-  await panel.locator(".pr-filter-button").click();
-  await waitView(panel,"filters");
-  if(period)await panel.locator('input[type="radio"][value="'+period+'"]').check();
-  if(basis)await panel.locator('input[type="radio"][value="'+basis+'"]').check();
-  if(status!==undefined)await panel.getByLabel("Статус заказов",{exact:true}).selectOption(status);
-  if(from)await panel.getByLabel("Начало периода",{exact:true}).fill(from);
-  if(to)await panel.getByLabel("Конец периода",{exact:true}).fill(to);
-  await panel.getByRole("button",{name:"Применить",exact:true}).click();
+  const sheet=await openFilters(panel);
+  const quick=period&&await quickPeriod(sheet,period).count();
+  if((period&&!quick)||basis||status!==undefined){
+    const advanced=await expandFilterParameters(sheet);
+    if(period&&!quick)await advanced.getByLabel("Другой период",{exact:true}).selectOption(period);
+    if(basis)await advanced.getByLabel("Тип даты отчёта",{exact:true}).selectOption(basis);
+    if(status!==undefined)await advanced.getByLabel("Статус заказов",{exact:true}).selectOption(status);
+  }
+  if(quick){
+    await quickPeriod(sheet,period).click();
+    if(!(await sheet.isVisible()))return;
+  }
+  if(from)await sheet.getByLabel("Начало периода",{exact:true}).fill(from);
+  if(to)await sheet.getByLabel("Конец периода",{exact:true}).fill(to);
+  await applyFilterButton(sheet).click();
+  await sheet.waitFor({state:"hidden"});
 }
 
 function sampleOrder(id,number,name,amount,closed,options={}){
@@ -412,6 +437,53 @@ async function checkReportRefreshAndDates(browserType){
     assert.match(await chartSummary.innerText(),/Нет заказов/i);
     assert.doesNotMatch(await chartSummary.innerText(),/₽/,"A bucket without orders must not look like a calculated zero");
 
+    const trigger=panel.locator(".pr-period-control");
+    const caption=panel.locator(".pr-period-caption");
+    const monthCaption=await caption.innerText();
+    assert.equal(await panel.locator(".pr-filter-button").count(),0,"There is one period and filters control");
+    let sheet=await openFilters(panel);
+    assert.equal(await sheet.locator(".pr-filter-advanced").isVisible(),false);
+    assert.equal(await sheet.getByLabel("Начало периода",{exact:true}).isVisible(),false);
+    await quickPeriod(sheet,"today").click();
+    await sheet.waitFor({state:"hidden"});
+    assert.equal(await panel.getAttribute("data-view"),"overview");
+    assert.match(await caption.innerText(),/25 июня/,"A quick period applies immediately");
+    assert.equal(await trigger.evaluate(node=>document.activeElement===node),true,
+      "Closing the filter sheet returns focus to the period control");
+    await applyFilters(panel,{period:"month"});
+
+    sheet=await openFilters(panel);
+    let advanced=await expandFilterParameters(sheet);
+    const draftPeriod=advanced.getByLabel("Другой период",{exact:true});
+    const draftStatus=advanced.getByLabel("Статус заказов",{exact:true});
+    const savedPeriod=await draftPeriod.inputValue();
+    const savedStatus=await draftStatus.inputValue();
+    await draftPeriod.selectOption("week");
+    await draftStatus.selectOption("paid");
+    await draftStatus.press("Escape");
+    await sheet.waitFor({state:"hidden"});
+    assert.equal(await caption.innerText(),monthCaption,"Cancelling preserves the applied period");
+    sheet=await openFilters(panel);
+    advanced=await expandFilterParameters(sheet);
+    assert.equal(await advanced.getByLabel("Другой период",{exact:true}).inputValue(),savedPeriod);
+    assert.equal(await advanced.getByLabel("Статус заказов",{exact:true}).inputValue(),savedStatus);
+    await advanced.getByLabel("Статус заказов",{exact:true}).press("Escape");
+    await sheet.waitFor({state:"hidden"});
+
+    sheet=await openFilters(panel);
+    advanced=await expandFilterParameters(sheet);
+    await advanced.getByLabel("Тип даты отчёта",{exact:true}).selectOption("appointment");
+    await advanced.getByLabel("Статус заказов",{exact:true}).selectOption("paid");
+    await sheet.locator(".pr-filter-more").click();
+    assert.equal(await advanced.isVisible(),false);
+    await quickPeriod(sheet,"today").click();
+    assert.equal(await sheet.isVisible(),true,"A quick period keeps changed parameters pending");
+    assert.equal(await caption.innerText(),monthCaption,"The preset and parameters apply together");
+    await applyFilterButton(sheet).click();
+    await sheet.waitFor({state:"hidden"});
+    assert.match(await caption.innerText(),/25 июня.*по дате записи.*оплачены/i);
+    await applyFilters(panel,{period:"month",basis:"closed",status:""});
+
     await applyFilters(panel,{status:"paid"});
     await tab(panel,"Заказы").click();
     await row(panel,"first").click();
@@ -427,12 +499,13 @@ async function checkReportRefreshAndDates(browserType){
     await panel.locator(".pr-back").click();
     await waitView(panel,"orders");
     assert.equal(await row(panel,"first").count(),0);
-    await panel.locator(".pr-filter-button").click();
-    await panel.locator('input[type="radio"][value="custom"]').check();
-    await panel.getByLabel("Начало периода",{exact:true}).fill("10000-01-01");
-    await panel.getByLabel("Конец периода",{exact:true}).fill("10000-02-01");
-    await panel.getByRole("button",{name:"Применить",exact:true}).click();
-    assert.equal(await panel.getAttribute("data-view"),"filters","Unsupported years never commit a broken period");
+    sheet=await openFilters(panel);
+    await quickPeriod(sheet,"custom").click();
+    await sheet.getByLabel("Начало периода",{exact:true}).fill("10000-01-01");
+    await sheet.getByLabel("Конец периода",{exact:true}).fill("10000-02-01");
+    await applyFilterButton(sheet).click();
+    assert.equal(await sheet.isVisible(),true,"Unsupported years never commit a broken period");
+    assert.equal(await panel.getAttribute("data-view"),"orders","The sheet keeps the orders view mounted");
     assert.deepEqual(errors,[]);
     await context.close();
   }finally{await browser.close();}
@@ -642,16 +715,24 @@ async function checkContentWrapping(browserType){
           width+"px detail view does not add horizontal scrolling");
         if(height<width){
           await headerBack(page).click();
-          await panel.locator(".pr-filter-button").click();
-          await waitView(panel,"filters");
-          const apply=panel.getByRole("button",{name:"Применить",exact:true});
-          assert.equal(await apply.evaluate(node=>{
-            const action=node.getBoundingClientRect();
-            const scroll=document.getElementById("appScreen").getBoundingClientRect();
-            return action.top>=scroll.top&&action.bottom<=scroll.bottom&&
-              node.contains(document.elementFromPoint(action.x+action.width/2,action.y+action.height/2));
-          }),true,"Apply is reachable above the dock without scrolling in landscape");
+          const sheet=await openFilters(panel);
+          await quickPeriod(sheet,"custom").click();
+          const accessible=control=>control.evaluate(node=>{
+            const bounds=node.getBoundingClientRect();
+            const dialog=node.closest(".pr-filter-sheet").getBoundingClientRect();
+            return bounds.top>=dialog.top&&bounds.bottom<=dialog.bottom&&
+              node.contains(document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2));
+          });
+          for(const [label,value] of [["Начало периода","2026-06-01"],["Конец периода","2026-06-25"]]){
+            const date=sheet.getByLabel(label,{exact:true});
+            await date.scrollIntoViewIfNeeded();
+            assert.equal(await accessible(date),true,label+" is reachable in the landscape sheet");
+            await date.fill(value);
+          }
+          const apply=applyFilterButton(sheet);
+          assert.equal(await accessible(apply),true,"Apply stays reachable within the landscape sheet");
           await apply.click();
+          await sheet.waitFor({state:"hidden"});
           await waitView(panel,"orders");
         }
       }finally{await f.close()}
