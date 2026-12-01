@@ -441,7 +441,6 @@ async function checkReportRefreshAndDates(browserType){
     const caption=panel.locator(".pr-period-caption");
     const monthCaption=await caption.innerText();
     assert.equal(await panel.locator(".pr-filter-button").count(),0,"There is one period and filters control");
-    await trigger.focus();
     let sheet=await openFilters(panel);
     assert.equal(await sheet.locator(".pr-filter-advanced").isVisible(),false);
     assert.equal(await sheet.getByLabel("Начало периода",{exact:true}).isVisible(),false);

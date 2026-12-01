@@ -518,8 +518,10 @@
     const periodButton=button("","pr-period-control",openFilters);
     periodButton.setAttribute("aria-haspopup","dialog");
     periodButton.setAttribute("aria-controls","pr-filter-sheet-"+id);
+    periodButton.setAttribute("aria-describedby","pr-period-caption-"+id);
     periodButton.append(icon("calendar"),periodName,icon("down"));
     const periodCaption=node("p","pr-period-caption");
+    periodCaption.id="pr-period-caption-"+id;
     const toolbar=append(node("div","pr-toolbar"),periodButton,periodCaption);
     const tabs=node("div","pr-tabs");
     tabs.setAttribute("aria-label","Экраны отчёта");
@@ -684,6 +686,7 @@
       dateInputs.from.value=filters.from;
       dateInputs.to.value=filters.to;
       setDraftPeriod(filters.period);
+      periodButton.focus({preventScroll:true});
       filterSheet.showModal();
     }
     function applyFilters(next){
