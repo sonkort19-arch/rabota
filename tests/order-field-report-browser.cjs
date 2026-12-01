@@ -293,9 +293,12 @@ async function detailAndParity(page, panel, table) {
   await reportBack(page).click();
   await page.getByRole("button", { name: /^Прибыль по заказам(?:\s*›)?$/ }).click();
   const profit = page.locator(".pr-detail:visible");
-  await profit.locator(".pr-filter-button").click();
-  await profit.getByRole("radio", { name: "За всё время", exact: true }).check();
-  await profit.getByRole("button", { name: "Применить", exact: true }).click();
+  await profit.locator(".pr-period-control").click();
+  const filters = profit.locator(".pr-filter-sheet");
+  await filters.locator(".pr-filter-more").click();
+  await filters.getByLabel("Другой период", { exact: true }).selectOption("all");
+  await filters.getByRole("button", { name: "Применить", exact: true }).click();
+  await filters.waitFor({ state: "hidden" });
   const comparable = await Promise.all(["count", "revenue", "salary", "profit"].map(metric =>
     profit.locator('.pr-metric[data-metric="' + metric + '"] strong').textContent()));
   assert.deepEqual(comparable.map(amount), [8, 29000.19, 12300.51, 16484.67],
