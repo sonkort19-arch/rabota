@@ -326,7 +326,7 @@
   <link rel="stylesheet" href="/master-dense.css?v=20261113-stage8">
   <link rel="stylesheet" href="/master-dense-enhancements.css?v=20261117-compact-v1">
   <link rel="stylesheet" href="/master-completed-day.css?v=20261117-v1">
-  <link rel="stylesheet" href="/money-workspace.css?v=20261125-shell">
+  <link rel="stylesheet" href="/money-workspace.css?v=20261203-all-employee-modules">
   <link rel="stylesheet" href="/master-order-sheet.css?v=20261125-travel">
   <link rel="stylesheet" href="/master-quick-order.css?v=20261125-travel">
   <link rel="stylesheet" href="/master-quick-premium.css?v=20261125-travel">
@@ -591,6 +591,9 @@
   <main id="appScreen" aria-label="CRM «Работа»" hidden>
     <section class="panel" id="rdNoModules" hidden>
       <p>Владелец пока не открыл вам ни одного раздела.</p>
+    </section>
+    <section class="panel" id="rdRestrictedModule" aria-labelledby="appTitle" hidden>
+      <p>По вашей роли данные этого раздела недоступны.</p>
     </section>
     <a id="aiChatLink" class="secondary ai-chat-entry" href="/ai.html" hidden>✦ Открыть ИИ-чат</a>
     <div class="sync-note" id="syncStatus" hidden>
@@ -906,7 +909,7 @@
   <script src="/lead-ai-bridge.js?v=20261125-agreed-price"></script>
   <script src="/app-services.js?v=20261128-contacts"></script>
   <script src="/order-reschedule.js?v=20261125-reschedule"></script>
-  <script src="/modules/staff.js?v=20261203-module-visibility"></script>
+  <script src="/modules/staff.js?v=20261203-all-employee-modules"></script>
   <script>
 
     "use strict";
@@ -955,13 +958,18 @@
     let currentRole = null;
     let currentMasterName = "";
     const employeeModuleLabels={home:"Главная",leads:"Лиды",orders:"Заказы и календарь",
-      clients:"Клиенты",payments:"Платежи",reports:"Отчёты",settings:"Настройки"};
-    const employeeModuleKeys={manager:["home","leads","orders","clients","settings"],
+      clients:"Клиенты",expenses:"Расходы",payments:"Платежи",reports:"Отчёты",
+      growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-чат"};
+    const defaultEmployeeModuleKeys={manager:["home","leads","orders","clients","settings"],
       master:["orders","payments","reports","settings"]};
-    window.__rdModuleVisibility={optionsFor:role=>(employeeModuleKeys[role]||[])
-      .map(key=>({key,label:employeeModuleLabels[key]}))};
+    window.__rdModuleVisibility={optionsFor(role){
+      const defaults=defaultEmployeeModuleKeys[role];
+      return defaults?Object.entries(employeeModuleLabels)
+        .map(([key,label])=>({key,label,defaultVisible:defaults.includes(key)})):[];
+    }};
     let hiddenEmployeeModules=[];
-    const canShowModule=key=>!hiddenEmployeeModules.includes(key==="calendar"||key==="day"?"orders":key);
+    const employeeModuleAliases={calendar:"orders",day:"orders",finance:"payments"};
+    const canShowModule=key=>!hiddenEmployeeModules.includes(employeeModuleAliases[key]||key);
     window.__rdCanShowModule=canShowModule;
     // Raul may register new bookings for himself, but may not edit existing jobs.
     function raulCanCreateOrder() {
@@ -2678,18 +2686,24 @@
       retryStartupSchedule.textContent=retryLabel;
     }
     async function readHiddenEmployeeModules(member,signal){
-      const keys=employeeModuleKeys[member?.role];
-      if(!keys)return [];
-      const path="rabota_module_visibility?select=hidden_modules&user_id=eq."+encodeURIComponent(member.user_id)+"&limit=1";
+      const defaults=defaultEmployeeModuleKeys[member?.role];
+      if(!defaults)return [];
+      const path="rabota_module_visibility?user_id=eq."+encodeURIComponent(member.user_id)+"&limit=1&select=";
+      let rows;
       try{
-        const rows=await dbRequest(path,"GET",undefined,{signal});
-        if(!Array.isArray(rows)||(rows.length&&!Array.isArray(rows[0]?.hidden_modules)))
-          throw Error("Не удалось загрузить видимость модулей.");
-        return keys.filter(key=>rows[0]?.hidden_modules.includes(key));
+        rows=await dbRequest(path+"hidden_modules,shown_modules","GET",undefined,{signal});
       }catch(error){
-        if(["PGRST205","42P01"].includes(error.code))return [];
-        throw error;
+        if(["PGRST204","42703"].includes(error.code))
+          rows=await dbRequest(path+"hidden_modules","GET",undefined,{signal});
+        else if(["PGRST205","42P01"].includes(error.code))rows=[];
+        else throw error;
       }
+      const row=rows?.[0];
+      if(!Array.isArray(rows)||(rows.length&&!Array.isArray(row?.hidden_modules))||
+        (row?.shown_modules!==undefined&&!Array.isArray(row.shown_modules)))
+        throw Error("Не удалось загрузить видимость модулей.");
+      return Object.keys(employeeModuleLabels).filter(key=>defaults.includes(key)
+        ?row?.hidden_modules.includes(key):!row?.shown_modules?.includes(key));
     }
     async function readVerifiedAccess(generation){
       return sharedServices.withRequestDeadline(async signal=>{
@@ -3246,8 +3260,8 @@
   <script src="/expenses.js?v=20261125-durable-intent" defer></script>
   <script src="/growth.js?v=20261125-reconcile" defer></script>
   <script src="/modules/clients.js?v=20261203-module-visibility" defer></script>
-  <script src="/modules/dashboard.js?v=20261203-module-visibility" defer></script>
-  <script src="/redesign.js?v=20261203-module-visibility" defer></script>
+  <script src="/modules/dashboard.js?v=20261203-all-employee-modules" defer></script>
+  <script src="/redesign.js?v=20261203-all-employee-modules" defer></script>
   <script src="/master-notifications.js?v=20261128-deadline" defer></script>
   <script src="/orders-list.js?v=20261203-module-visibility" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
@@ -3255,6 +3269,6 @@
   <script src="/orders-workspace.js?v=20261203-module-visibility" defer></script>
   <script src="/app-start.js?v=20261126-ios" defer></script>
   <script src="/finance-payroll.js?v=20261125-travel" defer></script>
-  <script src="/money-workspace.js?v=20261203-module-visibility" defer></script>
+  <script src="/money-workspace.js?v=20261203-all-employee-modules" defer></script>
 </body>
 </html>

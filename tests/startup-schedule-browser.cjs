@@ -18,7 +18,8 @@ function gate() {
 async function session(browser, {role = "master", active = true, delayModule = "", view = "", abortFirstAccess = false,
   hangFirstOrders = false, holdLogout = false, hangFirstAccess = "", loginManually = false,
   mode = "safari", width = 390, safeArea = null, failEssentialBundle = false, jwtSubject = "",
-  hiddenModules = null, editModuleVisibility = false} = {}) {
+  hiddenModules = [], shownModules = [], editModuleVisibility = false, legacyVisibilitySchema = false,
+  includeForeignOrder = false} = {}) {
   const device = devices["iPhone 13"];
   const inAppUserAgent = device.userAgent.replace(/\sVersion\/[^\s]+|\sSafari\/[^\s]+/g, "") + " Telegram";
   const context = await browser.newContext({
@@ -31,12 +32,14 @@ async function session(browser, {role = "master", active = true, delayModule = "
   const master = {user_id: "fixture-raul", master_name: "Рауль", role: "master", active: role === "master" ? active : true};
   const member = role === "master" ? master : {user_id: jwtSubject ? fixtureManagerUuid : "fixture-" + role, role, active};
   const visibility = new Map(), visibilityWrites = [];
-  function setHiddenModules(userId, modules) {
-    const row = {user_id: userId, hidden_modules: modules, revision: (visibility.get(userId)?.revision || 0) + 1};
+  function setModuleVisibility(userId, hidden, shown) {
+    const row = {user_id: userId, hidden_modules: hidden, shown_modules: shown,
+      revision: (visibility.get(userId)?.revision || 0) + 1};
     visibility.set(userId, row);
     return row;
   }
-  if (hiddenModules) setHiddenModules(member.user_id, hiddenModules);
+  if (hiddenModules.length || shownModules.length)
+    setModuleVisibility(member.user_id, hiddenModules, shownModules);
   const day = new Intl.DateTimeFormat("sv-SE", {timeZone: "Europe/Moscow"}).format(new Date());
   const order = {
     id: "fixture-appointment", name: "Тестовый выезд", status: "Записан",
@@ -147,6 +150,11 @@ async function session(browser, {role = "master", active = true, delayModule = "
       const userId=url.searchParams.get("user_id")?.slice(3) || member.user_id;
       if(method==="GET"){
         const row=visibility.get(userId);
+        if(legacyVisibilitySchema){
+          if(url.searchParams.get("select")?.includes("shown_modules"))
+            return route.fulfill({status:400,json:{code:"42703"}});
+          return route.fulfill({json:row?[{hidden_modules:row.hidden_modules}]:[]});
+        }
         return route.fulfill({json:row?[row]:[]});
       }
       if(role==="owner"&&editModuleVisibility&&["POST","PATCH"].includes(method)){
@@ -155,7 +163,7 @@ async function session(browser, {role = "master", active = true, delayModule = "
         visibilityWrites.push({method,userId:body.user_id||userId,revision,body,prefer:request.headers().prefer});
         if(method==="POST"&&visibility.has(body.user_id))return route.fulfill({status:409,json:{code:"23505"}});
         if(method==="PATCH"&&revision!=="eq."+visibility.get(userId)?.revision)return route.fulfill({json:[]});
-        const row=setHiddenModules(body.user_id||userId,body.hidden_modules);
+        const row=setModuleVisibility(body.user_id||userId,body.hidden_modules,body.shown_modules);
         return route.fulfill({status:method==="POST"?201:200,json:[row]});
       }
     }
@@ -182,6 +190,8 @@ async function session(browser, {role = "master", active = true, delayModule = "
         if (result === "offline") return route.abort("internetdisconnected");
       }
       data = [order, paid];
+      if(includeForeignOrder)data.push({...order,id:"fixture-other-order",name:"Клиент другого мастера",
+        assigned_user_id:"fixture-other-master",master:"Другой мастер"});
     }
     if (endpoint === "rabota_finance_operations" && role === "owner") data = [
       {id:"fixture-expense",kind:"expense",amount:100,payment_method:"card",created_at:paidAt,note:"Материалы"},
@@ -208,7 +218,7 @@ async function session(browser, {role = "master", active = true, delayModule = "
   return {page, context, finance, notices, module, moduleRequested, requests, documents, ordersGate, firstOrdersRequested,
     logoutRequested, logoutGate, accessGate, accessSettled, accessRequests, verifiedUser, firstAccessHeld,
     membershipRequested, close, visibilityWrites,
-    setHiddenModules: (modules, userId = member.user_id) => setHiddenModules(userId, modules),
+    setModuleVisibility: ({hidden = [], shown = [], userId = member.user_id}) => setModuleVisibility(userId, hidden, shown),
     blockOrderRead() {
       const requested = gate(), response = gate();
       controlledReads.add(response);
@@ -608,12 +618,18 @@ async function ownerSavesEmployeeModules(browser) {
     await editor.getByText("Видимость модулей", {exact: true}).click();
     const reports = editor.getByRole("checkbox", {name: "Отчёты", exact: true});
     const payments = editor.getByRole("checkbox", {name: "Платежи", exact: true});
+    const expenses = editor.getByRole("checkbox", {name: "Расходы", exact: true});
+    const growth = editor.getByRole("checkbox", {name: "Развитие MOBA", exact: true});
     const save = editor.getByRole("button", {name: "Сохранить", exact: true});
     const saved = editor.getByText("Настройки сохранены.", {exact: true});
     await reports.waitFor();
+    assert.equal(await editor.getByRole("checkbox").count(), 10);
     assert.equal(await reports.isChecked(), true);
     assert.equal(await payments.isChecked(), true);
+    assert.equal(await expenses.isChecked(), false);
+    assert.equal(await growth.isChecked(), false);
     await reports.uncheck();
+    await expenses.check();
     await save.click();
     await saved.waitFor();
     await payments.uncheck();
@@ -621,27 +637,31 @@ async function ownerSavesEmployeeModules(browser) {
     await saved.waitFor();
     assert.deepEqual(s.visibilityWrites, [
       {method:"POST",userId:"fixture-raul",revision:null,
-        body:{user_id:"fixture-raul",hidden_modules:["reports"]},prefer:"return=representation"},
+        body:{user_id:"fixture-raul",hidden_modules:["reports"],shown_modules:["expenses"]},prefer:"return=representation"},
       {method:"PATCH",userId:"fixture-raul",revision:"eq.1",
-        body:{hidden_modules:["payments","reports"]},prefer:"return=representation"},
+        body:{hidden_modules:["payments","reports"],shown_modules:["expenses"]},prefer:"return=representation"},
     ]);
     await s.page.reload({waitUntil:"commit"});
     await editor.getByText("Видимость модулей", {exact: true}).click();
     await reports.waitFor();
     assert.equal(await reports.isChecked(), false);
     assert.equal(await payments.isChecked(), false);
-    s.setHiddenModules(["settings"], "fixture-raul");
+    assert.equal(await expenses.isChecked(), true);
+    s.setModuleVisibility({userId:"fixture-raul",hidden:["settings"],shown:["growth"]});
     await reports.check();
     await save.click();
     await editor.getByText(/Настройки изменились/).waitFor();
     assert.equal(await reports.isChecked(), true);
     assert.equal(await payments.isChecked(), true);
+    assert.equal(await expenses.isChecked(), false);
+    assert.equal(await growth.isChecked(), true);
     assert.equal(await editor.getByRole("checkbox", {name: "Настройки", exact: true}).isChecked(), false);
   } finally { await s.close(); }
 }
 
 async function managerCannotOpenHiddenModules(browser) {
-  const s = await session(browser, {role: "manager", view: "calendar", hiddenModules: ["orders", "leads"]});
+  const s = await session(browser, {role: "manager", view: "calendar", hiddenModules: ["orders", "leads"],
+    legacyVisibilitySchema: true});
   try {
     const {page} = s;
     await page.locator("#rdHome").waitFor();
@@ -677,7 +697,7 @@ async function masterModuleVisibilityIsRechecked(browser) {
     assert.equal(await page.locator("#mwMasterReports").isVisible(), false);
     await page.waitForLoadState("networkidle");
     const previousDocument=await page.evaluate(() => window.fixtureDocument);
-    s.setHiddenModules(["orders", "payments", "reports", "settings"]);
+    s.setModuleVisibility({hidden:["orders", "payments", "reports", "settings"]});
     await page.evaluate(() => {
       const realNow = Date.now.bind(Date);
       Date.now = () => realNow() + 6 * 60000;
@@ -688,6 +708,69 @@ async function masterModuleVisibilityIsRechecked(browser) {
     assert.equal(await page.locator("#mwMasterPayments").isVisible(), false);
     assert.equal(await page.locator("#rdProfileTrigger").isVisible(), true);
     assert.equal(await page.evaluate(() => window.fixtureDocument), previousDocument);
+  } finally { await s.close(); }
+}
+
+async function managerCanSeeEnabledExtrasWithoutOwnerAccess(browser) {
+  const extras = new Map([["finance", "Платежи"], ["reports", "Отчёты"], ["expenses", "Расходы"],
+    ["growth", "Развитие MOBA"], ["ai", "ИИ-чат"]]);
+  const s = await session(browser, {role: "manager", view: "finance",
+    shownModules: ["payments", "reports", "expenses", "growth", "ai"]});
+  try {
+    s.finance.release(); s.notices.release();
+    const {page} = s;
+    const restricted = page.locator("#rdRestrictedModule");
+    await restricted.waitFor();
+    assert.equal(await page.locator("#appTitle").innerText(), "Платежи");
+    await page.locator("#rdMobileMoreBtn").click();
+    const sheet=page.locator("#rdMobileMoreSheet");
+    for (const key of ["payments", "reports", "expenses", "growth", "ai"])
+      assert.equal(await sheet.locator(`[data-page="${key}"]`).isVisible(), true);
+    await sheet.locator('[data-page="expenses"]').click();
+    assert.equal(await page.locator("#appTitle").innerText(), "Расходы");
+    for (const [key,label] of extras) {
+      await page.evaluate(key => window.__rdNavigate(key), key);
+      assert.equal(await page.locator("#appTitle").innerText(), label);
+      assert.equal(await restricted.isVisible(), true);
+    }
+    assert.equal(await page.locator("#financePanel").isVisible(), false);
+    assert.equal(await page.locator("#rdReports").isVisible(), false);
+    assert.equal(await page.locator("#exMain").isVisible(), false);
+    assert.equal(await page.locator("#gwMain").isVisible(), false);
+    await page.waitForLoadState("networkidle");
+    assert.equal(s.requests.some(endpoint => ["rabota_finance_operations", "rabota_growth_plan", "rabota_ai_chats"].includes(endpoint)), false);
+    assert.deepEqual(s.documents, ["/?view=finance"]);
+  } finally { await s.close(); }
+}
+
+async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
+  const s = await session(browser, {role: "master", shownModules: ["home", "clients", "leads", "ai"],
+    includeForeignOrder: true});
+  try {
+    s.finance.release(); s.notices.release();
+    const {page} = s;
+    const sheet = page.locator("#mwMasterMoreSheet");
+    const restricted = page.locator("#rdRestrictedModule");
+    const more = page.locator("#mwMasterMoreBtn");
+    await more.click();
+    await sheet.locator('[data-mw-page="home"]').click();
+    await page.locator("#rdHome").waitFor();
+    assert.equal(await page.locator("#appTitle").innerText(), "Главная");
+    await more.click();
+    await sheet.locator('[data-mw-page="clients"]').click();
+    const clients = page.locator("#rdClients");
+    await clients.getByText("Тестовый выезд", {exact:true}).waitFor();
+    assert.equal(await clients.getByText("Клиент другого мастера", {exact:true}).count(), 0);
+    for (const [key,label] of [["leads","Лиды"],["ai","ИИ-чат"]]) {
+      await more.click();
+      await sheet.locator(`[data-mw-page="${key}"]`).click();
+      await restricted.waitFor();
+      assert.equal(await page.locator("#appTitle").innerText(), label);
+    }
+    await page.evaluate(() => window.__rdMasterNavigate("expenses"));
+    assert.equal(await page.locator("#appTitle").innerText(), "ИИ-чат", "unselected extras are denied");
+    assert.equal(s.requests.includes("rabota_leads"), false);
+    assert.deepEqual(s.documents, ["/"]);
   } finally { await s.close(); }
 }
 
@@ -717,7 +800,8 @@ async function masterModuleVisibilityIsRechecked(browser) {
     await foregroundReconnectPreservesWorkspace(browser);
     await outdatedAccessIsRecheckedOnResume(browser);
     await Promise.all([ownerSavesEmployeeModules(browser), managerCannotOpenHiddenModules(browser),
-      masterModuleVisibilityIsRechecked(browser)]);
+      masterModuleVisibilityIsRechecked(browser), managerCanSeeEnabledExtrasWithoutOwnerAccess(browser),
+      masterCanSeeEnabledExtrasWithRoleBoundaries(browser)]);
     console.log("Passed mobile startup, delayed assets, all roles, iPhone entry modes, recovery, access revalidation and module visibility");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

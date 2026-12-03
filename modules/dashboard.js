@@ -241,7 +241,7 @@
    const paid=thisMonth.filter(o=>o.paid).map(customerAmount).filter(amount=>amount!==null);
    const inProgress=orders.filter(o=>o.status==="В работе");
    const unpaid=orders.filter(o=>o.status==="Выполнен"&&!o.paid);
-   const noMaster=orders.filter(o=>!smText(o.master)&&o.status!=="Выполнен");
+   const noMaster=role==="master"?[]:orders.filter(o=>!smText(o.master)&&o.status!=="Выполнен");
    const todayCount=orders.filter(o=>o.date===today).length;
    const metrics=makeNode("div","rd-home-metrics");
    metrics.append(
@@ -277,7 +277,8 @@
     }
    }else{
     attention=makeNode("div","rd-home-all-clear");
-    attention.append(uiIcon("check"),boxText("span","Нет срочных задач по оплате и назначению мастеров"));
+    attention.append(uiIcon("check"),boxText("span",role==="master"?"Нет завершённых заказов без оплаты":
+     "Нет срочных задач по оплате и назначению мастеров"));
    }
    const nowMoscow=new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Europe/Moscow"});
    const future=orders.filter(o=>o.status!=="Выполнен"&&o.date&&
