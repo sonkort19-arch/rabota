@@ -150,6 +150,8 @@ html.rd-app-open body.rd:has(dialog[open], > :is(#orderOverlay,.qs-backdrop,.rd-
 
 body.rd:not([data-rd-role]) > #rdSideNav {display:none}
 body.rd:not([data-rd-role="master"]) > #mwMasterNav {display:none}
+body.rd :is(#rdSideNav,#rdMobileNav,#mwMasterNav,#rdNoModules,#masterPushPanel)[hidden],
+body.rd :is(#rdSideNav,#rdMobileNav,#rdMobileMoreSheet,#mwMasterNav) button[hidden] {display:none!important}
 body.rd > :is(#mwMasterNav,#rdMobileNav) {
   position:fixed;
   inset:auto 0 var(--rd-viewport-bottom, 0px);

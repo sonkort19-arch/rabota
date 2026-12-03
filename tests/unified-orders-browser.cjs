@@ -182,7 +182,7 @@ async function session(browser, role, width, writeFixture = null) {
         return route.fulfill({ json:rows });
       }
       if (["rabota_finance_operations", "rabota_cash_collections", "rabota_cash_deposits", "rabota_cashbook_entries",
-        "rabota_order_notifications", "rabota_push_subscriptions", "rabota_leads",
+        "rabota_order_notifications", "rabota_push_subscriptions", "rabota_leads", "rabota_module_visibility",
         "rabota_ai_chats", "rabota_ai_messages", "rabota_ai_order_drafts"].includes(endpoint))
         return route.fulfill({ json: [] });
     }

@@ -51,9 +51,11 @@
    if(selected)setHeader(selected.name||"История клиента",closeClientHistory,"Назад к клиентам");
    else setHeader(title);
    const local=clientsInput.value.toLocaleLowerCase("ru").trim(),global=getSearch();
+   const showOrderActions=canOpenOrder();
    if(lastClientRender?.index===index&&lastClientRender.selected===selected&&
-      lastClientRender.local===local&&lastClientRender.global===global)return;
-   lastClientRender={index,selected,local,global};
+      lastClientRender.local===local&&lastClientRender.global===global&&
+      lastClientRender.showOrderActions===showOrderActions)return;
+   lastClientRender={index,selected,local,global,showOrderActions};
    list.replaceChildren();history.replaceChildren();
    if(selected){
     list.hidden=true;toolbar.hidden=true;history.hidden=false;
@@ -68,7 +70,7 @@
        textNode("span",(o.status||"Записан")+(o.master?" · "+o.master:"")),
        textNode("span",o.address||"Адрес не указан"),
        textNode("span",(total===null?"Стоимость не указана":cash(total))+" · "+(o.paid?"Оплачено":"Не оплачено")));
-     if(canOpenOrder()){
+     if(showOrderActions){
       const btn=makeNode("button","secondary","Открыть заявку");btn.type="button";btn.addEventListener("click",()=>openForm(o.id));card.append(btn);
      }
      history.append(card);

@@ -17,7 +17,8 @@ function gate() {
 
 async function session(browser, {role = "master", active = true, delayModule = "", view = "", abortFirstAccess = false,
   hangFirstOrders = false, holdLogout = false, hangFirstAccess = "", loginManually = false,
-  mode = "safari", width = 390, safeArea = null, failEssentialBundle = false, jwtSubject = ""} = {}) {
+  mode = "safari", width = 390, safeArea = null, failEssentialBundle = false, jwtSubject = "",
+  hiddenModules = null, editModuleVisibility = false} = {}) {
   const device = devices["iPhone 13"];
   const inAppUserAgent = device.userAgent.replace(/\sVersion\/[^\s]+|\sSafari\/[^\s]+/g, "") + " Telegram";
   const context = await browser.newContext({
@@ -29,6 +30,13 @@ async function session(browser, {role = "master", active = true, delayModule = "
   page.setDefaultTimeout(5000);
   const master = {user_id: "fixture-raul", master_name: "Рауль", role: "master", active: role === "master" ? active : true};
   const member = role === "master" ? master : {user_id: jwtSubject ? fixtureManagerUuid : "fixture-" + role, role, active};
+  const visibility = new Map(), visibilityWrites = [];
+  function setHiddenModules(userId, modules) {
+    const row = {user_id: userId, hidden_modules: modules, revision: (visibility.get(userId)?.revision || 0) + 1};
+    visibility.set(userId, row);
+    return row;
+  }
+  if (hiddenModules) setHiddenModules(member.user_id, hiddenModules);
   const day = new Intl.DateTimeFormat("sv-SE", {timeZone: "Europe/Moscow"}).format(new Date());
   const order = {
     id: "fixture-appointment", name: "Тестовый выезд", status: "Записан",
@@ -134,6 +142,23 @@ async function session(browser, {role = "master", active = true, delayModule = "
       await logoutGate.promise;
       return route.fulfill({json:{}});
     }
+    if(endpoint==="rabota_module_visibility"){
+      const method=request.method();
+      const userId=url.searchParams.get("user_id")?.slice(3) || member.user_id;
+      if(method==="GET"){
+        const row=visibility.get(userId);
+        return route.fulfill({json:row?[row]:[]});
+      }
+      if(role==="owner"&&editModuleVisibility&&["POST","PATCH"].includes(method)){
+        const body=request.postDataJSON();
+        const revision=url.searchParams.get("revision");
+        visibilityWrites.push({method,userId:body.user_id||userId,revision,body,prefer:request.headers().prefer});
+        if(method==="POST"&&visibility.has(body.user_id))return route.fulfill({status:409,json:{code:"23505"}});
+        if(method==="PATCH"&&revision!=="eq."+visibility.get(userId)?.revision)return route.fulfill({json:[]});
+        const row=setHiddenModules(body.user_id||userId,body.hidden_modules);
+        return route.fulfill({status:method==="POST"?201:200,json:[row]});
+      }
+    }
     if (request.method() !== "GET") { writes.push(endpoint); return route.abort(); }
     let data = [];
     if (endpoint === "user") {
@@ -182,7 +207,8 @@ async function session(browser, {role = "master", active = true, delayModule = "
   }
   return {page, context, finance, notices, module, moduleRequested, requests, documents, ordersGate, firstOrdersRequested,
     logoutRequested, logoutGate, accessGate, accessSettled, accessRequests, verifiedUser, firstAccessHeld,
-    membershipRequested, close,
+    membershipRequested, close, visibilityWrites,
+    setHiddenModules: (modules, userId = member.user_id) => setHiddenModules(userId, modules),
     blockOrderRead() {
       const requested = gate(), response = gate();
       controlledReads.add(response);
@@ -574,6 +600,97 @@ async function outdatedAccessIsRecheckedOnResume(browser) {
   } finally { await s.close(); }
 }
 
+async function ownerSavesEmployeeModules(browser) {
+  const s = await session(browser, {role: "owner", view: "settings", editModuleVisibility: true});
+  try {
+    s.finance.release(); s.notices.release();
+    const editor = s.page.locator('#teamMembers [data-member-id="fixture-raul"] .team-visibility');
+    await editor.getByText("Видимость модулей", {exact: true}).click();
+    const reports = editor.getByRole("checkbox", {name: "Отчёты", exact: true});
+    const payments = editor.getByRole("checkbox", {name: "Платежи", exact: true});
+    const save = editor.getByRole("button", {name: "Сохранить", exact: true});
+    const saved = editor.getByText("Настройки сохранены.", {exact: true});
+    await reports.waitFor();
+    assert.equal(await reports.isChecked(), true);
+    assert.equal(await payments.isChecked(), true);
+    await reports.uncheck();
+    await save.click();
+    await saved.waitFor();
+    await payments.uncheck();
+    await save.click();
+    await saved.waitFor();
+    assert.deepEqual(s.visibilityWrites, [
+      {method:"POST",userId:"fixture-raul",revision:null,
+        body:{user_id:"fixture-raul",hidden_modules:["reports"]},prefer:"return=representation"},
+      {method:"PATCH",userId:"fixture-raul",revision:"eq.1",
+        body:{hidden_modules:["payments","reports"]},prefer:"return=representation"},
+    ]);
+    await s.page.reload({waitUntil:"commit"});
+    await editor.getByText("Видимость модулей", {exact: true}).click();
+    await reports.waitFor();
+    assert.equal(await reports.isChecked(), false);
+    assert.equal(await payments.isChecked(), false);
+    s.setHiddenModules(["settings"], "fixture-raul");
+    await reports.check();
+    await save.click();
+    await editor.getByText(/Настройки изменились/).waitFor();
+    assert.equal(await reports.isChecked(), true);
+    assert.equal(await payments.isChecked(), true);
+    assert.equal(await editor.getByRole("checkbox", {name: "Настройки", exact: true}).isChecked(), false);
+  } finally { await s.close(); }
+}
+
+async function managerCannotOpenHiddenModules(browser) {
+  const s = await session(browser, {role: "manager", view: "calendar", hiddenModules: ["orders", "leads"]});
+  try {
+    const {page} = s;
+    await page.locator("#rdHome").waitFor();
+    for (const key of ["orders", "leads"]){
+      assert.equal(await page.locator(`#rdMobileNav [data-page="${key}"]`).isVisible(), false);
+      assert.equal(await page.locator(`#rdSideNav [data-page="${key}"]`).evaluate(el => el.hidden), true);
+    }
+    await page.evaluate(() => {
+      window.__rdNavigate("calendar");
+      history.replaceState(null, "", "/?view=leads");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    assert.equal(await page.locator("#ordersArea").isVisible(), false);
+    assert.equal(await page.locator("#rdLeads").isVisible(), false);
+    await page.locator('#rdMobileNav [data-page="clients"]').click();
+    await page.locator("#rdClients").waitFor();
+  } finally { await s.close(); }
+}
+
+async function masterModuleVisibilityIsRechecked(browser) {
+  const s = await session(browser, {role: "master", hiddenModules: ["orders", "reports"]});
+  try {
+    s.finance.release(); s.notices.release();
+    const {page} = s;
+    await page.locator("#mwMasterPayments").waitFor();
+    for(const key of ["orders", "reports"])
+      assert.equal(await page.locator(`#mwMasterNav [data-mw-page="${key}"]`).isVisible(), false);
+    await page.evaluate(() => {
+      window.__rdMasterNavigate("day");
+      window.__rdMasterNavigate("reports");
+    });
+    assert.equal(await page.locator("#ordersArea").isVisible(), false);
+    assert.equal(await page.locator("#mwMasterReports").isVisible(), false);
+    await page.waitForLoadState("networkidle");
+    const previousDocument=await page.evaluate(() => window.fixtureDocument);
+    s.setHiddenModules(["orders", "payments", "reports", "settings"]);
+    await page.evaluate(() => {
+      const realNow = Date.now.bind(Date);
+      Date.now = () => realNow() + 6 * 60000;
+      window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
+    });
+    await page.locator("#rdNoModules").waitFor();
+    assert.equal(await page.locator("#mwMasterNav").isVisible(), false);
+    assert.equal(await page.locator("#mwMasterPayments").isVisible(), false);
+    assert.equal(await page.locator("#rdProfileTrigger").isVisible(), true);
+    assert.equal(await page.evaluate(() => window.fixtureDocument), previousDocument);
+  } finally { await s.close(); }
+}
+
 (async () => {
   const type=process.env.TEST_BROWSER==="webkit"?webkit:chromium;
   const browser = await type.launch({executablePath: process.env.TEST_BROWSER_PATH||process.env.CHROMIUM_PATH,
@@ -599,6 +716,8 @@ async function outdatedAccessIsRecheckedOnResume(browser) {
       .map(([mode, width]) => iphoneEntryMode(browser, mode, width)));
     await foregroundReconnectPreservesWorkspace(browser);
     await outdatedAccessIsRecheckedOnResume(browser);
-    console.log("Passed mobile startup, delayed assets, all roles, emulated iPhone entry modes, foreground recovery and access revalidation");
+    await Promise.all([ownerSavesEmployeeModules(browser), managerCannotOpenHiddenModules(browser),
+      masterModuleVisibilityIsRechecked(browser)]);
+    console.log("Passed mobile startup, delayed assets, all roles, iPhone entry modes, recovery, access revalidation and module visibility");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
