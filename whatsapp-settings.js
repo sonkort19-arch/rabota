@@ -120,10 +120,15 @@
         );
       }catch(_){forms.review.preview.textContent="Проверьте текст или ссылку.";}
     }
+    function hasDraft(){return savedValues&&JSON.stringify(values())!==JSON.stringify(savedValues);}
     function open(){
-      if(savedValues)return;
-      savedValues=wa().getSettings();
-      setValues(savedValues);
+      if(hasDraft())return;
+      const stored=wa().getSettings();
+      if(JSON.stringify(stored)===JSON.stringify(savedValues))return;
+      savedValues=stored;
+      setValues(stored);
+      status.classList.remove("is-error");
+      status.textContent="";
     }
     function reset(){
       if(savedValues)setValues(savedValues);
@@ -132,8 +137,7 @@
       status.textContent="";
     }
     function canClose(){
-      if(savedValues&&JSON.stringify(values())!==JSON.stringify(savedValues)&&
-          !root.confirm("Несохранённые изменения будут потеряны. Закрыть?"))return false;
+      if(hasDraft()&&!root.confirm("Несохранённые изменения будут потеряны. Закрыть?"))return false;
       reset();
       return true;
     }
