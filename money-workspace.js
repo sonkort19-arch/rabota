@@ -16,9 +16,19 @@
   const isPreview=()=>/^rabota-(?:git-[a-z0-9-]+-|[a-z0-9]{7,}-)sonkort19-6069s-projects\.vercel\.app$/i.test(String(window.location?.hostname||""));
   const masterModules=[["orders","Заказы","orders"],["payments","Платежи","payments"],
     ["reports","Отчёты","reports"],["settings","Настройки","settings"]];
+  const extraModules=[["home","Главная","home"],["leads","Лиды","leads"],["clients","Клиенты","clients"],
+    ["expenses","Расходы","expenses"],["growth","Развитие MOBA","growth"],["ai","ИИ-чат","ai"]];
+  const masterModuleLabels=new Map([...masterModules,...extraModules]);
+  const defaultMasterModules=new Set(masterModules.map(([key])=>key));
+  const normalizeMasterPage=page=>page==="calendar"?"day":page==="finance"?"payments":page;
   const masterModuleForPage=page=>page==="day"?"orders":page;
-  const canShowMasterModule=key=>window.__rdCanShowModule?.(key)!==false;
+  function canShowMasterModule(key){
+    if(!masterModuleLabels.has(key))return false;
+    return window.__rdCanShowModule?.(key)??defaultMasterModules.has(key);
+  }
   let page="day",step="menu",masterReady=false,masterProfitReport=null,masterPayrollReport=null;
+  let masterHomeView,masterClientsView;
+  let masterOrderSource,masterOrderUser,masterOrders=[];
   let orderQuery="",orderStatus="all",paymentMethod="all",navigationUser=null;
   let paymentBreakdownOpen=false;
   let ownerView=null,masterPaymentSignature=null,cashbookIntents=null;
@@ -38,9 +48,18 @@
       orders:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',
       payments:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M16 15h3"/>',
       reports:'<path d="M4 20V11M10 20V4M16 20v-9M22 20V7M2 21h21"/>',
+      more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+      home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+      leads:'<path d="M5 5h14v14H5zM8 9h8M8 13h5"/><circle cx="19" cy="18" r="3"/>',
+      clients:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
+      expenses:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M7 9h10M7 13h8M7 16h6"/>',
+      growth:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+      ai:'<path d="m12 2 2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2Z"/>',
+      alert:'<path d="M12 3 2 21h20L12 3ZM12 9v5m0 3h.01"/>',
+      check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
       settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
     };
-    span.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shapes[name]+'</svg>';
+    span.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(shapes[name]||shapes.orders)+'</svg>';
     return span;
   }
   function statusIcon(value){
@@ -56,6 +75,44 @@
     icon.setAttribute("aria-hidden","true");
     icon.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+shapes[value]+'</svg>';
     return icon;
+  }
+  function closeMasterMore(){
+    const sheet=$("mwMasterMoreSheet");
+    if(sheet?.open)sheet.close();
+  }
+  function setupMasterMore(nav){
+    const sheet=el("dialog");sheet.id="mwMasterMoreSheet";
+    sheet.setAttribute("aria-labelledby","mwMasterMoreTitle");
+    const title=el("h2","","Другие разделы");title.id="mwMasterMoreTitle";
+    const close=btn("Закрыть","secondary",closeMasterMore);
+    const entries=el("div","mw-more-items");
+    for(const [key,label,icon] of extraModules){
+      const item=btn("","mw-more-entry",()=>switchPage(key));
+      item.dataset.mwPage=key;
+      item.append(navIcon(icon),el("span","",label));entries.append(item);
+    }
+    sheet.append(box("mw-more-heading",title,close),entries);
+    const more=btn("","mw-nav-btn",()=>{
+      if(nav.hidden||more.hidden||sheet.open)return;
+      window.__rdCloseHeaderMenus?.();
+      sheet.showModal();
+      more.setAttribute("aria-expanded","true");
+    });
+    more.id="mwMasterMoreBtn";
+    more.hidden=true;
+    more.setAttribute("aria-haspopup","dialog");
+    more.setAttribute("aria-expanded","false");
+    more.setAttribute("aria-controls",sheet.id);
+    more.append(navIcon("more"),el("span","","Ещё"));
+    sheet.addEventListener("close",()=>more.setAttribute("aria-expanded",String(sheet.open)));
+    sheet.addEventListener("click",event=>{
+      if(event.target!==sheet)return;
+      const rect=sheet.getBoundingClientRect();
+      if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)
+        closeMasterMore();
+    });
+    window.addEventListener("pagehide",closeMasterMore);
+    nav.append(more);document.body.append(sheet);
   }
   function setupMaster(){
     if(masterReady||api()?.snapshot()?.role!=="master")return;
@@ -98,6 +155,7 @@
       item.dataset.mwPage=key;
       item.append(navIcon(icon),el("span","",label));nav.append(item);
     }
+    setupMasterMore(nav);
     document.body.append(nav);masterReady=true;
     syncFilterChips(filters);updateNav();
   }
@@ -141,43 +199,115 @@
       }
     }else empty?.remove();
   }
+  function getAssignedOrders(){
+    const user=typeof currentUser!=="undefined"?currentUser?.id:null;
+    const source=typeof getOrders==="function"?getOrders():null;
+    if(source===masterOrderSource&&user===masterOrderUser)return masterOrders;
+    masterOrderSource=source;masterOrderUser=user;
+    masterOrders=user&&source?source.filter(order=>order.assignedUserId===user):[];
+    return masterOrders;
+  }
+  function createMasterSection(id,key){
+    const section=el("section","rd-view");section.id=id;
+    section.setAttribute("aria-label",masterModuleLabels.get(key));
+    $("appScreen").insertBefore(section,$("financePanel"));
+    return section;
+  }
+  const masterDateLong=day=>parseDate(day).toLocaleDateString("ru-RU",{day:"numeric",month:"long"});
+  const customerAmount=order=>window.__rdOrderCustomerTotal(order);
+  const showOrders=()=>canShowMasterModule("orders");
+  function drawMasterHome(){
+    if(!masterHomeView&&window.__rdCreateDashboardView){
+      const root=createMasterSection("rdHome","home");
+      masterHomeView=window.__rdCreateDashboardView({
+        root,makeNode:el,uiIcon:name=>navIcon({chart:"reports",calendar:"day"}[name]||name),
+        stats:(parent,items)=>{
+          const stats=el("div","rd-stats");
+          for(const {label,value,hint} of items){
+            stats.append(box("rd-stat",el("small","",label),box("rd-stat-body",
+              el("strong","rd-accent",value),el("span","rd-stat-hint",hint))));
+          }
+          parent.append(stats);
+        },
+        isActive:()=>page==="home",getRole:()=>"master",getOrders:getAssignedOrders,
+        todayMoscow:()=>masterClock().date,parseDate,dateLong:masterDateLong,cash:rub,normalizePhone,customerAmount,
+        canOpenOrders:showOrders,openDashboardOrders:options=>window.__rdOrdersWorkspace?.show(options),
+        openAssignOrder:()=>false,openOrders:()=>switchPage("orders"),openCalendar:()=>switchPage("day")
+      });
+    }
+    masterHomeView?.draw();
+  }
+  function drawMasterClients(){
+    if(!masterClientsView&&window.__rdCreateClientsView){
+      const section=createMasterSection("rdClients","clients");
+      masterClientsView=window.__rdCreateClientsView({
+        section,title:masterModuleLabels.get("clients"),makeNode:el,getOrders:getAssignedOrders,
+        isActive:()=>page==="clients",getSearch:()=>"",normalizePhone,canOpenOrder:showOrders,
+        openForm:id=>window.__rdOrdersWorkspace?.show({orderId:id}),
+        setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
+        focusHeaderBack:()=>$("rdScreenBack")?.focus({preventScroll:true}),
+        verticalScrollPosition:()=>window.__rdViewportScroll.position(),
+        restoreVerticalScroll:position=>window.__rdViewportScroll.restore(position),
+        customerAmount,dateLong:masterDateLong,cash:rub
+      });
+    }
+    masterClientsView?.draw();
+  }
   function updateNav(){
     const nav=$("mwMasterNav");if(!nav)return;
+    const sheet=$("mwMasterMoreSheet"),more=$("mwMasterMoreBtn");
     const destination=masterModuleForPage(page);
-    window.__rdSetActiveNavItem(nav,destination?nav.querySelector('[data-mw-page="'+destination+'"]'):null);
+    const selector=destination?'[data-mw-page="'+destination+'"]':null;
+    const activeExtra=selector?sheet.querySelector(selector):null;
+    window.__rdSetActiveNavItem(nav,selector?nav.querySelector(selector):null);
+    window.__rdSetActiveNavItem(sheet,activeExtra);
+    more.setAttribute("aria-current",activeExtra?"page":"false");
   }
   function syncMasterNavigation(initial=false){
-    const nav=$("mwMasterNav");
-    const visible=masterModules.map(([key])=>key).filter(canShowMasterModule);
+    const nav=$("mwMasterNav"),sheet=$("mwMasterMoreSheet"),more=$("mwMasterMoreBtn");
+    const visible=[...masterModuleLabels.keys()].filter(canShowMasterModule);
+    const dockCount=visible.filter(key=>defaultMasterModules.has(key)).length;
     for(const item of nav.querySelectorAll("[data-mw-page]"))item.hidden=!visible.includes(item.dataset.mwPage);
+    for(const item of sheet.querySelectorAll("[data-mw-page]"))item.hidden=!visible.includes(item.dataset.mwPage);
+    more.hidden=visible.length===dockCount;
+    if(more.hidden||sheet.contains(document.activeElement)&&document.activeElement.hidden)closeMasterMore();
     nav.hidden=visible.length===0;
-    nav.style.setProperty("--rd-dock-columns",String(visible.length||1));
-    if(!initial&&visible.includes(masterModuleForPage(page)))return;
+    nav.style.setProperty("--rd-dock-columns",String((dockCount+Number(!more.hidden))||1));
+    if(!initial&&visible.includes(masterModuleForPage(page))){
+      if(page==="home")drawMasterHome();
+      if(page==="clients")drawMasterClients();
+      return;
+    }
     if(!initial&&page===null&&!visible.length)return;
-    const first=visible[0]??null;
+    const requested=initial?masterModuleForPage(normalizeMasterPage(new URLSearchParams(location.search).get("view"))):null;
+    const first=visible.includes(requested)?requested:visible[0]??null;
     showMasterPage(first==="orders"?"day":first,false);
   }
   function switchPage(which,restore=true){
     if(api()?.snapshot()?.role!=="master")return;
-    const key=masterModuleForPage(which);
-    if(!masterModules.some(([module])=>module===key)||!canShowMasterModule(key))return;
-    showMasterPage(which,restore);
+    const destination=normalizeMasterPage(which);
+    if(!canShowMasterModule(masterModuleForPage(destination)))return;
+    showMasterPage(destination,restore);
   }
   function showMasterPage(which,restore){
     const reports=$("mwMasterReports"),payments=$("mwMasterPayments"),
       settings=$("mwMasterSettings"),orders=$("ordersArea"),finance=$("financePanel");
     if(!reports||!payments||!orders||!finance)return;
+    closeMasterMore();
     if(which!==page){
       window.__rdCloseHeaderMenus?.();
       if(restore)scrollPositions.set(page,window.__rdViewportScroll.position());
     }
     page=which;
+    const key=masterModuleForPage(which);
     window.__rdMasterCurrentPage=page;
-    window.__rdCurrentPage=masterModuleForPage(which);
-    const noModules=$("rdNoModules");
+    window.__rdCurrentPage=key;
+    const noModules=$("rdNoModules"),restricted=$("rdRestrictedModule"),home=$("rdHome"),clients=$("rdClients");
     if(noModules)noModules.hidden=which!==null;
-    if(which!=="reports")window.__rdSetScreenHeader?.(
-      which===null?"Работа":{payments:"Платежи",settings:"Настройки"}[which]||"Заказы");
+    if(restricted)restricted.hidden=!key||defaultMasterModules.has(key)||key==="home"||key==="clients";
+    if(home)home.hidden=key!=="home";
+    if(clients)clients.hidden=key!=="clients";
+    if(which!=="reports")window.__rdSetScreenHeader?.(masterModuleLabels.get(key)||"Работа");
     reports.hidden=which!=="reports";payments.hidden=which!=="payments";
     if(settings)settings.hidden=which!=="settings";
     const filters=$("mwMasterFilterbar");
@@ -187,6 +317,8 @@
     if(which==="reports")renderMaster();
     else if(which==="payments")renderMasterPayments();
     else if(which==="settings")window.__rdWhatsAppSettings?.refresh();
+    else if(which==="home")drawMasterHome();
+    else if(which==="clients")drawMasterClients();
     else if(showingOrders){
       if(which==="day")window.__rdSyncMasterToday?.();
       const tab=orders.querySelector('.tab[data-tab="'+(which==="day"?"calendar":"all")+'"]');
@@ -748,6 +880,8 @@
   }
   window.__rdMasterOrdersRefresh=()=>{
     filterRows();
+    if(page==="home")drawMasterHome();
+    if(page==="clients")drawMasterClients();
     if(page==="reports"&&step==="orderProfit")masterProfitReport?.api.render();
   };
   window.__rdMoneyAccess=()=>{
@@ -763,6 +897,7 @@
       }
       syncMasterNavigation(initial);
     }else{
+      closeMasterMore();
       navigationUser=null;
       const nav=$("mwMasterNav"),reports=$("mwMasterReports"),
         payments=$("mwMasterPayments"),settings=$("mwMasterSettings");
@@ -793,9 +928,12 @@
   };
   window.__rdPaymentsRender=ownerPayments;
   window.__rdResetMoneyViews=()=>{
+    closeMasterMore();
     window.__rdCloseCashbookDialog();
     ownerView?.panel.replaceChildren();ownerView=null;
     for(const id of ["mwMasterReports","mwMasterPayments"])$(id)?.replaceChildren();
+    masterHomeView?.reset();masterClientsView?.reset();
+    masterOrderSource=null;masterOrderUser=null;masterOrders=[];
     masterPaymentSignature=null;masterProfitReport=null;masterPayrollReport=null;navigationUser=null;
     paymentBreakdownOpen=false;
     scrollPositions.clear();

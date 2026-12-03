@@ -18,15 +18,16 @@
       const editor=make("details","team-visibility");
       const title=make("summary","team-visibility-title","Видимость модулей");
       const fields=make("fieldset","team-visibility-fields");
-      fields.append(make("legend","","Показывать сотруднику"));
-      const checkboxes=options.map(({key,label})=>{
+      fields.append(make("legend","","Показывать сотруднику"),
+        make("p","muted","Данные и действия в разделах определяются ролью сотрудника."));
+      const checkboxes=options.map(({key,label,defaultVisible})=>{
         const row=make("label","team-visibility-option");
         const checkbox=make("input");
         checkbox.type="checkbox";
         checkbox.addEventListener("change",()=>{setStatus("");syncControls();});
         row.append(checkbox,make("span","",label));
         fields.append(row);
-        return {key,checkbox};
+        return {key,defaultVisible,checkbox};
       });
       const status=make("p","team-visibility-status muted");
       status.setAttribute("role","status");
@@ -38,8 +39,18 @@
       const table="rabota_module_visibility";
       const userFilter="user_id=eq."+encodeURIComponent(member.user_id);
       let snapshot=null,busy=false;
-      const selectedHidden=()=>checkboxes.filter(({checkbox})=>!checkbox.checked).map(({key})=>key);
-      const equalHidden=(left,right)=>left.length===right.length&&left.every(key=>right.includes(key));
+      function selectedOverrides(){
+        const hidden_modules=[],shown_modules=[];
+        for(const {key,defaultVisible,checkbox} of checkboxes){
+          if(defaultVisible&&!checkbox.checked)hidden_modules.push(key);
+          if(!defaultVisible&&checkbox.checked)shown_modules.push(key);
+        }
+        return {hidden_modules,shown_modules};
+      }
+      const sameModules=(left,right)=>left.length===right.length&&left.every(key=>right.includes(key));
+      const sameOverrides=(left,right)=>sameModules(left.hidden_modules,right.hidden_modules)&&
+        sameModules(left.shown_modules,right.shown_modules);
+      const missingSchema=error=>["PGRST204","PGRST205","42703","42P01"].includes(error?.code);
       const current=scope=>scope===getScope()&&getRole()==="owner"&&editor.isConnected;
       function setStatus(message){
         status.textContent=message;
@@ -48,24 +59,32 @@
       function syncControls(){
         fields.hidden=save.hidden=!snapshot;
         fields.disabled=busy;
-        save.disabled=busy||!snapshot||equalHidden(selectedHidden(),snapshot.hidden_modules);
+        save.disabled=busy||!snapshot||sameOverrides(selectedOverrides(),snapshot);
         retry.hidden=busy||Boolean(snapshot);
       }
       function parseRows(rows){
         if(!Array.isArray(rows)||rows.length>1)throw Error("Некорректный ответ сервера.");
-        if(!rows.length)return {revision:null,hidden_modules:[]};
+        if(!rows.length)return {revision:null,hidden_modules:[],shown_modules:[]};
         const row=rows[0];
         if(row?.user_id!==member.user_id||!Number.isInteger(row.revision)||row.revision<1||
-           !Array.isArray(row.hidden_modules))throw Error("Некорректный ответ сервера.");
-        return {revision:row.revision,hidden_modules:options.map(({key})=>key)
-          .filter(key=>row.hidden_modules.includes(key))};
+           !Array.isArray(row.hidden_modules)||
+           (row.shown_modules!==undefined&&!Array.isArray(row.shown_modules)))
+          throw Error("Некорректный ответ сервера.");
+        return {
+          revision:row.revision,
+          hidden_modules:options.filter(({key,defaultVisible})=>defaultVisible&&row.hidden_modules.includes(key))
+            .map(({key})=>key),
+          shown_modules:options.filter(({key,defaultVisible})=>!defaultVisible&&row.shown_modules?.includes(key))
+            .map(({key})=>key)
+        };
       }
       async function read(){
-        return parseRows(await dbRequest(table+"?select=user_id,hidden_modules,revision&"+userFilter,"GET"));
+        return parseRows(await dbRequest(table+"?select=user_id,hidden_modules,shown_modules,revision&"+userFilter,"GET"));
       }
       function accept(next){
         snapshot=next;
-        for(const {key,checkbox} of checkboxes)checkbox.checked=!next.hidden_modules.includes(key);
+        for(const {key,defaultVisible,checkbox} of checkboxes)
+          checkbox.checked=defaultVisible?!next.hidden_modules.includes(key):next.shown_modules.includes(key);
       }
       async function load(){
         const scope=getScope();
@@ -77,7 +96,7 @@
           const next=await read();
           if(current(scope)){accept(next);setStatus("");}
         }catch(error){
-          if(current(scope))setStatus(error?.code==="PGRST205"||error?.code==="42P01"
+          if(current(scope))setStatus(missingSchema(error)
             ?"Настройка видимости модулей пока недоступна на сервере."
             :"Не удалось загрузить видимость модулей.");
         }finally{
@@ -90,25 +109,30 @@
       save.addEventListener("click",async()=>{
         const scope=getScope();
         if(save.disabled||!current(scope))return;
-        const hidden_modules=selectedHidden();
+        const overrides=selectedOverrides();
         const revision=snapshot.revision;
         busy=true;
         setStatus("Сохраняем настройки…");
         syncControls();
         try{
           const path=revision===null?table:table+"?"+userFilter+"&revision=eq."+revision;
-          const payload=revision===null?{user_id:member.user_id,hidden_modules}:{hidden_modules};
+          const payload=revision===null?{user_id:member.user_id,...overrides}:overrides;
           const method=revision===null?"POST":"PATCH";
           const result=await withRequestDeadline(signal=>dbRequest(path,method,payload,{signal}),
             12000,"Сервер не подтвердил сохранение.");
           if(!current(scope))return;
           const next=parseRows(result);
-          if(next.revision===null||!equalHidden(next.hidden_modules,hidden_modules))
+          if(next.revision===null||!sameOverrides(next,overrides))
             throw Error("Сервер не подтвердил сохранение.");
           accept(next);
           setStatus("Настройки сохранены.");
         }catch(error){
           if(!current(scope))return;
+          if(missingSchema(error)){
+            snapshot=null;
+            setStatus("Настройка видимости модулей пока недоступна на сервере.");
+            return;
+          }
           if(error.status>=400&&error.status<500&&error.status!==409&&error.status!==408){
             setStatus("Не удалось сохранить видимость модулей.");
             return;
@@ -116,7 +140,7 @@
           try{
             const latest=await read();
             if(!current(scope))return;
-            if(equalHidden(latest.hidden_modules,hidden_modules)){
+            if(sameOverrides(latest,overrides)){
               accept(latest);
               setStatus("Настройки сохранены.");
             }else if(latest.revision!==revision){
