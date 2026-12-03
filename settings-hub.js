@@ -1,0 +1,162 @@
+/* Settings navigation is shared by the desktop and master shells. */
+"use strict";
+((root)=>{
+  const historyKey="rabotaSettings";
+  const groups=[
+    ["Управление",["staff","schedule"]],
+    ["Коммуникации",["whatsapp","notifications"]]
+  ];
+  const entries={
+    staff:["Сотрудники","Запросы на доступ и видимость модулей",
+      '<circle cx="9" cy="8" r="3"/><path d="M3 19v-2a6 6 0 0 1 12 0v2m1-14a3 3 0 0 1 0 6m2 2a5 5 0 0 1 3 4v2"/>'],
+    schedule:["Расписание","Подбор свободного времени для заказа",
+      '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h4m-4 3h7"/>'],
+    whatsapp:["WhatsApp","Шаблоны сообщений и ссылки на отзывы",
+      '<path d="M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L4 20l1-3.8A8.5 8.5 0 1 1 20.5 11.5Z"/><path d="M9 10h6m-6 4h4"/>'],
+    notifications:["Уведомления","Новые заявки на этом телефоне",
+      '<path d="M18 8a6 6 0 0 0-12 0c0 3-1.6 5-3 7l1 2h16l1-2c-1.4-2-3-4-3-7m-8 12a2 2 0 0 0 4 0"/>']
+  };
+  function node(tag,className,text){
+    const element=document.createElement(tag);
+    if(className)element.className=className;
+    if(text)element.textContent=text;
+    return element;
+  }
+  function icon(path){
+    const element=node("span","settings-icon");
+    element.setAttribute("aria-hidden","true");
+    element.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" '+
+      'stroke-linecap="round" stroke-linejoin="round" focusable="false">'+path+'</svg>';
+    return element;
+  }
+  function createSettingsHub(target,{isActive,setHeader,scrollToTop,heading,back,sections}){
+    const panels=new Map(),rows=new Map(),groupNodes=[];
+    let active=false,route={page:null,member:null},returning=false;
+    const menu=node("div","settings-menu");
+    target.classList.add("settings-hub");
+    target.append(menu);
+    for(const [label,keys] of groups){
+      const available=keys.filter(key=>sections[key]);
+      if(!available.length)continue;
+      const group=node("section","settings-group");
+      const title=node("h2","settings-group-title",label);
+      title.id=target.id+"-"+available[0]+"-group";
+      group.setAttribute("aria-labelledby",title.id);
+      const list=node("div","settings-group-rows");
+      for(const key of available){
+        const [name,description,path]=entries[key];
+        const row=node("button","settings-row"),panel=node("section","settings-panel");
+        row.type="button";
+        row.dataset.settingsPage=key;
+        row.id=target.id+"-"+key+"-entry";
+        panel.dataset.settingsPanel=key;
+        panel.id=target.id+"-"+key;
+        panel.hidden=true;
+        panel.setAttribute("aria-label",name);
+        row.setAttribute("aria-controls",panel.id);
+        row.setAttribute("aria-expanded","false");
+        const text=node("span","settings-row-copy");
+        text.append(node("strong","",name),node("span","settings-row-description",description));
+        const arrow=node("span","settings-chevron","›");
+        arrow.setAttribute("aria-hidden","true");
+        row.append(icon(path),text,arrow);
+        row.addEventListener("click",event=>open(key,null,event.detail===0));
+        list.append(row);
+        target.append(panel);
+        rows.set(key,row);panels.set(key,panel);
+        sections[key].mount?.(panel);
+      }
+      group.append(title,list);
+      menu.append(group);
+      groupNodes.push({group,keys:available});
+    }
+    const allowed=key=>Boolean(sections[key]&&sections[key].allowed?.()!==false);
+    const same=(left,right)=>left.page===right.page&&left.member===right.member;
+    const read=()=>{
+      const state=root.history.state?.[historyKey];
+      return state?.target===target.id?{page:state.page,member:state.member}:{page:null,member:null};
+    };
+    function write(next,replace=false){
+      const state={...root.history.state};
+      if(next.page)state[historyKey]={target:target.id,...next};
+      else delete state[historyKey];
+      if(replace)root.history.replaceState(state,"");
+      else root.history.pushState(state,"");
+    }
+    function render(next,{focus=false,keyboard=false}={}){
+      const previous=route;
+      const pageChanged=!active||previous.page!==next.page;
+      const changed=pageChanged||!same(previous,next);
+      if(active&&pageChanged)sections[previous.page]?.leave?.();
+      active=true;
+      route=next;
+      for(const [key,row] of rows){
+        row.hidden=!allowed(key);
+        row.setAttribute("aria-expanded",String(key===route.page));
+        panels.get(key).hidden=key!==route.page;
+      }
+      for(const {group,keys} of groupNodes)group.hidden=!keys.some(allowed);
+      menu.hidden=Boolean(route.page);
+      const section=sections[route.page];
+      const memberTitle=route.page==="staff"?section.member?.(route.member):null;
+      if(route.member&&memberTitle===false)goBack();
+      const title=memberTitle||entries[route.page]?.[0]||"Настройки";
+      setHeader(title,route.page?goBack:null,route.member?"Назад к сотрудникам":"Назад к настройкам");
+      if(pageChanged)section?.enter?.(panels.get(route.page));
+      if(!changed||!focus)return;
+      scrollToTop();
+      if(!route.page){rows.get(previous.page)?.focus({preventScroll:true});return;}
+      if(!route.member&&previous.member&&route.page===previous.page){
+        const row=[...panels.get(route.page).querySelectorAll("[data-settings-member]")]
+          .find(item=>item.dataset.settingsMember===previous.member);
+        if(row){row.focus({preventScroll:true});return;}
+      }
+      if(keyboard){
+        back.dataset.keyboardOpen="true";
+        back.focus({preventScroll:true});
+      }else heading.focus({preventScroll:true});
+    }
+    function activate(){
+      if(!isActive())return;
+      const next=read();
+      if(next.page&&!allowed(next.page)){
+        write({page:null,member:null},true);
+        render({page:null,member:null},{focus:active});
+      }else render(next);
+    }
+    function open(page,member=null,keyboard=false){
+      if(!isActive()||!allowed(page))return;
+      const next={page,member};
+      if(same(route,next))return;
+      write(next);
+      render(next,{focus:true,keyboard});
+    }
+    function showMember(member,keyboard=false){
+      if(!isActive()||route.page!=="staff")return;
+      if(member)open("staff",member,keyboard);
+      else if(route.member)goBack();
+    }
+    function goBack(){
+      if(returning||sections[route.page]?.canClose?.()===false)return;
+      returning=true;
+      root.history.back();
+    }
+    root.addEventListener("popstate",()=>{
+      returning=false;
+      if(isActive()){
+        // The browser can leave an editor. Keep its draft mounted for the next visit.
+        const next=read();
+        if(next.page&&!allowed(next.page))activate();
+        else render(next,{focus:true});
+      }
+    });
+    return {activate,showMember,deactivate(){
+      if(active)sections[route.page]?.leave?.();
+      active=false;returning=false;
+    },reset(){
+      if(read().page)write({page:null,member:null},true);
+      for(const section of Object.values(sections))section.reset?.();
+    }};
+  }
+  root.__rdCreateSettingsHub=createSettingsHub;
+})(window);

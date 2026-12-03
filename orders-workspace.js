@@ -243,14 +243,6 @@
       else restoreSearch();
     });
     const today=$("goToday");today.querySelector("span").textContent="Сегодня";today.setAttribute("aria-label","Вернуться к сегодняшнему дню");
-    const settings=$("rdSettings");
-    if(settings){
-      const tools=node("section","ow-settings-tools");tools.setAttribute("aria-label","Инструменты заказов");
-      tools.append(node("h2","","Заказы и расписание"));
-      for(const control of [document.querySelector(".rd-orders-quick-slots"),document.querySelector(".rd-raul-share-tools")])
-        if(control)tools.append(control);
-      settings.append(tools);
-    }
     mounted=true;
   }
   function selectDay(date){

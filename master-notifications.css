@@ -61,7 +61,7 @@ body.rd #masterPushPanel.push-compact {
 }
 #masterPushPanel .push-bell:active { transform: scale(.97); }
 #masterPushPanel .push-bell:focus-visible,
-#masterPushPanel .push-toggle input:focus-visible,
+:is(#masterPushPanel, .rd-push-phone-settings) .push-toggle input:focus-visible,
 #masterPushPanel .push-close:focus-visible {
   outline: 3px solid #96b4ef;
   outline-offset: 2px;
@@ -122,7 +122,7 @@ body.rd #masterPushPanel.push-compact {
   font-size: 22px;
   cursor: pointer;
 }
-#masterPushPanel .push-setting-row {
+:is(#masterPushPanel, .rd-push-phone-settings) .push-setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -130,14 +130,14 @@ body.rd #masterPushPanel.push-compact {
   padding: 14px 15px 11px;
   border-bottom: 1px solid #edf0f5;
 }
-#masterPushPanel .push-setting-label { display: grid; min-width: 0; gap: 3px; }
-#masterPushPanel .push-setting-label strong {
+:is(#masterPushPanel, .rd-push-phone-settings) .push-setting-label { display: grid; min-width: 0; gap: 3px; }
+:is(#masterPushPanel, .rd-push-phone-settings) .push-setting-label strong {
   color: #2a3b57;
   font-size: 13px;
   font-weight: 700;
 }
-#masterPushPanel .push-setting-label span { font-size: 11px; color: #76859b; }
-#masterPushPanel .push-toggle {
+:is(#masterPushPanel, .rd-push-phone-settings) .push-setting-label span { font-size: 11px; color: #76859b; }
+:is(#masterPushPanel, .rd-push-phone-settings) .push-toggle {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -147,7 +147,7 @@ body.rd #masterPushPanel.push-compact {
   cursor: pointer;
   user-select: none;
 }
-#masterPushPanel .push-toggle input {
+:is(#masterPushPanel, .rd-push-phone-settings) .push-toggle input {
   appearance: none;
   -webkit-appearance: none;
   width: 38px;
@@ -163,7 +163,7 @@ body.rd #masterPushPanel.push-compact {
   cursor: pointer;
   transition: background .16s ease;
 }
-#masterPushPanel .push-toggle input:before {
+:is(#masterPushPanel, .rd-push-phone-settings) .push-toggle input:before {
   content: "";
   position: absolute;
   top: 3px;
@@ -175,10 +175,10 @@ body.rd #masterPushPanel.push-compact {
   box-shadow: 0 1px 3px #0002;
   transition: transform .16s ease;
 }
-#masterPushPanel .push-toggle input:checked { background: #5165ec; }
-#masterPushPanel .push-toggle input:checked:before { transform: translateX(16px); }
-#masterPushPanel .push-toggle input:disabled { cursor: wait; opacity: .65; }
-#masterPushPanel #pushStatus {
+:is(#masterPushPanel, .rd-push-phone-settings) .push-toggle input:checked { background: #5165ec; }
+:is(#masterPushPanel, .rd-push-phone-settings) .push-toggle input:checked:before { transform: translateX(16px); }
+:is(#masterPushPanel, .rd-push-phone-settings) .push-toggle input:disabled { cursor: wait; opacity: .65; }
+:is(#masterPushPanel, .rd-push-phone-settings) #pushStatus {
   flex: 0 0 auto;
   margin: 0;
   padding: 0 15px;
@@ -187,8 +187,8 @@ body.rd #masterPushPanel.push-compact {
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-#masterPushPanel #pushStatus:not(:empty) { padding: 10px 15px; background: #f8faff; }
-#masterPushPanel #pushStatus.is-error { color: #a32d35; }
+:is(#masterPushPanel, .rd-push-phone-settings) #pushStatus:not(:empty) { padding: 10px 15px; background: #f8faff; }
+:is(#masterPushPanel, .rd-push-phone-settings) #pushStatus.is-error { color: #a32d35; }
 #masterPushPanel .push-list-heading {
   padding: 11px 15px 4px;
   font-size: 12px;
@@ -234,6 +234,13 @@ body.rd #masterPushPanel.push-compact {
   font-size: 12px;
   align-self: stretch;
 }
+#appScreen .rd-push-phone-settings .push-setting-row { min-height: 56px; padding: 0 0 12px; }
+#appScreen .rd-push-phone-settings .push-setting-label strong { font-size: 15px; }
+#appScreen .rd-push-phone-settings .push-setting-label span { font-size: 13px; }
+#appScreen .rd-push-phone-settings .push-toggle { min-height: 44px; font-size: 13px; }
+#appScreen .rd-push-phone-settings #pushStatus:not(:empty) { margin-top: 12px; border-radius: 9px; }
+#appScreen .rd-push-phone-settings #testPushBtn { margin-top: 12px; }
+#appScreen .rd-push-phone-settings #testPushBtn[hidden] { display: none; }
 @media(max-width: 420px) {
   body.rd #appScreen.rd-master > header { gap: 7px; }
   body.rd #appScreen.rd-master > header h1 { font-size: clamp(21px, 6vw, 25px); }
@@ -243,8 +250,8 @@ body.rd #masterPushPanel.push-compact {
   #masterPushPanel .push-popover { right: -64px; width: min(350px, calc(100vw - 24px)); }
 }
 @media(prefers-reduced-motion: reduce) {
-  #masterPushPanel .push-toggle input,
-  #masterPushPanel .push-toggle input:before { transition: none; }
+  :is(#masterPushPanel, .rd-push-phone-settings) .push-toggle input,
+  :is(#masterPushPanel, .rd-push-phone-settings) .push-toggle input:before { transition: none; }
 }
 
 /* Status checks in existing bell: local reminders, no push registration. */

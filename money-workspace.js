@@ -27,7 +27,7 @@
     return window.__rdCanShowModule?.(key)??defaultMasterModules.has(key);
   }
   let page="day",step="menu",masterReady=false,masterProfitReport=null,masterPayrollReport=null;
-  let masterHomeView,masterClientsView;
+  let masterHomeView,masterClientsView,masterSettingsHub;
   let masterOrderSource,masterOrderUser,masterOrders=[];
   let orderQuery="",orderStatus="all",paymentMethod="all",navigationUser=null;
   let paymentBreakdownOpen=false;
@@ -124,11 +124,24 @@
     payments.setAttribute("aria-label","Платежи мастера");
     const settings=el("section","mw-master-settings");settings.id="mwMasterSettings";settings.hidden=true;
     settings.setAttribute("aria-label","Настройки мастера");
-    const settingsHeader=typeof window.__rdSetScreenHeader==="function"?{
-      isActive:()=>page==="settings",setTitle:(...args)=>window.__rdSetScreenHeader(...args),
-      scrollToTop:()=>window.__rdViewportScroll?.restore(0),back:$("rdScreenBack"),heading:$("appTitle")
-    }:undefined;
-    window.__rdWhatsAppSettings?.mount(settings,{header:settingsHeader});
+    let whatsappSettings;
+    masterSettingsHub=window.__rdCreateSettingsHub?.(settings,{
+      isActive:()=>page==="settings"&&!app.hidden&&api()?.snapshot()?.role==="master",
+      setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
+      scrollToTop:()=>window.__rdViewportScroll.restore(0),back:$("rdScreenBack"),heading:$("appTitle"),
+      sections:{
+        whatsapp:{
+          mount:panel=>{whatsappSettings=window.__rdWhatsAppSettings?.mount(panel);},
+          enter:()=>whatsappSettings?.open(),canClose:()=>whatsappSettings?.canClose(),
+          reset:()=>whatsappSettings?.reset()
+        },
+        notifications:{
+          allowed:()=>canShowMasterModule("orders"),
+          enter:panel=>window.__rdMasterNotificationSettings?.mount(panel),
+          leave:()=>window.__rdMasterNotificationSettings?.unmount()
+        }
+      }
+    });
     const toolbar=el("section","mw-master-filterbar");toolbar.id="mwMasterFilterbar";
     toolbar.setAttribute("aria-label","Фильтры заказов");
     const search=el("input","mw-filter-search");search.type="search";
@@ -276,6 +289,7 @@
     if(!initial&&visible.includes(masterModuleForPage(page))){
       if(page==="home")drawMasterHome();
       if(page==="clients")drawMasterClients();
+      if(page==="settings")masterSettingsHub?.activate();
       return;
     }
     if(!initial&&page===null&&!visible.length)return;
@@ -295,6 +309,7 @@
     if(!reports||!payments||!orders||!finance)return;
     closeMasterMore();
     if(which!==page){
+      if(page==="settings")masterSettingsHub?.deactivate();
       window.__rdCloseHeaderMenus?.();
       if(restore)scrollPositions.set(page,window.__rdViewportScroll.position());
     }
@@ -316,7 +331,6 @@
     orders.hidden=!showingOrders;finance.hidden=true;
     if(which==="reports")renderMaster();
     else if(which==="payments")renderMasterPayments();
-    else if(which==="settings")window.__rdWhatsAppSettings?.refresh();
     else if(which==="home")drawMasterHome();
     else if(which==="clients")drawMasterClients();
     else if(showingOrders){
@@ -333,6 +347,7 @@
       const y=scrollPositions.get(which)||0;
       window.__rdViewportScroll.restore(y);
     }
+    if(which==="settings")masterSettingsHub?.activate();
   }
   window.__rdMasterNavigate=(which,restore=false)=>switchPage(which,restore);
   function renderPaymentHistory(list,orders){
@@ -898,6 +913,7 @@
       syncMasterNavigation(initial);
     }else{
       closeMasterMore();
+      masterSettingsHub?.deactivate();
       navigationUser=null;
       const nav=$("mwMasterNav"),reports=$("mwMasterReports"),
         payments=$("mwMasterPayments"),settings=$("mwMasterSettings");
@@ -929,6 +945,8 @@
   window.__rdPaymentsRender=ownerPayments;
   window.__rdResetMoneyViews=()=>{
     closeMasterMore();
+    masterSettingsHub?.deactivate();
+    masterSettingsHub?.reset();
     window.__rdCloseCashbookDialog();
     ownerView?.panel.replaceChildren();ownerView=null;
     for(const id of ["mwMasterReports","mwMasterPayments"])$(id)?.replaceChildren();

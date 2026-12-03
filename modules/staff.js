@@ -1,12 +1,19 @@
 "use strict";
 (function(root){
   function createStaffModule({elements,make,dbRequest,getRole,getScope,getPage,getActiveElement,
-    reloadOrders,friendlyError,confirm,alert,onMastersChange,onError,moduleVisibility,withRequestDeadline}){
+    reloadOrders,friendlyError,confirm,alert,onMastersChange,onError,moduleVisibility,withRequestDeadline,
+    navigateToMember}){
     let teamSnapshot=null,teamRead=null,teamRendered=null,teamUpdatedAt=0,activeMasterNames=null;
+    let selectedMember=null;
+    const memberDetails=new Map();
     function reset(){
       teamSnapshot=null;teamRead=null;teamRendered=null;teamUpdatedAt=0;activeMasterNames=null;
       elements.requests.replaceChildren();
       elements.members.replaceChildren();
+      if(elements.rosterTitle)elements.rosterTitle.textContent="Подключённые";
+      showMember(null);
+      memberDetails.clear();
+      elements.detail?.replaceChildren();
       setTeamStatus("");
     }
     function setTeamStatus(message){
@@ -15,8 +22,8 @@
       node.hidden=!message;
     }
     function createVisibilityEditor(member,options){
-      const editor=make("details","team-visibility");
-      const title=make("summary","team-visibility-title","Видимость модулей");
+      const editor=make("section","team-visibility");
+      const title=make("h2","team-visibility-title","Видимость модулей");
       const fields=make("fieldset","team-visibility-fields");
       fields.append(make("legend","","Показывать сотруднику"),
         make("p","muted","Данные и действия в разделах определяются ролью сотрудника."));
@@ -105,7 +112,6 @@
         }
       }
       retry.addEventListener("click",load);
-      editor.addEventListener("toggle",()=>{if(editor.open&&!snapshot)void load();});
       save.addEventListener("click",async()=>{
         const scope=getScope();
         if(save.disabled||!current(scope))return;
@@ -159,7 +165,43 @@
       });
       setStatus("");
       syncControls();
-      return editor;
+      return {editor,open(){if(!snapshot)void load();}};
+    }
+    const isWorker=member=>member.active&&["master","manager"].includes(member.role);
+    const workerRole=member=>member.role==="master"?"Мастер":"Менеджер";
+    const workerName=member=>member.master_name?.trim()||workerRole(member);
+    const workerMeta=member=>workerRole(member)+" · "+(member.email||member.user_id);
+    function showMember(id){
+      const list=elements.list,detail=elements.detail;
+      if(!list||!detail)return null;
+      if(id===null){
+        selectedMember=null;
+        detail.hidden=true;
+        list.hidden=false;
+        return null;
+      }
+      if(getRole()!=="owner")return null;
+      const member=teamSnapshot?.find(row=>row.user_id===id&&isWorker(row));
+      if(!member)return teamSnapshot?false:null;
+      let entry=memberDetails.get(id);
+      if(entry?.role!==member.role){
+        entry?.panel.remove();
+        const panel=make("div","team-member-detail");
+        const meta=make("p","team-member-meta muted",workerMeta(member));
+        const options=moduleVisibility?.optionsFor(member.role);
+        const visibility=options?.length?createVisibilityEditor(member,options):null;
+        panel.append(meta);
+        if(visibility)panel.append(visibility.editor);
+        entry={panel,meta,visibility,role:member.role};
+        memberDetails.set(id,entry);
+        detail.append(panel);
+      }
+      selectedMember=id;
+      for(const row of memberDetails.values())row.panel.hidden=row!==entry;
+      list.hidden=true;
+      detail.hidden=false;
+      entry.visibility?.open();
+      return workerName(member);
     }
     function renderTeam(rows){
       if(teamRendered===rows||getPage()!=="settings")return;
@@ -169,10 +211,11 @@
       const focus=getActiveElement();
       const focused=requests.contains(focus)||active.contains(focus)?focus:null;
       const previous=new Map([...requests.querySelectorAll("[data-member-id]")].map(row=>[row.dataset.memberId,row]));
-      const previousWorkers=new Map([...active.querySelectorAll("[data-member-id]")].map(row=>[row.dataset.memberId,row]));
+      const previousWorkers=new Map([...active.querySelectorAll("[data-settings-member]")]
+        .map(row=>[row.dataset.settingsMember,row]));
       requests.replaceChildren();active.replaceChildren();
       const pending=rows.filter(m=>!m.active);
-      requests.append(make("div","team-title","Запросы на доступ: "+pending.length));
+      requests.append(make("h2","team-title","Запросы на доступ: "+pending.length));
       if(!pending.length) requests.append(make("div","team-empty","Новых запросов нет"));
       pending.forEach(member=>{
         const existing=previous.get(member.user_id);
@@ -214,27 +257,41 @@
         });
         wrap.append(name,btn);requests.append(wrap);
       });
-      const workers=rows.filter(m=>m.active&&["master","manager"].includes(m.role));
-      active.append(make("div","team-title","Подключённые сотрудники: "+workers.length));
+      const workers=rows.filter(isWorker);
+      elements.rosterTitle.textContent="Подключённые · "+workers.length;
       workers.forEach(member=>{
-        const isMaster=member.role==="master";
-        const roleLabel=isMaster?"Мастер":"Менеджер";
-        const name=isMaster?member.master_name||roleLabel:roleLabel;
-        const account=member.email||member.user_id;
+        const name=workerName(member);
         const existing=previousWorkers.get(member.user_id);
-        const wrap=existing?.dataset.role===member.role?existing:make("div","team-item");
-        if(wrap===existing){
-          wrap.children[0].textContent=name;
-          wrap.children[1].textContent=account;
-        }else{
-          wrap.dataset.memberId=member.user_id;
-          wrap.dataset.role=member.role;
-          wrap.append(make("strong","",name),make("div","muted",account));
-          const options=moduleVisibility?.optionsFor(member.role);
-          if(options?.length)wrap.append(createVisibilityEditor(member,options));
+        const row=existing||make("button","team-item team-member-button");
+        if(!existing){
+          row.type="button";
+          row.dataset.settingsMember=member.user_id;
+          row.setAttribute("aria-controls","teamMemberDetail");
+          const copy=make("span","team-member-copy");
+          copy.append(make("strong"),make("span","muted"));
+          const chevron=make("span","team-member-chevron","›");
+          chevron.setAttribute("aria-hidden","true");
+          row.append(copy,chevron);
+          row.addEventListener("click",event=>navigateToMember(member.user_id,event.detail===0));
         }
-        active.append(wrap);
+        row.firstElementChild.children[0].textContent=name;
+        row.firstElementChild.children[1].textContent=name===workerRole(member)
+          ?member.email||member.user_id:workerMeta(member);
+        active.append(row);
       });
+      const workersById=new Map(workers.map(member=>[member.user_id,member]));
+      for(const [id,entry] of memberDetails){
+        const member=workersById.get(id);
+        if(member?.role===entry.role)entry.meta.textContent=workerMeta(member);
+        else{
+          entry.panel.remove();
+          memberDetails.delete(id);
+        }
+      }
+      if(selectedMember!==null&&!memberDetails.has(selectedMember)){
+        showMember(null);
+        navigateToMember(null);
+      }
       if(focused?.isConnected)focused.focus({preventScroll:true});
     }
     function loadTeam({force=false,afterWrite=false}={}){
@@ -280,7 +337,7 @@
     elements.refresh.addEventListener("click",()=>{
       void loadTeam({force:true}).catch(onError);
     });
-    return {loadTeam,reset,getActiveMasterNames:()=>activeMasterNames};
+    return {loadTeam,reset,showMember,getActiveMasterNames:()=>activeMasterNames};
   }
   if(typeof module==="object"&&module.exports)module.exports={createStaffModule};
   else root.__rdCreateStaffModule=createStaffModule;
