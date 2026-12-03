@@ -50,6 +50,7 @@ async function session(browser, {role = "master", active = true, delayModule = "
   const finance = gate(), notices = gate(), module = gate(), moduleRequested = gate();
   const ordersGate=gate(),logoutGate=gate(),logoutRequested=gate(),accessGate=gate(),accessSettled=gate();
   const firstOrdersRequested = gate(), controlledReads = new Set(), verifiedUser = gate();
+  const firstAccessHeld = gate(), membershipRequested = gate();
   const requests = [], writes = [], errors = [], documents = [];
   const accessRequests=[];
   let heldAccess=false, heldModule=false, failedBundle=false, nextOrderRead=null;
@@ -110,8 +111,10 @@ async function session(browser, {role = "master", active = true, delayModule = "
       endpoint==="rabota_members"&&url.searchParams.has("user_id")?"role":
       endpoint==="token"&&grant==="refresh_token"?"refresh":"";
     if(accessStage)accessRequests.push(accessStage);
+    if(accessStage==="role")membershipRequested.release();
     if(accessStage&&accessStage===hangFirstAccess&&!heldAccess){
       heldAccess=true;
+      firstAccessHeld.release();
       await accessGate.promise;
       return route.fulfill({status:401,json:{message:"Поздний ответ первой проверки"}}).catch(()=>{}).finally(accessSettled.release);
     }
@@ -178,7 +181,8 @@ async function session(browser, {role = "master", active = true, delayModule = "
     assert.deepEqual(errors, []);
   }
   return {page, context, finance, notices, module, moduleRequested, requests, documents, ordersGate, firstOrdersRequested,
-    logoutRequested, logoutGate, accessGate, accessSettled, accessRequests, verifiedUser, close,
+    logoutRequested, logoutGate, accessGate, accessSettled, accessRequests, verifiedUser, firstAccessHeld,
+    membershipRequested, close,
     blockOrderRead() {
       const requested = gate(), response = gate();
       controlledReads.add(response);
@@ -393,7 +397,11 @@ async function slowAccessHasBoundedRetry(browser,stage){
   const fixture=await session(browser,{role:"manager",hangFirstAccess:stage});
   try{
     const status=fixture.page.locator("#startupScheduleStatus");
-    await status.filter({hasText:"Проверяем сеанс и права доступа"}).waitFor();
+    await fixture.firstAccessHeld.promise;
+    // Wait past the former caption delay while the access request is still pending.
+    await fixture.page.waitForTimeout(500);
+    assert.equal(await fixture.page.locator("#startupScreen").isVisible(),true);
+    assert.equal(await status.isVisible(),false);
     const retry=fixture.page.getByRole("button",{name:"Повторить проверку доступа",exact:true});
     await retry.waitFor({timeout:8500});
     assert.equal(await fixture.page.locator("#appScreen").isVisible(),false);
@@ -415,7 +423,7 @@ async function jwtSubjectIsOnlyAHint(browser, matching) {
   });
   try {
     const {page} = s;
-    await page.locator("#startupScheduleStatus").filter({hasText: /проверяем сеанс/i}).waitFor();
+    await s.membershipRequested.promise;
     assert.deepEqual(s.accessRequests, ["session", "role"], "the membership read can run before /user responds");
     assert.equal(await page.locator("#appScreen").isVisible(), false);
     assert.equal(s.requests.includes("rabota_orders"), false);
