@@ -12,12 +12,18 @@ const titles={home:"Главная",leads:"Лиды",orders:"Заказы",expen
 const ownerSections=new Set(["expenses","finance","reports","growth","ai"]);
 const moduleRoots={expenses:"exMain",growth:"gwMain"};
 const ownerModules=new Map();
-function canOpen(key){
+function roleCanOpen(key){
  return sections.includes(key)&&(!ownerSections.has(key)||currentRole==="owner");
+}
+function canOpen(key){
+ return roleCanOpen(key)&&(currentRole!=="manager"||window.__rdCanShowModule?.(key)!==false);
+}
+function defaultPage(){
+ return canOpen("orders")?"orders":sections.find(key=>key!=="calendar"&&canOpen(key))||null;
 }
 function locationPage(){
  const key=new URLSearchParams(window.location.search).get("view");
- return key!=="ai"&&canOpen(key)?key:"orders";
+ return key!=="ai"&&canOpen(key)?key:defaultPage();
 }
 function aiChatUrl(draft){
  const query=new URLSearchParams({from:activePage});
@@ -165,19 +171,30 @@ function stats(node,items){
 function navButton(key){const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
  const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key));
  btn.append(emblem,boxText("span",titles[key]));btn.addEventListener("click",()=>navigate(key));return btn}
-function permittedSections(){
- return sections.filter(canOpen);
-}
 let closeMobileMore=()=>{};
 let updateOwnerReportHeader=()=>{};
 const sectionScroll=new Map();
+function syncManagerNav(){
+ if(currentRole!=="manager")return;
+ const side=$("rdSideNav"),mobile=$("rdMobileNav"),more=$("rdMobileMoreSheet");
+ for(const root of [side,mobile,more]){
+  for(const button of root.querySelectorAll(".rd-nav-btn[data-page]"))
+   button.hidden=!canOpen(button.dataset.page);
+ }
+ const moreTrigger=$("rdMobileMoreBtn");
+ moreTrigger.hidden=!more.querySelector(".rd-nav-btn[data-page]:not([hidden])");
+ if(moreTrigger.hidden&&!more.hidden)closeMobileMore();
+ const visibleMobileButtons=mobile.querySelectorAll(".rd-nav-btn:not([hidden])").length;
+ mobile.style.setProperty("--rd-dock-columns",String(Math.max(1,visibleMobileButtons)));
+ mobile.hidden=app.hidden||visibleMobileButtons===0;
+}
 function build(){
  if(ready)return;
  const side=makeNode("aside","rd-shell");side.id="rdSideNav";side.setAttribute("aria-label","Главное меню");
  const brand=makeNode("div","rd-brand");brand.append(boxText("span","▰","rd-logo"));
  const brandText=makeNode("div");brandText.append(boxText("strong","Работа"),boxText("small","CRM · промывка отопления"));brand.append(brandText);side.append(brand);
  const nav=makeNode("nav","rd-nav");
- for(const key of permittedSections().filter(key=>key!=="calendar"))nav.append(navButton(key));
+ for(const key of sections.filter(key=>key!=="calendar"&&roleCanOpen(key)))nav.append(navButton(key));
  side.append(nav);
  const search=makeNode("input","rd-inline-search");
  search.id="rdOrderSearch";search.type="search";search.placeholder="Поиск по заказам";
@@ -215,7 +232,7 @@ function build(){
  moreClose.setAttribute("aria-label","Закрыть меню дополнительных разделов");
  moreHeader.append(moreClose);
  moreSheet.append(moreHeader);
- for(const key of permittedSections().filter(section=>section!=="calendar"&&!primaryMobileSections.includes(section))){
+ for(const key of sections.filter(section=>section!=="calendar"&&roleCanOpen(section)&&!primaryMobileSections.includes(section))){
   moreSheet.append(navButton(key));
  }
  const setMoreOpen=opening=>{
@@ -249,7 +266,7 @@ function build(){
  window.addEventListener("pagehide",closeMore);
  const syncMobileNavigationVisibility=()=>{
   if(app.hidden){closeMore();window.__rdCloseHeaderMenus?.();}
-  mobile.hidden=app.hidden;
+  mobile.hidden=app.hidden||(currentRole==="manager"&&defaultPage()===null);
  };
  new MutationObserver(syncMobileNavigationVisibility).observe(app,{
   attributes:true,attributeFilter:["hidden"]
@@ -259,14 +276,16 @@ function build(){
  dashboardView=window.__rdCreateDashboardView({
   root:home,makeNode,uiIcon,stats,getOrders,todayMoscow,parseDate,dateLong,cash,normalizePhone,customerAmount,
   getRole:()=>currentRole,isActive:()=>ready&&activePage==="home",
+  canOpenOrders:()=>canOpen("orders"),
   getSlotSnapshot:()=>window.__rdQuickSlotsSnapshot?.(),
   findSlots:options=>{
    const api=window.__rdOrderAvailability,core=window.__rdQuickSlots?.core;
    return core&&api?core.candidateSlots({...options,checkTime:(time,date,master)=>api.checkTime(time,date,master)}):[];
   },
-  openSlots:()=>window.__rdQuickSlots?.open(),bookSlot:slot=>window.__rdQuickSlots?.book(slot),
-  openDashboardOrders,openAssignOrder:orderId=>{navigate("orders");return window.__rdOpenAssignOrder?.(orderId);},
-  createOrder:()=>{navigate("orders");$("newOrderBtn").click();},
+  openSlots:()=>canOpen("orders")&&window.__rdQuickSlots?.open(),
+  bookSlot:slot=>canOpen("orders")&&window.__rdQuickSlots?.book(slot),
+  openDashboardOrders,openAssignOrder:orderId=>navigate("orders")&&window.__rdOpenAssignOrder?.(orderId),
+  createOrder:()=>{if(navigate("orders"))$("newOrderBtn").click();},
   openOrders:()=>navigate("orders"),openCalendar:()=>navigate("calendar"),openAiChat
  });
  const leads=sectionView("rdLeads","Лиды");
@@ -283,7 +302,7 @@ function build(){
  clientsView=window.__rdCreateClientsView({
   section:clients,title:titles.clients,makeNode,getOrders,
   isActive:()=>ready&&activePage==="clients",getSearch:()=>rdSearchTerm,normalizePhone,
-  canOpenOrder:()=>currentRole==="owner"||currentRole==="manager",openForm,
+  canOpenOrder:()=>canOpen("orders"),openForm,
   setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
   focusHeaderBack:()=>$("rdScreenBack")?.focus({preventScroll:true}),
   verticalScrollPosition,restoreVerticalScroll,customerAmount,dateLong,cash
@@ -636,6 +655,7 @@ function build(){
  }
  builtRole=currentRole;ready=true;
  if("scrollRestoration" in window.history)window.history.scrollRestoration="manual";
+ syncManagerNav();
  navigate(locationPage(),false);
 }
 function refreshOwnerProfitIfStale(){
@@ -651,11 +671,12 @@ function retryOwnerProfitReport(){
    !cashbook?.ready||cashbook.stale?money?.cashbook?.():null]);
 }
 function navigate(key,updateHistory=true){
- if(!ready||app.hidden||!canOpen(key))return;
+ const empty=key===null&&currentRole==="manager"&&defaultPage()===null;
+ if(!ready||app.hidden||(!empty&&!canOpen(key)))return false;
  closeMobileMore();
  window.__rdCloseHeaderMenus?.();
- if(key==="ai"){openAiChat();return}
- if(updateHistory&&locationPage()!==key){
+ if(key==="ai"){openAiChat();return true;}
+ if(!empty&&updateHistory&&locationPage()!==key){
   const url=new URL(window.location.href);
   url.searchParams.set("view",key);
   window.history.pushState(null,"",url);
@@ -665,7 +686,7 @@ function navigate(key,updateHistory=true){
  if(key!=="orders"&&$("rdOrdersFilterDialog")?.open)
   window.__rdCloseOrderFilters?.();
  const changed=activePage!==key;
- if(!changed&&ownerModules.has(key))return;
+ if(!changed&&ownerModules.has(key))return true;
  const dismissedCashbook=changed&&activePage==="finance"&&window.__rdCloseCashbookDialog?.();
  if(changed){
   sectionScroll.set(activePage,verticalScrollPosition());
@@ -682,7 +703,8 @@ function navigate(key,updateHistory=true){
  if(key!=="orders")rdSearchTerm="";
  // Update navigation and section visibility together.
  activePage=key;window.__rdCurrentPage=key;
- window.__rdSetScreenHeader?.(titles[key]);
+ if($("rdNoModules"))$("rdNoModules").hidden=!empty;
+ window.__rdSetScreenHeader?.(empty?"Работа":titles[key]);
  const isOrders=key==="orders",isCalendar=key==="calendar";
  // Initial calendar date must be Moscow today, not the date left in the Orders tab.
  // Revisiting calendar later keeps an explicitly selected date.
@@ -709,7 +731,7 @@ function navigate(key,updateHistory=true){
  $("newOrderBtn").hidden=!isOrders || !(currentRole==="owner"||currentRole==="manager");
  $("newExpenseBtn").hidden=key!=="expenses"||currentRole!=="owner";
  $("teamPanel").hidden=key!=="settings"||currentRole!=="owner";
- app.className=app.className.replace(/\brd-view-\S+/g,"").trim()+" rd-view-"+key;
+ app.className=app.className.replace(/\brd-view-\S+/g,"").trim()+" rd-view-"+(key||"empty");
  const desktopNav=$("rdSideNav");
  const mobileNav=$("rdMobileNav");
  const moreNav=$("rdMobileMoreSheet");
@@ -741,6 +763,7 @@ function navigate(key,updateHistory=true){
  if(!isOrders&&!isCalendar)window.__rdOrdersWorkspace?.refresh();
  restoreVerticalScroll(changed?sectionScroll.get(key)||0:0);
  if(dismissedCashbook)$("appTitle").focus({preventScroll:true});
+ return true;
 }
 window.__rdNavigate=navigate;
 window.addEventListener("popstate",()=>navigate(locationPage(),false));
@@ -761,7 +784,7 @@ window.__rdResetOwnerModules=()=>{
  resetOwnerSalaryReport();
 };
 function openDashboardOrders({filter="",orderId=null,date="",onDismiss}={}){
- if(!ready)return;
+ if(!ready||!canOpen("orders"))return;
  if(window.__rdOrdersWorkspace){window.__rdOrdersWorkspace.show({filter,orderId,date,onDismiss});return;}
  navigate("orders");
  // Clear stale manual filters before selecting a dashboard shortcut.
@@ -1101,11 +1124,22 @@ function filterCards(){
  window.__rdOwnerParitySync?.();
 }
 window.__rdGoToLeads=()=>navigate("leads");
-window.__rdAccess=()=>{
+window.__rdAccess=({visibilityChanged=false}={})=>{
  if(builtRole&&builtRole!==currentRole){window.location.reload();return}
  if(currentRole==="master"){builtRole=currentRole;app.classList.add("rd-master");return}
  if(!["owner","manager"].includes(currentRole))return;
  if(!ready)build();
+ else if(currentRole==="manager"){
+  syncManagerNav();
+  if(!visibilityChanged)navigate(locationPage(),false);
+  else if(activePage===null||!canOpen(activePage)){
+   navigate(defaultPage(),false);
+   $("appTitle").focus({preventScroll:true});
+  }
+  else if(activePage==="home")dashboardView?.draw();
+  else if(activePage==="clients")clientsView?.draw();
+  else if(activePage==="leads")window.__rdLeadsRender?.();
+ }
  else {
   const requested=locationPage();
   const selected=ownerModules.get(requested);

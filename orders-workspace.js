@@ -31,7 +31,8 @@
     result.addEventListener("click",action);return result;
   }
   function isActive(){
-    if(!["owner","manager","master"].includes(currentRole)||$("appScreen")?.hidden||$("ordersArea")?.hidden)return false;
+    if(!["owner","manager","master"].includes(currentRole)||window.__rdCanShowModule?.("orders")===false||
+      $("appScreen")?.hidden||$("ordersArea")?.hidden)return false;
     return currentRole==="master"
       ?!["payments","reports","settings"].includes(window.__rdMasterCurrentPage)
       :window.__rdCurrentPage==="orders";
@@ -342,7 +343,7 @@
     }
   }
   function show({filter="",orderId=null,date="",onDismiss}={}){
-    if(!["owner","manager","master"].includes(currentRole))return false;
+    if(!["owner","manager","master"].includes(currentRole)||window.__rdCanShowModule?.("orders")===false)return false;
     if(state.searchOpen)restoreSearch(false);
     state.query="";state.status="";state.master="";state.date="";state.quick="";state.listPage=0;
     state.mode=date&&!orderId?"calendar":"all";

@@ -14,6 +14,10 @@
   const validMethod=m=>m==="cash"||m==="card";
   const api=()=>window.__rdMoneyUi;
   const isPreview=()=>/^rabota-(?:git-[a-z0-9-]+-|[a-z0-9]{7,}-)sonkort19-6069s-projects\.vercel\.app$/i.test(String(window.location?.hostname||""));
+  const masterModules=[["orders","Заказы","orders"],["payments","Платежи","payments"],
+    ["reports","Отчёты","reports"],["settings","Настройки","settings"]];
+  const masterModuleForPage=page=>page==="day"?"orders":page;
+  const canShowMasterModule=key=>window.__rdCanShowModule?.(key)!==false;
   let page="day",step="menu",masterReady=false,masterProfitReport=null,masterPayrollReport=null;
   let orderQuery="",orderStatus="all",paymentMethod="all",navigationUser=null;
   let paymentBreakdownOpen=false;
@@ -88,9 +92,7 @@
     app.insertBefore(reports,finance);app.insertBefore(payments,finance);app.insertBefore(settings,finance);
     const nav=el("nav","mw-bottom-nav");nav.id="mwMasterNav";
     nav.setAttribute("aria-label","Разделы мастера");
-    for(const [key,label,icon] of [["orders","Заказы","orders"],
-      ["payments","Платежи","payments"],["reports","Отчёты","reports"],
-      ["settings","Настройки","settings"]]){
+    for(const [key,label,icon] of masterModules){
       const item=btn("","mw-nav-btn",()=>switchPage(key==="orders"&&
         window.__rdOrdersWorkspace?.currentMode?.()==="calendar"?"day":key));
       item.dataset.mwPage=key;
@@ -141,11 +143,27 @@
   }
   function updateNav(){
     const nav=$("mwMasterNav");if(!nav)return;
-    const destination=page==="day"?"orders":page;
-    window.__rdSetActiveNavItem(nav,nav.querySelector('[data-mw-page="'+destination+'"]'));
+    const destination=masterModuleForPage(page);
+    window.__rdSetActiveNavItem(nav,destination?nav.querySelector('[data-mw-page="'+destination+'"]'):null);
+  }
+  function syncMasterNavigation(initial=false){
+    const nav=$("mwMasterNav");
+    const visible=masterModules.map(([key])=>key).filter(canShowMasterModule);
+    for(const item of nav.querySelectorAll("[data-mw-page]"))item.hidden=!visible.includes(item.dataset.mwPage);
+    nav.hidden=visible.length===0;
+    nav.style.setProperty("--rd-dock-columns",String(visible.length||1));
+    if(!initial&&visible.includes(masterModuleForPage(page)))return;
+    if(!initial&&page===null&&!visible.length)return;
+    const first=visible[0]??null;
+    showMasterPage(first==="orders"?"day":first,false);
   }
   function switchPage(which,restore=true){
     if(api()?.snapshot()?.role!=="master")return;
+    const key=masterModuleForPage(which);
+    if(!masterModules.some(([module])=>module===key)||!canShowMasterModule(key))return;
+    showMasterPage(which,restore);
+  }
+  function showMasterPage(which,restore){
     const reports=$("mwMasterReports"),payments=$("mwMasterPayments"),
       settings=$("mwMasterSettings"),orders=$("ordersArea"),finance=$("financePanel");
     if(!reports||!payments||!orders||!finance)return;
@@ -155,20 +173,21 @@
     }
     page=which;
     window.__rdMasterCurrentPage=page;
-    window.__rdCurrentPage=which==="day"||which==="orders"?"orders":which;
+    window.__rdCurrentPage=masterModuleForPage(which);
+    const noModules=$("rdNoModules");
+    if(noModules)noModules.hidden=which!==null;
     if(which!=="reports")window.__rdSetScreenHeader?.(
-      {payments:"Платежи",settings:"Настройки"}[which]||"Заказы");
+      which===null?"Работа":{payments:"Платежи",settings:"Настройки"}[which]||"Заказы");
     reports.hidden=which!=="reports";payments.hidden=which!=="payments";
     if(settings)settings.hidden=which!=="settings";
     const filters=$("mwMasterFilterbar");
     if(filters)filters.hidden=which!=="orders"||Boolean(window.__rdOrdersWorkspace?.isActive?.());
-    if(which==="reports"||which==="payments"||which==="settings"){
-      orders.hidden=true;finance.hidden=true;
-      if(which==="reports")renderMaster();
-      else if(which==="payments")renderMasterPayments();
-      else window.__rdWhatsAppSettings?.refresh();
-    }else{
-      orders.hidden=false;finance.hidden=true;
+    const showingOrders=which==="day"||which==="orders";
+    orders.hidden=!showingOrders;finance.hidden=true;
+    if(which==="reports")renderMaster();
+    else if(which==="payments")renderMasterPayments();
+    else if(which==="settings")window.__rdWhatsAppSettings?.refresh();
+    else if(showingOrders){
       if(which==="day")window.__rdSyncMasterToday?.();
       const tab=orders.querySelector('.tab[data-tab="'+(which==="day"?"calendar":"all")+'"]');
       const sameTab=tab?.dataset.tab===currentTab;
@@ -735,13 +754,14 @@
     const member=api()?.snapshot();
     if(member?.role==="master"){
       const user=typeof currentUser!=="undefined"&&currentUser?.id||member.masterName||"master";
-      if(masterReady&&navigationUser===user)return;
       setupMaster();
       if(!masterReady)return;
-      navigationUser=user;
-      const nav=$("mwMasterNav");if(nav)nav.hidden=false;
-      page="day";step="menu";paymentMethod="all";paymentBreakdownOpen=false;
-      switchPage("day",false);
+      const initial=navigationUser!==user;
+      if(initial){
+        navigationUser=user;
+        page="day";step="menu";paymentMethod="all";paymentBreakdownOpen=false;
+      }
+      syncMasterNavigation(initial);
     }else{
       navigationUser=null;
       const nav=$("mwMasterNav"),reports=$("mwMasterReports"),

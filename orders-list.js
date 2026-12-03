@@ -222,7 +222,7 @@
     }
   }
   function openDialog(id,trigger,onDismiss){
-    if(!id)return;
+    if(!id||window.__rdCanShowModule?.("orders")===false)return;
     const closeLabel=onDismiss?"Назад к источнику":"Закрыть заказ";
     if(activeDialog){
       activeId=id;
@@ -339,7 +339,7 @@
   };
   // Owner dashboard deep link: open the same compact dialog as tapping a list row.
   window.__rdOpenOrderDetail=(orderId,onDismiss)=>{
-    if(window.__rdCurrentPage!=="orders"||currentRole==="master")return false;
+    if(window.__rdCurrentPage!=="orders"||currentRole==="master"||window.__rdCanShowModule?.("orders")===false)return false;
     const id=String(orderId||"");
     let row=orderCard(id);
     if(!row){

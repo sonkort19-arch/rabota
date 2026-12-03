@@ -134,6 +134,50 @@
     .team-approve {width:100%;margin-top:10px}
     .master-action {width:100%;margin-top:13px}
     .team-empty {color:#6b788b;font-size:14px}
+    .team-visibility {
+      margin-top:10px;
+      border-top:1px solid #e6eaf3;
+    }
+    .team-visibility-title {
+      min-height:44px;
+      padding:12px 0;
+      box-sizing:border-box;
+      font-weight:650;
+      cursor:pointer;
+    }
+    .team-visibility-fields {
+      min-width:0;
+      margin:0;
+      padding:0;
+      border:0;
+    }
+    .team-visibility-fields legend {
+      padding:0;
+      font-size:14px;
+      color:var(--rd-secondary,#526582);
+    }
+    .team-visibility-fields .team-visibility-option {
+      display:flex;
+      align-items:center;
+      gap:10px;
+      min-height:44px;
+      margin:0;
+      font-size:16px;
+      cursor:pointer;
+    }
+    .team-visibility-option input[type="checkbox"] {
+      flex:none;
+      width:20px;
+      height:20px;
+      min-height:20px;
+      margin:0;
+      accent-color:var(--rd-brand,#2559d6);
+    }
+    .team-visibility-status {
+      margin:4px 0 8px;
+      font-size:14px;
+    }
+    .team-visibility .team-visibility-action {min-height:44px;}
     /* Упрощённый мобильный кабинет мастера */
     .master-mode .order-card {padding:18px;box-shadow:0 4px 16px rgba(24,42,78,.035)}
     .master-mode .client {font-size:19px}
@@ -406,7 +450,7 @@
   <link rel="stylesheet" href="/expenses.css?v=20261125-write-integrity">
   <link rel="stylesheet" href="/growth.css?v=20261125-reconcile">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261125-order-pages">
-  <link rel="stylesheet" href="/app-shell.css?v=20261128-ui-tokens">
+  <link rel="stylesheet" href="/app-shell.css?v=20261203-module-visibility">
   <script src="/app-viewport.js?v=20261126-ios" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -545,6 +589,9 @@
     </div>
   </header>
   <main id="appScreen" aria-label="CRM «Работа»" hidden>
+    <section class="panel" id="rdNoModules" hidden>
+      <p>Владелец пока не открыл вам ни одного раздела.</p>
+    </section>
     <a id="aiChatLink" class="secondary ai-chat-entry" href="/ai.html" hidden>✦ Открыть ИИ-чат</a>
     <div class="sync-note" id="syncStatus" hidden>
       <span id="syncStatusMessage" role="status"></span>
@@ -597,7 +644,7 @@
     <div id="ordersArea">
     <button class="secondary" id="importBtn" type="button" hidden>Перенести старые заказы с телефона</button>
     <section class="panel" id="teamPanel" hidden>
-      <div class="panel-top"><h2>Мастера и доступ</h2><button class="secondary" id="refreshTeam" type="button">Обновить</button></div>
+      <div class="panel-top"><h2>Сотрудники и доступ</h2><button class="secondary" id="refreshTeam" type="button">Обновить</button></div>
       <p class="muted" id="teamStatus" role="status" hidden></p>
       <div id="teamRequests"></div>
       <div id="teamMembers"></div>
@@ -859,7 +906,7 @@
   <script src="/lead-ai-bridge.js?v=20261125-agreed-price"></script>
   <script src="/app-services.js?v=20261128-contacts"></script>
   <script src="/order-reschedule.js?v=20261125-reschedule"></script>
-  <script src="/modules/staff.js?v=20261128-staff"></script>
+  <script src="/modules/staff.js?v=20261203-module-visibility"></script>
   <script>
 
     "use strict";
@@ -907,12 +954,21 @@
     let currentUser = null;
     let currentRole = null;
     let currentMasterName = "";
+    const employeeModuleLabels={home:"Главная",leads:"Лиды",orders:"Заказы и календарь",
+      clients:"Клиенты",payments:"Платежи",reports:"Отчёты",settings:"Настройки"};
+    const employeeModuleKeys={manager:["home","leads","orders","clients","settings"],
+      master:["orders","payments","reports","settings"]};
+    window.__rdModuleVisibility={optionsFor:role=>(employeeModuleKeys[role]||[])
+      .map(key=>({key,label:employeeModuleLabels[key]}))};
+    let hiddenEmployeeModules=[];
+    const canShowModule=key=>!hiddenEmployeeModules.includes(key==="calendar"||key==="day"?"orders":key);
+    window.__rdCanShowModule=canShowModule;
     // Raul may register new bookings for himself, but may not edit existing jobs.
     function raulCanCreateOrder() {
       return currentRole==="master" && String(currentMasterName||"").trim().toLocaleLowerCase("ru")==="рауль";
     }
     function canCreateOrder() {
-      return currentRole==="owner" || currentRole==="manager" || raulCanCreateOrder();
+      return canShowModule("orders")&&(currentRole==="owner" || currentRole==="manager" || raulCanCreateOrder());
     }
     let refreshPromise = null;
     let financeOperations = [];
@@ -1046,6 +1102,7 @@
       }
       if(ordersLoaded)window.__rdOrdersRevision=(window.__rdOrdersRevision||0)+1;
       currentUser=null;currentRole=null;currentMasterName="";cloudOrders=[];ordersLoaded=false;
+      hiddenEmployeeModules=[];
       backgroundSync=null;backgroundSyncAt=0;
       staffModule.reset();
       calendarModule.reset();
@@ -1824,7 +1881,7 @@
       refreshMasterOrderDialog();close.focus({preventScroll:true});
     }
     window.__rdOpenMasterOrder=id=>{
-      if(currentRole!=="master")return;
+      if(currentRole!=="master"||!canShowModule("orders"))return;
       const order=getOrders().find(o=>String(o.id)===String(id));
       if(order)openMasterOrderDialog(order);
     };
@@ -2530,6 +2587,7 @@
       elements:{requests:document.getElementById("teamRequests"),members:document.getElementById("teamMembers"),
         status:document.getElementById("teamStatus"),refresh:document.getElementById("refreshTeam")},
       make,dbRequest,getRole:()=>currentRole,getScope:()=>accessGeneration,getPage:()=>window.__rdCurrentPage,
+      moduleVisibility:window.__rdModuleVisibility,withRequestDeadline:sharedServices.withRequestDeadline,
       getActiveElement:()=>document.activeElement,reloadOrders,friendlyError,
       confirm:message=>confirm(message),alert:message=>alert(message),
       onMastersChange:()=>window.__rdQuickSlotsRefresh?.(),onError:error=>console.warn("Team refresh",error)
@@ -2558,17 +2616,18 @@
       form,formStatus,controls,aiChatLink:document.getElementById("aiChatLink"),
       hostname:()=>window.location.hostname
     });
-    window.__rdLeadContext=()=>leadAIBridge.context();
+    window.__rdLeadContext=()=>canShowModule("leads")?leadAIBridge.context():{};
     // Phone-call booking: reuse the live calendar checks and the original order editor.
     // Selection only pre-fills an unsaved order. No direct database write.
     window.__rdQuickSlotsSnapshot=()=>{
-      if(!["owner","manager"].includes(currentRole))return {masters:[]};
+      if(!["owner","manager"].includes(currentRole)||!canShowModule("orders"))return {masters:[]};
       const staff=currentRole==="owner"?staffModule.getActiveMasterNames():null;
       const masters=staff??getOrders().map(o=>o.master);
       return {masters:window.__rdQuickSlots?.core.normalizeMasterNames(masters)??[]};
     };
     window.__rdQuickSlotsRead=async()=>{
       if(!["owner","manager"].includes(currentRole))throw new Error("Доступ только для менеджера и владельца");
+      if(!canShowModule("orders"))throw new Error("Раздел заказов скрыт.");
       if(!session||document.getElementById("appScreen").hidden)throw new Error("Войдите в CRM");
       const generation=accessGeneration;
       await loadOrderData();
@@ -2579,7 +2638,7 @@
       return window.__rdQuickSlotsSnapshot();
     };
     window.__rdQuickSlotFill=({date,time,master})=>{
-      if(!window.__rdCalendarUtils.canPrefillSlot(
+      if(!canCreateOrder()||!window.__rdCalendarUtils.canPrefillSlot(
         {role:currentRole,date,time,master},
         (slotTime,slotDate,slotMaster)=>window.__rdOrderAvailability?.checkTime(slotTime,slotDate,slotMaster)
       ))return false;
@@ -2593,7 +2652,7 @@
       return true;
     };
     window.__rdOpenAssignOrder=id=>{
-      if(!["owner","manager"].includes(currentRole))return false;
+      if(!["owner","manager"].includes(currentRole)||!canShowModule("orders"))return false;
       const order=getOrders().find(o=>String(o.id)===String(id));
       if(!order||order.status==="Отменён"||order.status==="Выполнен")return false;
       openForm(order.id);
@@ -2601,6 +2660,7 @@
     };
     form.addEventListener("submit",event=>leadAIBridge.preventPreviewSubmit(event),true);
     window.__rdLeadOpenOrder=lead=>{
+      if(!canShowModule("orders")||!canShowModule("leads"))return false;
       const result=leadAIBridge.openLeadOrder(lead);
       syncOrderTravelFields();
       return result;
@@ -2616,6 +2676,20 @@
       document.getElementById("startupScheduleStatus").textContent=message;
       retryStartupSchedule.hidden=!retry;
       retryStartupSchedule.textContent=retryLabel;
+    }
+    async function readHiddenEmployeeModules(member,signal){
+      const keys=employeeModuleKeys[member?.role];
+      if(!keys)return [];
+      const path="rabota_module_visibility?select=hidden_modules&user_id=eq."+encodeURIComponent(member.user_id)+"&limit=1";
+      try{
+        const rows=await dbRequest(path,"GET",undefined,{signal});
+        if(!Array.isArray(rows)||(rows.length&&!Array.isArray(rows[0]?.hidden_modules)))
+          throw Error("Не удалось загрузить видимость модулей.");
+        return keys.filter(key=>rows[0]?.hidden_modules.includes(key));
+      }catch(error){
+        if(["PGRST205","42P01"].includes(error.code))return [];
+        throw error;
+      }
     }
     async function readVerifiedAccess(generation){
       return sharedServices.withRequestDeadline(async signal=>{
@@ -2639,9 +2713,12 @@
           }
           if(generation!==accessGeneration||signal.aborted)return null;
           if(!Array.isArray(rows))throw Error("Не удалось проверить права доступа.");
-          const member=rows[0];
-          return {user,member:member?.user_id===user.id&&member.active===true&&
-            ["owner","manager","master"].includes(member.role)?member:null};
+          const row=rows[0];
+          const member=row?.user_id===user.id&&row.active===true&&
+            ["owner","manager","master"].includes(row.role)?row:null;
+          const hiddenModules=await readHiddenEmployeeModules(member,signal);
+          if(generation!==accessGeneration||signal.aborted)return null;
+          return {user,member,hiddenModules};
         }
         const credential=session;
         try{return await read(credential);}
@@ -2686,7 +2763,7 @@
       });
       if(currentRole==="owner"||currentRole==="master")void refreshFinance();
     }
-    function applyVerifiedAccess({user,member}){
+    function applyVerifiedAccess({user,member,hiddenModules}){
       const name=member?.master_name||"";
       const same=currentUser?.id===user.id&&currentRole===member?.role&&currentMasterName===name;
       if(currentUser&&!same){
@@ -2701,7 +2778,28 @@
         showScreen("accessScreen");
         return false;
       }
-      if(same&&!document.getElementById("appScreen").hidden)return true;
+      const visibilityChanged=hiddenModules.join()!==hiddenEmployeeModules.join();
+      hiddenEmployeeModules=hiddenModules;
+      if(same&&!document.getElementById("appScreen").hidden){
+        if(visibilityChanged){
+          document.getElementById("newOrderBtn").hidden=!canCreateOrder();
+          document.getElementById("masterPushPanel").hidden=currentRole==="master"&&!canShowModule("orders");
+          if(!canShowModule("orders")){
+            if(!overlay.hidden)closeForm(true,false);
+            closeMasterOrderDialog();
+            window.__rdCloseHeaderMenus?.();
+            window.__rdCloseOrderDetail?.();
+            window.__rdClosePaymentPrompt?.();
+            window.__rdOrderReschedule?.close(false);
+            window.__rdOrdersWorkspace?.closeFilters?.();
+            window.__rdQuickSlots?.close();
+          }
+          if(!canShowModule("leads"))window.__rdResetLeads?.();
+          window.__rdAccess?.({visibilityChanged:true});
+          window.__rdMoneyAccess?.();
+        }
+        return true;
+      }
       currentRole=member.role;
       currentMasterName=name;
       void readPayroll().catch(()=>{});
@@ -2731,6 +2829,7 @@
       const createButton=document.getElementById("newOrderBtn");
       createButton.hidden=!canCreateOrder();
       createButton.disabled=!ordersLoaded;
+      document.getElementById("masterPushPanel").hidden=currentRole==="master"&&!canShowModule("orders");
       document.getElementById("aiChatLink").hidden=currentRole!=="owner";
       if (currentRole==="master") { currentTab="calendar"; selectedDate=masterClock().date; masterFollowsToday=true; }
       document.getElementById("financePanel").hidden=true;
@@ -3146,16 +3245,16 @@
   <script src="/order-field-report.js?v=20261126-sources" defer></script>
   <script src="/expenses.js?v=20261125-durable-intent" defer></script>
   <script src="/growth.js?v=20261125-reconcile" defer></script>
-  <script src="/modules/clients.js?v=20261128-clients" defer></script>
-  <script src="/modules/dashboard.js?v=20261128-dashboard-latest" defer></script>
-  <script src="/redesign.js?v=20261128-settings-header" defer></script>
+  <script src="/modules/clients.js?v=20261203-module-visibility" defer></script>
+  <script src="/modules/dashboard.js?v=20261203-module-visibility" defer></script>
+  <script src="/redesign.js?v=20261203-module-visibility" defer></script>
   <script src="/master-notifications.js?v=20261128-deadline" defer></script>
-  <script src="/orders-list.js?v=20261126-sources" defer></script>
+  <script src="/orders-list.js?v=20261203-module-visibility" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
-  <script src="/lead-assistant.js?v=20261125-confirmed-price" defer></script>
-  <script src="/orders-workspace.js?v=20261126-sources" defer></script>
+  <script src="/lead-assistant.js?v=20261203-module-visibility" defer></script>
+  <script src="/orders-workspace.js?v=20261203-module-visibility" defer></script>
   <script src="/app-start.js?v=20261126-ios" defer></script>
   <script src="/finance-payroll.js?v=20261125-travel" defer></script>
-  <script src="/money-workspace.js?v=20261128-settings-header" defer></script>
+  <script src="/money-workspace.js?v=20261203-module-visibility" defer></script>
 </body>
 </html>

@@ -80,6 +80,7 @@
   const editorTitle=()=>openId?"Карточка клиента":"Новый лид";
   const notified=new Set();
   const context=()=>window.__rdLeadContext?.()||{};
+  const canOpenOrders=()=>window.__rdCanShowModule?.("orders")!==false;
   function accountId(){
     const {role,userId}=context();
     return ["owner","manager"].includes(role)?userId||null:null;
@@ -498,14 +499,14 @@
     adviser.append(node("summary","","Подсказка для разговора"));
     const advice=node("div","la-advisor");advice.id="laAdvisor";fillAdvisor(advice);adviser.append(advice);
     extraBody.append(adviser);
-    if(openId&&draft.status==="ready"){
+    if(openId&&draft.status==="ready"&&canOpenOrders()){
       extraBody.append(previewSlots());
     }
     extras.append(extraBody);wrap.append(extras);
     const action=btn(write?"Сохраняем…":openId?"Сохранить изменения":"Сохранить лид",
       "la-primary la-wide",save);action.disabled=Boolean(write)||!cloudReady;wrap.append(action);
     if(!cloudReady)appendLoadStatus(wrap);
-    if(openId&&draft.status==="ready"){
+    if(openId&&draft.status==="ready"&&canOpenOrders()){
       wrap.append(btn("Перевести в заказ","la-neutral la-wide",()=>{
         if(!draft.name||!phoneKey(draft.phone)){notice="Сначала укажите имя и номер телефона.";render();return}
         convertToOrder(draft);
@@ -539,7 +540,7 @@
     }
     actions.append(btn("Открыть","la-neutral",()=>selectLead(lead.id)));
     if(overdue)actions.append(btn("Связались","la-chip",()=>contacted(lead)));
-    if(lead.status==="ready")actions.append(btn("В заказ","la-chip",()=>convertToOrder(lead)));
+    if(lead.status==="ready"&&canOpenOrders())actions.append(btn("В заказ","la-chip",()=>convertToOrder(lead)));
     card.append(actions);return card;
   }
   function filterVisible(){

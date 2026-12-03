@@ -2,7 +2,8 @@
 (function(global){
  function createDashboardView({root,makeNode,uiIcon,stats,isActive,getRole,getOrders,todayMoscow,
    parseDate,dateLong,cash,normalizePhone,customerAmount,getSlotSnapshot,findSlots,openSlots,
-   bookSlot,openDashboardOrders,openAssignOrder,createOrder,openOrders,openCalendar,openAiChat}){
+   bookSlot,openDashboardOrders,openAssignOrder,createOrder,openOrders,openCalendar,openAiChat,
+   canOpenOrders=()=>true}){
   const document=root.ownerDocument;
   const boxText=(tag,text,className)=>makeNode(tag,className||"",text);
   const smText=value=>String(value||"").trim();
@@ -20,15 +21,17 @@
    const text=makeNode("div","rd-row-main");
    text.append(boxText("strong",label),boxText("span",description));
    row.append(text,boxText("span",meta,"rd-row-meta"));
-   row.style.cursor="pointer";
-   row.tabIndex=0;
-   row.setAttribute("role","button");
-   row.addEventListener("click",action);
-   row.addEventListener("keydown",event=>{
-    if(event.key!=="Enter"&&event.key!==" ")return;
-    event.preventDefault();
-    action();
-   });
+   if(canOpenOrders()){
+    row.style.cursor="pointer";
+    row.tabIndex=0;
+    row.setAttribute("role","button");
+    row.addEventListener("click",action);
+    row.addEventListener("keydown",event=>{
+     if(event.key!=="Enter"&&event.key!==" ")return;
+     event.preventDefault();
+     action();
+    });
+   }
    parent.append(row);
   }
   function drawChart(parent,values,month){
@@ -153,12 +156,15 @@
    parent.append(svg);
   }
   function dashboardMetric(label,value,filter){
-   const button=makeNode("button","rd-home-metric");
-   button.type="button";
-   button.setAttribute("aria-label",label+": "+value+". Показать заказы");
-   button.append(boxText("strong",String(value)),boxText("span",label));
-   button.addEventListener("click",()=>openDashboardOrders(filter));
-   return button;
+   const interactive=canOpenOrders();
+   const metric=makeNode(interactive?"button":"div","rd-home-metric");
+   if(interactive){
+    metric.type="button";
+    metric.setAttribute("aria-label",label+": "+value+". Показать заказы");
+    metric.addEventListener("click",()=>openDashboardOrders(filter));
+   }
+   metric.append(boxText("strong",String(value)),boxText("span",label));
+   return metric;
   }
   function dashboardAction(icon,label,action){
    const btn=makeNode("button","rd-home-action");
@@ -228,7 +234,8 @@
    const orders=allOrders.filter(order=>order.status!=="Отменён");
    const today=todayMoscow(),month=today.slice(0,7);
    root.dataset.date=today;
-   if(role==="owner"||role==="manager")root.append(homeSlotPicker());
+   const showOrderActions=canOpenOrders();
+   if(showOrderActions&&(role==="owner"||role==="manager"))root.append(homeSlotPicker());
    const thisMonth=orders.filter(o=>o.date?.startsWith(month));
    // Monetary figure represents recorded paid job prices by appointment date, not bank or cash receipts.
    const paid=thisMonth.filter(o=>o.paid).map(customerAmount).filter(amount=>amount!==null);
@@ -263,8 +270,8 @@
      const when=(first.date?dateLong(first.date):"Без даты")+
       (first.time?" · "+first.time:"")+
       (first.name?" · "+first.name:"");
-     rowEntry(attention,"Не назначен мастер",when,
-      "Назначить"+(noMaster.length>1?" · "+noMaster.length:""),()=>{
+     const label=showOrderActions?"Назначить"+(noMaster.length>1?" · "+noMaster.length:""):String(noMaster.length);
+     rowEntry(attention,"Не назначен мастер",when,label,()=>{
        if(!openAssignOrder(first.id))openDashboardOrders({filter:"unassigned"});
       });
     }
@@ -286,13 +293,14 @@
    }else upcoming.append(boxText("div","Ближайших записей нет","rd-empty"));
    root.append(upcoming);
    if(attention)root.append(attention);
-   const actions=makeNode("div","rd-home-actions");
-   if(role==="owner"||role==="manager")
-    actions.append(dashboardAction("plus","Новый заказ",createOrder));
-   actions.append(dashboardAction("calendar","Календарь",openCalendar));
-   if(role==="owner")actions.append(dashboardAction("ai","ИИ-чат",()=>openAiChat()));
-   else actions.append(dashboardAction("orders","Заказы",openOrders));
-   root.append(actions);
+   if(showOrderActions){
+    const actions=makeNode("div","rd-home-actions");
+    if(role==="owner"||role==="manager")actions.append(dashboardAction("plus","Новый заказ",createOrder));
+    actions.append(dashboardAction("calendar","Календарь",openCalendar));
+    if(role==="owner")actions.append(dashboardAction("ai","ИИ-чат",()=>openAiChat()));
+    else actions.append(dashboardAction("orders","Заказы",openOrders));
+    root.append(actions);
+   }
    root.append(paidSummary);
    const details=document.createElement("details");
    details.className="rd-home-analytics";
