@@ -88,10 +88,8 @@ test("Restoring default texts never erases saved or unsaved review URL inputs",(
     globalThis.__rdClientWhatsApp=wa;
     delete require.cache[require.resolve("../whatsapp-settings.js")];
     require("../whatsapp-settings.js");
-    globalThis.__rdWhatsAppSettings.mount(root);
-    const entry=findByClass(root,"wa-settings-entry");
-    assert.ok(entry);
-    handlers.get(entry).click();
+    const editor=globalThis.__rdWhatsAppSettings.mount(root);
+    editor.open();
     const linkFields=[];
     (function walk(e){
       if(e.id?.startsWith("wa-review-source-avito-"))linkFields.push(e);
@@ -99,6 +97,14 @@ test("Restoring default texts never erases saved or unsaved review URL inputs",(
     })(root);
     assert.equal(linkFields.length,1);
     assert.equal(linkFields[0].value,storedLink);
+    globalThis.confirm=()=>false;
+    linkFields[0].value="https://example.org/unsaved";
+    assert.equal(editor.canClose(),false);
+    assert.equal(linkFields[0].value,"https://example.org/unsaved");
+    globalThis.confirm=()=>true;
+    assert.equal(editor.canClose(),true);
+    editor.open();
+    assert.equal(linkFields[0].value,storedLink,"reopening after discard restores saved values");
     const restore=findByClass(root,"wa-settings-restore");
     assert.ok(restore);
     for(const draft of ["https://example.org/new","","незаконченная ссылка"]){

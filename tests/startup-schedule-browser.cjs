@@ -373,6 +373,7 @@ async function reconnectAndSignOutAcrossTabs(browser) {
     const settings=s.page.locator("#rdMobileMoreSheet [data-page=settings]");
     await s.page.locator("#rdMobileMoreBtn").click();
     await settings.click();
+    await s.page.locator('#rdSettings [data-settings-page="staff"]').click();
     await s.page.locator("#teamMembers").getByText("Рауль",{exact:true}).waitFor();
     const tab = await s.context.newPage();
     await tab.goto("https://crm.test/session-observer");
@@ -614,8 +615,10 @@ async function ownerSavesEmployeeModules(browser) {
   const s = await session(browser, {role: "owner", view: "settings", editModuleVisibility: true});
   try {
     s.finance.release(); s.notices.release();
-    const editor = s.page.locator('#teamMembers [data-member-id="fixture-raul"] .team-visibility');
-    await editor.getByText("Видимость модулей", {exact: true}).click();
+    await s.page.locator('#rdSettings [data-settings-page="staff"]').click();
+    const employee = s.page.locator('#teamMembers [data-settings-member="fixture-raul"]');
+    const editor = s.page.locator('#teamMemberDetail .team-visibility');
+    await employee.click();
     const reports = editor.getByRole("checkbox", {name: "Отчёты", exact: true});
     const payments = editor.getByRole("checkbox", {name: "Платежи", exact: true});
     const expenses = editor.getByRole("checkbox", {name: "Расходы", exact: true});
@@ -642,7 +645,7 @@ async function ownerSavesEmployeeModules(browser) {
         body:{hidden_modules:["payments","reports"],shown_modules:["expenses"]},prefer:"return=representation"},
     ]);
     await s.page.reload({waitUntil:"commit"});
-    await editor.getByText("Видимость модулей", {exact: true}).click();
+    await editor.waitFor();
     await reports.waitFor();
     assert.equal(await reports.isChecked(), false);
     assert.equal(await payments.isChecked(), false);

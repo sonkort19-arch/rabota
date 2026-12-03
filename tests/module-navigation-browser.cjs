@@ -4,7 +4,7 @@
 // Run with TEST_BROWSER=chromium or webkit; BASELINE_ROOT can point to a git archive of main.
 // Set BENCHMARK_ONLY=1 to measure navigation without the layout and interaction checks.
 const assert = require("node:assert/strict");
-const { existsSync, readFileSync } = require("node:fs");
+const { existsSync, mkdirSync, readFileSync } = require("node:fs");
 const path = require("node:path");
 const { chromium, webkit, devices } = require("playwright");
 
@@ -53,7 +53,8 @@ function deferred() {
   return { promise, release };
 }
 
-async function fixture(browser, source, width, role, {safeArea = null, standalone = false, height = 760, touch = true} = {}) {
+async function fixture(browser, source, width, role, {safeArea = null, standalone = false, height = 760, touch = true,
+  hiddenModules = [], masterName = fixtureMaster.master_name} = {}) {
   const context = await browser.newContext({
     ...(touch ? devices["iPhone 13"] : {}), viewport: { width, height }, screen: { width, height },
     timezoneId: "Europe/Moscow", reducedMotion: "reduce", serviceWorkers: "block",
@@ -69,7 +70,8 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
   }));
   orders[0].phone = "+7 (900) 123-45-67";
   orders[1].phone = "89001234567";
-  const member = role === "master" ? fixtureMaster : { user_id: "fixture-" + role, role, active: true };
+  const member = role === "master" ? {...fixtureMaster, master_name:masterName} :
+    {user_id:"fixture-"+role,role,active:true};
   const requests = [], documents = [], writes = [], errors = [];
   await context.addInitScript(standalone => {
     if (standalone) {
@@ -180,6 +182,8 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       if (endpoint === "user") json = { id: member.user_id, email: member.user_id + "@test.invalid" };
       if (bucket === "membership") json = url.searchParams.has("role") && role !== "owner" ? [] : [member];
       if (bucket === "staff") json = [member, fixtureMaster];
+      if (endpoint === "rabota_module_visibility" && hiddenModules.length)
+        json = [{user_id: member.user_id, hidden_modules: hiddenModules, shown_modules: [], revision: 1}];
       if (bucket === "orders") json = orders;
       if (bucket === "growth") json = role === "owner" ? state.tasks : [];
       if (bucket === "rabota_leads" && role !== "master") json = leads;
@@ -1225,6 +1229,7 @@ async function clientsAndStaff(browser) {
       await go(page, "settings");
       const panel = page.locator("#teamPanel");
       if(role==="owner"){
+        await page.locator('#rdSettings [data-settings-page="staff"]').click();
         await panel.getByText("Рауль", {exact:true}).waitFor();
         const previousCount=f.requests.filter(item=>item==="staff").length;
         const staffResponse=page.waitForResponse(response=>response.url().includes("/rabota_members?")&&
@@ -1241,13 +1246,189 @@ async function clientsAndStaff(browser) {
   }
 }
 
+async function settingsHubLayout(browser) {
+  const screenshotDirectory = process.env.RABOTA_SETTINGS_SCREENSHOTS;
+  if (screenshotDirectory) mkdirSync(screenshotDirectory, {recursive:true});
+  const expectedPages = {owner:["schedule","staff","whatsapp"], manager:["schedule","whatsapp"],
+    master:["notifications","whatsapp"]};
+  for (const width of [360,390,430,1440]) {
+    for (const role of roles) {
+      const desktop = width >= 1000;
+      const f = await fixture(browser, root, width, role, {standalone:!desktop, touch:!desktop, height:desktop?900:844,
+        masterName:"Тестовый мастер"});
+      try {
+        const {page} = f;
+        await page.goto(origin);
+        await page.locator("#appScreen").waitFor();
+        if (role === "master") await page.locator('#mwMasterNav [data-mw-page="settings"]').click();
+        else if (desktop) await page.locator('#rdSideNav [data-page="settings"]').click();
+        else await go(page,"settings");
+        const settings = page.locator(role === "master"?"#mwMasterSettings":"#rdSettings");
+        const entries = settings.locator("[data-settings-page]:visible");
+        const panels = settings.locator("[data-settings-panel]:visible");
+        const back = page.locator("#rdScreenBack");
+        const title = page.locator("#appTitle");
+        async function assertFits(view) {
+          const layout = await settings.evaluate(node => {
+            const app = document.getElementById("appScreen").getBoundingClientRect();
+            const header = document.getElementById("rdScreenHeader").getBoundingClientRect();
+            const dock = [...document.querySelectorAll("#rdMobileNav,#mwMasterNav")]
+              .find(element => element.getClientRects().length)?.getBoundingClientRect();
+            return {rootWidth:document.documentElement.scrollWidth, viewport:innerWidth,
+              settingsWidth:node.clientWidth, settingsScrollWidth:node.scrollWidth,
+              appTop:app.top, appBottom:app.bottom, headerBottom:header.bottom, dockTop:dock?.top};
+          });
+          assert.ok(layout.rootWidth <= layout.viewport + 1 && layout.settingsScrollWidth <= layout.settingsWidth + 1,
+            `${role} ${width}px ${view} fits without horizontal scrolling: ${JSON.stringify(layout)}`);
+          assert.ok(layout.appTop>=layout.headerBottom-1 && (layout.dockTop==null || layout.appBottom<=layout.dockTop+1),
+            `${role} ${width}px ${view} stays between the header and dock: ${JSON.stringify(layout)}`);
+        }
+        async function capture(name, captureWidth = 390) {
+          if (!screenshotDirectory || width !== captureWidth) return;
+          await page.evaluate(() => document.fonts.ready);
+          await page.screenshot({path:path.join(screenshotDirectory, name + ".png"),animations:"disabled"});
+        }
+        assert.equal(await title.innerText(), "Настройки");
+        const pages = await entries.evaluateAll(nodes => nodes.map(node => node.dataset.settingsPage).sort());
+        assert.deepEqual(pages, expectedPages[role], `${role} sees only their Settings sections`);
+        assert.equal(await panels.count(), 0, "the hub contains entry rows only");
+        assert.equal(await back.isVisible(), false);
+        await assertFits("hub");
+        const targets=await entries.evaluateAll(nodes=>nodes.map(node=>{
+          const rect=node.getBoundingClientRect();return [rect.width,rect.height];
+        }));
+        assert.ok(targets.every(([w,h])=>w>=44&&h>=44), "rows are large enough for touch");
+        if (role === "owner") {
+          await capture("settings-hub-390");
+          await capture("settings-hub-1440",1440);
+        }
+
+        for (const subsection of expectedPages[role]) {
+          const entry = settings.locator(`[data-settings-page="${subsection}"]`);
+          const panel = settings.locator(`[data-settings-panel="${subsection}"]`);
+          const stableDocument = await page.evaluate(() => window.fixtureDocument);
+          await entry.click();
+          await panel.waitFor();
+          assert.equal(await panels.count(), 1);
+          assert.equal(await entries.count(), 0);
+          assert.equal(await back.isVisible(), true);
+          await assertFits(subsection);
+
+          if (subsection === "staff") {
+            const employee = panel.locator('[data-settings-member="fixture-master"]');
+            await employee.waitFor();
+            await capture("settings-staff-list-390");
+            await employee.click();
+            const detail = panel.locator("#teamMemberDetail");
+            await detail.getByRole("checkbox", {name:"Заказы и календарь",exact:true}).waitFor();
+            assert.equal(await title.innerText(), "Рауль");
+            assert.equal(await panel.locator("#teamList").isVisible(), false);
+            await assertFits("employee detail");
+            await capture("settings-staff-member-390");
+            await page.goBack();
+            await employee.waitFor();
+            assert.equal(await detail.isVisible(), false);
+          } else if (subsection === "schedule") {
+            const picker = panel.getByRole("button", {name:"Подбор времени",exact:true});
+            await picker.waitFor();
+            if (role === "owner" && width === 390) {
+              await capture("settings-schedule-390");
+              await picker.click();
+              const dialog=page.locator("#rdQuickSlots").getByRole("dialog", {name:"Подбор времени",exact:true});
+              await dialog.waitFor();
+              await dialog.getByRole("button", {name:"Закрыть подбор времени",exact:true}).click();
+              await dialog.waitFor({state:"hidden"});
+              assert.equal(await picker.evaluate(node=>document.activeElement===node),true);
+            }
+          } else if (subsection === "whatsapp") {
+            const save=panel.getByRole("button", {name:"Сохранить шаблоны",exact:true});
+            await save.waitFor();
+            assert.equal(await panel.locator("#rdShareRaulTomorrow").isVisible(),role!=="master");
+            if (role === "owner" && width === 390) {
+              const booking = panel.getByRole("textbox",{name:"Текст сообщения",exact:true}).first();
+              await booking.focus();
+              await page.evaluate(() => {
+                const viewport=window.visualViewport;
+                Object.defineProperty(viewport,"height",{value:innerHeight-300,configurable:true});
+                viewport.dispatchEvent(new Event("resize"));
+              });
+              try {
+                await page.waitForFunction(()=>document.getElementById("appScreen").getBoundingClientRect().bottom<innerHeight-250);
+                await booking.evaluate(node=>node.scrollIntoView({block:"center"}));
+                const inView=await booking.evaluate(node=>{
+                  const field=node.getBoundingClientRect(),app=document.getElementById("appScreen").getBoundingClientRect();
+                  return document.activeElement===node&&field.top>=app.top-1&&field.bottom<=app.bottom+1;
+                });
+                assert.equal(inView,true,"the focused template remains reachable with a shortened visual viewport");
+              } finally {
+                await page.evaluate(() => {
+                  const viewport=window.visualViewport;
+                  delete viewport.height;
+                  viewport.dispatchEvent(new Event("resize"));
+                  document.getElementById("appTitle").focus({preventScroll:true});
+                  document.getElementById("appScreen").scrollTop=0;
+                });
+                await page.waitForFunction(()=>document.getElementById("appScreen").getBoundingClientRect().bottom>innerHeight-250);
+                await booking.evaluate(node=>{node.scrollTop=0;});
+              }
+              await capture("settings-whatsapp-390");
+              const reviewLink=panel.locator('input[id^="wa-review-source-avito-"]');
+              const status=panel.getByRole("status");
+              await reviewLink.fill("http://example.invalid/review");
+              await save.click();
+              assert.match(await status.innerText(),/должна начинаться с https:\/\//);
+              await reviewLink.fill("https://example.invalid/review");
+              await save.click();
+              assert.match(await status.innerText(),/Сохранено/);
+              await back.click();
+              await entry.click();
+              assert.equal(await reviewLink.inputValue(),"https://example.invalid/review");
+              await booking.fill("Черновик для проверки {имя}");
+              page.once("dialog", dialog=>dialog.dismiss());
+              await back.click();
+              assert.equal(await booking.inputValue(), "Черновик для проверки {имя}");
+              assert.equal(await panel.isVisible(), true);
+              page.once("dialog", dialog=>dialog.accept());
+            }
+          } else if (subsection === "notifications") {
+            await panel.locator("#pushToggle").waitFor();
+            assert.equal(await page.locator("#pushToggle").count(), 1);
+            assert.equal(await page.locator("#pushPopover #recentNotificationList").count(), 1);
+            await capture("settings-notifications-390");
+          }
+          await back.click();
+          await entry.waitFor();
+          assert.equal(await panels.count(), 0);
+          assert.equal(await title.innerText(), "Настройки");
+          assert.equal(await entry.evaluate(node=>document.activeElement===node), true,
+            "Back returns focus to the entry row");
+          assert.equal(await page.evaluate(() => window.fixtureDocument), stableDocument);
+        }
+        assert.deepEqual(f.writes, [], "viewing settings sends no data writes");
+      } finally { await f.close(); }
+    }
+  }
+  for (const role of ["manager","master"]) {
+    const f=await fixture(browser,root,390,role,{hiddenModules:["orders"]});
+    try {
+      await f.page.goto(origin);
+      if(role==="master")await f.page.locator('#mwMasterNav [data-mw-page="settings"]').click();
+      else await go(f.page,"settings");
+      const settings=f.page.locator(role==="master"?"#mwMasterSettings":"#rdSettings");
+      await settings.locator('[data-settings-page="whatsapp"]').waitFor();
+      assert.deepEqual(await settings.locator("[data-settings-page]:visible").evaluateAll(nodes=>
+        nodes.map(node=>node.dataset.settingsPage)),["whatsapp"]);
+    } finally { await f.close(); }
+  }
+}
+
 async function modalFocus(browser) {
   await cashbookFocus(browser);
   for (const [role, width] of [["owner", 390], ["manager", 375], ["master", 320]])
     await orderFocus(browser, role, width);
 }
 
-module.exports = { fixture, go, assertHeaderLayout, modalFocus, clientsAndStaff };
+module.exports = { fixture, go, assertHeaderLayout, modalFocus, clientsAndStaff, settingsHubLayout };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,
@@ -1279,6 +1460,8 @@ if (require.main === module) (async () => {
     console.log("PASS", browserName, "safe areas, standalone portrait and landscape, the shared header, expenses and scrolling");
     await clientsAndStaff(browser);
     console.log("PASS", browserName, "client search, history and staff by role");
+    await settingsHubLayout(browser);
+    console.log("PASS", browserName, "settings hub, role visibility and subpage navigation across mobile and desktop widths");
     await dataFlow(browser);
     await growthRecovery(browser);
     await modalFocus(browser);

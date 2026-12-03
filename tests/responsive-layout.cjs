@@ -215,6 +215,7 @@ async function verifyWorkspaceScroll(page,label){
     assert.equal(await page.locator('#rdReports .rd-salary-entry').evaluate(node=>node===document.activeElement),true,'report back restores focus');
    }
    if(section==='settings'){
+    await page.locator('#rdSettings [data-settings-page="staff"]').click();
     await page.locator('#teamMembers .team-item').first().waitFor();
     results.push(await scan(page,'team'));
    }
