@@ -2925,9 +2925,6 @@
         showScreen("startupScreen");
         showStartupSchedule();
       }
-      const notice=foreground?null:setTimeout(()=>{
-        if(generation===accessGeneration)showStartupSchedule("Проверяем сеанс и права доступа…");
-      },400);
       const pending=(async()=>{
         try{
           if(navigator.onLine===false)throw new TypeError("Нет подключения к интернету.");
@@ -2947,8 +2944,6 @@
             showStartupSchedule("Не удалось вовремя проверить доступ. Повторите попытку.",true,"Повторить проверку доступа");
           }else showAccessFailure(error);
           return false;
-        }finally{
-          clearTimeout(notice);
         }
       })().finally(()=>{
         if(accessCheck?.pending===pending)accessCheck=null;
