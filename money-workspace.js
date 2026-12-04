@@ -156,7 +156,7 @@
     const source=typeof getOrders==="function"?getOrders():null;
     if(source===masterOrderSource&&user===masterOrderUser)return masterOrders;
     masterOrderSource=source;masterOrderUser=user;
-    masterOrders=user&&source?source.filter(order=>order.assignedUserId===user):[];
+    masterOrders=user&&source?window.__rdOrderPolicy.visibleOrders(source,"master",user):[];
     return masterOrders;
   }
   function createMasterSection(id,key){

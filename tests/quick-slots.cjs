@@ -8,7 +8,7 @@ const core=require("../quick-slots.js");
 const source=fs.readFileSync(path.join(__dirname,"../order-availability.js"),"utf8");
 
 function availability(rows) {
-  const window={};
+  const window={__rdOrderPolicy:require("../order-model.js").orderPolicy};
   const elements=new Map();
   const document={
     getElementById(id){

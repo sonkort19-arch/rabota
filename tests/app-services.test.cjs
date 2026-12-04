@@ -198,8 +198,8 @@ test("main screen delegates requests and errors but owns session lifecycle",()=>
   for(const name of ["authRequest","dbRequest","normalizePhone","phoneForDisplay","friendlyError"])
     assert.match(html,new RegExp("sharedServices\\."+name+"\\("));
   const callers={
-    "index.html":["rabota_master_action","rabota_payroll_payout_v3","rabota_cashbook_record_v1"],
-    "order-model.js":["rabota_record_order_payment","rabota_payroll_refund_v3"],
+    "index.html":["rabota_payroll_payout_v3","rabota_cashbook_record_v1"],
+    "order-model.js":["rabota_master_action","rabota_record_order_payment","rabota_payroll_refund_v3"],
     "expenses.js":["rabota_record_expense_v1","rabota_finance_void"]
   };
   for(const [file,rpcs] of Object.entries(callers)){

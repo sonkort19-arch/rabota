@@ -10,7 +10,8 @@
   let activeId=null,activeDialog=null,returnFocus=null,returnToSource=null,sourcePage=null;
   function assignedOrder(id){
     if(currentRole!=="master"||!currentUser?.id||window.__rdCanShowModule?.("orders")===false)return null;
-    return getOrders().find(order=>String(order.id)===String(id)&&order.assignedUserId===currentUser.id)||null;
+    return getOrders().find(order=>String(order.id)===String(id)&&
+      window.__rdOrderPolicy.canReadOrder(order,currentRole,currentUser.id))||null;
   }
   function actionPayload(card){
     return {actions:card.querySelector(":scope > .actions"),controls:card.querySelector(":scope > .card-controls"),

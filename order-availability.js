@@ -13,7 +13,7 @@
   let orders=[],editingId=null,visible=false,viewYear=null,viewMonth=null;
   let bookingsByDate=new Map(),renderedDate=null,estimateOccupancy=false;
 
-  const masterKey=value=>String(value||"").trim().toLocaleLowerCase("ru");
+  const {masterKey,inspectBooking}=window.__rdOrderPolicy;
   const moscowDateFormatter=new Intl.DateTimeFormat("en-GB",{
     timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"
   });
@@ -31,10 +31,6 @@
   const dateText=value=>{
     const date=parseDay(value);
     return date?date.toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"}):"Выберите дату";
-  };
-  const mins=value=>{
-    const match=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value||""));
-    return match?Number(match[1])*60+Number(match[2]):null;
   };
   const isOwn=order=>editingId!==null&&String(order.id)===String(editingId);
   function setOrders(rows){
@@ -82,20 +78,10 @@
       (calendarBody.hidden?". Открыть календарь":". Свернуть календарь"));
   }
   function timeState(time,date,master){
-    const bookings=bookingsFor(date,master),start=mins(time);
-    if(!bookings||start===null)return "unknown";
-    // Check ALL existing starts before warning about near-time bookings:
-    // otherwise the earlier 10:00 booking can hide an exact 13:00 collision.
-    const estimatedGap=window.__rdBusinessSettingsModel?.bookingGapMinutes(rules())??200;
-    let unknown=false,tight=false;
-    for(const order of bookings){
-      if(isOwn(order))continue;
-      const booked=mins(order.time);
-      if(booked===start)return "busy";
-      if(booked===null)unknown=true;
-      else if(Math.abs(start-booked)<estimatedGap)tight=true;
-    }
-    return unknown?"unknown":tight?"tight":"available";
+    const bookings=bookingsFor(date,master);
+    if(!bookings)return "unknown";
+    return inspectBooking(bookings,{time,date,master,excludeId:editingId,
+      gap:window.__rdBusinessSettingsModel?.bookingGapMinutes(rules())??200}).state;
   }
   function el(tag,cls,value){
     const node=document.createElement(tag);

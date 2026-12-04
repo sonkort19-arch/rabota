@@ -13,7 +13,8 @@ test("no independent master order-dialog renderer or stylesheet remains",()=>{
   assert.match(html,/return Boolean\(window\.__rdOpenOrderDetail\?\.\(String\(order\.id\)\)\)/);
   assert.match(list,/text\("section","","rd-order-dialog"\)/);
   assert.match(list,/const order=currentRole==="master"\?assignedOrder\(activeId\)/);
-  assert.match(list,/order\.assignedUserId===currentUser\.id/);
+  assert.match(list,/__rdOrderPolicy\.canReadOrder\(order,currentRole,currentUser\.id\)/);
+  assert.match(read("order-model.js"),/order\.assignedUserId===userId/);
 });
 test("shared details keep existing master actions, payment guards, notes and contacts",()=>{
   assert.match(list,/mainAction:card\.querySelector\(":scope > \.master-action"\)/);

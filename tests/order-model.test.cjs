@@ -285,3 +285,33 @@ test("shared status entry rejects foreign orders, forbidden master transitions a
  await assert.rejects(f.model.changeOrderStatus({...order,paid:true},"В работе"),/защищена/);
  assert.equal(f.calls.length,0);
 });
+
+test("booking picker and saving share conflict, unknown time and configured gap facts",()=>{
+ const date="2026-12-04",master="Рауль";
+ const rows=[
+  {id:"near",date,master,time:"10:00",status:"Записан"},
+  {id:"exact",date,master,time:"13:00",status:"Записан"},
+  {id:"unknown",date,master,time:"25:99",status:"В работе"},
+  {id:"cancel",date,master,time:"18:00",status:"Отменён"},
+  {id:"foreign",date,master:"Другой",time:"18:00",status:"Записан"}
+ ];
+ const check=(time,options={})=>orderPolicy.inspectBooking(rows,{date,time,master,gap:200,...options});
+ assert.equal(check("13:00").state,"busy","exact collision outranks unknown and nearby");
+ assert.equal(check("13:00",{excludeId:"exact"}).state,"unknown");
+ assert.equal(check("18:00",{excludeId:"unknown"}).state,"available");
+ assert.equal(check("13:00",{excludeId:"exact",gap:180}).tight.length,0);
+ assert.equal(check("13:00",{excludeId:"exact",gap:181}).tight[0].id,"near");
+ assert.equal(check("99:99").state,"unknown");
+ const {model}=setup({orders:rows});
+ assert.equal(model.hasConflict(date,"13:00",master),check("13:00").conflict);
+ assert.deepEqual(model.findTightBookings(date,"13:00",master),check("13:00").tight);
+});
+test("all views, status commands and slot suggestions share the model, not role-specific copies",()=>{
+ const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ const availability=fs.readFileSync(path.join(__dirname,"..","order-availability.js"),"utf8");
+ assert.match(html,/const incoming=window\.__rdOrderPolicy\.visibleOrders\(items\.map\(readOrder\),currentRole,currentUser\?\.id\)/);
+ assert.match(html,/card\.append\(bindPaymentAction\(btn,order\)\)/);
+ assert.match(html,/payWrap\.append\(bindPaymentAction\(payment,order\)\)/);
+ assert.match(availability,/return inspectBooking\(bookings,/);
+ assert.doesNotMatch(availability,/const mins=value=>/);
+});

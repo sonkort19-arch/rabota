@@ -899,7 +899,7 @@
 
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261124-stable-reads"></script>
-  <script src="/order-model.js?v=20261204-shared-order-logic"></script>
+  <script src="/order-model.js?v=20261204-shared-order-policy"></script>
   <script src="/modules/business-settings.js?v=20261204"></script>
   <script src="/calendar-load.js?v=20261204-crm"></script>
    <script src="/calendar-model.js?v=20261204-shared-calendar-tile"></script>
@@ -1311,7 +1311,7 @@
           isCurrent
         );
         if(!isCurrent()||signal.aborted)return;
-        const incoming=items.map(readOrder);
+        const incoming=window.__rdOrderPolicy.visibleOrders(items.map(readOrder),currentRole,currentUser?.id);
         sync.rememberFull(items);
         const changed=!ordersLoaded || JSON.stringify(incoming)!==JSON.stringify(cloudOrders);
         if(!changed){
@@ -1327,7 +1327,7 @@
         cloudOrders=incoming;
         ordersLoaded=true;
         document.getElementById("newOrderBtn").disabled=false;
-        window.__rdOrderAvailability?.refresh(window.__rdOrderPolicy.visibleOrders(incoming,currentRole,currentUser?.id));
+        window.__rdOrderAvailability?.refresh(incoming);
         const activeToggle=currentRole==="master"&&document.activeElement?.classList?.contains("rd-list-toggle")
           ?document.activeElement:null;
         const focusedMasterOrderId=activeToggle?.closest(".rd-list-row")?.dataset.rdOrderId;
@@ -1519,6 +1519,16 @@
       if(complete)openCompletedClientDraft(order);
       return true;
     }
+    // The same payment action and pending-state handling for each permitted role.
+    function bindPaymentAction(button,order){
+      button.type="button";
+      button.addEventListener("click",async()=>{
+        button.disabled=true;
+        try{const ok=await openPaymentForOrder(order);if(!ok)button.disabled=false;}
+        catch(error){alert(friendlyError(error));button.disabled=false;}
+      });
+      return button;
+    }
     function makeCard(order) {
       const card = make("article","order-card");
       const top = make("div","card-top");
@@ -1663,13 +1673,7 @@
         }
         if(state==="Выполнен"&&!order.paid&&!locked){
           const btn=make("button","primary master-action","Принять оплату");
-          btn.type="button";
-          btn.addEventListener("click",async()=>{
-            btn.disabled=true;
-            try{const ok=await openPaymentForOrder(order);if(!ok)btn.disabled=false;}
-            catch(error){alert(friendlyError(error));btn.disabled=false;}
-          });
-          card.append(btn);
+          card.append(bindPaymentAction(btn,order));
         }
         return card;
       }
@@ -1718,13 +1722,7 @@
               "Оплачено ✓"+(order.paymentMethod==="cash"?" · наличные":order.paymentMethod==="card"?" · карта":"")));
         }else if(!locked){
           const payment=make("button","payment","Принять оплату");
-          payment.type="button";
-          payment.addEventListener("click",async()=>{
-            payment.disabled=true;
-            try{const ok=await openPaymentForOrder(order);if(!ok)payment.disabled=false;}
-            catch(error){alert(friendlyError(error));payment.disabled=false;}
-          });
-          payWrap.append(payment);
+          payWrap.append(bindPaymentAction(payment,order));
         }
       }
       bottom.append(stateWrap,payWrap);
@@ -3138,7 +3136,7 @@
   </script>
   <script src="/order-payment.js?v=20261204-crm" defer></script>
   <script src="/booking-timeline.js?v=20261204-crm" defer></script>
-  <script src="/order-availability.js?v=20261204-shared-owner-form" defer></script>
+  <script src="/order-availability.js?v=20261204-shared-order-policy" defer></script>
   <script src="/quick-slots.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-order.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-client.js?v=20261128-contacts" defer></script>
@@ -3159,12 +3157,12 @@
   <script src="/modules/dashboard.js?v=20261204-crm" defer></script>
   <script src="/redesign.js?v=20261204-shared-finance-ui" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
-  <script src="/orders-list.js?v=20261204-shared-order-components" defer></script>
+  <script src="/orders-list.js?v=20261204-shared-order-policy" defer></script>
   <script src="/owner-parity.js?v=20261204-shared-day-heading" defer></script>
   <script src="/lead-assistant.js?v=20261204-crm" defer></script>
   <script src="/orders-workspace.js?v=20261204-shared-order-logic" defer></script>
   <script src="/app-start.js?v=20261203-settings-hub" defer></script>
   <script src="/finance-payroll.js?v=20261204-crm" defer></script>
-  <script src="/money-workspace.js?v=20261204-shared-day-heading" defer></script>
+  <script src="/money-workspace.js?v=20261204-shared-order-policy" defer></script>
 </body>
 </html>

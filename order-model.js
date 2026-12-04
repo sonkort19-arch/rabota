@@ -114,7 +114,31 @@
     }
     return {shown,completedForDay,cancelledForDay};
   }
-  const orderPolicy={canReadOrder,visibleOrders,selectOrderView};
+  // Common scheduling facts for the picker, quick suggestions and saving.
+  const masterKey=value=>String(value||"").trim().toLocaleLowerCase("ru");
+  function bookingMinutes(value){
+    const match=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value||""));
+    return match?Number(match[1])*60+Number(match[2]):null;
+  }
+  function inspectBooking(rows,{date,time,master,excludeId,gap=200}){
+    const key=masterKey(master),target=bookingMinutes(time);
+    let conflict=false,unknown=false;
+    const tight=[];
+    for(const order of rows||[]){
+      if(!order||order.status==="Отменён"||order.date!==date||masterKey(order.master)!==key||
+         (excludeId!=null&&String(order.id)===String(excludeId)))continue;
+      if(order.time===time)conflict=true;
+      if(!key||!date||target===null)continue;
+      const booked=bookingMinutes(order.time);
+      if(booked===null){unknown=true;continue;}
+      if(booked===target)conflict=true;
+      if(Math.abs(target-booked)<gap)tight.push(order);
+    }
+    const state=!key||!date||target===null?"unknown":
+      conflict?"busy":unknown?"unknown":tight.length?"tight":"available";
+    return {conflict,tight,state};
+  }
+  const orderPolicy={canReadOrder,visibleOrders,selectOrderView,masterKey,inspectBooking};
   function createOrdersModel(deps){
     if(!deps||!Array.isArray(deps.statuses)||
        typeof deps.dbRequest!=="function"||typeof deps.reloadOrders!=="function"||
@@ -537,25 +561,11 @@ function orderHasFinancialHistory(order){
       return attempt.promise;
     }
 
-function hasConflict(date, time, master, excludeId) {
-      const selectedMaster=String(master||"").trim().toLocaleLowerCase("ru");
-      return getOrders().some(order => String(order.id) !== String(excludeId) &&
-        order.status !== "Отменён" && order.date === date && order.time === time &&
-        String(order.master||"").trim().toLocaleLowerCase("ru") === selectedMaster);
+    function hasConflict(date,time,master,excludeId){
+      return inspectBooking(getOrders(),{date,time,master,excludeId,gap:getBookingGapMinutes()}).conflict;
     }
-
-function findTightBookings(date,time,master,excludeId) {
-      const minutes=t=>{
-        const p=String(t||"").split(":");
-        return p.length>=2 ? Number(p[0])*60+Number(p[1]) : NaN;
-      };
-      const target=minutes(time),name=String(master||"").trim().toLowerCase();
-      if(!date||!Number.isFinite(target)||!name)return [];
-      const gap=getBookingGapMinutes();
-      return getOrders().filter(o=>
-        String(o.id)!==String(excludeId) && o.status!=="Отменён" &&
-        o.date===date && String(o.master||"").trim().toLowerCase()===name &&
-        Number.isFinite(minutes(o.time)) && Math.abs(minutes(o.time)-target)<gap);
+    function findTightBookings(date,time,master,excludeId){
+      return inspectBooking(getOrders(),{date,time,master,excludeId,gap:getBookingGapMinutes()}).tight;
     }
 
     return {readOrder,serializeOrder,orderHasFinancialHistory,persistOrder,importUnpaidLegacyOrders,recordFullPayment,recordFullRefund,
