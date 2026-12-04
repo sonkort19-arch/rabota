@@ -210,6 +210,45 @@
     }
     return normalizePayrollSnapshot(snapshot);
   }
+  const isEmployeeId=id=>typeof id==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
+  const payrollDate=value=>typeof value==="string"&&Number.isFinite(Date.parse(value));
+  async function readStaffPayroll(dbRequest,employeeId,{history=false,signal}={}){
+    if(!isEmployeeId(employeeId))throw Error("Некорректный сотрудник.");
+    const id=employeeId.toLowerCase();
+    const data=await dbRequest("rpc/rabota_staff_payroll_v1","POST",
+      {p_member_id:id,p_history:history},{signal});
+    if(data?.employee_id!==id||typeof data.employee_name!=="string"||!data.employee_name.trim()||
+       typeof data.active_master!=="boolean"||!Object.hasOwn(data,"terms"))
+      throw Error("Не удалось проверить данные зарплаты сотрудника.");
+    let terms=null;
+    if(data.terms!==null){
+      const {rate_percent:rate,bonus,activated_at:activatedAt}=data.terms;
+      if(typeof rate!=="number"||!Number.isFinite(rate)||rate<0||rate>100||
+         monetaryValue(bonus)===null||bonus<0||!payrollDate(activatedAt))
+        throw Error("Сервер вернул неверные условия начисления.");
+      terms={ratePercent:rate,bonus:monetaryValue(bonus),activatedAt};
+    }
+    let payouts=[];
+    if(history&&!terms){
+      if(!Array.isArray(data.payouts))throw Error("Сервер вернул неполную историю выплат.");
+      const ids=new Set();
+      payouts=data.payouts.map(row=>{
+        const {id,created_at:occurredAt,payment_method:method,note,voided_at:voidedAt}=row??{};
+        const amount=monetaryValue(row?.amount);
+        if(!isEmployeeId(id)||ids.has(id)||!(amount>0)||!payrollDate(occurredAt)||
+           (voidedAt!==null&&!payrollDate(voidedAt))||(note!==null&&typeof note!=="string"))
+          throw Error("Сервер вернул неверную запись выплаты.");
+        ids.add(id);
+        return {id,amount,occurredAt,method,note,voidedAt};
+      });
+    }
+    return {employeeId:id,employeeName:data.employee_name,activeMaster:data.active_master,terms,payouts};
+  }
+  function formatStaffPayrollTerms(terms){
+    if(!terms)return "Условия начисления в CRM не настроены.";
+    const rate=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(terms.ratePercent);
+    return rate+"% от подтверждённой оплаты работ и "+money(terms.bonus)+" за заказ. Дорога учитывается отдельно.";
+  }
   function calculateRecordedCashFlow({payroll,operations=[],manualEntries=[]}){
     const account=payroll?.accounting;
     if(payroll?.state!=="active"||account?.version!==1||!Array.isArray(account.payouts))return null;
@@ -427,8 +466,12 @@
     return {loadFinance,readOperations,readCashbook,resetOperations,readPayrollSnapshot:()=>readPayrollSnapshot(deps.dbRequest),
       calculateRecordedCashFlow,money,sumBy,roundMoney,payrollSplitV3,fullyPaidAmount};
   }
-  if(root){root.__rdCreateFinanceModel=createFinanceModel;root.__rdCreateFinanceReader=createFinanceReader;}
+  if(root){
+    root.__rdCreateFinanceModel=createFinanceModel;
+    root.__rdCreateFinanceReader=createFinanceReader;
+    root.__rdStaffPayroll={read:readStaffPayroll,formatTerms:formatStaffPayrollTerms,isEmployeeId};
+  }
   if(typeof module!=="undefined"&&module.exports)
     module.exports={createFinanceModel,createFinanceReader,money,sumBy,roundMoney,payrollSplitV3,fullyPaidAmount,
-      normalizePayrollSnapshot,readPayrollSnapshot,calculateRecordedCashFlow};
+      normalizePayrollSnapshot,readPayrollSnapshot,readStaffPayroll,formatStaffPayrollTerms,calculateRecordedCashFlow};
 })(typeof window!=="undefined"?window:null);

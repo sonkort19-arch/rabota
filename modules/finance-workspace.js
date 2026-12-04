@@ -15,7 +15,7 @@
     loading.textContent="Загружаем модуль зарплаты…";
     const views=new Map([["finance",cash],["expenses",expenses],["payroll",salary]]);
     const buttons=new Map();
-    let active=null,account=null,payroll=null;
+    let active=null,account=null,payroll=null,payrollEmployeeId=null;
     for(const [key,label] of sections){
       const button=doc.createElement("button");
       button.type="button";button.textContent=label;button.dataset.financeSection=key;
@@ -37,15 +37,21 @@
       let focusHeader=false;
       if(active==="finance")focusHeader=Boolean(closeCash());
       if(active==="expenses")closeExpenses();
-      if(active==="payroll")closePayroll();
+      if(active==="payroll"){
+        closePayroll();
+        if(payrollEmployeeId)clearPayroll();
+      }
       active=null;updateVisibility();
       return focusHeader;
     }
-    function show(key,actor){
+    function show(key,actor,{employeeId=null}={}){
       if(!sections.has(key)||!actor)return hide();
       if(actor!==account){reset();account=actor;}
-      if(active===key){updateVisibility();return false;}
+      const nextEmployee=key==="payroll"?employeeId:null;
+      if(active===key&&nextEmployee===payrollEmployeeId){updateVisibility();return false;}
       const focusHeader=hide();
+      if(nextEmployee!==payrollEmployeeId)clearPayroll();
+      payrollEmployeeId=nextEmployee;
       active=key;updateVisibility();
       if(key==="finance")openCash();
       else if(key==="expenses")openExpenses(actor);
@@ -55,15 +61,19 @@
     function renderPayroll(){
       if(active!=="payroll")return;
       if(!payroll){
-        payroll=mountPayroll(salary);
+        payroll=mountPayroll(salary,payrollEmployeeId);
         if(!payroll){salary.replaceChildren(loading);return;}
       }
       const focused=doc.activeElement;
       if(!salary.contains(focused)||!/^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName))
         payroll?.render();
     }
+    function clearPayroll(){
+      payroll?.dispose?.();
+      payroll=null;payrollEmployeeId=null;salary.replaceChildren();
+    }
     function reset(){
-      hide();account=null;payroll=null;salary.replaceChildren();
+      hide();account=null;clearPayroll();
     }
     updateVisibility();
     return {show,hide,reset,activeSection:()=>active,renderPayroll};

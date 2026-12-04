@@ -13,7 +13,7 @@ const scriptTags=[...html.matchAll(/<script\s+src="(\/[^"]+\.js(?:\?[^"]*)?)"[^>
 const scriptName=tag=>tag[1].split("?")[0].slice(1);
 const scripts=scriptTags.map(scriptName);
 const modules=[
- "order-notes.js","order-sync.js","order-model.js","modules/business-settings.js","calendar-load.js","calendar-model.js",
+ "staff-invite.js","order-notes.js","order-sync.js","order-model.js","modules/business-settings.js","calendar-load.js","calendar-model.js",
  "finance-model.js","master-ui.js","lead-ai-bridge.js","app-services.js"
 ];
 test("all extracted modules load before the main application",()=>{

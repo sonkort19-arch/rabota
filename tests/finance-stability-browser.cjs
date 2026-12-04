@@ -12,11 +12,13 @@ const origin="https://finance.test";
 const stamp=new Date().toISOString();
 const day=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const owner={user_id:"owner-fixture",role:"owner",active:true};
-const master={user_id:"master-fixture",role:"master",master_name:"Рауль",active:true};
+const master={user_id:"b0000001-0000-4000-8000-000000000033",role:"master",master_name:"Рауль",active:true};
 const manager={user_id:"manager-fixture",role:"manager",active:true};
 const otherMaster={user_id:"other-master-fixture",role:"master",master_name:"Олег",active:true};
 const payrollSnapshotRpc="rabota_payroll_snapshot_v3";
 const payrollPayoutRpc="rabota_payroll_payout_v3";
+const staffPayrollRpc="rabota_staff_payroll_v1";
+const archivedEmployee="b0000001-0000-4000-8000-000000000034";
 const obsoleteCustody=/Осталось передать|Ожидает подтверждения|Деньги у мастера|Передать деньги|Отметить передачу|Подтвердить получение|Ручное распределение|Сдача компании от мастера/i;
 const paidOrderValue=8001.01;
 const salaryEarned=5500.51;
@@ -128,6 +130,18 @@ async function fixture(browser,{source=root,latency=0,role="owner",width=390,pay
     if(pending)await pending.promise;
     if(state.denied.delete(resource))return route.fulfill({status:403,json:{message:"Тестовый запрет доступа"}});
     if(state.fail.delete(resource))return route.fulfill({status:503,json:{message:"Тестовый сетевой сбой"}});
+    if(resource===staffPayrollRpc){
+      assert.equal(role,"owner");
+      assert.equal(request.method(),"POST");
+      const {p_member_id:id,p_history:history}=request.postDataJSON();
+      assert.equal(history,true);
+      if(id===master.user_id) return route.fulfill({json:{employee_id:id,employee_name:"Мастер из карточки",
+        active_master:true,terms:{rate_percent:50,bonus:1500,activated_at:stamp},payouts:null}});
+      assert.equal(id,archivedEmployee);
+      return route.fulfill({json:{employee_id:id,employee_name:"Сотрудник из архива",active_master:false,terms:null,
+        payouts:[{id:"b0000001-0000-4000-8000-000000000035",amount:600,created_at:stamp,
+          payment_method:"card",note:"Архивная выплата",voided_at:null}]}});
+    }
     if(resource===payrollSnapshotRpc&&payrollV3){
       assert.equal(request.method(),"GET");
       const scoped=role==="owner"?officialReceipts:officialReceipts.filter(receipt=>receipt.master_id===member.user_id);
@@ -1034,6 +1048,35 @@ async function unavailableAccounting(browser){
   }finally{await f.close();}
 }
 
+async function scopedStaffPayroll(browser){
+  const f=await fixture(browser,{payrollV3:true,width:320});
+  const {page,state,writes}=f;
+  const salary=page.locator("#rdSalaryReport");
+  try{
+    await page.goto(origin+"/?view=finance");
+    await financeTab(page,"finance").waitFor();
+    state.fail.add(staffPayrollRpc);
+    await page.evaluate(id=>window.__rdOpenStaffPayroll(id),archivedEmployee);
+    await salary.getByRole("button",{name:"Повторить"}).click();
+    await salary.getByRole("heading",{name:"Сотрудник из архива"}).waitFor();
+    await salary.getByText("Архивная выплата").waitFor();
+    assert.equal(await salary.getByRole("heading",{name:"Рауль"}).count(),0);
+    assert.equal(await salary.getByRole("button",{name:"Выплатить всё"}).count(),0);
+    assert.equal(await salary.evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+
+    await page.evaluate(id=>window.__rdOpenStaffPayroll(id),master.user_id);
+    await salary.getByRole("heading",{name:"Мастер из карточки"}).waitFor();
+    assert.equal(await salary.getByRole("button",{name:"Выплатить всё"}).isEnabled(),true);
+    await salary.getByRole("button",{name:"Выплаты",exact:true}).click();
+    await salary.getByText("Первая тестовая выплата").waitFor();
+    await page.goBack();
+    await salary.getByText("Архивная выплата").waitFor();
+    await financeTab(page,"payroll").click();
+    await salary.getByRole("heading",{name:"Рауль"}).waitFor();
+    assert.deepEqual(writes,[]);
+  }finally{await f.close();}
+}
+
 (async()=>{
   const name=process.env.TEST_BROWSER||"chromium",type=name==="webkit"?webkit:chromium;
   const browser=await type.launch({
@@ -1058,6 +1101,8 @@ async function unavailableAccounting(browser){
     }
     await v3OtherMaster(browser);
     await unavailableAccounting(browser);
+    await scopedStaffPayroll(browser);
+    console.log("PASS",name,"scoped employee payroll on 320px with retry, archive, and navigation");
     console.log("PASS",name,"scoped customer receipts and unavailable accounting without legacy fallback");
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

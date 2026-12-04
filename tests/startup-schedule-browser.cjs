@@ -117,6 +117,7 @@ async function session(browser, {role = "master", active = true, delayModule = "
     if (!url.hostname.endsWith(".supabase.co")) return route.abort();
     const endpoint = url.pathname.split("/").pop();
     requests.push(endpoint);
+    if (endpoint === "rabota_staff_list") return route.fulfill({ status:404,json:{code:"PGRST202"} });
     const grant=url.searchParams.get("grant_type");
     const accessStage=endpoint==="user"?"session":
       endpoint==="rabota_members"&&url.searchParams.has("user_id")?"role":
@@ -571,7 +572,8 @@ async function foregroundReconnectPreservesWorkspace(browser) {
     await page.locator("#mwMasterReports").waitFor();
     assert.equal(s.requests.filter(endpoint => endpoint === "rabota_orders").length, readsBeforeWake + 1,
       "the persisted page, visibility, focus and online signals share one order refresh");
-    assert.deepEqual(s.accessRequests, ["session", "role"], "a short return still has verified access");
+    assert.deepEqual(s.accessRequests, ["session", "role", "session", "role"],
+      "a master rechecks access after 30 seconds without showing startup again");
     assert.equal(await page.locator("#startupScreen").isVisible(), false);
     await page.locator('#mwMasterNav [data-mw-page="orders"]').click();
     await order.waitFor();

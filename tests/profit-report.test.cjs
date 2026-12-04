@@ -285,7 +285,8 @@ test("the owner finance workspace hosts payroll independently of analytics",()=>
   assert.match(ui,/if\(currentRole==="owner"\)return key==="payroll"\|\|sections\.includes\(key\)/);
   assert.match(ui,/__rdOwnerPayrollUpdated=\(\)=>financeWorkspace\?\.renderPayroll\(\)/);
   assert.match(finance,/\["payroll",salary\]/);
-  assert.match(finance,/reset\(\)\{\s*hide\(\);account=null;payroll=null;salary\.replaceChildren\(\)/);
+  assert.match(finance,/reset\(\)\{\s*hide\(\);account=null;clearPayroll\(\)/);
+  assert.match(finance,/clearPayroll\(\)\{\s*payroll\?\.dispose\?\.\(\);\s*payroll=null;payrollEmployeeId=null;salary\.replaceChildren\(\)/);
   assert.doesNotMatch(analytics,/__rdPayrollReport|rdSalaryReport/);
   assert.match(analytics,/setHeader\(profit\.title\(\),profit\.back,profit\.backLabel\(\)\)/);
 });

@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#fbfcff">
+  <meta name="referrer" content="no-referrer">
+  <script src="/staff-invite.js?v=20261204-staff"></script>
   <link rel="preconnect" href="https://yedzfmibceboncrytbqz.supabase.co" crossorigin>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/rabota-soft-blue-192.png">
@@ -449,6 +451,7 @@
   <link rel="stylesheet" href="/order-field-report.css?v=20261126-sources">
   <link rel="stylesheet" href="/contextual-search.css?v=20261125-shell">
   <link rel="stylesheet" href="/settings-hub.css?v=20261204-crm">
+  <link rel="stylesheet" href="/staff.css?v=20261204-staff">
   <link rel="stylesheet" href="/expenses.css?v=20261204-crm">
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261204-crm">
@@ -505,9 +508,10 @@
     <div class="login-card">
       <h1>Работа</h1>
       <h2>Вход для сотрудников</h2>
+      <p class="muted" id="staffInviteLogin" role="status" hidden></p>
       <form id="loginForm">
         <label for="loginEmail">Логин или электронная почта</label>
-        <input type="text" id="loginEmail" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120">
+        <input type="text" id="loginEmail" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254">
         <label for="loginPassword">Пароль</label>
         <input type="password" id="loginPassword" required minlength="6" autocomplete="current-password">
         <button class="primary save" type="submit" id="loginSubmit">Войти</button>
@@ -515,16 +519,19 @@
         <button class="secondary auth-secondary" type="button" id="resumeSession" hidden>Повторить подключение</button>
         <div class="auth-message" id="authMessage" role="status"></div>
       </form>
+      <button class="secondary auth-secondary" id="cancelInviteLogin" type="button" hidden>Закрыть приглашение</button>
     </div>
   </section>
   <section id="accessScreen" class="login-screen" hidden>
     <div class="login-card">
       <h1>Работа</h1>
-      <h2>Доступ не предоставлен</h2>
-      <p class="muted">Ваш аккаунт <strong id="currentEmail"></strong> ожидает подтверждения администратора.</p>
+      <h2 id="accessTitle">Доступ не предоставлен</h2>
+      <p class="muted">Ваш аккаунт <strong id="currentEmail"></strong><span id="accessState"> ожидает подтверждения администратора.</span></p>
+      <p class="muted" id="staffInviteAccess" role="status" hidden></p>
       <button class="primary" id="requestAccess" type="button">Запросить доступ мастера</button>
       <button class="secondary auth-secondary" id="retryAccess" type="button">Проверить доступ</button>
       <button class="secondary auth-secondary" id="accessLogout" type="button">Выйти</button>
+      <button class="secondary auth-secondary" id="cancelInviteAccess" type="button" hidden>Закрыть приглашение</button>
       <div class="auth-message" id="accessMessage" role="status"></div>
     </div>
   </section>
@@ -923,12 +930,12 @@
   <script src="/modules/business-settings.js?v=20261204"></script>
   <script src="/calendar-load.js?v=20261204-crm"></script>
    <script src="/calendar-model.js?v=20261204-crm"></script>
-  <script src="/finance-model.js?v=20261128-paging"></script>
+  <script src="/finance-model.js?v=20261204-staff"></script>
   <script src="/master-ui.js?v=20261125-travel"></script>
   <script src="/lead-ai-bridge.js?v=20261125-agreed-price"></script>
   <script src="/app-services.js?v=20261128-contacts"></script>
   <script src="/order-reschedule.js?v=20261125-reschedule"></script>
-  <script src="/modules/staff.js?v=20261204-crm"></script>
+  <script src="/modules/staff.js?v=20261204-staff"></script>
   <script>
 
     "use strict";
@@ -987,6 +994,7 @@
         .map(([key,label])=>({key,label,defaultVisible:defaults.includes(key)})):[];
     }};
     let hiddenEmployeeModules=[];
+    let assignableMasters=null,assignableMasterRead=null;
     const employeeModuleAliases={calendar:"orders",day:"orders",finance:"payments"};
     const canShowModule=key=>!hiddenEmployeeModules.includes(employeeModuleAliases[key]||key);
     window.__rdCanShowModule=canShowModule;
@@ -1131,6 +1139,7 @@
       if(ordersLoaded)window.__rdOrdersRevision=(window.__rdOrdersRevision||0)+1;
       currentUser=null;currentRole=null;currentMasterName="";cloudOrders=[];ordersLoaded=false;
       hiddenEmployeeModules=[];
+      assignableMasters=null;assignableMasterRead=null;
       window.__rdBusinessSettings.reset();
       backgroundSync=null;backgroundSyncAt=0;
       staffModule.reset();
@@ -1421,11 +1430,52 @@
     function findTightBookings(date,time,master,excludeId) {
       return orderModel.findTightBookings(date,time,master,excludeId);
     }
-    function updateMasters() {
-      const names = [...new Set(getOrders().map(x => String(x.master || "").trim()).filter(Boolean))].sort();
-      const list = document.getElementById("masterNames");
-      list.replaceChildren();
-      names.forEach(name => {const opt = document.createElement("option");opt.value = name;list.append(opt);});
+    function assignableMasterNames(){
+      if(currentRole==="master")return currentMasterName?[currentMasterName]:[];
+      if(assignableMasters?.legacy){
+        const legacyStaff=currentRole==="owner"?staffModule.getActiveMasterNames?.():null;
+        return legacyStaff??[...new Set(getOrders().map(order=>String(order.master||"").trim()).filter(Boolean))].sort();
+      }
+      return assignableMasters?.names??[];
+    }
+    function updateMasters(){
+      const list=document.getElementById("masterNames");
+      const names=assignableMasterNames();
+      if(list.options.length===names.length&&names.every((name,index)=>list.options[index].value===name))return;
+      list.replaceChildren(...names.map(name=>{
+        const option=document.createElement("option");
+        option.value=name;
+        return option;
+      }));
+    }
+    function readAssignableMasters(){
+      if(!["owner","manager"].includes(currentRole)||!canShowModule("orders"))return Promise.resolve();
+      if(assignableMasterRead)return assignableMasterRead;
+      const generation=accessGeneration;
+      const request=sharedServices.withRequestDeadline(
+        signal=>dbRequest("rpc/rabota_assignable_masters","GET",undefined,{signal}),
+        6000,"Список исполнителей не загрузился. Повторите попытку."
+      ).then(rows=>{
+        if(!Array.isArray(rows)||rows.some(row=>typeof row?.master_name!=="string"))
+          throw Error("Список исполнителей не подтверждён сервером.");
+        if(generation===accessGeneration&&request===assignableMasterRead)
+          assignableMasters={names:rows.map(row=>row.master_name)};
+      }).catch(error=>{
+        if(generation!==accessGeneration||request!==assignableMasterRead)return;
+        // A deployment may briefly run before the optional roster RPC is available.
+        if(!["PGRST202","42883"].includes(error.code)){
+          if(error.status===401||error.status===403)assignableMasters=null;
+          throw error;
+        }
+        assignableMasters={legacy:true};
+      }).finally(()=>{
+        if(request!==assignableMasterRead)return;
+        assignableMasterRead=null;
+        updateMasters();
+        window.__rdQuickSlotsRefresh?.();
+      });
+      assignableMasterRead=request;
+      return request;
     }
 
     // WhatsApp only opens a draft; the operator presses Send in the app.
@@ -2141,6 +2191,7 @@
       editingId=id===undefined?null:String(id);
       orderFormDraft={original:existing};
       updateMasters();
+      void readAssignableMasters().catch(()=>{});
       controls.source.required=!existing;
       advanced.open=Boolean(existing);
       updateOrderDeleteButton(existing);
@@ -2169,7 +2220,7 @@
         document.getElementById("legacyNoteWarning").hidden=true;
         controls.date.value=selectedDate;
         controls.status.value="Записан";
-        const masters=[...new Set(getOrders().map(o=>String(o.master||"").trim()).filter(Boolean))];
+        const masters=assignableMasterNames();
         if(masters.length===1)controls.master.value=masters[0];
       }
       if(raulCreating){
@@ -2436,7 +2487,8 @@
               ".\n\nПроверьте продолжительность работ и время на дорогу.\n"+
               "Если новая работа начнётся вовремя и без пересечения, нажми ОК. Иначе выбери другое время."))return false;
           }
-          if(assignedMaster&&!getOrders().some(o=>String(o.master||"").trim().toLowerCase()===assignedMaster.toLowerCase())&&
+          if(assignedMaster&&!assignableMasterNames().some(name=>name.toLowerCase()===assignedMaster.toLowerCase())&&
+            !getOrders().some(o=>String(o.master||"").trim().toLowerCase()===assignedMaster.toLowerCase())&&
             !confirm("Исполнитель «"+assignedMaster+"» ещё не встречается в заказах. Проверь его имя и доступ к приложению: иначе он может не увидеть заявку. Продолжить?"))return false;
         }
         return true;
@@ -2683,12 +2735,20 @@
       make,dbRequest,getRole:()=>currentRole,getScope:()=>accessGeneration,getPage:()=>window.__rdCurrentPage,
       moduleVisibility:window.__rdModuleVisibility,withRequestDeadline:sharedServices.withRequestDeadline,
       navigateToMember:(id,keyboard)=>window.__rdSettingsStaffNavigate?.(id,keyboard),
+      navigateToPayroll:id=>window.__rdOpenStaffPayroll?.(id),
+      navigateToOrder:id=>window.__rdOpenStaffOrder?.(id),
       getActiveElement:()=>document.activeElement,reloadOrders,friendlyError,
       confirm:message=>confirm(message),alert:message=>alert(message),
-      onMastersChange:()=>window.__rdQuickSlotsRefresh?.(),onError:error=>console.warn("Team refresh",error)
+      onMastersChange:()=>{
+        assignableMasters=null;
+        assignableMasterRead=null;
+        updateMasters();
+        void readAssignableMasters().catch(()=>{});
+      },
+      onError:()=>console.warn("Не удалось обновить список сотрудников.")
     });
     window.__rdShowSettingsMember=staffModule.showMember;
-    window.__rdLoadTeam=()=>staffModule.loadTeam().catch(error=>console.warn("Team refresh",error));
+    window.__rdLoadTeam=()=>staffModule.loadTeam().catch(()=>console.warn("Не удалось обновить список сотрудников."));
     document.getElementById("requestAccess").addEventListener("click",async()=>{
       const btn=document.getElementById("requestAccess");
       btn.disabled=true;accessMessage.textContent="";
@@ -2717,19 +2777,14 @@
     // Selection only pre-fills an unsaved order. No direct database write.
     window.__rdQuickSlotsSnapshot=()=>{
       if(!["owner","manager"].includes(currentRole)||!canShowModule("orders"))return {masters:[]};
-      const staff=currentRole==="owner"?staffModule.getActiveMasterNames():null;
-      const masters=staff??getOrders().map(o=>o.master);
-      return {masters:window.__rdQuickSlots?.core.normalizeMasterNames(masters)??[]};
+      return {masters:window.__rdQuickSlots?.core.normalizeMasterNames(assignableMasterNames())??[]};
     };
     window.__rdQuickSlotsRead=async()=>{
       if(!["owner","manager"].includes(currentRole))throw new Error("Доступ только для менеджера и владельца");
       if(!canShowModule("orders"))throw new Error("Раздел заказов скрыт.");
       if(!session||document.getElementById("appScreen").hidden)throw new Error("Войдите в CRM");
       const generation=accessGeneration;
-      await loadOrderData();
-      // Owners can read active staff with current RLS. Managers cannot: do not
-      // bypass their permissions, infer active staff from visible booking names.
-      if(generation===accessGeneration&&currentRole==="owner")await staffModule.loadTeam({force:true});
+      await Promise.all([loadOrderData(),readAssignableMasters()]);
       if(generation!==accessGeneration)throw new Error("Сеанс изменился. Повторите проверку.");
       return window.__rdQuickSlotsSnapshot();
     };
@@ -2765,6 +2820,36 @@
     const loginMessage=document.getElementById("authMessage");
     const resumeSessionButton=document.getElementById("resumeSession");
     const accessMessage=document.getElementById("accessMessage");
+    const staffInvitation=window.__rdStaffInvitation;
+    const staffInviteLogin=document.getElementById("staffInviteLogin");
+    const cancelInviteLogin=document.getElementById("cancelInviteLogin");
+    const cancelInviteAccess=document.getElementById("cancelInviteAccess");
+    function updateInviteLogin(){
+      staffInviteLogin.textContent=staffInvitation.loginHint();
+      staffInviteLogin.hidden=cancelInviteLogin.hidden=!staffInviteLogin.textContent;
+      document.getElementById("loginEmail").inputMode=staffInvitation.pending()?"email":"text";
+    }
+    function showMembershipAccess(user,member,invitation,membershipStatus){
+      const state=document.getElementById("accessState");
+      const title=document.getElementById("accessTitle");
+      const note=document.getElementById("staffInviteAccess");
+      title.textContent=invitation?"Подключение по приглашению":"Доступ не предоставлен";
+      state.textContent=invitation?".":membershipStatus==="archived"?" в архиве. Обратитесь к владельцу.":
+        membershipStatus==="blocked"?" заблокирован. Обратитесь к владельцу. После восстановления войдите заново.":
+        " ожидает подтверждения администратора.";
+      document.getElementById("currentEmail").textContent=user.email||"";
+      note.textContent=invitation?.message??"";
+      note.hidden=!invitation;
+      document.getElementById("requestAccess").hidden=Boolean(invitation||membershipStatus);
+      const retry=document.getElementById("retryAccess");
+      retry.textContent=invitation?"Повторить подключение":"Проверить доступ";
+      retry.hidden=Boolean(invitation&&!invitation.retry);
+      document.getElementById("accessLogout").textContent=invitation?"Войти другим аккаунтом":"Выйти";
+      cancelInviteAccess.hidden=!invitation;
+      cancelInviteAccess.textContent=member?"Перейти в свой кабинет":"Закрыть приглашение";
+      accessMessage.textContent="";
+      showScreen("accessScreen");
+    }
     const startupSchedule=document.getElementById("startupSchedule");
     const retryStartupSchedule=document.getElementById("retryStartupSchedule");
     function showStartupSchedule(message="",retry=false,retryLabel="Повторить загрузку расписания"){
@@ -2797,8 +2882,14 @@
       return sharedServices.withRequestDeadline(async signal=>{
         await ensureSession();
         if(generation!==accessGeneration||signal.aborted)return null;
-        const findMember=id=>dbRequest("rabota_members?select=user_id,role,active,master_name&user_id=eq."+
-          encodeURIComponent(id)+"&limit=1","GET",undefined,{signal});
+        async function findMember(id){
+          const base="rabota_members?user_id=eq."+encodeURIComponent(id)+"&limit=1&select=user_id,role,active,master_name";
+          try{return await dbRequest(base+",full_name,blocked_at,archived_at","GET",undefined,{signal});}
+          catch(error){
+            if(!["42703","PGRST204"].includes(error.code))throw error;
+            return dbRequest(base,"GET",undefined,{signal});
+          }
+        }
         async function read(credential){
           const userRead=authRequest("user","GET",null,true,{session:credential,signal});
           // The JWT subject is only a query hint. Both server checks remain mandatory.
@@ -2815,12 +2906,35 @@
           }
           if(generation!==accessGeneration||signal.aborted)return null;
           if(!Array.isArray(rows))throw Error("Не удалось проверить права доступа.");
-          const row=rows[0];
-          const member=row?.user_id===user.id&&row.active===true&&
+          const verifiedMember=row=>row?.user_id===user.id&&row.active===true&&
             ["owner","manager","master"].includes(row.role)?row:null;
+          let row=rows[0],member=verifiedMember(row);
+          const inviteRevision=staffInvitation.revision();
+          const isCurrent=()=>generation===accessGeneration&&!signal.aborted&&staffInvitation.revision()===inviteRevision;
+          let invitation=await staffInvitation.accept({user,member,isCurrent,
+            claim:proof=>dbRequest("rpc/rabota_staff_accept_invite","POST",{p_token:proof},{signal})});
+          if(!isCurrent())return null;
+          if(invitation?.accepted||invitation?.verifyMembership){
+            rows=await findMember(user.id);
+            if(!isCurrent())return null;
+            if(!Array.isArray(rows))throw Error("Не удалось проверить подключение.");
+            row=rows[0];
+            member=verifiedMember(row);
+            if(member||invitation.accepted){
+              staffInvitation.discard();
+              updateInviteLogin();
+              invitation=null;
+            }
+          }
+          if(invitation&&!invitation.retry){
+            staffInvitation.discard({message:invitation.message,retry:false});
+            updateInviteLogin();
+          }
+          const membershipStatus=row?.user_id===user.id&&
+            (row.archived_at?"archived":row.blocked_at?"blocked":"");
           const hiddenModules=await readHiddenEmployeeModules(member,signal);
-          if(generation!==accessGeneration||signal.aborted)return null;
-          return {user,member,hiddenModules};
+          if(!isCurrent())return null;
+          return {user,member,hiddenModules,invitation,membershipStatus};
         }
         const credential=session;
         try{return await read(credential);}
@@ -2865,21 +2979,27 @@
       });
       if(currentRole==="owner"||currentRole==="master")void refreshFinance();
     }
-    function applyVerifiedAccess({user,member,hiddenModules}){
+    function applyVerifiedAccess({user,member,hiddenModules,invitation,membershipStatus}){
       const name=member?.master_name||"";
       const same=currentUser?.id===user.id&&currentRole===member?.role&&currentMasterName===name;
-      if(currentUser&&!same){
+      if(currentUser&&(!same||invitation)){
         showScreen("startupScreen");
         resetAccountData();
       }
       accessVerifiedAt=Date.now();
       accessRetry=false;
       currentUser=user;
-      document.getElementById("currentEmail").textContent=user.email||"";
-      if(!member){
-        showScreen("accessScreen");
+      if(invitation||!member){
+        showMembershipAccess(user,member,invitation,membershipStatus);
         return false;
       }
+      const metadata=user.user_metadata||{};
+      const preferredName=[member.full_name,member.master_name,metadata.full_name,metadata.name,metadata.display_name]
+        .find(value=>typeof value==="string"&&value.trim());
+      const profileName=preferredName?.trim()||
+        (member.role==="owner"?"Владелец":member.role==="manager"?"Менеджер":"Мастер");
+      document.getElementById("rdProfileName").textContent=profileName;
+      document.getElementById("rdProfileInitial").textContent=profileName.charAt(0).toLocaleUpperCase("ru-RU");
       const visibilityChanged=hiddenModules.join()!==hiddenEmployeeModules.join();
       hiddenEmployeeModules=hiddenModules;
       if(same&&!document.getElementById("appScreen").hidden){
@@ -2904,16 +3024,9 @@
       }
       currentRole=member.role;
       currentMasterName=name;
+      void readAssignableMasters().catch(()=>{});
       void window.__rdBusinessSettings.load().catch(()=>{});
       void readPayroll().catch(()=>{});
-      // Label the menu with this authenticated member's name.
-      const metadata=user.user_metadata||{};
-      const preferredName=[metadata.full_name,metadata.name,metadata.display_name]
-        .find(value=>typeof value==="string"&&value.trim())||"";
-      const profileName=(currentRole==="master"?currentMasterName:preferredName).trim() ||
-        (currentRole==="owner"?"Владелец":currentRole==="manager"?"Менеджер":"Мастер");
-      document.getElementById("rdProfileName").textContent=profileName;
-      document.getElementById("rdProfileInitial").textContent=profileName.charAt(0).toLocaleUpperCase("ru-RU");
       document.getElementById("rdProfileRole").textContent=currentRole==="owner"?"Владелец":
         currentRole==="master"?"Мастер":"Менеджер";
       window.__rdCloseHeaderMenus();
@@ -3155,6 +3268,7 @@
     }
     function initialize(){
       startupReady=true;
+      updateInviteLogin();
       if(syncStoredSession())return;
       if(!session){showScreen("loginScreen");return;}
       loginMessage.textContent="";
@@ -3172,7 +3286,9 @@
         );
         if(generation!==accessGeneration)return;
         if(path==="signup"&&!data.access_token){
-          loginMessage.textContent="Регистрация отправлена. Подтвердите почту и затем войдите.";
+          loginMessage.textContent=staffInvitation.pending()?
+            "Подтвердите почту по письму. Затем вернитесь к этой вкладке или снова откройте приглашение и войдите.":
+            "Регистрация отправлена. Подтвердите почту и затем войдите.";
           return;
         }
         setSession(data);
@@ -3190,6 +3306,10 @@
     document.getElementById("loginForm").addEventListener("submit",event=>{
       event.preventDefault();loginMessage.textContent="";
       const inputLogin=document.getElementById("loginEmail").value.trim().toLowerCase();
+      if(staffInvitation.pending()&&!inputLogin.includes("@")){
+        loginMessage.textContent="Укажите электронную почту из приглашения.";
+        return;
+      }
       const email=inputLogin.includes("@")?inputLogin:inputLogin+"@staff.rabota.invalid";
       if(!inputLogin.includes("@")&&!/^[a-z][a-z0-9_]{2,23}$/.test(inputLogin)){
         loginMessage.textContent="Логин должен содержать 3–24 символа: латиница, цифры, _.";
@@ -3207,6 +3327,21 @@
     });
     document.getElementById("retryAccess").addEventListener("click",()=>{
       accessMessage.textContent="";
+      void initialize();
+    });
+    cancelInviteLogin.addEventListener("click",()=>{
+      staffInvitation.discard();
+      loginMessage.textContent="";
+      updateInviteLogin();
+      document.getElementById("loginEmail").focus();
+    });
+    cancelInviteAccess.addEventListener("click",()=>{
+      staffInvitation.discard();
+      void initialize();
+    });
+    window.addEventListener("hashchange",async()=>{
+      if(!staffInvitation.capture()||!startupReady)return;
+      if(accessCheck)await accessCheck.pending;
       void initialize();
     });
     function logout() {
@@ -3286,7 +3421,7 @@
       logout();
     });
     document.getElementById("accessLogout").addEventListener("click",logout);
-    const SCHEDULE_REFRESH_MS=30000,ACCESS_REFRESH_MS=5*60*1000;
+    const SCHEDULE_REFRESH_MS=30000,OWNER_ACCESS_REFRESH_MS=5*60*1000;
     function syncInBackground({foreground=false,immediate=false}={}){
       if(!startupReady||document.hidden||syncStoredSession()||!session||navigator.onLine===false)return;
       if(document.getElementById("appScreen").hidden){
@@ -3295,7 +3430,8 @@
       }
       syncMasterToday();
       const now=Date.now();
-      const verify=accessRetry||now-accessVerifiedAt>=ACCESS_REFRESH_MS||
+      const accessInterval=currentRole==="owner"?OWNER_ACCESS_REFRESH_MS:SCHEDULE_REFRESH_MS;
+      const verify=accessRetry||now-accessVerifiedAt>=accessInterval||
         Number(session.expires_at||0)<=Math.floor(now/1000);
       const minimumDelay=verify?3000:SCHEDULE_REFRESH_MS;
       if(backgroundSync||initialOrderRead||(!immediate&&now-backgroundSyncAt<minimumDelay))return;
@@ -3308,6 +3444,7 @@
         if(foreground)window.dispatchEvent(new Event("rd:resume"));
         if(!ordersLoaded){startInitialOrders();return;}
         if(currentRole==="owner"&&["home","settings"].includes(window.__rdCurrentPage))void window.__rdLoadTeam();
+        void readAssignableMasters().catch(()=>{});
         await reloadOrders({background:true});
       })().catch(error=>{
         if(generation===accessGeneration)reportSync(error);
@@ -3353,19 +3490,19 @@
   <script src="/order-field-report.js?v=20261126-sources" defer></script>
   <script src="/modules/order-analytics.js?v=20261204-order-analytics" defer></script>
   <script src="/modules/analytics-workspace.js?v=20261204-analytics-workspace" defer></script>
-  <script src="/modules/finance-workspace.js?v=20261204-finance-workspace" defer></script>
+  <script src="/modules/finance-workspace.js?v=20261204-staff" defer></script>
   <script src="/expenses.js?v=20261204-crm" defer></script>
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261204-crm" defer></script>
   <script src="/modules/dashboard.js?v=20261204-crm" defer></script>
-  <script src="/redesign.js?v=20261204-crm" defer></script>
+  <script src="/redesign.js?v=20261204-staff" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261203-module-visibility" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
   <script src="/lead-assistant.js?v=20261204-crm" defer></script>
   <script src="/orders-workspace.js?v=20261204-crm" defer></script>
   <script src="/app-start.js?v=20261203-settings-hub" defer></script>
-  <script src="/finance-payroll.js?v=20261204-crm" defer></script>
+  <script src="/finance-payroll.js?v=20261204-staff" defer></script>
   <script src="/money-workspace.js?v=20261204-crm" defer></script>
 </body>
 </html>
