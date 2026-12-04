@@ -899,7 +899,7 @@
 
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261124-stable-reads"></script>
-  <script src="/order-model.js?v=20261204-crm"></script>
+  <script src="/order-model.js?v=20261204-shared-order-logic"></script>
   <script src="/modules/business-settings.js?v=20261204"></script>
   <script src="/calendar-load.js?v=20261204-crm"></script>
    <script src="/calendar-model.js?v=20261204-shared-calendar-tile"></script>
@@ -1020,7 +1020,7 @@
        },
       getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,
       estimateDayLoad:(orders,day)=>window.__rdCalendarLoad.estimateDay(
-        currentRole==="master"?orders.filter(order=>currentUser?.id&&order.assignedUserId===currentUser.id):orders,day),
+        window.__rdOrderPolicy.visibleOrders(orders,currentRole,currentUser?.id),day),
       setCurrentTab:tab=>{currentTab=tab;},render:()=>render(),
       verticalScrollPosition:()=>verticalScrollPosition(),
       restoreVerticalScroll:value=>restoreVerticalScroll(value),
@@ -1241,7 +1241,7 @@
       dbRequest:(path,method,payload)=>dbRequest(path,method,payload),
       reloadOrders:()=>reloadOrders(),
       getOrders:()=>getOrders(),
-      getCurrentUserId:()=>currentUser?.id||null,
+      getCurrentUserId:()=>currentUser?.id||null,getCurrentRole:()=>currentRole,
       getScope:()=>accessGeneration,
       getFinanceOperations:()=>financeOperations,
       getBookingGapMinutes:()=>window.__rdBusinessSettingsModel.bookingGapMinutes(window.__rdBusinessSettings.value("schedule"))
@@ -1327,7 +1327,7 @@
         cloudOrders=incoming;
         ordersLoaded=true;
         document.getElementById("newOrderBtn").disabled=false;
-        window.__rdOrderAvailability?.refresh(incoming);
+        window.__rdOrderAvailability?.refresh(window.__rdOrderPolicy.visibleOrders(incoming,currentRole,currentUser?.id));
         const activeToggle=currentRole==="master"&&document.activeElement?.classList?.contains("rd-list-toggle")
           ?document.activeElement:null;
         const focusedMasterOrderId=activeToggle?.closest(".rd-list-row")?.dataset.rdOrderId;
@@ -1485,6 +1485,13 @@
       const decision=await window.__rdPaymentPrompt(order,{...options,canPay});
       return generation===accessGeneration?decision:null;
     }
+    async function changeOrderStatus(order,status,options){
+      const generation=accessGeneration;
+      const result=await orderModel.changeOrderStatus(order,status,options);
+      if(generation!==accessGeneration||!result)return false;
+      if(result.refreshError)reportSync(result.refreshError,"saved-order");
+      return true;
+    }
     // One confirmation replaces the separate "paid" toggle, without recording payouts.
     async function openPaymentForOrder(order) {
       if(typeof window.__rdPaymentPrompt!=="function") {
@@ -1506,12 +1513,7 @@
           return true;
         }
       } else if(complete) {
-        if(isMaster){
-          await dbRequest("rpc/rabota_master_action","POST",{p_order_id:order.id,p_action:"complete"});
-          await reloadOrders();
-        }else{
-          await persistOrder({...order,status:"Выполнен",paid:false,completedAt:order.completedAt||new Date().toISOString()},{base:order,statusOnly:true});
-        }
+        if(!await changeOrderStatus(order,"Выполнен"))return false;
       }
       if(generation!==accessGeneration)return false;
       if(complete)openCompletedClientDraft(order);
@@ -1651,8 +1653,8 @@
                 if(!success)btn.disabled=false;
               }else{
                 if(action==="complete"&&!confirm("Подтвердить выполнение заказа?")){btn.disabled=false;return;}
-                await dbRequest("rpc/rabota_master_action","POST",{p_order_id:order.id,p_action:action});
-                await reloadOrders();
+                const changed=await changeOrderStatus(order,action==="accept"?"В работе":"Выполнен");
+                if(!changed){btn.disabled=false;return;}
                 if(action==="complete")openCompletedClientDraft(order);
               }
             }catch(error){alert(friendlyError(error));btn.disabled=false;}
@@ -1694,10 +1696,9 @@
             const travelTaken=needsTravelDecision&&state!=="Отменён"?askTravelTaken():
               needsTravelDecision?order.travelTaken??null:null;
             if(needsTravelDecision&&travelTaken===null){select.value=state;return;}
-            const next={...order,status:select.value,completedAt:select.value==="Выполнен"?
-              (order.completedAt||new Date().toISOString()):null,travelTaken};
-            await persistOrder(next,{base:order,statusOnly:true});
-            if(state!=="Выполнен" && next.status==="Выполнен")
+            const status=select.value;
+            if(!await changeOrderStatus(order,status,{travelTaken})){select.value=state;return;}
+            if(state!=="Выполнен" && status==="Выполнен")
               openCompletedClientDraft(order);
           }
         }catch(error){alert(friendlyError(error));select.value=state;}
@@ -1752,7 +1753,7 @@
     window.__rdSyncMasterToday=syncMasterToday;
     function masterTimeMinutes(value){return masterUI.masterTimeMinutes(value);}
     function masterWorkingOrders(){return masterUI.masterWorkingOrders();}
-    function masterScheduleSort(a,b,today){return masterUI.masterScheduleSort(a,b,today);}
+    function masterScheduleSort(a,b,today,minutes){return masterUI.masterScheduleSort(a,b,today,minutes);}
     function masterOrderCount(n){return masterUI.masterOrderCount(n);}
     function renderMasterOverview(rows){
       if(window.__rdOrdersWorkspace?.isActive())return window.__rdOrdersWorkspace.refreshOverview();
@@ -1760,8 +1761,8 @@
     }
     window.__rdMasterStatusReview=()=>{
       if(currentRole!=="master"||!currentUser?.id)return [];
-      return masterUI.masterOrdersToReview(masterWorkingOrders().filter(
-        order=>order.assignedUserId===currentUser.id));
+      return masterUI.masterOrdersToReview(window.__rdOrderPolicy.visibleOrders(
+        masterWorkingOrders(),currentRole,currentUser.id));
     };
     function travelCaption(order){
       const amount=window.__rdTravelAmount(order.travelAmount);
@@ -1771,13 +1772,14 @@
     }
     // Master opens the same order dialog as owner/manager; assigned orders only.
     function openMasterOrderDialog(order){
-      if(currentRole!=="master"||!currentUser?.id||!order||order.assignedUserId!==currentUser.id||
+      if(currentRole!=="master"||!window.__rdOrderPolicy.canReadOrder(order,currentRole,currentUser?.id)||
          !canShowModule("orders"))return false;
       return Boolean(window.__rdOpenOrderDetail?.(String(order.id)));
     }
     window.__rdOpenMasterOrder=id=>{
       if(currentRole!=="master"||!currentUser?.id||!canShowModule("orders"))return false;
-      const order=getOrders().find(o=>String(o.id)===String(id)&&o.assignedUserId===currentUser.id);
+      const order=getOrders().find(o=>String(o.id)===String(id)&&
+        window.__rdOrderPolicy.canReadOrder(o,currentRole,currentUser.id));
       return order?openMasterOrderDialog(order):false;
     };
     function makeMasterScheduleRow(order,isNext=false){return masterUI.makeMasterScheduleRow(order,isNext);}
@@ -1809,41 +1811,12 @@
         toolbarDateFilter.value=currentTab==="calendar"?selectedDate:
           currentTab==="history"?orderHistoryDateFilter:orderListDateFilter;
       const sourceOrders=unified?workspace.filterOrders(getOrders()):getOrders();
-      const cancelledForDay=unified&&currentTab==="calendar"&&!workspace.status()?
-        sourceOrders.filter(o=>o.date===selectedDate&&o.status==="Отменён"):[];
-      let shown;
-      if (currentTab === "history") {
-        shown = sourceOrders.filter(o=>o.status==="Выполнен");
-        // History follows the appointment date shown on each card.
-        shown.sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))||
-          String(b.time||"").localeCompare(String(a.time||""))||
-          String(b.completedAt||"").localeCompare(String(a.completedAt||"")));
-        document.getElementById("listTitle").textContent="Выполненные заказы";
-      } else if (currentTab==="all") {
-        if(currentRole==="master") {
-          shown=sourceOrders.filter(o=>o.assignedUserId===currentUser?.id);
-          const now=masterClock();
-          shown.sort((a,b)=>masterScheduleSort(a,b,now.date,now.minutes));
-        } else {
-          shown=sourceOrders.slice();
-          shown.sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")) ||
-            String(b.time||"").localeCompare(String(a.time||"")));
-        }
-        document.getElementById("listTitle").textContent=currentRole==="master"?"Все мои заказы":"Все заказы";
-      } else {
-        shown=sourceOrders.filter(o=>o.date===selectedDate &&
-          (!unified||workspace.status()||o.status!=="Отменён")&&
-          (currentRole!=="master"||
-            (o.assignedUserId===currentUser?.id&&
-              o.status!=="Выполнен"&&(o.status!=="Отменён"||(unified&&workspace.status()==="Отменён")))));
-        shown.sort((a,b)=>String(a.time||"").localeCompare(String(b.time||"")));
-        document.getElementById("listTitle").textContent="Заказы · "+formatDate(selectedDate);
-      }
-      // Raul sees the active queue first and a separate collapsed history
-      // for the selected day. Completed orders stay hidden in other views.
-      const completedForDay=currentRole==="master"&&currentTab==="calendar"?
-        sourceOrders.filter(o=>o.date===selectedDate&&o.status==="Выполнен"&&
-          o.assignedUserId===currentUser?.id):[];
+      const {shown,completedForDay,cancelledForDay}=window.__rdOrderPolicy.selectOrderView(sourceOrders,{
+        role:currentRole,userId:currentUser?.id,tab:currentTab,date:selectedDate,unified,
+        status:workspace?.status()||"",now:masterClock(),compareUpcoming:masterScheduleSort
+      });
+      document.getElementById("listTitle").textContent=currentTab==="history"?"Выполненные заказы":
+        currentTab==="all"?(currentRole==="master"?"Все мои заказы":"Все заказы"):"Заказы · "+formatDate(selectedDate);
       // Count active and completed jobs for Raul's selected day, even when
       // the completed section is folded; other screens keep their old counts.
       const visibleDayCount=shown.length+completedForDay.length;
@@ -1853,7 +1826,7 @@
       const pageRows=unified?workspace.pageList(shown,window.__rdActiveOrderDetail?.()):shown;
       ordersNode.replaceChildren();
       renderMasterOverview(currentTab==="calendar"&&currentRole==="master"?
-        masterWorkingOrders().filter(o=>o.assignedUserId===currentUser?.id):[]);
+        window.__rdOrderPolicy.visibleOrders(masterWorkingOrders(),currentRole,currentUser?.id):[]);
       if(!ordersLoaded){
         // An unauthoritative empty list must not look like a free schedule.
         ordersNode.setAttribute("aria-busy",String(Boolean(initialOrderRead)));
@@ -2858,7 +2831,7 @@
       masterPayments(){
         if(currentRole!=="master")throw Error("Доступно только мастеру");
         const payroll=acceptedPayroll();
-        const orders=financeOrders.filter(o=>o.assignedUserId===currentUser?.id);
+        const orders=window.__rdOrderPolicy.visibleOrders(financeOrders,currentRole,currentUser?.id);
         const byId=new Map(orders.map(o=>[String(o.id),o]));
         const receipts=(payroll?.accounting?.receipts??[]).filter(row=>row.masterId===currentUser?.id);
         const receiptByOrder=new Map(receipts.map(row=>[row.orderId,row]));
@@ -3189,7 +3162,7 @@
   <script src="/orders-list.js?v=20261204-shared-order-components" defer></script>
   <script src="/owner-parity.js?v=20261204-shared-day-heading" defer></script>
   <script src="/lead-assistant.js?v=20261204-crm" defer></script>
-  <script src="/orders-workspace.js?v=20261204-shared-status-group" defer></script>
+  <script src="/orders-workspace.js?v=20261204-shared-order-logic" defer></script>
   <script src="/app-start.js?v=20261203-settings-hub" defer></script>
   <script src="/finance-payroll.js?v=20261204-crm" defer></script>
   <script src="/money-workspace.js?v=20261204-shared-day-heading" defer></script>

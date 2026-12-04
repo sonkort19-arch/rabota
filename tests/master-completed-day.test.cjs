@@ -113,8 +113,10 @@ test("integration restricts completed history to Raul's selected date and assign
   assert.match(html,/<script src="\/master-ui\.js\?v=[A-Za-z0-9_-]+"><\/script>/,
     "the page must load master-ui.js with a cache version");
   assert.match(html,/masterUI\.renderMasterCompletedDay\(completedForDay,selectedDate\)/);
-  assert.match(html,/o\.date===selectedDate&&o\.status==="Выполнен"/);
-  assert.match(html,/o\.assignedUserId===currentUser\?\.id/);
+  const model=fs.readFileSync(path.join(__dirname,"..","order-model.js"),"utf8");
+  assert.match(model,/source\.filter\(order=>order\.date===date&&order\.status==="Выполнен"\)/);
+  assert.match(model,/const source=visibleOrders\(rows,role,userId\)/);
+  assert.match(model,/order\.assignedUserId===userId/);
   assert.match(html,/visibleDayCount=shown\.length\+completedForDay\.length/);
   assert.match(html,/compactEmpty:completedForDay\.length>0/);
   assert.match(css,/\.ow-order-group-toggle/);

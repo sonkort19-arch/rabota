@@ -125,14 +125,12 @@ test("Raul list shows the next appointment before older orders and closed histor
 });
 test("Raul main list passes Moscow clock to the schedule comparator",()=>{
   const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
-  const allStart=html.indexOf('} else if (currentTab==="all") {');
-  const masterStart=html.indexOf('if(currentRole==="master") {',allStart);
-  const masterEnd=html.indexOf('} else {',masterStart);
-  assert.ok(allStart>=0&&masterStart>allStart&&masterEnd>masterStart,"master all-orders branch exists");
-  const masterBlock=html.slice(masterStart,masterEnd);
-  assert.match(masterBlock,/shown=sourceOrders\.filter\(o=>o\.assignedUserId===currentUser\?\.id\);/);
-  assert.match(masterBlock,/const now=masterClock\(\);/);
-  assert.match(masterBlock,/shown\.sort\(\(a,b\)=>masterScheduleSort\(a,b,now\.date,now\.minutes\)\);/);
+  const source=fs.readFileSync(path.join(__dirname,"..","order-model.js"),"utf8");
+  assert.match(html,/selectOrderView\(sourceOrders,\{/);
+  assert.match(html,/now:masterClock\(\),compareUpcoming:masterScheduleSort/);
+  assert.match(html,/masterUI\.masterScheduleSort\(a,b,today,minutes\)/);
+  assert.match(source,/compareUpcoming\(a,b,now\.date,now\.minutes\)/);
+
 });
 test("master schedule delegates to the shared card and preserves action and metadata",()=>{
   const order=newOrder("a",{radiators:3,floorLoops:1,price:12500});
@@ -197,7 +195,7 @@ test("overdue status reviews remain available through notifications",()=>{
   assert.ok(!x.summary.children.some(n=>n.className==="master-review-list"));
   const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
   const notices=fs.readFileSync(path.join(__dirname,"..","master-notifications.js"),"utf8");
-  assert.match(html,/window\.__rdMasterStatusReview=\(\)=>\{[\s\S]*?masterUI\.masterOrdersToReview\(masterWorkingOrders\(\)\.filter\([\s\S]*?order=>order\.assignedUserId===currentUser\.id/);
+  assert.match(html,/window\.__rdMasterStatusReview=\(\)=>\{[\s\S]*?masterUI\.masterOrdersToReview\(window\.__rdOrderPolicy\.visibleOrders\(/);
   assert.match(notices,/const reviews=window\.__rdMasterStatusReview\?\.\(\)\|\|\[\];/);
   assert.match(notices,/window\.__rdOpenMasterOrder\?\.\(order\.id\);/);
 });
@@ -217,7 +215,8 @@ test("master module loads before inline use and completion delegates to server p
     assert.match(html,new RegExp("masterUI\\."+name+"\\("));
   }
   assert.match(html,/await orderModel\.recordFullPayment\(order,decision,receiver\)/);
-  assert.match(html,/await dbRequest\("rpc\/rabota_master_action","POST"/);
+  assert.match(html,/await orderModel\.changeOrderStatus\(order,status,options\)/);
+  assert.match(fs.readFileSync(path.join(__dirname,"..","order-model.js"),"utf8"),/await dbRequest\("rpc\/rabota_master_action","POST"/);
   assert.doesNotMatch(html,/rpc\/rabota_cash_(?:distribute|submit|confirm)/);
   const inline=html.split("<script>\n").at(-1).split("</script>")[0];
   assert.doesNotThrow(()=>new Function(inline));

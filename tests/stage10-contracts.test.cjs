@@ -77,7 +77,9 @@ test("payment, refund and master actions use current server-side RPCs",()=>{
   const orders=read("order-model.js"),expenses=read("expenses.js");
   assert.match(orders,/dbRequest\("rpc\/rabota_record_order_payment","POST"/);
   assert.match(orders,/dbRequest\("rpc\/rabota_payroll_refund_v3","POST"/);
-  assert.match(html,/dbRequest\("rpc\/rabota_master_action","POST"/);
+  assert.match(orders,/dbRequest\("rpc\/rabota_master_action","POST"/);
+  assert.match(html,/orderModel\.changeOrderStatus\(order,status,options\)/);
+  assert.doesNotMatch(html,/dbRequest\("rpc\/rabota_master_action","POST"/);
   assert.match(html,/dbRequest\("rpc\/rabota_payroll_payout_v3","POST"/);
   assert.match(html,/dbRequest\("rpc\/rabota_cashbook_record_v1","POST"/);
   assert.match(expenses,/dbRequest\("rpc\/rabota_finance_void","POST"/);

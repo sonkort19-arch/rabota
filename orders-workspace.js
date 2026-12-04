@@ -2,6 +2,8 @@
  * dialogs, permissions and persistence remain in their original modules. */
 "use strict";
 (()=>{
+  const orderPolicy=typeof module!=="undefined"&&module.exports?
+    require("./order-model.js").orderPolicy:window.__rdOrderPolicy;
   const orderWorkspaceStatuses=[
     ["В работе","В работе"],["Выполнен","Выполненные"],["Отменён","Отменённые"]
   ];
@@ -16,7 +18,7 @@
     const phoneQuery=/^[+\d\s()-]{3,}$/.test(term)?term.replace(/\D/g,""):"";
     const fullPhone=phoneQuery&&normalizePhone(phoneQuery);
     return rows.filter(order=>{
-      if(role==="master"&&(!userId||order.assignedUserId!==userId))return false;
+      if(!orderPolicy.canReadOrder(order,role,userId))return false;
       if(master&&String(order.master||"").trim()!==master)return false;
       if(status&&(status==="unpaid"?!(order.status==="Выполнен"&&!order.paid):order.status!==status))return false;
       if(quick==="overdue"&&!isOrderOverdue(order,now,timeMinutes))return false;
@@ -80,8 +82,8 @@
     if(!isActive())return rows;
     const key=[currentRole,currentUser?.id||"",state.master,window.__rdOrdersRevision||0].join("|");
     if(sourceCache?.rows===rows&&sourceCache.key===key)return sourceCache.filtered;
-    const filtered=rows.filter(order=>(currentRole!=="master"||order.assignedUserId===currentUser?.id)&&
-      (!state.master||String(order.master||"").trim()===state.master));
+    const filtered=orderPolicy.visibleOrders(rows,currentRole,currentUser?.id).filter(order=>
+      !state.master||String(order.master||"").trim()===state.master);
     sourceCache={rows,key,filtered};return filtered;
   }
   function filterOrders(rows){
@@ -425,7 +427,7 @@
     else if(!window.__rdNavigate?.("orders",updateHistory))return false;
     if(!orderId)return true;
     if(currentRole==="master"){
-      const order=getOrders().find(o=>String(o.id)===String(orderId)&&o.assignedUserId===currentUser?.id);
+      const order=getOrders().find(o=>String(o.id)===String(orderId)&&orderPolicy.canReadOrder(o,currentRole,currentUser?.id));
       if(!order)return false;
       revealOrder(order.id);
       window.__rdOpenMasterOrder?.(order.id);return true;

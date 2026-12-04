@@ -82,6 +82,39 @@
     if(order.travelTaken===true)return "поездка состоялась";
     return order.travelTaken===false?"поездки не было":"";
   }
+  // Common read policy: the server is authoritative, and every client view
+  // applies the same assignment boundary as an additional safeguard.
+  function canReadOrder(order,role,userId){
+    return Boolean(order)&&(["owner","manager"].includes(role)||
+      (role==="master"&&Boolean(userId)&&order.assignedUserId===userId));
+  }
+  function visibleOrders(rows,role,userId){
+    return (Array.isArray(rows)?rows:[]).filter(order=>canReadOrder(order,role,userId));
+  }
+  function selectOrderView(rows,{role,userId,tab,date,unified=false,status="",now,compareUpcoming}){
+    const source=visibleOrders(rows,role,userId);
+    const ownSchedule=role==="master";
+    const byTime=(a,b)=>String(a.time||"").localeCompare(String(b.time||""));
+    const newest=(a,b)=>String(b.date||"").localeCompare(String(a.date||""))||byTime(b,a);
+    const cancelledForDay=unified&&tab==="calendar"&&!status?
+      source.filter(order=>order.date===date&&order.status==="Отменён"):[];
+    const completedForDay=ownSchedule&&tab==="calendar"?
+      source.filter(order=>order.date===date&&order.status==="Выполнен"):[];
+    let shown;
+    if(tab==="history"){
+      shown=source.filter(order=>order.status==="Выполнен").sort((a,b)=>
+        newest(a,b)||String(b.completedAt||"").localeCompare(String(a.completedAt||"")));
+    }else if(tab==="all"){
+      shown=source.sort(ownSchedule?(a,b)=>compareUpcoming(a,b,now.date,now.minutes):newest);
+    }else{
+      shown=source.filter(order=>order.date===date&&
+        (!unified||status||order.status!=="Отменён")&&
+        (!ownSchedule||(order.status!=="Выполнен"&&
+          (order.status!=="Отменён"||(unified&&status==="Отменён"))))).sort(byTime);
+    }
+    return {shown,completedForDay,cancelledForDay};
+  }
+  const orderPolicy={canReadOrder,visibleOrders,selectOrderView};
   function createOrdersModel(deps){
     if(!deps||!Array.isArray(deps.statuses)||
        typeof deps.dbRequest!=="function"||typeof deps.reloadOrders!=="function"||
@@ -314,6 +347,32 @@ function orderHasFinancialHistory(order){
       }
     }
 
+    // A single status transition entry point. The role policy determines the
+    // permitted transition and which existing server contract must enforce it.
+    async function changeOrderStatus(order,status,options={}){
+      const actor=getCurrentUserId(),role=deps.getCurrentRole?.(),scope=getScope();
+      if(!actor||!order?.id||!canReadOrder(order,role,actor)||!STATUSES.includes(status))
+        throw new Error("Нет доступа к изменению заказа.");
+      if(orderHasFinancialHistory(order))throw new Error("Записанная оплата защищена от изменения.");
+      if(role==="master"){
+        const action=order.status==="Записан"&&status==="В работе"?"accept":
+          order.status==="В работе"&&status==="Выполнен"?"complete":null;
+        if(!action)throw new Error("Недопустимый переход статуса мастера.");
+        await dbRequest("rpc/rabota_master_action","POST",{p_order_id:order.id,p_action:action});
+        if(scope!==getScope()||actor!==getCurrentUserId())return null;
+        try{
+          await reloadOrders();
+          return {orderId:order.id,refreshError:null};
+        }catch(refreshError){
+          return {orderId:order.id,refreshError};
+        }
+      }
+      const next={...order,status,completedAt:status==="Выполнен"?
+        (order.completedAt||new Date().toISOString()):null};
+      if(Object.hasOwn(options,"travelTaken"))next.travelTaken=options.travelTaken;
+      return persistOrder(next,{base:order,statusOnly:true});
+    }
+
     async function importUnpaidLegacyOrders(orders){
       const scope=getScope();
       const existingIds=new Set(getOrders().map(order=>order.legacyId).filter(Boolean));
@@ -500,11 +559,11 @@ function findTightBookings(date,time,master,excludeId) {
     }
 
     return {readOrder,serializeOrder,orderHasFinancialHistory,persistOrder,importUnpaidLegacyOrders,recordFullPayment,recordFullRefund,
-      resetPaymentAttempts,hasConflict,findTightBookings};
+      resetPaymentAttempts,hasConflict,findTightBookings,changeOrderStatus};
   }
 
   if(root){
-    root.__rdCreateOrdersModel=createOrdersModel;root.__rdOrderReference=orderReference;
+    root.__rdCreateOrdersModel=createOrdersModel;root.__rdOrderReference=orderReference;root.__rdOrderPolicy=orderPolicy;
     root.__rdPayableOrderAmount=payableAmount;
     root.__rdTravelAmount=travelAmount;
     root.__rdOrderCustomerTotal=orderCustomerTotal;
@@ -512,5 +571,5 @@ function findTightBookings(date,time,master,excludeId) {
     root.__rdPayableOrderTotal=payableOrderTotal;
   }
   if(typeof module!=="undefined"&&module.exports)
-    module.exports={createOrdersModel,orderReference,payableAmount,travelAmount,orderCustomerTotal,payableOrderTotal,travelOutcomeLabel};
+    module.exports={createOrdersModel,orderReference,orderPolicy,payableAmount,travelAmount,orderCustomerTotal,payableOrderTotal,travelOutcomeLabel};
 })(typeof window!=="undefined"?window:null);

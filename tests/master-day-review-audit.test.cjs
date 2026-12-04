@@ -7,8 +7,10 @@ const {createMasterUI}=require("../master-ui.js");
 const {sharedCardStub}=require("./fixtures/shared-order-card.cjs");
 const index=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
 test("Master day and nearest banner use only assigned user's active orders",()=>{
-  assert.match(index,/o\.assignedUserId===currentUser\?\.id&&\s*o\.status!=="Выполнен"/);
-  assert.match(index,/masterWorkingOrders\(\)\.filter\(o=>o\.assignedUserId===currentUser\?\.id\)/);
+  const model=fs.readFileSync(path.join(__dirname,"..","order-model.js"),"utf8");
+  assert.match(model,/const source=visibleOrders\(rows,role,userId\)/);
+  assert.match(model,/order\.assignedUserId===userId/);
+  assert.match(index,/__rdOrderPolicy\.visibleOrders\(masterWorkingOrders\(\),currentRole,currentUser\?\.id\)/);
   assert.match(index,/src="\/master-ui\.js\?v=[A-Za-z0-9_-]+"/);
 });
 test("Nearest order correctly changes from date to Сегодня after Moscow midnight",()=>{

@@ -25,6 +25,6 @@ test("shared details keep existing master actions, payment guards, notes and con
   assert.match(list,/labeledRow\("Дорога",formatMoney\(travel\)/);
   assert.match(list,/labeledRow\("Радиаторы",radiator\)/);
   assert.match(list,/labeledRow\("Тёплый пол"/);
-  assert.match(html,/await dbRequest\("rpc\/rabota_master_action","POST"/);
+  assert.match(read("order-model.js"),/await dbRequest\("rpc\/rabota_master_action","POST"/);
   assert.match(html,/if \(currentRole !== "master"&&!locked\)/);
 });
