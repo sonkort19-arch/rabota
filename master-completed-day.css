@@ -31,7 +31,7 @@ body.rd #appScreen.rd-master.master-mode .master-completed-list{
   padding:0 8px 8px;
 }
 body.rd #appScreen.rd-master.master-mode .master-completed-list[hidden]{display:none!important}
-body.rd #appScreen.rd-master.master-mode .master-completed-list .master-schedule-card{
+body.rd #appScreen.rd-master.master-mode .master-completed-list .rd-list-row{
   margin-bottom:6px;background:#fff;
 }
 body.rd #appScreen.rd-master.master-mode .master-active-empty{

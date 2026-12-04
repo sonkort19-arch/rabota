@@ -21,7 +21,7 @@ const TOMORROW = "2026-12-02";
 const EMPTY_DAY = "2026-12-03";
 const CANCELLED_DAY = "2026-12-04";
 const COMPLETED_DAY = "2026-12-05";
-const CARD_SELECTOR = "#orders .master-schedule-card:visible, #orders .rd-list-row:visible";
+const CARD_SELECTOR = "#orders .rd-list-row:visible";
 
 const MEMBERS = [
   { user_id: "fixture-owner", role: "owner", active: true, email: "owner@example.invalid" },
@@ -419,8 +419,9 @@ async function checkInteraction(s) {
   await cancelled.click();
   await namesInclude(page, ["Отмена Сегодня"]);
   await cards(page).filter({ hasText: "Отмена Сегодня" }).locator("button").first().click();
-  const existingDialog = page.locator(role === "master" ? ".master-order-sheet" : ".rd-order-dialog");
+  const existingDialog = page.locator(".rd-order-dialog");
   await existingDialog.waitFor({ state: "visible" });
+  assert.equal(await page.locator(".master-order-sheet,.mw-order-modal").count(),0);
   assert.match(await existingDialog.innerText(), /Отмена Сегодня/);
   await existingDialog.getByRole("button", { name: "Закрыть заказ", exact: true }).click();
   await cancelled.click();
@@ -795,7 +796,7 @@ async function checkDialogsCloseOnExpiredSession(browser, role) {
       await page.locator(".rd-pay-overlay").getByText("Тест конфиденциального черновика").waitFor();
     } else {
       await cards(page).filter({ hasText: "Клиент Сегодня" }).locator("button").first().click();
-      await page.locator(role === "master" ? ".master-order-sheet" : ".rd-order-dialog").waitFor();
+      await page.locator(".rd-order-dialog").waitFor();
     }
     await page.evaluate(() => {
       session.expires_at = 0;
@@ -803,7 +804,7 @@ async function checkDialogsCloseOnExpiredSession(browser, role) {
     });
     await page.locator("#loginScreen").waitFor();
     assert.equal(await page.locator("#orderOverlay").isVisible(), false);
-    assert.equal(await page.locator(".master-order-sheet, .rd-order-dialog, .rd-pay-overlay").count(), 0);
+    assert.equal(await page.locator(".rd-order-dialog, .rd-pay-overlay").count(), 0);
     assert.equal(await page.locator("#clientName").inputValue(), "");
     assert.equal(await page.locator("#owSearchInput").inputValue(), "");
     assert.deepEqual(writes, ["POST /auth/v1/token"], "no order/payment mutation on expiry");
@@ -936,7 +937,7 @@ async function checkLargeOrderList(browser,kind){
           document.querySelector('#owViewSwitch [data-ow-mode="all"]').click();
           const list=document.getElementById("orders");
           return {ms:Math.round(performance.now()-start),nodes:list.querySelectorAll("*").length,
-            cards:list.querySelectorAll(".master-schedule-card,.rd-list-row").length};
+            cards:list.querySelectorAll(".rd-list-row").length};
         });
         console.log("LIST",kind,role,count,JSON.stringify(sample));
         assert.equal(sample.cards,Math.min(count,40));
@@ -990,7 +991,7 @@ async function checkLargeOrderList(browser,kind){
         assert.equal(await cards(page).count(),20,"filter includes matching records from every page");
         assert.equal(await pager.count(),0);
         assert.equal(await page.evaluate(id=>window.__rdOrdersWorkspace.show({orderId:id}),rows.at(-1).id),true);
-        const details=page.locator(role==="owner"?".rd-order-dialog":".master-order-sheet");
+        const details=page.locator(".rd-order-dialog");
         assert.match(await details.innerText(),/Архивный клиент 0799/);
         assert.match(await pager.innerText(),/20 из 20/);
         assert.deepEqual(writes,[]);

@@ -144,7 +144,7 @@ body.rd #appScreen.rd-master.master-mode {
 
 body.rd #appScreen.rd-master.master-mode #ordersArea > .tabs {top:0}
 
-html.rd-app-open body.rd:has(dialog[open], > :is(#orderOverlay,.qs-backdrop,.rd-pay-overlay,.rd-order-overlay,.mw-modal-backdrop,.mw-order-modal-backdrop,.fp-backdrop):not([hidden])) #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
+html.rd-app-open body.rd:has(dialog[open], > :is(#orderOverlay,.qs-backdrop,.rd-pay-overlay,.rd-order-overlay,.mw-modal-backdrop,.fp-backdrop):not([hidden])) #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
   overflow-y:hidden;
 }
 

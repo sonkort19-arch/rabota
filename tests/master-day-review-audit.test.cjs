@@ -4,6 +4,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {createMasterUI}=require("../master-ui.js");
+const {sharedCardStub}=require("./fixtures/shared-order-card.cjs");
 const index=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
 test("Master day and nearest banner use only assigned user's active orders",()=>{
   assert.match(index,/o\.assignedUserId===currentUser\?\.id&&\s*o\.status!=="Выполнен"/);
@@ -29,7 +30,7 @@ test("Nearest order correctly changes from date to Сегодня after Moscow m
     getOrders:()=>[],collectionForOrder:()=>null,
     getCurrentRole:()=>"master",getCurrentTab:()=>"calendar",
     doc:{getElementById:()=>banner},ordersNode:make("div"),
-    openMasterOrderDialog:()=>{},STATUSES:["Записан","В работе","Выполнен","Отменён"],
+    makeOrderCard:sharedCardStub(make),openMasterOrderDialog:()=>{},STATUSES:["Записан","В работе","Выполнен","Отменён"],
     DateImpl
   });
   const order={id:"test-id",date:"2026-11-20",time:"12:00",status:"Записан",name:"Марик"};
@@ -53,7 +54,7 @@ test("Deleting all completed orders hides their day section after next render",(
     getOrders:()=>[],collectionForOrder:()=>null,
     getCurrentRole:()=>"master",getCurrentTab:()=>"calendar",
     doc:{getElementById:()=>({hidden:true,replaceChildren(){},append(){}})},
-    ordersNode,openMasterOrderDialog:()=>{},STATUSES:["Записан","В работе","Выполнен","Отменён"]
+    ordersNode,makeOrderCard:sharedCardStub(make),openMasterOrderDialog:()=>{},STATUSES:["Записан","В работе","Выполнен","Отменён"]
   });
   const example={id:"test",date:"2026-11-28",time:"15:00",status:"Выполнен",name:"Юрий"};
   ui.renderMasterCompletedDay([example],"2026-11-28");

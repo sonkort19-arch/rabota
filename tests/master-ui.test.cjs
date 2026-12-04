@@ -4,6 +4,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {createMasterUI}=require("../master-ui.js");
+const {sharedCardStub}=require("./fixtures/shared-order-card.cjs");
 
 class FakeNode {
   constructor(tag="",css="",content=null){
@@ -44,7 +45,7 @@ function setup({rows=[],role="master",tab="calendar"}={}){
     make,parseDate,formatDate,STATUSES,ordersNode,doc,
     getOrders:()=>rows,
     getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,
-    openMasterOrderDialog:order=>opened.push(order.id)
+    makeOrderCard:sharedCardStub(make,order=>opened.push(order.id)),openMasterOrderDialog:order=>opened.push(order.id)
   });
   return {ui,summary,ordersNode,opened,doc,setTab:x=>{currentTab=x;},setRole:x=>{currentRole=x;}};
 }
@@ -133,26 +134,15 @@ test("Raul main list passes Moscow clock to the schedule comparator",()=>{
   assert.match(masterBlock,/const now=masterClock\(\);/);
   assert.match(masterBlock,/shown\.sort\(\(a,b\)=>masterScheduleSort\(a,b,now\.date,now\.minutes\)\);/);
 });
-test("master card preserves compact layout, dataset and action",()=>{
+test("master schedule delegates to the shared card and preserves action and metadata",()=>{
   const order=newOrder("a",{radiators:3,floorLoops:1,price:12500});
   const x=setup({rows:[order]}),card=x.ui.makeMasterScheduleRow(order,true);
-  assert.equal(card.className,"master-schedule-card is-next");
+  assert.equal(card.className,"order-card rd-list-row is-next");
   assert.equal(card.dataset.orderId,"a");
   assert.ok(card.dataset.search.includes("иван"));
   const toggle=card.children[0];
-  assert.equal(toggle.className,"master-schedule-toggle");
-  assert.equal(toggle.attrs["aria-label"],"Открыть заказ Иван, 12:00");
-  assert.ok(toggle.children.some(n=>n.className==="master-schedule-work"&&n.textContent.includes("Радиаторы: 3")));
+  assert.equal(toggle.className,"rd-list-toggle");
   toggle.click();assert.deepEqual(x.opened,["a"]);
-});
-test("completed card reports an unpaid order and keeps paid history openable",()=>{
-  const x=setup();
-  const card=paid=>x.ui.makeMasterScheduleRow(newOrder("b",{status:"Выполнен",paid}),false).children[0];
-  const paidCard=card(true);
-  assert.equal(paidCard.children.some(n=>n.className==="master-money-note"),false);
-  assert.ok(card(false).children.some(n=>n.className==="master-money-note"&&n.textContent==="Оплата ещё не отмечена"));
-  paidCard.click();
-  assert.deepEqual(x.opened,["b"]);
 });
 test("schedule creates same group headings and rows for all orders",()=>{
   const rows=[
@@ -163,13 +153,13 @@ test("schedule creates same group headings and rows for all orders",()=>{
   const {ui,ordersNode}=setup({rows,tab:"all"});
   ui.renderMasterSchedule(rows);
   assert.equal(ordersNode.children.filter(x=>x.className==="master-day-heading").length,2);
-  assert.equal(ordersNode.children.filter(x=>x.className.startsWith("master-schedule-card")).length,3);
+  assert.equal(ordersNode.children.filter(x=>x.className.includes("rd-list-row")).length,3);
 });
 test("daily calendar does not insert group headers",()=>{
   const row=newOrder("a"),x=setup({rows:[row],tab:"calendar"});
   x.ui.renderMasterSchedule([row]);
   assert.equal(x.ordersNode.children.length,1);
-  assert.ok(x.ordersNode.children[0].className.startsWith("master-schedule-card"));
+  assert.ok(x.ordersNode.children[0].className.includes("rd-list-row"));
 });
 test("empty history shows correct message",()=>{
   const x=setup({tab:"history"});

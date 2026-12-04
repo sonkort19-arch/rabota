@@ -202,40 +202,6 @@ body.rd #appScreen.rd-master.master-mode #orders .master-day-heading[hidden]{
 .mw-payment-meta{
   grid-column:1/-1;color:var(--mw-muted);font-size:12px;line-height:1.3;
 }
-.mw-order-modal-open{overflow:hidden!important}
-.mw-order-modal-backdrop{
-  box-sizing:border-box;position:fixed;inset:0;z-index:440;
-  display:flex;align-items:flex-end;justify-content:center;
-  padding:12px 10px max(10px,env(safe-area-inset-bottom));
-  background:rgba(14,27,49,.58);overscroll-behavior:contain;
-}
-.mw-order-modal{
-  box-sizing:border-box;display:flex;flex-direction:column;
-  width:min(100%,600px);max-height:min(90dvh,830px);
-  background:#f9fbff;color:#233552;border:1px solid #dce6f4;
-  border-radius:19px;box-shadow:0 16px 52px #1429444d;
-  overflow:hidden;
-}
-.mw-order-modal-head{
-  display:flex;align-items:flex-start;justify-content:space-between;gap:9px;
-  border-bottom:1px solid #e4ebf6;background:#fff;padding:14px 15px;
-}
-.mw-order-modal-headtext{min-width:0;display:flex;flex-direction:column;gap:4px}
-.mw-order-modal-title{font-size:18px;line-height:1.2;margin:0;font-weight:800;overflow-wrap:anywhere}
-.mw-order-modal-subtitle{font-size:12px;line-height:1.35;margin:0;color:#73829b}
-.mw-order-modal-close{
-  display:grid;place-items:center;flex:0 0 42px;
-  width:42px;height:42px;margin:0;padding:0;
-  border:0;border-radius:11px;background:#eaf0f9;color:#586b89;font-size:25px;
-}
-.mw-order-modal-body{padding:10px 13px 17px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-.mw-order-modal-body .order-card{display:flex;flex-direction:column;gap:10px;padding:0;margin:0;border:0;box-shadow:none;background:transparent}
-.mw-order-modal-body .order-card>.card-top{display:none}
-.mw-order-modal-body .order-card>.status-badge{align-self:flex-start}
-.mw-order-modal-body .order-card .actions{display:flex;flex-wrap:wrap;gap:7px}
-.mw-order-modal-body .order-card .actions>a,
-.mw-order-modal-body .order-card .actions>button{flex:1 1 auto;min-height:41px}
-.mw-order-modal-body .order-card .master-action{width:100%;min-height:43px}
 @media(max-width:360px){
   .mw-money-stat strong{font-size:13px}
 }

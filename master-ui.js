@@ -10,12 +10,12 @@
       typeof deps.getCurrentRole!=="function"||
       typeof deps.getCurrentTab!=="function"||
       typeof deps.openMasterOrderDialog!=="function"||
+      typeof deps.makeOrderCard!=="function"||
       !deps.doc||!deps.ordersNode)throw new TypeError("Нет зависимостей интерфейса мастера");
     const DateImpl=deps.DateImpl||Date; // deterministic tests; production uses native Date
-    const orderCustomerTotal=deps.orderCustomerTotal||root?.__rdOrderCustomerTotal||(order=>order.price);
     const {make,parseDate,formatDate,getOrders,
       getCurrentRole,getCurrentTab,doc,ordersNode,
-      openMasterOrderDialog,STATUSES}=deps;
+      openMasterOrderDialog,makeOrderCard}=deps;
 
 function masterDayLabel(day) {
       if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return "Без даты";
@@ -105,52 +105,12 @@ function masterDayLabel(day) {
       root.append(jump);
     }
 
-function makeMasterScheduleRow(order,isNext=false) {
-      const id=String(order.id);
-      const article=make("article","master-schedule-card"+(isNext?" is-next":""));
-      article.dataset.orderId=id;
-      article.dataset.status=order.status||"Записан";
-      article.dataset.search=[order.name,order.phone,order.address,order.date,
-        order.time,order.status,order.radiatorType,order.referenceCode,order.id].join(" ").toLocaleLowerCase("ru");
-      const toggle=make("button","master-schedule-toggle");
-      toggle.type="button";
-
-      toggle.setAttribute("aria-label","Открыть заказ "+(order.name||"Без имени")+", "+(order.time||"время не указано"));
-
-
-
-      // Use the owner's compact card geometry, while retaining master's own action handlers.
-      const name=String(order.name||"Без имени");
-      const main=make("span","master-schedule-main");
-      const avatar=make("span","master-schedule-avatar",Array.from(name)[0]?.toLocaleUpperCase("ru-RU")||"К");
-      avatar.setAttribute("aria-hidden","true");
-      const identity=make("span","master-schedule-identity");
-      identity.append(make("span","master-schedule-name",name),
-        make("span","master-schedule-address",order.address||"Адрес не указан"));
-      main.append(avatar,identity);
-      const time=make("span","master-schedule-time",order.time||"—:—");
-      const chevron=make("span","master-schedule-chevron","›");
-      chevron.setAttribute("aria-hidden","true");
-
-      const work=[];
-      if(order.radiators!==""&&order.radiators!=null)work.push("Радиаторы: "+order.radiators);
-      if(order.floorLoops!==""&&order.floorLoops!=null&&Number(order.floorLoops)>0)
-        work.push("Тёплый пол: "+order.floorLoops+" конт.");
-      const workNode=make("span","master-schedule-work",work.join(" · "));
-      const state=STATUSES.includes(order.status)?order.status:"Записан";
-      const classes={"Записан":"s-booked","В работе":"s-progress","Выполнен":"s-done","Отменён":"s-cancelled"};
-      const meta=make("span","master-schedule-meta");
-      meta.append(make("span","status-badge "+classes[state],state));
-      const total=orderCustomerTotal(order);
-      const priceText=total==null||total===""?
-        "Стоимость не указана":Number(total).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽";
-      const price=make("span","master-schedule-price",priceText);
-      toggle.append(main,time,chevron,workNode,meta,price);
-      if(state==="Выполнен"&&!order.paid)
-        toggle.append(make("span","master-money-note","Оплата ещё не отмечена"));
-      toggle.addEventListener("click",()=>openMasterOrderDialog(order));
-      article.append(toggle);
-      return article;
+    function makeMasterScheduleRow(order,isNext=false) {
+      // Render the actual existing owner card. Only schedule metadata differs.
+      const card=makeOrderCard(order);
+      card.dataset.orderId=String(order.id);
+      if(isNext)card.className+=" is-next";
+      return card;
     }
     function renderMasterSchedule(rows,{compactEmpty=false,allRows=rows,dayCounts=null}={}) {
       const grouped=new Map(),{date:today,minutes}=masterClock();

@@ -115,7 +115,6 @@
   if(typeof decorate==="function"){
     window.__rdDecorateOrder=(card,order)=>{
       decorate(card,order);
-      if(!owner())return;
       const toggle=card?.querySelector(".rd-list-toggle");
       if(!toggle)return;
       const fields=[];

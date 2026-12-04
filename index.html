@@ -325,9 +325,8 @@
   <link rel="stylesheet" href="/master-dashboard.css?v=20261113-finance-clean-v3">
   <link rel="stylesheet" href="/master-dense.css?v=20261113-stage8">
   <link rel="stylesheet" href="/master-dense-enhancements.css?v=20261117-compact-v1">
-  <link rel="stylesheet" href="/master-completed-day.css?v=20261117-v1">
-  <link rel="stylesheet" href="/money-workspace.css?v=20261203-all-employee-modules">
-  <link rel="stylesheet" href="/master-order-sheet.css?v=20261125-travel">
+  <link rel="stylesheet" href="/master-completed-day.css?v=20261204-shared-order-components">
+  <link rel="stylesheet" href="/money-workspace.css?v=20261204-shared-order-components">
   <!-- Compact calendar for Raul: preserve native date picker and existing navigation IDs. -->
   <style id="master-calendar-compact-20261114">
     body.rd #calendarPanel.master-calendar-compact .panel-top h2{
@@ -450,7 +449,7 @@
   <link rel="stylesheet" href="/expenses.css?v=20261204-crm">
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261204-shared-owner-form">
-  <link rel="stylesheet" href="/app-shell.css?v=20261204-shared-owner-form">
+  <link rel="stylesheet" href="/app-shell.css?v=20261204-shared-order-components">
   <script src="/app-viewport.js?v=20261126-ios" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -908,7 +907,7 @@
   <script src="/calendar-load.js?v=20261204-crm"></script>
    <script src="/calendar-model.js?v=20261204-crm"></script>
   <script src="/finance-model.js?v=20261128-paging"></script>
-  <script src="/master-ui.js?v=20261125-travel"></script>
+  <script src="/master-ui.js?v=20261204-shared-order-components"></script>
   <script src="/lead-ai-bridge.js?v=20261125-agreed-price"></script>
   <script src="/app-services.js?v=20261128-contacts"></script>
   <script src="/order-reschedule.js?v=20261125-reschedule"></script>
@@ -1078,7 +1077,6 @@
         window.__rdResetPayrollUi?.();
         window.__rdCloseCashbookDialog?.();
         if(!overlay.hidden)closeForm(true);
-        closeMasterOrderDialog();
         window.__rdCloseOrderDetail?.();
         window.__rdOrdersWorkspace?.closeFilters?.();
         window.__rdCloseOrderFilters?.();
@@ -1333,15 +1331,15 @@
         ordersLoaded=true;
         document.getElementById("newOrderBtn").disabled=false;
         window.__rdOrderAvailability?.refresh(incoming);
-        const activeToggle=currentRole==="master"&&document.activeElement?.classList?.contains("master-schedule-toggle")
+        const activeToggle=currentRole==="master"&&document.activeElement?.classList?.contains("rd-list-toggle")
           ?document.activeElement:null;
-        const focusedMasterOrderId=activeToggle?.closest(".master-schedule-card")?.dataset.orderId;
+        const focusedMasterOrderId=activeToggle?.closest(".rd-list-row")?.dataset.rdOrderId;
         window.__rdOrdersRevision=(window.__rdOrdersRevision||0)+1;
         render();
         if(focusedMasterOrderId){
-          const replacement=[...ordersNode.querySelectorAll(".master-schedule-card")]
-            .find(row=>row.dataset.orderId===focusedMasterOrderId);
-          replacement?.querySelector(".master-schedule-toggle")?.focus({preventScroll:true});
+          const replacement=[...ordersNode.querySelectorAll(".rd-list-row")]
+            .find(row=>row.dataset.rdOrderId===focusedMasterOrderId);
+          replacement?.querySelector(".rd-list-toggle")?.focus({preventScroll:true});
         }
         updateImportButton();
       }
@@ -1741,7 +1739,8 @@
       make,parseDate,formatDate,getOrders:()=>getOrders(),
       getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,
       doc:document,ordersNode,STATUSES,
-      openMasterOrderDialog:order=>openMasterOrderDialog(order)
+      openMasterOrderDialog:order=>openMasterOrderDialog(order),
+      makeOrderCard:order=>makeCompactOwnerOrder(order)
     });
     function masterDayLabel(day){return masterUI.masterDayLabel(day);}
     function masterClock(){return masterUI.masterClock();}
@@ -1767,172 +1766,23 @@
       return masterUI.masterOrdersToReview(masterWorkingOrders().filter(
         order=>order.assignedUserId===currentUser.id));
     };
-    let masterOrderDialog=null,masterOrderDialogId=null,masterDialogFocus=null;
-    function closeMasterOrderDialog(){
-      if(!masterOrderDialog)return;
-      masterOrderDialog.remove();masterOrderDialog=null;masterOrderDialogId=null;
-      document.body.classList.remove("mw-order-modal-open");
-      masterDialogFocus?.focus?.({preventScroll:true});masterDialogFocus=null;
-    }
-    // Raul's sheet reuses the original card's live status, payment and contact handlers.
-    function masterSheetCount(value,forms){
-      const count=Number(value),n=Math.abs(count),last=n%10,lastTwo=n%100;
-      const ending=Number.isInteger(count)&&lastTwo>=11&&lastTwo<=14?forms[2]:
-        last===1?forms[0]:last>=2&&last<=4?forms[1]:forms[2];
-      return String(value)+" "+ending;
-    }
     function travelCaption(order){
       const amount=window.__rdTravelAmount(order.travelAmount);
       if(!(amount>0))return "";
       const outcome=window.__rdTravelOutcomeLabel(order);
       return money(amount)+(outcome?" · "+outcome:"");
     }
-    function buildMasterSheetParts(order){
-      const original=makeCard(order);
-      const details=make("div","master-sheet-details");
-      const contact=make("div","master-sheet-contact");
-      const phone=String(order.phone||"").trim();
-      if(phone){
-        const digits=phone.replace(/\D/g,"");
-        const shown=digits.length===11&&/^[78]/.test(digits)
-          ?digits[0]+" "+digits.slice(1,4)+" "+digits.slice(4,7)+"-"+digits.slice(7,9)+"-"+digits.slice(9)
-          :phoneForDisplay(phone)||phone;
-        const row=make("div","master-sheet-fact master-sheet-fact-phone");
-        row.append(make("span","master-sheet-fact-icon"),make("strong","master-sheet-fact-text",shown));
-        contact.append(row);
-      }
-      const address=String(order.address||"").trim();
-      if(address){
-        const row=make("div","master-sheet-fact master-sheet-fact-address");
-        row.append(make("span","master-sheet-fact-icon"),make("strong","master-sheet-fact-text",address));
-        contact.append(row);
-      }
-      if(contact.children.length)details.append(contact);
-      const hasRadiators=order.radiators!==""&&order.radiators!=null;
-      const hasLoops=order.floorLoops!==""&&order.floorLoops!=null;
-      if(hasRadiators||order.radiatorType||hasLoops){
-        const specs=make("div","master-sheet-specs");
-        if(hasRadiators||order.radiatorType){
-          const radiator=make("div","master-sheet-spec master-sheet-spec-radiators");
-          const count=hasRadiators?masterSheetCount(order.radiators,["радиатор","радиатора","радиаторов"]):"Радиаторы";
-          radiator.append(make("span","master-sheet-spec-icon"),make("span","master-sheet-spec-name",count));
-          if(order.radiatorType)radiator.append(make("small","master-sheet-spec-type",order.radiatorType));
-          specs.append(radiator);
-        }
-        if(hasLoops){
-          const floor=make("div","master-sheet-spec master-sheet-spec-floor");
-          floor.append(make("span","master-sheet-spec-icon"),
-            make("span","master-sheet-spec-name",masterSheetCount(order.floorLoops,["контур пола","контура пола","контуров пола"])));
-          specs.append(floor);
-        }
-        details.append(specs);
-      }
-      const price=make("div","master-sheet-price");
-      const clientTotal=window.__rdOrderCustomerTotal(order),travel=travelCaption(order);
-      const sum=clientTotal===null?"Не указана":money(clientTotal);
-      if(travel){
-        const breakdown=make("div","master-sheet-travel-breakdown");
-        breakdown.append(make("div","","Промывка — "+(order.price==null||order.price===""?"не указана":money(order.price))),
-          make("div","","Дорога — "+travel));
-        details.append(breakdown);
-      }
-      price.append(make("span","master-sheet-price-label",travel?"Итого для клиента":"Стоимость заказа"),
-        make("strong","master-sheet-price-value",sum));
-      details.append(price);
-      const note=window.__rdOrderNotes.display(order.details,currentRole);
-      if(note){
-        const noteRow=make("div","master-sheet-note");
-        noteRow.append(make("span","master-sheet-note-label","Комментарий"),make("span","master-sheet-note-text",note));
-        details.append(noteRow);
-      }
-      const footer=make("div","master-sheet-footer-inner");
-      const contacts=original.querySelector(".actions");
-      if(contacts&&contacts.children.length){
-        contacts.classList.add("master-sheet-shortcuts");
-        const wa=contacts.querySelector(".wa"),map=contacts.querySelector(".map-link");
-        if(wa)wa.textContent="WhatsApp";
-        if(map)map.textContent="Маршрут";
-        footer.append(contacts);
-      }
-      const mainAction=original.querySelector(".master-action");
-      if(mainAction)footer.append(mainAction);
-      return {details,footer};
-    }
-
-    function refreshMasterOrderDialog(){
-      if(!masterOrderDialog||!masterOrderDialogId)return;
-      const order=getOrders().find(o=>String(o.id)===masterOrderDialogId &&
-        o.assignedUserId===currentUser?.id);
-      if(!order){closeMasterOrderDialog();return;}
-      const name=masterOrderDialog.querySelector(".mw-order-modal-title"),
-        subtitle=masterOrderDialog.querySelector(".mw-order-modal-subtitle"),
-        status=masterOrderDialog.querySelector(".master-sheet-status"),
-        body=masterOrderDialog.querySelector(".mw-order-modal-body"),
-        footer=masterOrderDialog.querySelector(".master-sheet-footer");
-      if(!name||!subtitle||!status||!body||!footer)return;
-      name.textContent=order.name||"Без имени";
-      subtitle.textContent=(order.date?formatDate(order.date):"Без даты")+
-        (order.time?" · "+order.time:"");
-      status.textContent=order.status||"Записан";
-      status.className="master-sheet-status master-sheet-status-"+(
-        order.status==="В работе"?"progress":
-        order.status==="Выполнен"?"done":
-        order.status==="Отменён"?"cancelled":"booked");
-      // Reuse the original live handlers and preserve scroll on background refresh.
-      const scrollTop=body.scrollTop;
-      const historyOpened=Boolean(body.querySelector(".rd-reschedule-history")?.open);
-      const parts=buildMasterSheetParts(order);
-      const history=window.__rdOrderReschedule?.createHistory(order,{opened:historyOpened});
-      if(history)parts.details.append(history);
-      body.replaceChildren(parts.details);
-      footer.replaceChildren(parts.footer);
-      body.scrollTop=scrollTop;
-    }
+    // Master opens the same order dialog as owner/manager; assigned orders only.
     function openMasterOrderDialog(order){
-      if(currentRole!=="master"||!order||order.assignedUserId!==currentUser?.id)return;
-      closeMasterOrderDialog();
-      masterDialogFocus=document.activeElement;masterOrderDialogId=String(order.id);
-      const backdrop=make("div","mw-order-modal-backdrop master-sheet-backdrop");
-      const sheet=make("section","mw-order-modal master-order-sheet");
-      sheet.setAttribute("role","dialog");sheet.setAttribute("aria-modal","true");
-      sheet.setAttribute("aria-label","Заказ "+(order.name||"Без имени"));
-      const header=make("div","mw-order-modal-head"),copy=make("div","mw-order-modal-headtext"),
-        close=make("button","mw-order-modal-close","×");
-      const meta=make("div","master-sheet-meta");
-      meta.append(make("span","mw-order-modal-subtitle"),make("span","master-sheet-status"));
-      copy.append(make("h2","mw-order-modal-title"),meta);
-      const referenceRow=window.__rdOrderReference?.createRow(order.orderNumber,document);
-      if(referenceRow){
-        const label=referenceRow.querySelector(".rd-order-reference-value");
-        if(label)label.textContent="Заказ "+(order.referenceCode||"");
-        const copyBtn=referenceRow.querySelector(".rd-order-reference-copy");
-        if(copyBtn){
-          copyBtn.classList.add("master-sheet-copy-icon");
-          copyBtn.title="Копировать номер заказа";
-          copyBtn.setAttribute("aria-live","polite");
-        }
-        copy.append(referenceRow);
-      }
-      close.type="button";close.setAttribute("aria-label","Закрыть заказ");
-      close.addEventListener("click",closeMasterOrderDialog);
-      header.append(copy,close);
-      sheet.append(header,make("div","mw-order-modal-body"),
-        make("div","master-sheet-footer"));
-      backdrop.append(sheet);backdrop.addEventListener("click",e=>{
-        if(e.target===backdrop)closeMasterOrderDialog();
-      });
-      masterOrderDialog=backdrop;document.body.append(backdrop);
-      document.body.classList.add("mw-order-modal-open");
-      refreshMasterOrderDialog();close.focus({preventScroll:true});
+      if(currentRole!=="master"||!currentUser?.id||!order||order.assignedUserId!==currentUser.id||
+         !canShowModule("orders"))return false;
+      return Boolean(window.__rdOpenOrderDetail?.(String(order.id)));
     }
     window.__rdOpenMasterOrder=id=>{
-      if(currentRole!=="master"||!canShowModule("orders"))return;
-      const order=getOrders().find(o=>String(o.id)===String(id));
-      if(order)openMasterOrderDialog(order);
+      if(currentRole!=="master"||!currentUser?.id||!canShowModule("orders"))return false;
+      const order=getOrders().find(o=>String(o.id)===String(id)&&o.assignedUserId===currentUser.id);
+      return order?openMasterOrderDialog(order):false;
     };
-    document.addEventListener("keydown",e=>{
-      if(e.key==="Escape"&&masterOrderDialog)closeMasterOrderDialog();
-    });
     function makeMasterScheduleRow(order,isNext=false){return masterUI.makeMasterScheduleRow(order,isNext);}
     function renderMasterSchedule(rows,options){return masterUI.renderMasterSchedule(rows,options);}
     function renderCalendar() {calendarModule.renderCalendar();}
@@ -1941,7 +1791,6 @@
       const unified=workspace?.isActive()||false;
       if(document.getElementById("ordersArea").hidden){
         window.__rdMasterOrdersRefresh?.();
-        refreshMasterOrderDialog();
         window.__rdRefresh?.();
         return;
       }
@@ -2004,7 +1853,7 @@
       const displayedCount=currentRole==="master"&&currentTab==="calendar"?visibleDayCount:shown.length;
       document.getElementById("orderCount").textContent=!ordersLoaded?"—":
         unified?masterOrderCount(displayedCount):displayedCount+" шт.";
-      const pageRows=unified?workspace.pageList(shown,masterOrderDialogId||window.__rdActiveOrderDetail?.()):shown;
+      const pageRows=unified?workspace.pageList(shown,window.__rdActiveOrderDetail?.()):shown;
       ordersNode.replaceChildren();
       renderMasterOverview(currentTab==="calendar"&&currentRole==="master"?
         masterWorkingOrders().filter(o=>o.assignedUserId===currentUser?.id):[]);
@@ -2025,12 +1874,12 @@
         currentRole==="master"?makeMasterScheduleRow:makeCompactOwnerOrder);
       if(unified)workspace.renderListPages();
       window.__rdMasterOrdersRefresh?.();
-      refreshMasterOrderDialog();
       window.__rdRefresh?.();
     }
     function makeCompactOwnerOrder(order){
       const card=makeCard(order);window.__rdDecorateOrder?.(card,order);
-      card.dataset.search=[order.name,order.phone,order.address,order.master,order.referenceCode||"",order.id||""].join(" ").toLocaleLowerCase("ru");
+      card.dataset.search=[order.name,order.phone,order.address,order.master,order.referenceCode||"",order.id||"",
+        ...(currentRole==="master"?[order.date,order.time,order.status,order.radiatorType]:[])].join(" ").toLocaleLowerCase("ru");
       card.dataset.date=order.date||"";card.dataset.master=order.master||"";
       card.dataset.status=order.status||"";
       card.dataset.unpaid=String(order.status==="Выполнен"&&!order.paid);
@@ -2620,7 +2469,7 @@
       }
     });
     function updateFinanceViews(refreshOrder){
-      if(refreshOrder)refreshMasterOrderDialog();
+      if(refreshOrder)window.__rdRefreshOrderDetail?.();
       if(editingId&&!overlay.hidden&&!orderSaving&&currentRole==="owner")
         updateOrderDeleteButton(getOrders().find(o=>String(o.id)===editingId));
       window.__rdMoneyUpdated?.();
@@ -2870,7 +2719,6 @@
           document.getElementById("masterPushPanel").hidden=currentRole==="master"&&!canShowModule("orders");
           if(!canShowModule("orders")){
             if(!overlay.hidden)closeForm(true,false);
-            closeMasterOrderDialog();
             window.__rdCloseHeaderMenus?.();
             window.__rdCloseOrderDetail?.();
             window.__rdClosePaymentPrompt?.();
@@ -3341,12 +3189,12 @@
   <script src="/modules/dashboard.js?v=20261204-crm" defer></script>
   <script src="/redesign.js?v=20261204-crm" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
-  <script src="/orders-list.js?v=20261203-module-visibility" defer></script>
-  <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
+  <script src="/orders-list.js?v=20261204-shared-order-components" defer></script>
+  <script src="/owner-parity.js?v=20261204-shared-order-components" defer></script>
   <script src="/lead-assistant.js?v=20261204-crm" defer></script>
   <script src="/orders-workspace.js?v=20261204-crm" defer></script>
   <script src="/app-start.js?v=20261203-settings-hub" defer></script>
   <script src="/finance-payroll.js?v=20261204-crm" defer></script>
-  <script src="/money-workspace.js?v=20261204-crm" defer></script>
+  <script src="/money-workspace.js?v=20261204-shared-order-components" defer></script>
 </body>
 </html>

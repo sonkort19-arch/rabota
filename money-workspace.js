@@ -196,7 +196,7 @@
     for(const element of root.children){
       if(element.classList.contains("master-day-heading")){
         finishGroup();heading=element;visibleInGroup=0;
-      }else if(element.classList.contains("master-schedule-card")){
+      }else if(element.classList.contains("rd-list-row")){
         const statusMatch=orderStatus==="all"||element.dataset.status===orderStatus;
         const match=statusMatch&&(!orderQuery||String(element.dataset.search||"").includes(orderQuery));
         element.hidden=!match;

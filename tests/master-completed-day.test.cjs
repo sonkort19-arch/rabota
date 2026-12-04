@@ -5,6 +5,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {createMasterUI}=require("../master-ui.js");
+const {sharedCardStub}=require("./fixtures/shared-order-card.cjs");
 class N{
   constructor(tag="",css="",text=""){
     this.tag=tag;this.className=css;this.textContent=String(text??"");
@@ -32,7 +33,7 @@ function fixture(tab="calendar",role="master"){
     getOrders:()=>[],collectionForOrder:()=>null,
     getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,
     doc:{getElementById:id=>id==="masterTodaySummary"?summary:null},
-    ordersNode,openMasterOrderDialog:order=>opened.push(order.id),
+    ordersNode,makeOrderCard:sharedCardStub(make,order=>opened.push(order.id)),openMasterOrderDialog:order=>opened.push(order.id),
     STATUSES:["Записан","В работе","Выполнен","Отменён"]
   });
   return {ui,ordersNode,opened,setTab:v=>currentTab=v,setRole:v=>currentRole=v};

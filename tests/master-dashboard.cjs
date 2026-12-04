@@ -7,6 +7,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {createMasterUI}=require("../master-ui.js");
+const {sharedCardStub}=require("./fixtures/shared-order-card.cjs");
 const {test}=require("node:test");
 const root=path.resolve(__dirname,"..");
 const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
@@ -55,7 +56,7 @@ function fixture(role="master",tab="calendar"){
   getOrders:()=>records,
   getCurrentRole:()=>role,getCurrentTab:()=>tab,
   doc:document,ordersNode:element("section"),STATUSES:["Записан","В работе","Выполнен","Отменён"],
-  openMasterOrderDialog:()=>{},DateImpl:fixedDate
+  makeOrderCard:sharedCardStub(make),openMasterOrderDialog:()=>{},DateImpl:fixedDate
  });
  return {...api,summary};
 }
