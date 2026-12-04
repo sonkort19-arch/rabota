@@ -2,7 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "codex/rabota-architecture": false
+      "codex/rabota-architecture": false,
+      "codex/crm-reorganization": false,
+      "main": false
     }
   }
 }
