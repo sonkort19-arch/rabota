@@ -260,7 +260,7 @@ body.rd #appScreen.rd-unified-orders .ow-cancelled-toggle:after{content:"⌄";fl
 body.rd #appScreen.rd-unified-orders .ow-cancelled-toggle[aria-expanded="true"]:after{transform:rotate(180deg)}
 body.rd #appScreen.rd-unified-orders .ow-cancelled-body{display:flex;flex-direction:column;gap:8px;padding-top:8px;min-width:0}
 
-body.rd > #orderOverlay:not(.master-quick){z-index:110}
+body.rd > #orderOverlay{z-index:110}
 @media(min-width:791px){
   body.rd #appScreen.rd-unified-orders #ordersArea{max-width:760px;margin-left:auto;margin-right:auto}
 }

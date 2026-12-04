@@ -232,6 +232,46 @@ async function resetFilters(page) {
   await page.locator("#owFilterApply").click();
 }
 
+// Compare the actual existing owner form against all other roles, without writes.
+const ownerFormAppearance=new Map();
+async function checkSharedCreateForm(s) {
+  const {page,role,width}=s;
+  await page.locator("#newOrderBtn").click();
+  const overlay=page.locator("#orderOverlay");
+  await overlay.waitFor({state:"visible"});
+  const appearance=await overlay.evaluate(root=>{
+    const pick=(selector,properties)=>{
+      const style=getComputedStyle(root.querySelector(selector));
+      return Object.fromEntries(properties.map(property=>[property,style[property]]));
+    };
+    return {
+      sheet:pick(".sheet",["width","height","borderRadius","backgroundColor","boxShadow"]),
+      heading:pick("#formTitle",["fontSize","fontWeight","color"]),
+      input:pick("#clientName",["width","height","borderRadius","padding","backgroundColor","fontSize","color"]),
+      phone:pick("#clientPhone",["width","height","borderRadius","padding","backgroundColor","fontSize"]),
+      price:pick("#price",["borderRadius","fontSize","backgroundColor"]),
+      submit:pick(".save",["width","height","borderRadius","backgroundImage","backgroundColor","fontSize"]),
+      noAlternate:!root.classList.contains("master-quick")&&!root.querySelector("[data-mq-step]")
+    };
+  });
+  assert.equal(appearance.noAlternate,true);
+  if(role==="owner"||!ownerFormAppearance.has(width))ownerFormAppearance.set(width,appearance);
+  else assert.deepEqual(appearance,ownerFormAppearance.get(width),role+" "+width+"px: same form presentation as owner");
+  const permissions=await overlay.evaluate(root=>({
+    masterReadOnly:root.querySelector("#master").readOnly,
+    statusDisabled:root.querySelector("#orderStatus").disabled,
+    paidDisabled:root.querySelector("#paid").disabled,
+    internalHidden:root.querySelector("#orderInternalNoteSection").hidden
+  }));
+  assert.deepEqual(permissions,{
+    masterReadOnly:role==="master",statusDisabled:role==="master",
+    paidDisabled:role==="master",internalHidden:role==="master"
+  });
+  await capture(page,role+"-shared-order-form-"+width);
+  await page.locator("#closeOrderBtn").click();
+  await overlay.waitFor({state:"hidden"});
+}
+
 async function checkGeometry(s) {
   const { page, role, width } = s;
   assert.equal(await selectedDay(page), TODAY, role + ": Moscow date, not UTC date");
@@ -859,8 +899,8 @@ async function checkMidnightBooking(browser){
     await chooseDay(page,TOMORROW);
     await page.locator("#newOrderBtn").click();
     assert.equal(await page.locator("#orderDate").inputValue(),TOMORROW);
-    const timeline=page.locator(".oa-busy-summary");
-    assert.match(await timeline.innerText(),/Вечерний выезд.*1 декабря.*23:00–02:50/s);
+    const timeline=page.locator("#oaExistingBookings .oa-booking-row").filter({hasText:"Вечерний выезд"});
+    assert.match(await timeline.innerText(),/1 декабря.*23:00–02:50.*Вечерний выезд/s);
     await page.locator("#clientName").fill("После полуночи");
     await page.locator("#clientPhone").fill("+79990000087");
     await page.locator("#clientSource").selectOption("unknown");
@@ -973,6 +1013,7 @@ async function checkLargeOrderList(browser,kind){
         const s = await session(browser, role, width);
         try {
           await checkGeometry(s);
+          await checkSharedCreateForm(s);
           if (width === 390) await checkInteraction(s);
         } catch (error) {
           await capture(s.page, role + "-" + width + "-failed").catch(() => {});
