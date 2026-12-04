@@ -34,36 +34,23 @@
 #appScreen.master-mode .master-day-heading{margin:18px 1px 9px;gap:8px}
 #appScreen.master-mode .master-day-heading h3{font-size:16px}
 #appScreen.master-mode .master-day-heading .muted{font-size:12px}
-#appScreen.master-mode .master-schedule-card{
-  border-radius:13px;margin-bottom:8px;box-shadow:0 2px 9px rgba(24,42,78,.045)
-}
-#appScreen.master-mode .master-schedule-card.is-next{border-color:#96b6f8}
-#appScreen.master-mode .master-schedule-toggle{
-  grid-template-columns:70px minmax(0,1fr) 18px;
-  min-height:81px;padding:12px;gap:10px
-}
-#appScreen.master-mode .master-schedule-time{font-size:22px}
-#appScreen.master-mode .master-schedule-main{gap:3px}
-#appScreen.master-mode .master-schedule-name{font-size:16px}
-#appScreen.master-mode .master-schedule-address{font-size:12px;line-height:1.35}
-#appScreen.master-mode .master-schedule-meta{gap:7px;margin-top:2px}
-#appScreen.master-mode .master-schedule-price{font-size:14px}
-#appScreen.master-mode .master-schedule-meta .status-badge{font-size:11px}
-#appScreen.master-mode .master-schedule-work{
-  font-size:12px;line-height:1.4;color:#607493;overflow-wrap:anywhere
-}
-#appScreen.master-mode .master-money-note{
-  display:inline-block;align-self:flex-start;margin-top:3px;
-  color:#8d5619;background:#fff1dd;border-radius:7px;
-  font-size:11px;font-weight:700;line-height:1.25;padding:4px 6px
-}
-#appScreen.master-mode .master-schedule-details{padding:4px 12px 14px}
+
+
+
+
+
+
+
+
+
+
+
+
+
 @media(max-width:390px){
-  #appScreen.master-mode .master-schedule-toggle{
-    grid-template-columns:62px minmax(0,1fr) 16px;gap:8px;padding:11px 9px
-  }
-  #appScreen.master-mode .master-schedule-time{font-size:20px}
-  #appScreen.master-mode .master-schedule-name{font-size:15px}
+  
+  
+  
 }
 @media(prefers-reduced-motion:reduce){
   #appScreen.master-mode .master-next-jump{scroll-behavior:auto}

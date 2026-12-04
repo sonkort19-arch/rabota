@@ -52,13 +52,11 @@ test("the base alignment and scoped legacy staff rule survive Home layout change
     "0198a9a76379d799f5384753a32ceb7348913f1c"
   );
 });
-test("master-dense: preserves accepted CSS before the unified workspace",()=>{
-  // Accepted main baseline 8710b5e; the unified workspace adds a separate
-  // stylesheet and must not change these existing master/finance rules.
-  assert.equal(
-    gitBlobSha(master.map(read).join("")),
-    "c13c2c1ecf5909f83a7718238b2487f28ababd61"
-  );
+test("retired master card rules are removed rather than copied",()=>{
+  for(const name of [...master,"master-dashboard.css","orders-workspace.css","redesign.css","light-theme.css"]){
+    assert.doesNotMatch(read(name).replace(/\/\*[\s\S]*?\*\//g,""),/\.master-schedule-[\w-]+|\.master-money-note\b/,name);
+  }
+  assert.match(read("orders-list.js"),/text\("button","","rd-list-toggle"\)/);
 });
 test("no file cuts a CSS block, comment, or string",()=>{
   for(const css of [...alignment,...master]){

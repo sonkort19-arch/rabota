@@ -101,9 +101,8 @@ test("master presentation and role-scoped finance remain wired",()=>{
  assert.match(html,/ownerSnapshot\(\)\{\s*if\(currentRole!=="owner"\)throw Error/);
  assert.match(html,/financeModel\.calculateRecordedCashFlow\(/);
  assert.match(html,/href="\/master-dashboard\.css\?v=[^"]+"/);
- assert.match(css,/#appScreen\.master-mode \.master-schedule-toggle/);
- assert.match(css,/grid-template-columns:70px minmax\(0,1fr\) 18px/);
- assert.match(css,/min-height:48px;font:inherit;cursor:pointer/);
+ assert.doesNotMatch(css,/\.master-schedule-/);
+ assert.match(html,/makeOrderCard:order=>makeCompactOwnerOrder\(order\)/);
  assert.match(css,/max-width:390px/);
 });
 

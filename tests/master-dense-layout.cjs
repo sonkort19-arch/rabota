@@ -31,23 +31,6 @@ sharedHeader,
 '<section class="master-today-summary"><div class="master-today-top"><strong class="master-today-title">Сегодня · 12 нояб.</strong><span class="master-today-count">1 заказ</span></div>',
 '<button class="master-next-jump"><span class="master-next-caption">Ближайший выезд</span><strong class="master-next-value">Сегодня · 18:00 · Давид</strong></button></section>',
 '<div class="list-head"><h2 id="listTitle">Моё расписание</h2><span class="count" id="orderCount">9 шт.</span></div><div id="orders">',
-'<div class="master-day-heading"><h3>Сегодня · 12 нояб.</h3><span class="muted">1 заказ</span></div>',
-'<article class="master-schedule-card is-next"><button class="master-schedule-toggle">',
-'<span class="master-schedule-main"><span class="master-schedule-avatar">Д</span><span class="master-schedule-identity">',
-'<strong class="master-schedule-name">Давид</strong><span class="master-schedule-address">Сунжа набережная 26 квартира 55</span></span></span>',
-'<span class="master-schedule-time">18:00</span><span class="master-schedule-chevron">›</span>',
-'<span class="master-schedule-work">Радиаторы: 9 · Тёплый пол: 3 конт.</span>',
-'<span class="master-schedule-meta"><span class="status-badge s-booked">Записан</span></span>',
-'<strong class="master-schedule-price">21 000 ₽</strong></button></article>',
-'<div class="master-day-heading"><h3>Пятница, 13 ноября</h3><span class="muted">2 заказа</span></div>',
-'<article class="master-schedule-card"><button class="master-schedule-toggle">',
-'<span class="master-schedule-main"><span class="master-schedule-avatar">О</span><span class="master-schedule-identity">',
-'<strong class="master-schedule-name">Очень длинное имя клиента с фамилией</strong>',
-'<span class="master-schedule-address">Очень длинный адрес с названием улицы и номером дома, занимает несколько строк</span></span></span>',
-'<span class="master-schedule-time">10:00</span><span class="master-schedule-chevron">›</span>',
-'<span class="master-schedule-work">Радиаторы: 5</span>',
-'<span class="master-schedule-meta"><span class="status-badge s-booked">Записан</span></span>',
-'<strong class="master-schedule-price">11 000 ₽</strong></button></article>',
 '</div></div></main>',
 '<button class="primary new-order" id="newOrderBtn"><span class="plus">+</span>Новый заказ</button>',
 '<nav id="mwMasterNav" class="mw-bottom-nav"><button class="mw-nav-btn is-active"><span class="mw-icon">▣</span>Заказы</button><button class="mw-nav-btn">Платежи</button><button class="mw-nav-btn">Отчёты</button><button class="mw-nav-btn">Настройки</button></nav>'
@@ -77,8 +60,7 @@ try{
     workspaceOverflow:workspace.scrollWidth-workspace.clientWidth,
     newOrder:dim("#newOrderBtn"),profile:dim("#rdProfileTrigger"),bell:dim("#pushBellBtn"),
     tab:dim(".mw-bottom-nav .mw-nav-btn"),next:dim(".master-next-jump"),
-    time:dim(".master-schedule-time"),name:dim(".master-schedule-name"),
-    summary:dim(".master-today-summary"),card:dim(".master-schedule-toggle"),avatar:dim(".master-schedule-avatar"),
+    summary:dim(".master-today-summary"),
     calendar:dim("#calendarPanel"),calendarDate:dim("#calendarDate"),
     calendarHeader:dim("#calendarPanel .panel-top"),calendarNav:dim("#calendarPanel .nav"),
     calendarWeek:dim("#weekDays"),
@@ -113,12 +95,7 @@ try{
   assert.ok(filters.buttonWidths[0]>=40,"status filter remains tappable at "+width);
   for(const key of ["newOrder","profile","bell","tab","next"])
    assert.ok(result[key].height>=43.5,key+" tap target at "+width+" height "+result[key].height);
-  assert.ok(result.time.size<=19.1,"time font "+width);
-  assert.ok(result.name.size<=15.1,"client font "+width);
   assert.ok(result.summary.height<=120,"today block height "+width+" "+result.summary.height);
-  assert.ok(result.card.height<=88,"compact card at "+width+": "+result.card.height);
-  assert.ok(result.card.height>=62,"compact card remains tappable at "+width);
-  assert.ok(result.avatar.height>=26.5&&result.avatar.height<=29.5,"compact avatar geometry at "+width);
   assert.ok(result.calendar.height<=205,"calendar must be compact at "+width+": "+result.calendar.height);
   assert.ok(result.calendar.height>=146,"calendar remains usable at "+width);
   assert.ok(result.calendarWeek.height<=55,"week row must remain one row at "+width+": "+result.calendarWeek.height);

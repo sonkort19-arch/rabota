@@ -21,11 +21,9 @@ body.rd #appScreen.rd-master.master-mode .master-header-meta{
   grid-column:1/-1;grid-row:2;display:flex;align-items:center;
   justify-content:flex-start;gap:10px;margin:0;min-width:0;flex-wrap:wrap;
 }
-body.rd #appScreen.rd-master.master-mode .master-schedule-card .master-schedule-toggle{
-  padding:10px 12px 9px;row-gap:3px;
-}
-body.rd #appScreen.rd-master.master-mode .master-schedule-main{gap:8px}
-body.rd #appScreen.rd-master.master-mode .master-schedule-identity{gap:3px}
+
+
+
 body.rd #appScreen.rd-master.master-mode .master-review-list{
   display:grid;gap:6px;margin:8px 0 0;
 }
@@ -81,32 +79,28 @@ body.rd #appScreen.rd-master.master-mode .master-review-item:focus-visible{
  body.rd #appScreen.rd-master.master-mode .master-day-heading h3{font-size:13px;line-height:1.24;gap:6px}
  body.rd #appScreen.rd-master.master-mode .master-day-heading h3:before{flex-basis:23px;width:23px;height:23px;border-radius:7px;background-size:15px 15px}
  body.rd #appScreen.rd-master.master-mode .master-day-heading .muted{font-size:10.5px}
- body.rd #appScreen.rd-master.master-mode .master-schedule-card{margin-bottom:5px;border-radius:13px;box-shadow:0 3px 10px #425a9d0d}
- body.rd #appScreen.rd-master.master-mode .master-schedule-card .master-schedule-toggle{
-  min-height:70px;padding:6px 10px;grid-template-columns:minmax(0,1fr) auto 12px;
-  grid-template-areas:"person when arrow" "work work work" "state price price";
-  column-gap:5px;row-gap:1px;align-content:center
- }
- body.rd #appScreen.rd-master.master-mode .master-schedule-main{gap:7px}
- body.rd #appScreen.rd-master.master-mode .master-schedule-avatar{width:27px;height:27px;flex-basis:27px;border-radius:8px;font-size:12px}
- body.rd #appScreen.rd-master.master-mode .master-schedule-identity{gap:1px}
- body.rd #appScreen.rd-master.master-mode .master-schedule-name{font-size:13px;line-height:1.13}
- body.rd #appScreen.rd-master.master-mode .master-schedule-address{padding-left:14px;font-size:10px;line-height:1.2}
- body.rd #appScreen.rd-master.master-mode .master-schedule-address:before{width:12px;height:12px}
- body.rd #appScreen.rd-master.master-mode .master-schedule-time{gap:4px;font-size:12.5px;line-height:1.15}
- body.rd #appScreen.rd-master.master-mode .master-schedule-time:before{width:13px;height:13px}
- body.rd #appScreen.rd-master.master-mode .master-schedule-chevron{font-size:17px}
- body.rd #appScreen.rd-master.master-mode .master-schedule-work{padding-left:19px;font-size:11px;font-weight:700;line-height:1.18}
- body.rd #appScreen.rd-master.master-mode .master-schedule-work:not(:empty):before{width:15px;height:15px}
- body.rd #appScreen.rd-master.master-mode .master-schedule-meta .status-badge{min-height:18px;padding:2px 8px;border-radius:999px;font-size:10px;line-height:1.15}
- body.rd #appScreen.rd-master.master-mode .master-schedule-price{font-size:12.5px;line-height:1.2}
- body.rd #appScreen.rd-master.master-mode .master-money-note{display:block;grid-column:1/-1;margin:1px 0 0;padding:3px 7px;border-radius:8px;font-size:10px;line-height:1.22}
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
  body.rd #appScreen.rd-master.master-mode .master-settlements{margin:14px 0 8px;padding-top:10px}
  body.rd #appScreen.rd-master.master-mode .master-settlements-heading h2{font-size:17px;line-height:1.2}
  body.rd #appScreen.rd-master.master-mode .master-settlements-hint{margin:4px 0 8px;font-size:11px;line-height:1.35}
- body.rd #appScreen.rd-master.master-mode .master-settlements .master-schedule-toggle{background:transparent}
- body.rd #appScreen.rd-master.master-mode .master-schedule-card.is-expanded .master-schedule-toggle{background:#f8faff}
- body.rd #appScreen.rd-master.master-mode .master-schedule-details{padding:8px 10px 12px}
+ 
+ 
+ 
 }
 @media(min-width:400px) and (max-width:790px){
  body.rd #appScreen.rd-master.master-mode .master-brand{max-width:calc(100% - 154px);min-height:46px}
@@ -116,11 +110,11 @@ body.rd #appScreen.rd-master.master-mode .master-review-item:focus-visible{
  body.rd #appScreen.rd-master.master-mode .master-header-actions #logoutBtn{min-height:44px}
 }
 @media(max-width:350px){
- body.rd #appScreen.rd-master.master-mode .master-schedule-card .master-schedule-toggle{min-height:73px;padding:7px 8px;grid-template-columns:minmax(0,1fr) auto 10px}
- body.rd #appScreen.rd-master.master-mode .master-schedule-name{font-size:12px}
- body.rd #appScreen.rd-master.master-mode .master-schedule-time{font-size:12px}
- body.rd #appScreen.rd-master.master-mode .master-schedule-price{font-size:12px}
- body.rd #appScreen.rd-master.master-mode .master-schedule-work{font-size:10.5px}
+ 
+ 
+ 
+ 
+ 
 }
 
 

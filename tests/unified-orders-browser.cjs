@@ -272,6 +272,27 @@ async function checkSharedCreateForm(s) {
   await overlay.waitFor({state:"hidden"});
 }
 
+const ownerCardAppearance=new Map();
+async function checkSharedCardAppearance(s){
+  const {page,role,width}=s;
+  const card=cards(page).filter({hasText:"Клиент Сегодня"}).first();
+  await card.waitFor({state:"visible"});
+  const appearance=await card.evaluate(row=>{
+    const pick=(selector,props)=>{
+      const s=getComputedStyle(selector?row.querySelector(selector):row);
+      return Object.fromEntries(props.map(prop=>[prop,s[prop]]));
+    };
+    return {
+      card:pick(null,["backgroundColor","borderRadius","borderColor","boxShadow"]),
+      button:pick(".rd-list-toggle",["padding","gridTemplateAreas","gap","fontFamily"]),
+      name:pick(".rd-list-name",["fontSize","fontWeight","color"]),
+      address:pick(".rd-list-address",["fontSize","fontWeight","color"]),
+      badge:pick(".rd-list-status",["backgroundColor","color","borderRadius","fontSize","minHeight"])
+    };
+  });
+  if(role==="owner"||!ownerCardAppearance.has(width))ownerCardAppearance.set(width,appearance);
+  else assert.deepEqual(appearance,ownerCardAppearance.get(width),role+" "+width+"px: same existing owner card");
+}
 async function checkGeometry(s) {
   const { page, role, width } = s;
   assert.equal(await selectedDay(page), TODAY, role + ": Moscow date, not UTC date");
@@ -1014,6 +1035,7 @@ async function checkLargeOrderList(browser,kind){
         const s = await session(browser, role, width);
         try {
           await checkGeometry(s);
+          await checkSharedCardAppearance(s);
           await checkSharedCreateForm(s);
           if (width === 390) await checkInteraction(s);
         } catch (error) {
