@@ -68,60 +68,11 @@ textarea.mw-input{min-height:69px;resize:vertical;line-height:1.4}
 @media(prefers-reduced-motion:reduce){.mw-modal,.mw-modal-backdrop{transition:none;animation:none}}
 
 
-/* Mobile master: single navigation, search/status filters and compact order sheet. */
-body.rd #appScreen.rd-master.master-mode #ordersArea > .tabs {
-  display:none!important;
-}
-body.rd #appScreen.rd-master.master-mode #masterPendingSettlements {display:none!important}
-body.rd #appScreen.rd-master.master-mode #ordersArea > .mw-master-filterbar {
-  display:flex;flex-direction:column;gap:9px;
-  padding:7px 0 12px;margin:0;
-}
-body.rd #appScreen.rd-master.master-mode #ordersArea > .mw-master-filterbar[hidden],
+/* Shared order controls are mounted by orders-workspace.js. */
+body.rd #appScreen.rd-master.master-mode #ordersArea > .tabs,
+body.rd #appScreen.rd-master.master-mode #masterPendingSettlements,
 body.rd #appScreen.rd-master.master-mode .mw-master-payments[hidden] {display:none!important}
-.mw-filter-search{
-  box-sizing:border-box;display:block;width:100%;height:43px;
-  padding:10px 13px;outline:none;
-  border:1px solid #d7e1f3;border-radius:13px;
-  background:#fff;color:#203552;font-size:14px;
-}
-.mw-filter-search:focus{border-color:#5c80e9;box-shadow:0 0 0 3px #6085ec1d}
-.mw-status-filters,.mw-payment-filters{
-  display:flex;align-items:center;gap:6px;
-  width:100%;padding:0 0 3px;
-  overflow-x:auto;overscroll-behavior-x:contain;
-  scrollbar-width:none;-webkit-overflow-scrolling:touch;
-}
-.mw-status-filters::-webkit-scrollbar,.mw-payment-filters::-webkit-scrollbar{display:none}
-.mw-filter-chip{
-  display:inline-flex;justify-content:center;align-items:center;
-  min-height:34px;min-width:max-content;padding:7px 11px;
-  border:1px solid #dde6f5;background:#fff;border-radius:10px;
-  color:#62738e;font-size:12px;font-weight:700;line-height:1.15;
-  white-space:nowrap;
-}
-.mw-filter-chip.active{background:#eaf0ff;color:#3462cf;border-color:#aec4fb}
-/* Raul: equal-width status filters fill the entire row on iPhone. */
-body.rd #appScreen.rd-master.master-mode .mw-status-filters .mw-filter-chip{
-  box-sizing:border-box;flex:1 1 0;width:0;min-width:0;
-  height:48px;min-height:48px;padding:0;
-  flex-direction:row;gap:0;border-radius:12px;
-}
-@media(max-width:360px){
-  body.rd #appScreen.rd-master.master-mode .mw-status-filters{gap:3px}
-}
-.mw-status-filters .mw-filter-icon{
-  display:flex;align-items:center;justify-content:center;
-  width:22px;height:22px;flex:none;
-}
-.mw-status-filters .mw-filter-icon svg{display:block}
-.mw-status-filters .mw-filter-chip:focus-visible{
-  outline:2px solid #4776e9;outline-offset:2px;
-}
-body.rd #appScreen.rd-master.master-mode #orders .rd-list-row[hidden],
-body.rd #appScreen.rd-master.master-mode #orders .owner-day-heading[hidden]{
-  display:none!important;
-}
+
 /* Customer payment and refund history for the authenticated master. */
 .mw-master-payments{
   display:flex;flex-direction:column;gap:16px;min-width:0;
@@ -179,14 +130,6 @@ button.mw-owner-row{width:100%;font:inherit;text-align:left;cursor:pointer}
 @media(max-width:360px){
   .mw-money-stat strong{font-size:13px}
 }
-
-/* No matches in the unified order list: never leave the screen looking broken. */
-body.rd #appScreen.rd-master.master-mode #orders .mw-filter-empty{
-  padding:20px 14px;text-align:center;border:1px dashed #cedbf1;
-  border-radius:13px;background:#f7faff;color:#74849f;font-size:13px;
-  line-height:1.45;
-}
-
 
 /* Detail-only order reference. Keep main calendar and list rows unchanged. */
 .rd-order-reference-row{

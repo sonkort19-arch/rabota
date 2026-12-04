@@ -165,25 +165,20 @@ test("compact next visit has an accessible click action",()=>{
   assert.match(f.summary.children[0].attrs["aria-label"],/Ближайший выезд:/);
   assert.equal(typeof f.summary.children[0].events.click,"function");
 });
-test("Raul status filters use five compact accessible icons without changing status values",()=>{
+test("All roles use the same search and status filter module",()=>{
  const script=fs.readFileSync(path.join(root,"money-workspace.js"),"utf8");
  const styles=fs.readFileSync(path.join(root,"money-workspace.css"),"utf8");
- assert.match(script,/\["all","Все"\],\["Записан","Записаны"\]/);
- assert.match(script,/\["В работе","В работе"\],\["Выполнен","Выполнены"\],\["Отменён","Отменены"\]/);
- for(const status of ["all","Записан","В работе","Выполнен","Отменён"])
-   assert.ok(script.includes(status+":" )||script.includes('"'+status+'"'+":"),status+" icon available");
- assert.match(script,/chip\.append\(statusIcon\(value\)\)/);
- assert.match(script,/chip\.setAttribute\("aria-label","Фильтр: "\+label\)/);
- assert.match(script,/chip\.dataset\.status=value;filters\.append\(chip\)/);
- assert.match(script,/chip\.classList\.toggle\("active",active\);chip\.setAttribute\("aria-pressed",String\(active\)\)/);
- assert.match(script,/const statusMatch=orderStatus==="all"\|\|element\.dataset\.status===orderStatus/);
- assert.match(styles,/\.mw-status-filters \.mw-filter-chip\{/);
- assert.match(styles,/height:48px;min-height:48px/);
- assert.match(styles,/\.mw-filter-chip:focus-visible/);
- assert.match(styles,/flex:1 1 0;width:0;min-width:0/);
- assert.match(styles,/@media\(max-width:360px\)/);
- assert.doesNotMatch(script,/chip\.append\(statusIcon\(value\),el\("span","mw-filter-caption",label\)\)/);
- assert.doesNotMatch(styles,/\.mw-status-filters \.mw-filter-caption/);
+ const shared=fs.readFileSync(path.join(root,"orders-workspace.js"),"utf8");
+ const sharedStyles=fs.readFileSync(path.join(root,"orders-workspace.css"),"utf8");
+ assert.doesNotMatch(script,/mwMasterFilterbar|filterRows\(|syncFilterChips|orderQuery|orderStatus/);
+ assert.doesNotMatch(styles,/mw-filter-chip|mw-status-filters|mw-master-filterbar/);
+ assert.match(shared,/input.id="owSearchInput"/);
+ assert.match(shared,/filterOrderRows\(/);
+ for(const status of ["Записан","В работе","Выполнен","Отменён","unpaid"])
+   assert.ok(shared.includes('"'+status+'"'),status+" remains available");
+ assert.match(shared,/shortcut.setAttribute\("aria-pressed"/);
+ assert.match(sharedStyles,/#owTools \.ow-icon-button/);
+ assert.match(sharedStyles,/\.ow-statuses button\[aria-pressed="true"\]/);
 });
 test("Master navigation identifies the current section and report back stays in context",()=>{
  const script=fs.readFileSync(path.join(root,"money-workspace.js"),"utf8");

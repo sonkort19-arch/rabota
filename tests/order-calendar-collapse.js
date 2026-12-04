@@ -18,7 +18,11 @@ assert.match(js,/toggle.addEventListener\("click"/,"toggle is interactive");
 assert.match(js,/setExpanded\(false\);\s*if\(document.activeElement/,"date selection folds calendar");
 assert.match(js,/visible=true;\s*setMonthFromDate\(dayInput.value\);\s*setExpanded\(false\)/,"new form starts folded");
 assert.match(js,/dayLoad.textContent=count===null/,"availability badge derives from live orders");
-assert.match(js,/if\(booked===start\)return "busy"/,"an exact appointment collision remains blocked");
+assert.match(js,/inspectBooking\(bookings,/,"calendar delegates to the shared booking policy");
+const {orderPolicy}=require("../order-model.js");
+const booking={date:"2026-12-04",master:"Рауль",status:"Записан"};
+assert.equal(orderPolicy.inspectBooking([{...booking,time:"10:00"},{...booking,time:"13:00"}],
+  {...booking,time:"13:00"}).state,"busy","exact collision outranks an earlier nearby booking");
 assert.match(js,/const selectable=!estimatedBusy&&\(state==="available"\|\|state==="tight"\)/,
   "occupied slots cannot be selected");
 assert.match(css,/\.oa-calendar-body\[hidden\] \{ display:none!important; \}/,"hidden calendar stays hidden in CSS");

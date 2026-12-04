@@ -6,7 +6,7 @@ body.rd #appScreen.rd-unified-orders{
   color:var(--ow-ink);background:var(--ow-background);
 }
 body.rd #appScreen.rd-unified-orders :is(#ordersArea,#orders,#owViewSwitch,#owSearch){min-width:0;max-width:100%;box-sizing:border-box}
-body.rd #appScreen.rd-unified-orders :is(#rdOrdersIntro,#rdOrderStats,#rdOrderToolbar,#rdOrdersDayPicker,#mwMasterFilterbar,#rdOrdersFilterToggle),
+body.rd #appScreen.rd-unified-orders :is(#rdOrdersIntro,#rdOrderStats,#rdOrderToolbar,#rdOrdersDayPicker,#rdOrdersFilterToggle),
 body.rd #appScreen.rd-unified-orders #ordersArea>.tabs,
 body.rd #appScreen.rd-unified-orders #orders>.rd-list-columns{display:none!important}
 body.rd #appScreen.rd-unified-orders [hidden]{display:none!important}

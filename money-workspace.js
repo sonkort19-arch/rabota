@@ -29,7 +29,7 @@
   let page="day",step="menu",masterReady=false,masterProfitReport=null,masterPayrollReport=null;
   let masterHomeView,masterClientsView,masterSettingsHub,masterNavigation;
   let masterOrderSource,masterOrderUser,masterOrders=[];
-  let orderQuery="",orderStatus="all",paymentMethod="all",navigationUser=null;
+  let paymentMethod="all",navigationUser=null;
   let paymentBreakdownOpen=false;
   let ownerView=null,masterPaymentSignature=null,cashbookIntents=null;
   const paymentCurrency=new Intl.NumberFormat("ru-RU",{style:"currency",currency:"RUB",
@@ -39,22 +39,6 @@
   const paymentTime=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",
     hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
   const scrollPositions=new Map();
-  const statusOptions=[["all","Все"],["Записан","Записаны"],
-    ["В работе","В работе"],["Выполнен","Выполнены"],["Отменён","Отменены"]];
-  function statusIcon(value){
-    // Static SVG glyphs: status values and filter behavior remain unchanged.
-    const shapes={
-      all:'<path d="M4 7h16M4 12h16M4 17h16"/>',
-      "Записан":'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 15l2 2 4-4"/>',
-      "В работе":'<path d="M14.7 6.3a6 6 0 0 0-8 8l-4 4a2 2 0 0 0 2.8 2.8l4-4a6 6 0 0 0 8-8l-3.2 3.2-3-3z"/>',
-      "Выполнен":'<circle cx="12" cy="12" r="9"/><path d="m7.5 12 3 3 6-6"/>',
-      "Отменён":'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>'
-    };
-    const icon=el("span","mw-filter-icon");
-    icon.setAttribute("aria-hidden","true");
-    icon.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+shapes[value]+'</svg>';
-    return icon;
-  }
   function closeMasterMore(){masterNavigation?.closeMore();}
   function setupMaster(){
     if(masterReady||api()?.snapshot()?.role!=="master")return;
@@ -85,23 +69,6 @@
         }
       }
     });
-    const toolbar=el("section","mw-master-filterbar");toolbar.id="mwMasterFilterbar";
-    toolbar.setAttribute("aria-label","Фильтры заказов");
-    const search=el("input","mw-filter-search");search.type="search";
-    search.placeholder="Поиск по заказам";search.autocomplete="off";
-    search.setAttribute("aria-label","Поиск по имени, адресу, телефону, дате");
-    search.addEventListener("input",()=>{orderQuery=window.__rdOrderReference.normalize(search.value);filterRows()});
-    const filters=el("div","mw-status-filters");
-    for(const [value,label] of statusOptions){
-      const chip=btn("","mw-filter-chip",()=>{
-        orderStatus=value;syncFilterChips(filters);filterRows();
-      });
-      chip.setAttribute("aria-label","Фильтр: "+label);
-      chip.append(statusIcon(value));
-      chip.dataset.status=value;filters.append(chip);
-    }
-    toolbar.append(search,filters);
-    orders.insertBefore(toolbar,orders.querySelector(".tabs"));
     app.insertBefore(reports,finance);app.insertBefore(payments,finance);app.insertBefore(settings,finance);
     masterNavigation=window.__rdCreateMasterNavigation({
       entries:[...masterModules,...extraModules],primary:masterModules.map(([key])=>key),
@@ -109,47 +76,7 @@
       onNavigate:key=>switchPage(key==="orders"&&window.__rdOrdersWorkspace?.currentMode?.()==="calendar"?"day":key)
     });
     masterReady=true;
-    syncFilterChips(filters);updateNav();
-  }
-  function syncFilterChips(filters){
-    for(const chip of filters.querySelectorAll("[data-status]")){
-      const active=chip.dataset.status===orderStatus;
-      chip.classList.toggle("active",active);chip.setAttribute("aria-pressed",String(active));
-    }
-  }
-  function filterRows(){
-    if(window.__rdOrdersWorkspace?.isActive?.())return;
-    if(page!=="orders"||api()?.snapshot()?.role!=="master")return;
-    const root=$("orders");if(!root)return;
-    let heading=null,shown=0,visibleInGroup=0;
-    const finishGroup=()=>{
-      if(!heading)return;
-      heading.hidden=visibleInGroup===0;
-      const count=heading.querySelector(".owner-day-count");
-      if(count)count.textContent=visibleInGroup+" "+(
-        visibleInGroup%100>=11&&visibleInGroup%100<=14?"заказов":
-        visibleInGroup%10===1?"заказ":
-        visibleInGroup%10>=2&&visibleInGroup%10<=4?"заказа":"заказов");
-    };
-    for(const element of root.children){
-      if(element.classList.contains("owner-day-heading")){
-        finishGroup();heading=element;visibleInGroup=0;
-      }else if(element.classList.contains("rd-list-row")){
-        const statusMatch=orderStatus==="all"||element.dataset.status===orderStatus;
-        const match=statusMatch&&(!orderQuery||String(element.dataset.search||"").includes(orderQuery));
-        element.hidden=!match;
-        if(match){shown++;visibleInGroup++;}
-      }
-    }
-    finishGroup();
-    const count=$("orderCount");if(count)count.textContent=shown+" шт.";
-    let empty=root.querySelector(".mw-filter-empty");
-    if(shown===0&&!root.querySelector(".empty")){
-      if(!empty){
-        empty=el("div","mw-filter-empty","По выбранным фильтрам заказов нет.");
-        root.append(empty);
-      }
-    }else empty?.remove();
+    updateNav();
   }
   function getAssignedOrders(){
     const user=typeof currentUser!=="undefined"?currentUser?.id:null;
@@ -267,8 +194,6 @@
     if(which!=="reports")window.__rdSetScreenHeader?.(masterModuleLabels.get(key)||"Работа");
     reports.hidden=which!=="reports";payments.hidden=which!=="payments";
     if(settings)settings.hidden=which!=="settings";
-    const filters=$("mwMasterFilterbar");
-    if(filters)filters.hidden=which!=="orders"||Boolean(window.__rdOrdersWorkspace?.isActive?.());
     const showingOrders=which==="day"||which==="orders";
     orders.hidden=!showingOrders;finance.hidden=true;
     if(which==="reports")renderMaster();
@@ -281,7 +206,6 @@
       const sameTab=tab?.dataset.tab===currentTab;
       tab?.click();
       if(sameTab&&window.__rdOrdersWorkspace?.isActive?.())render();
-      if(which==="orders")filterRows();
     }
     updateNav();
     window.__rdOrdersWorkspace?.refresh?.();
@@ -839,7 +763,6 @@
     });
   }
   window.__rdMasterOrdersRefresh=()=>{
-    filterRows();
     if(page==="home")drawMasterHome();
     if(page==="clients")drawMasterClients();
     if(page==="reports"&&step==="orderProfit")masterProfitReport?.api.render();
