@@ -4,18 +4,55 @@
  */
 "use strict";
 (function(root){
+  // Existing owner date heading, also used by the master's grouped schedule.
+  const dayFormatter=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",timeZone:"UTC"});
+  function formatDay(value,today){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return "Без даты";
+    const d=new Date(value+"T12:00:00Z");
+    if(!Number.isFinite(+d))return "Без даты";
+    const day=dayFormatter.format(d);
+    return value===today?"Сегодня · "+day:day.charAt(0).toLocaleUpperCase("ru-RU")+day.slice(1);
+  }
+  function makeOrderDayHeading(make,date,today,countText){
+    const group=make("div","owner-day-heading");
+    group.append(make("strong","owner-day-label",formatDay(date,today)),
+      make("small","owner-day-count",countText));
+    return group;
+  }
+  if(root)root.__rdMakeOrderDayHeading=makeOrderDayHeading;
+  // The existing owner's collapsed order group, used for both status groups.
+  function makeOrderGroup(make,{label,rows,id,open,onToggle,createCard,ariaLabel="",eager=false,cancelled=false}){
+    const section=make("section","ow-order-group"+(cancelled?" ow-cancelled":""));
+    if(ariaLabel)section.setAttribute("aria-label",ariaLabel);
+    const toggle=make("button","ow-order-group-toggle"+(cancelled?" ow-cancelled-toggle":""),label+" · "+rows.length);
+    toggle.type="button";
+    const list=make("div","ow-order-group-body"+(cancelled?" ow-cancelled-body":""));
+    list.id=id;list.hidden=!open;
+    toggle.setAttribute("aria-controls",id);
+    toggle.setAttribute("aria-expanded",String(!list.hidden));
+    const fill=()=>{if(!list.children.length)rows.forEach(order=>list.append(createCard(order)));};
+    if(eager||open)fill();
+    toggle.addEventListener("click",()=>{
+      if(list.hidden)fill();
+      list.hidden=!list.hidden;
+      toggle.setAttribute("aria-expanded",String(!list.hidden));
+      onToggle(!list.hidden);
+    });
+    section.append(toggle,list);return section;
+  }
+  if(root)root.__rdMakeOrderGroup=makeOrderGroup;
   function createMasterUI(deps){
     if(!deps||typeof deps.make!=="function"||
       typeof deps.getOrders!=="function"||
       typeof deps.getCurrentRole!=="function"||
       typeof deps.getCurrentTab!=="function"||
       typeof deps.openMasterOrderDialog!=="function"||
+      typeof deps.makeOrderCard!=="function"||
       !deps.doc||!deps.ordersNode)throw new TypeError("Нет зависимостей интерфейса мастера");
     const DateImpl=deps.DateImpl||Date; // deterministic tests; production uses native Date
-    const orderCustomerTotal=deps.orderCustomerTotal||root?.__rdOrderCustomerTotal||(order=>order.price);
     const {make,parseDate,formatDate,getOrders,
       getCurrentRole,getCurrentTab,doc,ordersNode,
-      openMasterOrderDialog,STATUSES}=deps;
+      openMasterOrderDialog,makeOrderCard}=deps;
 
 function masterDayLabel(day) {
       if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return "Без даты";
@@ -105,52 +142,12 @@ function masterDayLabel(day) {
       root.append(jump);
     }
 
-function makeMasterScheduleRow(order,isNext=false) {
-      const id=String(order.id);
-      const article=make("article","master-schedule-card"+(isNext?" is-next":""));
-      article.dataset.orderId=id;
-      article.dataset.status=order.status||"Записан";
-      article.dataset.search=[order.name,order.phone,order.address,order.date,
-        order.time,order.status,order.radiatorType,order.referenceCode,order.id].join(" ").toLocaleLowerCase("ru");
-      const toggle=make("button","master-schedule-toggle");
-      toggle.type="button";
-
-      toggle.setAttribute("aria-label","Открыть заказ "+(order.name||"Без имени")+", "+(order.time||"время не указано"));
-
-
-
-      // Use the owner's compact card geometry, while retaining master's own action handlers.
-      const name=String(order.name||"Без имени");
-      const main=make("span","master-schedule-main");
-      const avatar=make("span","master-schedule-avatar",Array.from(name)[0]?.toLocaleUpperCase("ru-RU")||"К");
-      avatar.setAttribute("aria-hidden","true");
-      const identity=make("span","master-schedule-identity");
-      identity.append(make("span","master-schedule-name",name),
-        make("span","master-schedule-address",order.address||"Адрес не указан"));
-      main.append(avatar,identity);
-      const time=make("span","master-schedule-time",order.time||"—:—");
-      const chevron=make("span","master-schedule-chevron","›");
-      chevron.setAttribute("aria-hidden","true");
-
-      const work=[];
-      if(order.radiators!==""&&order.radiators!=null)work.push("Радиаторы: "+order.radiators);
-      if(order.floorLoops!==""&&order.floorLoops!=null&&Number(order.floorLoops)>0)
-        work.push("Тёплый пол: "+order.floorLoops+" конт.");
-      const workNode=make("span","master-schedule-work",work.join(" · "));
-      const state=STATUSES.includes(order.status)?order.status:"Записан";
-      const classes={"Записан":"s-booked","В работе":"s-progress","Выполнен":"s-done","Отменён":"s-cancelled"};
-      const meta=make("span","master-schedule-meta");
-      meta.append(make("span","status-badge "+classes[state],state));
-      const total=orderCustomerTotal(order);
-      const priceText=total==null||total===""?
-        "Стоимость не указана":Number(total).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽";
-      const price=make("span","master-schedule-price",priceText);
-      toggle.append(main,time,chevron,workNode,meta,price);
-      if(state==="Выполнен"&&!order.paid)
-        toggle.append(make("span","master-money-note","Оплата ещё не отмечена"));
-      toggle.addEventListener("click",()=>openMasterOrderDialog(order));
-      article.append(toggle);
-      return article;
+    function makeMasterScheduleRow(order,isNext=false) {
+      // Render the actual existing owner card. Only schedule metadata differs.
+      const card=makeOrderCard(order);
+      card.dataset.orderId=String(order.id);
+      if(isNext)card.className+=" is-next";
+      return card;
     }
     function renderMasterSchedule(rows,{compactEmpty=false,allRows=rows,dayCounts=null}={}) {
       const grouped=new Map(),{date:today,minutes}=masterClock();
@@ -164,11 +161,7 @@ function makeMasterScheduleRow(order,isNext=false) {
         .sort((a,b)=>masterScheduleSort(a,b,today))[0];
       grouped.forEach((items,date)=>{
         if(getCurrentTab()!=="calendar"){
-          const heading=make("div","master-day-heading");
-          const label=getCurrentTab()==="history"?masterDayLabel(date):
-            date===today?"Сегодня · "+formatDate(date):masterDayLabel(date);
-          heading.append(make("h3","",label));
-          heading.append(make("span","muted",masterOrderCount(dayCounts?.get(date)??items.length)));
+          const heading=makeOrderDayHeading(make,date,today,masterOrderCount(dayCounts?.get(date)??items.length));
           ordersNode.append(heading);
         }
         items.forEach(order=>ordersNode.append(makeMasterScheduleRow(order,String(order.id)===String(next?.id))));
@@ -186,35 +179,11 @@ function makeMasterScheduleRow(order,isNext=false) {
         order?.date===date&&order.status==="Выполнен")
         .sort((a,b)=>String(a.time||"").localeCompare(String(b.time||"")));
       if(!items.length)return;
-      const section=make("section","master-completed-day");
-      section.setAttribute("aria-label","Выполненные заказы за "+formatDate(date));
-      const button=make("button","master-completed-toggle");
-      button.type="button";
-      button.setAttribute("aria-expanded",String(completedOpenDate===date));
-      button.setAttribute("aria-controls","masterCompletedOrders");
-      const title=make("span","master-completed-caption","Выполненные");
-      const count=make("span","master-completed-count",String(items.length));
-      const arrow=make("span","master-completed-chevron","⌄");
-      arrow.setAttribute("aria-hidden","true");
-      button.append(title,count,arrow);
-      const list=make("div","master-completed-list");
-      list.id="masterCompletedOrders";
-      list.hidden=completedOpenDate!==date;
-      const fill=()=>{
-        if(!list.children.length)
-          items.forEach(order=>list.append(makeMasterScheduleRow(order)));
-      };
-      if(!list.hidden)fill();
-      button.addEventListener("click",()=>{
-        const expand=list.hidden;
-        if(expand)fill();
-        list.hidden=!expand;
-        completedOpenDate=expand?date:null;
-        button.setAttribute("aria-expanded",String(expand));
-        section.classList.toggle("is-open",expand);
+      const section=makeOrderGroup(make,{
+        label:"Выполненные",rows:items,id:"masterCompletedOrders",
+        open:completedOpenDate===date,ariaLabel:"Выполненные заказы за "+formatDate(date),
+        createCard:makeMasterScheduleRow,onToggle:open=>{completedOpenDate=open?date:null;}
       });
-      if(!list.hidden)section.classList.add("is-open");
-      section.append(button,list);
       ordersNode.append(section);
     }
 

@@ -7,6 +7,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {createMasterUI}=require("../master-ui.js");
+const {sharedCardStub}=require("./fixtures/shared-order-card.cjs");
 const root=path.resolve(__dirname,"..");
 const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
 const masterCss=["master-dense.css","master-dense-enhancements.css"]
@@ -36,51 +37,23 @@ function fixture({tab="all",rows=[],collections={}}={}){
     getOrders:()=>rows,collectionForOrder:id=>collections[id]||null,
     getCurrentRole:()=>"master",getCurrentTab:()=>tab,
     doc:{getElementById:()=>make("div"),querySelectorAll:()=>[]},
-    ordersNode,openMasterOrderDialog:order=>opened.push(order.id),
+    ordersNode,makeOrderCard:sharedCardStub(make,order=>opened.push(order.id)),openMasterOrderDialog:order=>opened.push(order.id),
     STATUSES:["Записан","В работе","Выполнен","Отменён"]
   });
   return {ui,ordersNode,opened};
 }
-test("Raul card retains compact name, avatar, address, time, work, status and price",()=>{
-  const f=fixture(),order={id:"booking-42",date:"2026-11-12",time:"18:00",name:"Давид",
-    address:"Сунжа набережная 26",radiators:9,floorLoops:3,price:21000,status:"Записан"};
+test("master schedules use the same order-row factory as owner",()=>{
+  const f=fixture(),order={id:"booking-42",date:"2026-11-12",time:"18:00",name:"Давид",status:"Записан"};
   const card=f.ui.makeMasterScheduleRow(order,true);
-  const toggle=card.children[0],nodes=flat(toggle);
   assert.equal(card.dataset.orderId,"booking-42");
+  assert.ok(card.className.includes("rd-list-row"));
   assert.ok(card.className.includes("is-next"));
-  for(const cls of ["master-schedule-avatar","master-schedule-name","master-schedule-address",
-    "master-schedule-time","master-schedule-work","master-schedule-meta","master-schedule-price"]){
-    assert.ok(nodes.some(node=>node.className.split(" ").includes(cls)),cls);
-  }
-  for(const label of ["Д","Давид","18:00"]){
-    assert.ok(nodes.some(node=>node.textContent===label),label);
-  }
-  assert.ok(nodes.some(node=>node.textContent.replace(/\s/g," ").includes("21 000 ₽")));
-  assert.ok(nodes.some(node=>node.textContent.includes("Радиаторы: 9")&&node.textContent.includes("3 конт.")));
-  assert.match(toggle.getAttribute("aria-label"),/Открыть заказ Давид/);
-  assert.equal(card.children.length,1,"interactive modal is not rendered while a card is closed");
-  toggle.listeners.click();
-  assert.deepEqual(f.opened,["booking-42"],"card opens existing master modal");
-});
-test("Unpaid completed card preserves its warning without owner controls",()=>{
-  const f=fixture(),card=f.ui.makeMasterScheduleRow({
-    id:"paid-2",time:"11:00",name:"Клиент",paid:false,
-    status:"Выполнен",price:10000
-  });
-  const nodes=flat(card.children[0]);
-  assert.ok(nodes.some(node=>node.className==="master-money-note"&&
-    node.textContent==="Оплата ещё не отмечена"));
-  assert.equal(card.children.length,1,"full details remain inside existing modal");
-});
-test("Master's compact CSS aligns with owner layout and stays role-scoped",()=>{
-  assert.match(ownerCss,/padding:10px 12px;gap:5px 7px;min-height:0/);
-  assert.match(masterCss,/Same mobile card rhythm as owner list/);
-  assert.match(masterCss,/grid-template-areas:"person when arrow" "work work work" "state price price"/);
-  assert.match(masterCss,/\.master-schedule-avatar\{[\s\S]*?width:32px;height:32px/);
-  assert.match(masterCss,/\.master-schedule-name\{\s*font-size:14px/);
-  assert.match(masterCss,/\.master-schedule-address\{[\s\S]*?font-size:11px/);
-  assert.match(masterCss,/\.master-schedule-meta \.status-badge\{[\s\S]*?min-height:22px/);
-  assert.match(html,/href="\/master-dense\.css\?v=[^"]+"/);
+  card.children[0].listeners.click();
+  assert.deepEqual(f.opened,["booking-42"]);
+  const source=fs.readFileSync(path.join(root,"master-ui.js"),"utf8");
+  assert.match(source,/const card=makeOrderCard\(order\)/);
+  assert.doesNotMatch(source,/make\("article","master-schedule-card/);
+  assert.match(html,/makeOrderCard:order=>makeCompactOwnerOrder\(order\)/);
 });
 test("Raul's history displays compact rows grouped by booking dates",()=>{
   const viewStart=html.indexOf("    function render() {");
@@ -88,17 +61,25 @@ test("Raul's history displays compact rows grouped by booking dates",()=>{
   assert.ok(viewStart>=0&&viewEnd>viewStart,"main order-view renderer remains");
   const view=html.slice(viewStart,viewEnd);
   assert.match(view,/const sourceOrders=unified\?workspace\.filterOrders\(getOrders\(\)\):getOrders\(\)/);
-  assert.match(view,/if \(currentTab === "history"\) \{\s*shown = sourceOrders.filter\(o=>o.status==="Выполнен"\)/);
+  assert.match(view,/__rdOrderPolicy\.selectOrderView\(sourceOrders,\{/);
   assert.match(view,/else if\(currentRole==="master"\)\{\s*ordersNode.removeAttribute\("aria-busy"\);\s*renderMasterSchedule\(pageRows,\{compactEmpty:completedForDay.length>0,allRows:shown,dayCounts:workspace\?\.dayCounts\(\)\}\);/);
   const rows=[{id:"old-1",date:"2026-11-11",name:"Завершённый",status:"Выполнен",paid:true},
     {id:"old-2",date:"2026-11-10",name:"Оплаченный",status:"Выполнен",paid:true}];
   const x=fixture({tab:"history",rows});
   x.ui.renderMasterSchedule(rows);
   assert.equal(x.ordersNode.children.length,4);
-  assert.equal(x.ordersNode.children.filter(n=>n.className==="master-day-heading").length,2);
-  assert.equal(x.ordersNode.children.filter(n=>n.className==="master-schedule-card").length,2);
+  assert.equal(x.ordersNode.children.filter(n=>n.className==="owner-day-heading").length,2);
+  assert.equal(x.ordersNode.children.filter(n=>n.className.includes("rd-list-row")).length,2);
   assert.ok(!flat(x.ordersNode).some(n=>String(n.textContent).includes("Проверить дату")));
   const empty=fixture({tab:"history"});
   empty.ui.renderMasterSchedule([]);
   assert.equal(empty.ordersNode.children[0].textContent,"Выполненных заказов нет");
+});
+
+test("owner and master use one date heading component",()=>{
+  const source=fs.readFileSync(path.join(root,"master-ui.js"),"utf8");
+  const owner=fs.readFileSync(path.join(root,"owner-parity.js"),"utf8");
+  assert.match(source,/const heading=makeOrderDayHeading\(make,date,today,/);
+  assert.match(owner,/window\.__rdMakeOrderDayHeading\(make,key,today,/);
+  assert.doesNotMatch(source,/make\("div","master-day-heading"\)/);
 });

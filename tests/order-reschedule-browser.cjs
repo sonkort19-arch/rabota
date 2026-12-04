@@ -352,8 +352,8 @@ async function masterPermissions(browser, engine) {
   const { page, state } = f;
   try {
     await page.locator(`#weekDays .day[data-date="${originalDay}"]`).click();
-    await page.locator(".master-schedule-card").filter({ hasText: customer }).locator(".master-schedule-toggle").click();
-    const detail = page.getByRole("dialog", { name: "Заказ " + customer, exact: true });
+    await page.locator(".rd-list-row").filter({ hasText: customer }).locator(".rd-list-toggle").click();
+    const detail = page.getByRole("dialog", { name: customer, exact: true });
     await detail.waitFor();
     assert.equal(await detail.getByRole("button", { name: "Перенести", exact: true }).count(), 0);
     const history = detail.locator(".rd-reschedule-history");

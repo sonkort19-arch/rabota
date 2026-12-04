@@ -2,6 +2,8 @@
  * dialogs, permissions and persistence remain in their original modules. */
 "use strict";
 (()=>{
+  const orderPolicy=typeof module!=="undefined"&&module.exports?
+    require("./order-model.js").orderPolicy:window.__rdOrderPolicy;
   const orderWorkspaceStatuses=[
     ["В работе","В работе"],["Выполнен","Выполненные"],["Отменён","Отменённые"]
   ];
@@ -16,7 +18,7 @@
     const phoneQuery=/^[+\d\s()-]{3,}$/.test(term)?term.replace(/\D/g,""):"";
     const fullPhone=phoneQuery&&normalizePhone(phoneQuery);
     return rows.filter(order=>{
-      if(role==="master"&&(!userId||order.assignedUserId!==userId))return false;
+      if(!orderPolicy.canReadOrder(order,role,userId))return false;
       if(master&&String(order.master||"").trim()!==master)return false;
       if(status&&(status==="unpaid"?!(order.status==="Выполнен"&&!order.paid):order.status!==status))return false;
       if(quick==="overdue"&&!isOrderOverdue(order,now,timeMinutes))return false;
@@ -80,8 +82,8 @@
     if(!isActive())return rows;
     const key=[currentRole,currentUser?.id||"",state.master,window.__rdOrdersRevision||0].join("|");
     if(sourceCache?.rows===rows&&sourceCache.key===key)return sourceCache.filtered;
-    const filtered=rows.filter(order=>(currentRole!=="master"||order.assignedUserId===currentUser?.id)&&
-      (!state.master||String(order.master||"").trim()===state.master));
+    const filtered=orderPolicy.visibleOrders(rows,currentRole,currentUser?.id).filter(order=>
+      !state.master||String(order.master||"").trim()===state.master);
     sourceCache={rows,key,filtered};return filtered;
   }
   function filterOrders(rows){
@@ -353,18 +355,12 @@
   }
   function renderCancelled(rows,createCard){
     if(!rows.length)return;
-    const section=node("section","ow-cancelled");
-    const toggle=node("button","ow-cancelled-toggle","Отменённые · "+rows.length);toggle.type="button";
-    const list=node("div","ow-cancelled-body");list.id="owCancelledOrders";
-    list.hidden=!cancelledOpen.has(selectedDate);
-    toggle.setAttribute("aria-controls",list.id);toggle.setAttribute("aria-expanded",String(!list.hidden));
-    rows.forEach(order=>list.append(createCard(order)));
-    toggle.addEventListener("click",()=>{
-      list.hidden=!list.hidden;
-      if(list.hidden)cancelledOpen.delete(selectedDate);else cancelledOpen.add(selectedDate);
-      toggle.setAttribute("aria-expanded",String(!list.hidden));
+    const section=window.__rdMakeOrderGroup(node,{
+      label:"Отменённые",rows,id:"owCancelledOrders",open:cancelledOpen.has(selectedDate),
+      createCard,eager:true,cancelled:true,
+      onToggle:open=>{if(open)cancelledOpen.add(selectedDate);else cancelledOpen.delete(selectedDate);}
     });
-    section.append(toggle,list);$("orders").append(section);
+    $("orders").append(section);
   }
   function refresh(){
     const active=isActive();$("appScreen")?.classList.toggle("rd-unified-orders",active);
@@ -431,7 +427,7 @@
     else if(!window.__rdNavigate?.("orders",updateHistory))return false;
     if(!orderId)return true;
     if(currentRole==="master"){
-      const order=getOrders().find(o=>String(o.id)===String(orderId)&&o.assignedUserId===currentUser?.id);
+      const order=getOrders().find(o=>String(o.id)===String(orderId)&&orderPolicy.canReadOrder(o,currentRole,currentUser?.id));
       if(!order)return false;
       revealOrder(order.id);
       window.__rdOpenMasterOrder?.(order.id);return true;

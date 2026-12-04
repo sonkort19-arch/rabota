@@ -27,7 +27,7 @@ class Node {
   addEventListener(k,fn){this.listeners[k]=fn;}
   fire(k){assert.equal(typeof this.listeners[k],"function");this.listeners[k]();}
 }
-function build({date="2026-11-13",role="owner",orders=[]}={}){
+function build({date="2026-11-13",role="owner",orders=[],unified=false}={}){
   const elements={
     calendarDate:new Node(),
     weekDays:new Node(),
@@ -49,7 +49,7 @@ function build({date="2026-11-13",role="owner",orders=[]}={}){
     getScheduleRevision:()=>scheduleRevision,
     getSelectedDate:()=>selectedDate,
     setSelectedDate:date=>{selectedDate=date;},
-    getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,
+    getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,isUnified:()=>unified,
     estimateDayLoad:(rows,day)=>require("../calendar-load.js").estimateDay(rows,day,schedule),
     setCurrentTab:tab=>{currentTab=tab;},
     render:()=>{renderCount++;},
@@ -135,6 +135,18 @@ test("owner calendar keeps its original date classes and labels",()=>{
   assert.doesNotMatch(day.attrs["aria-label"],/Загрузка|загрузка/);
 });
 
+test("all roles render the same date tile for the same orders in the unified workspace",()=>{
+  const orders=[{date:"2026-11-13",status:"Записан",radiators:5,time:"10:00"}];
+  const tiles=["owner","manager","master"].map(role=>{
+    const app=build({role,orders,unified:true});
+    app.module.renderCalendar();
+    return app.elements.weekDays.children.find(tile=>tile.dataset.date==="2026-11-13");
+  });
+  const appearance=tile=>({className:tile.className,attrs:tile.attrs,
+    children:tile.children.map(child=>[child.className,child.textContent])});
+  assert.deepEqual(appearance(tiles[1]),appearance(tiles[0]));
+  assert.deepEqual(appearance(tiles[2]),appearance(tiles[0]));
+});
 test("unchanged orders keep the week date index, invalidated by the snapshot or revision",()=>{
   let dateReads=0;
   const orders=Array.from({length:1000},()=>({
@@ -420,6 +432,6 @@ test("Raul's weekly color strip renders finished days grey, without changing own
   assert.ok(tile.className.includes("workload-completed"));
   assert.match(tile.attrs["aria-label"],/Все заказы выполнены/);
   assert.equal(tile.attrs["aria-pressed"],"false");
-  assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname,"..","master-calendar-load.css"),"utf8"),/\.day\.workload-completed/);
+  assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname,"..","orders-workspace.css"),"utf8"),/\.workload-completed,\.workload-gray\)/);
   assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname,"..","order-availability.css"),"utf8"),/\.oa-week-completed/);
 });

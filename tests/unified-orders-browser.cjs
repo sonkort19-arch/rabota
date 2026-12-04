@@ -21,7 +21,7 @@ const TOMORROW = "2026-12-02";
 const EMPTY_DAY = "2026-12-03";
 const CANCELLED_DAY = "2026-12-04";
 const COMPLETED_DAY = "2026-12-05";
-const CARD_SELECTOR = "#orders .master-schedule-card:visible, #orders .rd-list-row:visible";
+const CARD_SELECTOR = "#orders .rd-list-row:visible";
 
 const MEMBERS = [
   { user_id: "fixture-owner", role: "owner", active: true, email: "owner@example.invalid" },
@@ -232,6 +232,114 @@ async function resetFilters(page) {
   await page.locator("#owFilterApply").click();
 }
 
+// Compare the actual existing owner form against all other roles, without writes.
+const ownerFormAppearance=new Map();
+async function checkSharedCreateForm(s) {
+  const {page,role,width}=s;
+  await page.locator("#newOrderBtn").click();
+  const overlay=page.locator("#orderOverlay");
+  await overlay.waitFor({state:"visible"});
+  const appearance=await overlay.evaluate(root=>{
+    const pick=(selector,properties)=>{
+      const style=getComputedStyle(root.querySelector(selector));
+      return Object.fromEntries(properties.map(property=>[property,style[property]]));
+    };
+    return {
+      sheet:pick(".sheet",["width","height","borderRadius","backgroundColor","boxShadow"]),
+      heading:pick("#formTitle",["fontSize","fontWeight","color"]),
+      input:pick("#clientName",["width","height","borderRadius","padding","backgroundColor","fontSize","color"]),
+      phone:pick("#clientPhone",["width","height","borderRadius","padding","backgroundColor","fontSize"]),
+      price:pick("#price",["borderRadius","fontSize","backgroundColor"]),
+      submit:pick(".save",["width","height","borderRadius","backgroundImage","backgroundColor","fontSize"]),
+      noAlternate:!root.classList.contains("master-quick")&&!root.querySelector("[data-mq-step]")
+    };
+  });
+  assert.equal(appearance.noAlternate,true);
+  if(role==="owner"||!ownerFormAppearance.has(width))ownerFormAppearance.set(width,appearance);
+  else assert.deepEqual(appearance,ownerFormAppearance.get(width),role+" "+width+"px: same form presentation as owner");
+  const permissions=await overlay.evaluate(root=>({
+    masterReadOnly:root.querySelector("#master").readOnly,
+    statusDisabled:root.querySelector("#orderStatus").disabled,
+    paidDisabled:root.querySelector("#paid").disabled,
+    internalHidden:root.querySelector("#orderInternalNoteSection").hidden
+  }));
+  assert.deepEqual(permissions,{
+    masterReadOnly:role==="master",statusDisabled:role==="master",
+    paidDisabled:role==="master",internalHidden:role==="master"
+  });
+  await capture(page,role+"-shared-order-form-"+width);
+  await page.locator("#closeOrderBtn").click();
+  await overlay.waitFor({state:"hidden"});
+}
+
+const ownerCardAppearance=new Map();
+async function checkSharedCardAppearance(s){
+  const {page,role,width}=s;
+  const card=cards(page).filter({hasText:"Клиент Сегодня"}).first();
+  await card.waitFor({state:"visible"});
+  const appearance=await card.evaluate(row=>{
+    const pick=(selector,props)=>{
+      const s=getComputedStyle(selector?row.querySelector(selector):row);
+      return Object.fromEntries(props.map(prop=>[prop,s[prop]]));
+    };
+    return {
+      card:pick(null,["backgroundColor","borderRadius","borderColor","boxShadow"]),
+      button:pick(".rd-list-toggle",["padding","gridTemplateAreas","gap","fontFamily"]),
+      name:pick(".rd-list-name",["fontSize","fontWeight","color"]),
+      address:pick(".rd-list-address",["fontSize","fontWeight","color"]),
+      badge:pick(".rd-list-status",["backgroundColor","color","borderRadius","fontSize","minHeight"])
+    };
+  });
+  if(role==="owner"||!ownerCardAppearance.has(width))ownerCardAppearance.set(width,appearance);
+  else assert.deepEqual(appearance,ownerCardAppearance.get(width),role+" "+width+"px: same existing owner card");
+}
+const ownerCalendarAppearance=new Map(),ownerDetailAppearance=new Map();
+async function checkSharedCalendarAndDetail(s){
+  const {page,role,width,writes}=s;
+  const calendar=await page.locator("#calendarPanel").evaluate((root,dates)=>{
+    const pick=(element,properties,pseudo=null)=>{
+      const style=getComputedStyle(element,pseudo);
+      return Object.fromEntries(properties.map(prop=>[prop,style[prop]]));
+    };
+    return {
+      panel:pick(root,["borderRadius","backgroundColor","borderColor","padding","boxShadow"]),
+      days:dates.map(date=>{
+        const tile=[...root.querySelectorAll("#weekDays > .day")].find(day=>day.dataset.date===date);
+        return {
+          tile:pick(tile,["height","borderRadius","backgroundColor","borderColor","borderWidth","color","padding"]),
+          weekday:pick(tile.querySelector(".weekday"),["fontSize","color"]),
+          number:pick(tile.querySelector("strong"),["fontSize","fontWeight","color"]),
+          marker:pick(tile,["display","width","height","backgroundColor","borderRadius"],"::after")
+        };
+      })
+    };
+  },[TODAY,CANCELLED_DAY,COMPLETED_DAY]);
+  if(role==="owner"||!ownerCalendarAppearance.has(width))ownerCalendarAppearance.set(width,calendar);
+  else assert.deepEqual(calendar,ownerCalendarAppearance.get(width),role+" "+width+"px: same owner calendar tiles");
+  const card=cards(page).filter({hasText:"Клиент Сегодня"}).first();
+  await card.locator(".rd-list-toggle").click();
+  const dialog=page.locator(".rd-order-dialog");
+  await dialog.waitFor({state:"visible"});
+  const appearance=await dialog.evaluate(root=>{
+    const pick=(element,properties)=>{
+      const style=getComputedStyle(element);
+      return Object.fromEntries(properties.map(prop=>[prop,style[prop]]));
+    };
+    return {
+      shell:pick(root,["width","maxHeight","borderRadius","backgroundColor","boxShadow"]),
+      title:pick(root.querySelector(".rd-order-title"),["fontSize","fontWeight","color"]),
+      close:pick(root.querySelector(".rd-order-close"),["width","height","borderRadius","backgroundColor","color"])
+    };
+  });
+  if(role==="owner"||!ownerDetailAppearance.has(width))ownerDetailAppearance.set(width,appearance);
+  else assert.deepEqual(appearance,ownerDetailAppearance.get(width),role+" "+width+"px: same owner detail dialog");
+  assert.equal(await dialog.locator(".action.edit").count(),role==="master"?0:1);
+  assert.equal(await page.locator(".master-order-sheet,.mw-order-modal").count(),0);
+  await dialog.locator(".rd-order-close").click();
+  await dialog.waitFor({state:"hidden"});
+  assert.deepEqual(writes,[],"comparison must not write any orders or payments");
+}
+
 async function checkGeometry(s) {
   const { page, role, width } = s;
   assert.equal(await selectedDay(page), TODAY, role + ": Moscow date, not UTC date");
@@ -273,6 +381,8 @@ async function checkGeometry(s) {
     /\bworkload-completed\b/, "completed-only date has the completed visual state");
   if (width <= 790) {
     const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
+    assert.equal(await nav.evaluate(node=>node.classList.contains("rd-mobilebar")),true,"All roles reuse owner mobile navigation");
+    assert.equal(await nav.locator("button:not(.rd-nav-btn)").count(),0,"One nav button component");
     const expected = role === "master" ? ["orders", "payments", "reports", "settings"] :
       role === "owner" ? ["home", "orders", "leads", "finance", "more"] : ["orders", "leads", "home", "clients", "more"];
     const actions = await nav.locator("button:visible").evaluateAll(buttons =>
@@ -379,8 +489,9 @@ async function checkInteraction(s) {
   await cancelled.click();
   await namesInclude(page, ["Отмена Сегодня"]);
   await cards(page).filter({ hasText: "Отмена Сегодня" }).locator("button").first().click();
-  const existingDialog = page.locator(role === "master" ? ".master-order-sheet" : ".rd-order-dialog");
+  const existingDialog = page.locator(".rd-order-dialog");
   await existingDialog.waitFor({ state: "visible" });
+  assert.equal(await page.locator(".master-order-sheet,.mw-order-modal").count(),0);
   assert.match(await existingDialog.innerText(), /Отмена Сегодня/);
   await existingDialog.getByRole("button", { name: "Закрыть заказ", exact: true }).click();
   await cancelled.click();
@@ -755,7 +866,7 @@ async function checkDialogsCloseOnExpiredSession(browser, role) {
       await page.locator(".rd-pay-overlay").getByText("Тест конфиденциального черновика").waitFor();
     } else {
       await cards(page).filter({ hasText: "Клиент Сегодня" }).locator("button").first().click();
-      await page.locator(role === "master" ? ".master-order-sheet" : ".rd-order-dialog").waitFor();
+      await page.locator(".rd-order-dialog").waitFor();
     }
     await page.evaluate(() => {
       session.expires_at = 0;
@@ -763,7 +874,7 @@ async function checkDialogsCloseOnExpiredSession(browser, role) {
     });
     await page.locator("#loginScreen").waitFor();
     assert.equal(await page.locator("#orderOverlay").isVisible(), false);
-    assert.equal(await page.locator(".master-order-sheet, .rd-order-dialog, .rd-pay-overlay").count(), 0);
+    assert.equal(await page.locator(".rd-order-dialog, .rd-pay-overlay").count(), 0);
     assert.equal(await page.locator("#clientName").inputValue(), "");
     assert.equal(await page.locator("#owSearchInput").inputValue(), "");
     assert.deepEqual(writes, ["POST /auth/v1/token"], "no order/payment mutation on expiry");
@@ -859,8 +970,8 @@ async function checkMidnightBooking(browser){
     await chooseDay(page,TOMORROW);
     await page.locator("#newOrderBtn").click();
     assert.equal(await page.locator("#orderDate").inputValue(),TOMORROW);
-    const timeline=page.locator(".oa-busy-summary");
-    assert.match(await timeline.innerText(),/Вечерний выезд.*1 декабря.*23:00–02:50/s);
+    const timeline=page.locator("#oaExistingBookings .oa-booking-row").filter({hasText:"Вечерний выезд"});
+    assert.match(await timeline.innerText(),/1 декабря.*23:00–02:50.*Вечерний выезд/s);
     await page.locator("#clientName").fill("После полуночи");
     await page.locator("#clientPhone").fill("+79990000087");
     await page.locator("#clientSource").selectOption("unknown");
@@ -896,7 +1007,7 @@ async function checkLargeOrderList(browser,kind){
           document.querySelector('#owViewSwitch [data-ow-mode="all"]').click();
           const list=document.getElementById("orders");
           return {ms:Math.round(performance.now()-start),nodes:list.querySelectorAll("*").length,
-            cards:list.querySelectorAll(".master-schedule-card,.rd-list-row").length};
+            cards:list.querySelectorAll(".rd-list-row").length};
         });
         console.log("LIST",kind,role,count,JSON.stringify(sample));
         assert.equal(sample.cards,Math.min(count,40));
@@ -950,7 +1061,7 @@ async function checkLargeOrderList(browser,kind){
         assert.equal(await cards(page).count(),20,"filter includes matching records from every page");
         assert.equal(await pager.count(),0);
         assert.equal(await page.evaluate(id=>window.__rdOrdersWorkspace.show({orderId:id}),rows.at(-1).id),true);
-        const details=page.locator(role==="owner"?".rd-order-dialog":".master-order-sheet");
+        const details=page.locator(".rd-order-dialog");
         assert.match(await details.innerText(),/Архивный клиент 0799/);
         assert.match(await pager.innerText(),/20 из 20/);
         assert.deepEqual(writes,[]);
@@ -973,6 +1084,9 @@ async function checkLargeOrderList(browser,kind){
         const s = await session(browser, role, width);
         try {
           await checkGeometry(s);
+          await checkSharedCardAppearance(s);
+          await checkSharedCalendarAndDetail(s);
+          await checkSharedCreateForm(s);
           if (width === 390) await checkInteraction(s);
         } catch (error) {
           await capture(s.page, role + "-" + width + "-failed").catch(() => {});

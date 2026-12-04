@@ -232,7 +232,7 @@ async function session(browser, {role = "master", active = true, delayModule = "
 async function masterStartup(browser, failFinance) {
   const s = await session(browser);
   try {
-    const schedule = s.page.locator("#orders .master-schedule-card").filter({hasText: "Тестовый выезд"});
+    const schedule = s.page.locator("#orders .rd-list-row").filter({hasText: "Тестовый выезд"});
     await schedule.waitFor();
     await s.page.locator('#mwMasterNav [data-mw-page="payments"]').click();
     const payments = s.page.locator("#mwMasterPayments");
@@ -295,7 +295,7 @@ async function lateModule(browser) {
     await s.moduleRequested.promise;
     // The core workspace becomes usable while the finance renderer is still downloading.
     await s.page.locator("#appScreen").waitFor();
-    await s.page.locator("#orders .master-schedule-card").filter({hasText: "Тестовый выезд"}).waitFor();
+    await s.page.locator("#orders .rd-list-row").filter({hasText: "Тестовый выезд"}).waitFor();
     assert.deepEqual(s.accessRequests, ["session", "role"]);
     s.module.release();
     await s.page.waitForLoadState("domcontentloaded");
@@ -550,7 +550,7 @@ async function foregroundReconnectPreservesWorkspace(browser) {
   try {
     s.finance.release(); s.notices.release();
     const {page} = s;
-    const order = page.locator("#orders .master-schedule-card").filter({hasText: "Тестовый выезд"});
+    const order = page.locator("#orders .rd-list-row").filter({hasText: "Тестовый выезд"});
     await order.waitFor();
     await page.waitForLoadState("networkidle");
     const doc = await page.evaluate(() => window.fixtureDocument);

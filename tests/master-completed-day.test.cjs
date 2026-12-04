@@ -5,6 +5,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {createMasterUI}=require("../master-ui.js");
+const {sharedCardStub}=require("./fixtures/shared-order-card.cjs");
 class N{
   constructor(tag="",css="",text=""){
     this.tag=tag;this.className=css;this.textContent=String(text??"");
@@ -32,7 +33,7 @@ function fixture(tab="calendar",role="master"){
     getOrders:()=>[],collectionForOrder:()=>null,
     getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,
     doc:{getElementById:id=>id==="masterTodaySummary"?summary:null},
-    ordersNode,openMasterOrderDialog:order=>opened.push(order.id),
+    ordersNode,makeOrderCard:sharedCardStub(make,order=>opened.push(order.id)),openMasterOrderDialog:order=>opened.push(order.id),
     STATUSES:["Записан","В работе","Выполнен","Отменён"]
   });
   return {ui,ordersNode,opened,setTab:v=>currentTab=v,setRole:v=>currentRole=v};
@@ -48,8 +49,9 @@ test("completed section shows only genuine finished orders for chosen day",()=>{
   assert.equal(f.ordersNode.children.length,1);
   const root=f.ordersNode.children[0],toggle=root.children[0],list=root.children[1];
   assert.equal(toggle.attrs["aria-expanded"],"true");
-  assert.equal(toggle.children[0].textContent,"Выполненные");
-  assert.equal(toggle.children[1].textContent,"1");
+  assert.equal(toggle.textContent,"Выполненные · 1");
+  assert.ok(root.className.split(" ").includes("ow-order-group"));
+  assert.ok(toggle.className.split(" ").includes("ow-order-group-toggle"));
   assert.equal(list.hidden,false,"completed work must be visible without an extra tap");
   assert.equal(list.children.length,1);
   assert.equal(list.children[0].dataset.orderId,"done");
@@ -106,16 +108,21 @@ test("days with only completed jobs skip the empty active section",()=>{
 });
 test("integration restricts completed history to Raul's selected date and assigned jobs",()=>{
   const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
-  const css=fs.readFileSync(path.join(__dirname,"..","master-completed-day.css"),"utf8");
+  const css=fs.readFileSync(path.join(__dirname,"..","orders-workspace.css"),"utf8");
+  const source=fs.readFileSync(path.join(__dirname,"..","orders-workspace.js"),"utf8");
   assert.match(html,/<script src="\/master-ui\.js\?v=[A-Za-z0-9_-]+"><\/script>/,
     "the page must load master-ui.js with a cache version");
   assert.match(html,/masterUI\.renderMasterCompletedDay\(completedForDay,selectedDate\)/);
-  assert.match(html,/o\.date===selectedDate&&o\.status==="Выполнен"/);
-  assert.match(html,/o\.assignedUserId===currentUser\?\.id/);
+  const model=fs.readFileSync(path.join(__dirname,"..","order-model.js"),"utf8");
+  assert.match(model,/source\.filter\(order=>order\.date===date&&order\.status==="Выполнен"\)/);
+  assert.match(model,/const source=visibleOrders\(rows,role,userId\)/);
+  assert.match(model,/order\.assignedUserId===userId/);
   assert.match(html,/visibleDayCount=shown\.length\+completedForDay\.length/);
   assert.match(html,/compactEmpty:completedForDay\.length>0/);
-  assert.match(css,/master-completed-toggle/);
-  assert.match(css,/master-completed-list\[hidden\]/);
+  assert.match(css,/\.ow-order-group-toggle/);
+  assert.match(css,/\.ow-order-group-body/);
+  assert.match(source,/window\.__rdMakeOrderGroup\(node,/);
+  assert.equal(fs.existsSync(path.join(__dirname,"..","master-completed-day.css")),false);
   const inline=html.split("<script>\n").at(-1).split("</script>")[0];
   assert.doesNotThrow(()=>new Function(inline));
 });

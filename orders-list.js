@@ -7,7 +7,16 @@
   const dateFormatter=new Intl.DateTimeFormat("ru-RU",{timeZone:"UTC",day:"numeric",month:"short",year:"numeric"});
 
   // Keep the list static: a single dialog displays the selected live order.
-  let activeId=null,activeDialog=null,returnFocus=null,returnToSource=null;
+  let activeId=null,activeDialog=null,returnFocus=null,returnToSource=null,sourcePage=null;
+  function assignedOrder(id){
+    if(currentRole!=="master"||!currentUser?.id||window.__rdCanShowModule?.("orders")===false)return null;
+    return getOrders().find(order=>String(order.id)===String(id)&&
+      window.__rdOrderPolicy.canReadOrder(order,currentRole,currentUser.id))||null;
+  }
+  function actionPayload(card){
+    return {actions:card.querySelector(":scope > .actions"),controls:card.querySelector(":scope > .card-controls"),
+      mainAction:card.querySelector(":scope > .master-action")};
+  }
   function visibleCards(){
     return Array.from(document.querySelectorAll("#orders .rd-list-row"))
       .filter(node=>!node.closest("[hidden]")&&node.dataset.rdOrderId);
@@ -18,7 +27,7 @@
   function closeDialog({focus=true,dismiss=false}={}){
     if(!activeDialog)return;
     const dialog=activeDialog,id=activeId,trigger=returnFocus,onDismiss=returnToSource;
-    activeDialog=null;activeId=null;returnFocus=null;returnToSource=null;
+    activeDialog=null;activeId=null;returnFocus=null;returnToSource=null;sourcePage=null;
     dialog.remove();
     document.removeEventListener("keydown",onDialogKey,true);
     if(dismiss&&onDismiss){onDismiss();return;}
@@ -58,6 +67,8 @@
     paintDialog(true);
   }
   function dialogPosition(){
+    if(currentRole==="master"&&(window.__rdCurrentPage!=="orders"||!orderCard(activeId)))
+      return {index:0,total:1,previous:null,next:null};
     const position=window.__rdOrdersWorkspace?.listPosition(activeId);
     if(position)return position;
     const rows=visibleCards(),index=rows.findIndex(row=>row.dataset.rdOrderId===activeId);
@@ -88,10 +99,12 @@
   }
   function paintDialog(resetScroll=false){
     if(!activeDialog||!activeId)return;
+    if(sourcePage!==window.__rdCurrentPage){closeDialog({focus:false});return;}
     const row=orderCard(activeId);
-    if(!row){closeDialog();return;}
-    const order=row.__rdOrder;
-    const payload=row.__rdActions;
+    const order=currentRole==="master"?assignedOrder(activeId):row?.__rdOrder;
+    if(!order){closeDialog();return;}
+    // Payment history and notifications may open an assigned order off the list.
+    const payload=row?.__rdOrder===order?row.__rdActions:actionPayload(makeCard(order));
     const inside=activeDialog.querySelector(".rd-order-content");
     if(!order||!inside)return;
     const previousHistory=inside.querySelector(".rd-reschedule-history");
@@ -129,6 +142,7 @@
     const attrs=[
       travel>0?labeledRow("Промывка",formatMoney(order.price)):null,
       travel>0?labeledRow("Дорога",formatMoney(travel)+(travelOutcome?" · "+travelOutcome:"")):null,
+      currentRole==="master"?labeledRow("Телефон",phoneForDisplay(order.phone)):null,
       labeledRow("Адрес",order.address),
       labeledRow("Радиаторы",radiator),
       labeledRow("Тёплый пол",order.floorLoops!==""&&order.floorLoops!=null?order.floorLoops+" контур(ов)":""),
@@ -183,7 +197,11 @@
       ctaLabel="Принять оплату";
       existingButton=payload?.controls?.querySelector("button.payment");
     }
-    if(ctaLabel&&!select?.disabled){
+    if(currentRole==="master"&&payload?.mainAction){
+      // Same live master RPC/payment button, using the existing owner footer style.
+      payload.mainAction.className="rd-order-primary";
+      footer.append(payload.mainAction);
+    }else if(currentRole!=="master"&&ctaLabel&&!select?.disabled){
       const cta=text("button",ctaLabel,"rd-order-primary");
       cta.type="button";
       cta.addEventListener("click",()=>{
@@ -222,16 +240,18 @@
     }
   }
   function openDialog(id,trigger,onDismiss){
-    if(!id||window.__rdCanShowModule?.("orders")===false)return;
+    if(!id||window.__rdCanShowModule?.("orders")===false||
+       (currentRole==="master"&&!assignedOrder(id)))return;
     const closeLabel=onDismiss?"Назад к источнику":"Закрыть заказ";
     if(activeDialog){
       activeId=id;
+      sourcePage=window.__rdCurrentPage;
       returnToSource=onDismiss;
       activeDialog.querySelector(".rd-order-close").setAttribute("aria-label",closeLabel);
       paintDialog(true);
       return;
     }
-    if(!orderCard(id))return;
+    if(!orderCard(id)&&currentRole!=="master")return;
     returnFocus=trigger||document.activeElement;
     returnToSource=onDismiss;
     const overlay=text("div","","rd-order-overlay");
@@ -264,7 +284,7 @@
     overlay.append(dialog);
     overlay.addEventListener("click",event=>{if(event.target===overlay)closeDialog({dismiss:true});});
     document.body.append(overlay);
-    activeDialog=overlay;activeId=id;
+    activeDialog=overlay;activeId=id;sourcePage=window.__rdCurrentPage;
     document.addEventListener("keydown",onDialogKey,true);
     paintDialog(true);
   }
@@ -295,7 +315,7 @@
     "Выполнен":"s-done","Отменён":"s-cancelled"
   };
   window.__rdDecorateOrder=(card,order)=>{
-    if(!card||!order||currentRole==="master"){
+    if(!card||!order){
       originalDecorate(card);
       return;
     }
@@ -327,9 +347,7 @@
     toggle.setAttribute("aria-haspopup","dialog");
     toggle.append(person,time,master,cost,meta,state,paid,arrow);
     // The original controls are moved to the dialog, not cloned: their database handlers still work.
-    const actions=Array.from(card.children).find(node=>node.classList.contains("actions"))||null;
-    const controls=Array.from(card.children).find(node=>node.classList.contains("card-controls"))||null;
-    card.__rdActions={actions,controls};
+    card.__rdActions=actionPayload(card);
     card.__rdOrder=order;
     card.dataset.rdOrderId=id;
     toggle.setAttribute("aria-label","Открыть заказ: "+name);
@@ -339,8 +357,15 @@
   };
   // Owner dashboard deep link: open the same compact dialog as tapping a list row.
   window.__rdOpenOrderDetail=(orderId,onDismiss)=>{
-    if(window.__rdCurrentPage!=="orders"||currentRole==="master"||window.__rdCanShowModule?.("orders")===false)return false;
+    if(window.__rdCanShowModule?.("orders")===false||
+       !["owner","manager","master"].includes(currentRole))return false;
     const id=String(orderId||"");
+    if(currentRole==="master"){
+      if(!assignedOrder(id))return false;
+      openDialog(id,orderCard(id)?.querySelector(".rd-list-toggle"),onDismiss);
+      return Boolean(activeDialog&&activeId===id);
+    }
+    if(window.__rdCurrentPage!=="orders")return false;
     let row=orderCard(id);
     if(!row){
       closeDialog({focus:false});
@@ -354,12 +379,10 @@
   };
   window.__rdActiveOrderDetail=()=>activeId;
   window.__rdCloseOrderDetail=()=>closeDialog({focus:false});
+  window.__rdRefreshOrderDetail=()=>paintDialog();
   window.__rdRefresh=(...args)=>{
     if(typeof originalRefresh==="function")originalRefresh(...args);
-    if(activeDialog){
-      if(window.__rdCurrentPage!=="orders")closeDialog();
-      else paintDialog();
-    }
+    if(activeDialog)paintDialog();
     const root=document.getElementById("orders");
     if(window.__rdOrdersWorkspace?.isActive())return;
     if(!root||currentRole==="master"||window.__rdCurrentPage!=="orders"||

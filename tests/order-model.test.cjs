@@ -4,7 +4,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {webcrypto}=require("node:crypto");
-const {createOrdersModel,orderReference,travelAmount,orderCustomerTotal,payableOrderTotal}=require("../order-model.js");
+const {createOrdersModel,orderReference,orderPolicy,travelAmount,orderCustomerTotal,payableOrderTotal}=require("../order-model.js");
 const {createWriteIntents}=require("../app-services.js");
 
 const STATUSES=["Записан","В работе","Выполнен","Отменён"];
@@ -16,13 +16,13 @@ const base={
  created_at:"2026-11-13T09:00:00Z",assigned_user_id:"master1",
  updated_at:"2026-11-13T09:00:00.123456+00:00"
 };
-function setup({orders=[],operations=[],getBookingGapMinutes,onRequest=async(path,method,data)=>
+function setup({orders=[],operations=[],getBookingGapMinutes,role="owner",actor="owner1",onRequest=async(path,method,data)=>
   [{id:method==="PATCH"?"111":data.id,created_by:"owner1"}]}={}){
  const calls=[];let reloads=0;
  const keys=new Map();
  const model=createOrdersModel({
    statuses:STATUSES,
-   getCurrentUserId:()=>"owner1",
+   getCurrentUserId:()=>actor,getCurrentRole:()=>role,
    getOrders:()=>orders,
    getFinanceOperations:()=>operations,
    getBookingGapMinutes,
@@ -220,4 +220,98 @@ test("index references module before inline application and keeps adapters",()=>
    assert.ok(html.includes("orderModel."+method+"("),method);
  const inline=html.split("<script>\n").at(-1).split("</script>")[0];
  assert.doesNotThrow(()=>new Function(inline));
+});
+
+test("one read policy guards all views, including unassigned and missing identity",()=>{
+ const rows=[{id:"a",assignedUserId:"a"},{id:"b",assignedUserId:"b"},{id:"none"}];
+ for(const role of ["owner","manager"])assert.deepEqual(orderPolicy.visibleOrders(rows,role,"actor"),rows);
+ assert.deepEqual(orderPolicy.visibleOrders(rows,"master","a").map(o=>o.id),["a"]);
+ assert.deepEqual(orderPolicy.visibleOrders(rows,"master",null),[]);
+ assert.deepEqual(orderPolicy.visibleOrders(rows,null,"a"),[]);
+ assert.equal(orderPolicy.canReadOrder(rows[1],"master","a"),false);
+});
+test("shared order view respects assignment and preserves configured calendar grouping",()=>{
+ const rows=[
+  {id:"open",assignedUserId:"a",date:"2026-12-04",time:"11:00",status:"Записан"},
+  {id:"done",assignedUserId:"a",date:"2026-12-04",time:"09:00",status:"Выполнен"},
+  {id:"cancel",assignedUserId:"a",date:"2026-12-04",time:"10:00",status:"Отменён"},
+  {id:"foreign",assignedUserId:"b",date:"2026-12-04",time:"12:00",status:"В работе"}
+ ];
+ const options={tab:"calendar",date:"2026-12-04",unified:true,now:{date:"2026-12-04",minutes:600}};
+ const ids=rows=>rows.map(o=>o.id);
+ const owner=orderPolicy.selectOrderView(rows,{...options,role:"owner"});
+ const manager=orderPolicy.selectOrderView(rows,{...options,role:"manager"});
+ assert.deepEqual(manager,owner);
+ assert.deepEqual(ids(owner.shown),["done","open","foreign"]);
+ const master=orderPolicy.selectOrderView(rows,{...options,role:"master",userId:"a"});
+ assert.deepEqual(ids(master.shown),["open"]);
+ assert.deepEqual(ids(master.completedForDay),["done"]);
+ assert.deepEqual(ids(master.cancelledForDay),["cancel"]);
+ assert.deepEqual(ids(orderPolicy.selectOrderView(rows,{...options,role:"master",userId:"a",tab:"history"}).shown),["done"]);
+ let clocks=[];
+ const all=orderPolicy.selectOrderView(rows,{...options,role:"master",userId:"a",tab:"all",
+   compareUpcoming:(a,b,date,minutes)=>{clocks.push([date,minutes]);return a.id.localeCompare(b.id);}});
+ assert.deepEqual(ids(all.shown),["cancel","done","open"]);
+ assert.ok(clocks.length>0&&clocks.every(([date,minutes])=>date==="2026-12-04"&&minutes===600));
+ assert.equal(rows[0].id,"open","query never changes the source snapshot");
+});
+test("shared status entry preserves existing owner/manager versioned writes and master RPC",async()=>{
+ for(const role of ["owner","manager"]){
+  const f=setup({role});
+  const order=f.model.readOrder(base);
+  const result=await f.model.changeOrderStatus(order,"В работе");
+  assert.equal(result.orderId,"111");
+  assert.equal(f.calls[0][1],"PATCH");
+  assert.match(f.calls[0][0],/updated_at=eq\./);
+  assert.deepEqual(f.calls[0][2],{status:"В работе"});
+  assert.equal(f.reloads(),1);
+ }
+ const f=setup({role:"master",actor:"master1",onRequest:async()=>({ok:true})});
+ const order=f.model.readOrder(base);
+ await f.model.changeOrderStatus(order,"В работе");
+ await f.model.changeOrderStatus({...order,status:"В работе"},"Выполнен");
+ assert.deepEqual(f.calls,[
+  ["rpc/rabota_master_action","POST",{p_order_id:"111",p_action:"accept"}],
+  ["rpc/rabota_master_action","POST",{p_order_id:"111",p_action:"complete"}]
+ ]);
+ assert.equal(f.reloads(),2);
+});
+test("shared status entry rejects foreign orders, forbidden master transitions and paid orders",async()=>{
+ const f=setup({role:"master",actor:"master1"});
+ const order=f.model.readOrder(base);
+ await assert.rejects(f.model.changeOrderStatus({...order,assignedUserId:"other"},"В работе"),/Нет доступа/);
+ await assert.rejects(f.model.changeOrderStatus(order,"Отменён"),/Недопустимый переход/);
+ await assert.rejects(f.model.changeOrderStatus(order,"Выполнен"),/Недопустимый переход/);
+ await assert.rejects(f.model.changeOrderStatus({...order,paid:true},"В работе"),/защищена/);
+ assert.equal(f.calls.length,0);
+});
+
+test("booking picker and saving share conflict, unknown time and configured gap facts",()=>{
+ const date="2026-12-04",master="Рауль";
+ const rows=[
+  {id:"near",date,master,time:"10:00",status:"Записан"},
+  {id:"exact",date,master,time:"13:00",status:"Записан"},
+  {id:"unknown",date,master,time:"25:99",status:"В работе"},
+  {id:"cancel",date,master,time:"18:00",status:"Отменён"},
+  {id:"foreign",date,master:"Другой",time:"18:00",status:"Записан"}
+ ];
+ const check=(time,options={})=>orderPolicy.inspectBooking(rows,{date,time,master,gap:200,...options});
+ assert.equal(check("13:00").state,"busy","exact collision outranks unknown and nearby");
+ assert.equal(check("13:00",{excludeId:"exact"}).state,"unknown");
+ assert.equal(check("18:00",{excludeId:"unknown"}).state,"available");
+ assert.equal(check("13:00",{excludeId:"exact",gap:180}).tight.length,0);
+ assert.equal(check("13:00",{excludeId:"exact",gap:181}).tight[0].id,"near");
+ assert.equal(check("99:99").state,"unknown");
+ const {model}=setup({orders:rows});
+ assert.equal(model.hasConflict(date,"13:00",master),check("13:00").conflict);
+ assert.deepEqual(model.findTightBookings(date,"13:00",master),check("13:00").tight);
+});
+test("all views, status commands and slot suggestions share the model, not role-specific copies",()=>{
+ const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ const availability=fs.readFileSync(path.join(__dirname,"..","order-availability.js"),"utf8");
+ assert.match(html,/const incoming=window\.__rdOrderPolicy\.visibleOrders\(items\.map\(readOrder\),currentRole,currentUser\?\.id\)/);
+ assert.match(html,/card\.append\(bindPaymentAction\(btn,order\)\)/);
+ assert.match(html,/payWrap\.append\(bindPaymentAction\(payment,order\)\)/);
+ assert.match(availability,/return inspectBooking\(bookings,/);
+ assert.doesNotMatch(availability,/const mins=value=>/);
 });

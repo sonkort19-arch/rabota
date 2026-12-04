@@ -88,17 +88,17 @@ body.rd #ordersArea>.tabs{margin-top:18px}
 body.rd #calendarPanel{margin-top:10px}
 body.rd #calendarPanel .week{gap:8px}
 body.rd #calendarPanel .day{min-height:69px}
-body.rd .panel,body.rd .order-card,body.rd .finance-hero,body.rd .finance-entry,body.rd .finance-activity,body.rd .team-item,body.rd .master-schedule-card{background:#171e2a;border-color:#2e394b;color:#e8edf6;box-shadow:none}
+body.rd .panel,body.rd .order-card,body.rd .finance-hero,body.rd .finance-entry,body.rd .finance-activity,body.rd .team-item{background:#171e2a;border-color:#2e394b;color:#e8edf6;box-shadow:none}
 body.rd .panel{border-radius:18px}
 body.rd .panel .day{background:#1d293b;border-color:#33425b;color:#dce7f9}
 body.rd .panel .day.active{background:#415ad7;color:white}
 body.rd .panel .day.active .weekday{color:#e6ebff}
 body.rd .panel .day.has-orders:not(.active){background:#263652;border-color:#45679c}
-body.rd .panel .weekday,body.rd .muted,body.rd .count,body.rd .control-label,body.rd .finance-hero-label,body.rd .finance-hero-sub,body.rd .finance-tip,body.rd .finance-line-label,body.rd .finance-activity-sub,body.rd .master-schedule-address,body.rd .team-empty,body.rd .info{color:#9eafc7}
-body.rd .panel h2,body.rd .finance-title,body.rd .client,body.rd .finance-hero-value,body.rd .master-day-heading h3,body.rd .master-schedule-name{color:#f1f5fc}
+body.rd .panel .weekday,body.rd .muted,body.rd .count,body.rd .control-label,body.rd .finance-hero-label,body.rd .finance-hero-sub,body.rd .finance-tip,body.rd .finance-line-label,body.rd .finance-activity-sub,body.rd .team-empty,body.rd .info{color:#9eafc7}
+body.rd .panel h2,body.rd .finance-title,body.rd .client,body.rd .finance-hero-value{color:#f1f5fc}
 body.rd .order-card{padding:19px;border-radius:15px}
 body.rd .date-pill{background:#213959;color:#93bcff}
-body.rd .secondary,body.rd .action,body.rd .compact-select,body.rd .calendar-date,body.rd .payment,body.rd .close,body.rd .master-schedule-toggle{background:#222d40;border-color:#3b4860;color:#dee6f4}
+body.rd .secondary,body.rd .action,body.rd .compact-select,body.rd .calendar-date,body.rd .payment,body.rd .close{background:#222d40;border-color:#3b4860;color:#dee6f4}
 body.rd .primary{background:#6955eb;color:#fff}
 body.rd .primary:hover{filter:brightness(1.12)}
 body.rd .s-new{background:#344967;color:#c3d6fb}
@@ -120,10 +120,10 @@ body.rd .finance-hero-primary{background:#202b47;border-color:#475a86}
 body.rd .finance-line{border-color:#303a4d}
 body.rd .finance-activity-top{color:#e6eefa}
 body.rd .master-mode .master-cost,body.rd .push-panel{background:#202d43;border-color:#384a64;color:#eaf0ff}
-body.rd .master-schedule-toggle:active,body.rd .master-schedule-card.is-expanded .master-schedule-toggle{background:#24344b}
-body.rd .master-schedule-card.is-expanded .master-schedule-toggle{border-color:#36455b}
-body.rd .master-schedule-details>.order-card{background:transparent}
-body.rd .master-schedule-time,body.rd .master-schedule-price{color:#8fbaff}
+
+
+
+
 body.rd .sync-note{color:#879cb6;margin:0 0 17px}
 body.rd .sync-note.sync-error{color:#f4a2a2}
 body.rd .login-card{background:#192232;border:1px solid #34425a;color:#eef2f9}

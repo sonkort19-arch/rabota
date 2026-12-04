@@ -5,7 +5,7 @@
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
-const {orderCustomerTotal,travelAmount,travelOutcomeLabel,payableAmount,payableOrderTotal}=require("../order-model.js");
+const {orderCustomerTotal,travelAmount,travelOutcomeLabel,payableAmount,payableOrderTotal,orderPolicy}=require("../order-model.js");
 const script=fs.readFileSync(path.join(__dirname,"../orders-list.js"),"utf8");
 class Element {
  constructor(tag="div"){
@@ -62,8 +62,9 @@ function fixture(role){
  const window={__rdCurrentPage:"orders",__rdDecorateOrder:()=>legacy++,__rdRefresh:()=>refreshed++,
   __rdOrderCustomerTotal:orderCustomerTotal,__rdTravelAmount:travelAmount,__rdTravelOutcomeLabel:travelOutcomeLabel,
   __rdPayableOrderAmount:payableAmount,__rdPayableOrderTotal:payableOrderTotal,
-  __rdOrderNotes:{display:()=>""}};
- vm.runInNewContext(script,{document,window,currentRole:role,Intl,Date,Number,String,Array,Event});
+  __rdOrderNotes:{display:()=>""},__rdOrderPolicy:orderPolicy};
+ const assigned=[];
+ vm.runInNewContext(script,{document,window,currentRole:role,currentUser:{id:"master-user"},getOrders:()=>assigned,phoneForDisplay:phone=>phone||"",Intl,Date,Number,String,Array,Event});
  const card=el("article","order-card"),actions=el("div","actions");
  const edit=el("button","action edit","Изменить"),payment=el("button","payment","Оплатить");
  edit.addEventListener("click",()=>edits++);payment.addEventListener("click",()=>pays++);
@@ -72,6 +73,8 @@ function fixture(role){
  card.append(el("div","card-top"),el("div","info","Адрес: тестовый"),actions,controls);
  const order={id:"synthetic-id",name:"Тестовая запись",address:"Тестовый адрес",
   date:"2026-11-02",time:"11:00",master:"Рауль",price:12345,status:"Записан",paid:false};
+ order.assignedUserId="master-user";assigned.push(order);
+ if(role==="master"){actions.replaceChildren();controls.remove();}
  window.__rdDecorateOrder(card,order);root.append(card);
  window.__rdRefresh();window.__rdRefresh();
  return {root,body,card,edit,payment,window,get legacy(){return legacy},
@@ -101,9 +104,15 @@ for(const role of ["owner","manager"]){
   close.click();assert.equal(f.body.querySelector(".rd-order-overlay"),null);
  });
 }
-test("master view is kept unchanged by compact list wrapper",()=>{
+test("master uses the same compact row and cannot open an unassigned order",()=>{
  const f=fixture("master");
- assert.equal(f.legacy,1);
+ assert.equal(f.legacy,0);
  assert.equal(f.root.querySelectorAll(".rd-list-columns").length,0);
- assert.equal(f.card.classList.contains("rd-list-row"),false);
+ assert.equal(f.card.classList.contains("rd-list-row"),true);
+ assert.equal(f.window.__rdOpenOrderDetail("foreign-id"),false);
+ assert.equal(f.window.__rdOpenOrderDetail("synthetic-id"),true);
+ assert.ok(f.body.querySelector(".rd-order-dialog"));
+ assert.equal(f.body.querySelector(".action.edit"),null);
+ f.body.querySelector(".rd-order-close").click();
+ assert.equal(f.body.querySelector(".rd-order-overlay"),null);
 });

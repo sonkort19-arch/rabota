@@ -43,7 +43,7 @@ body.rd .rd-empty,body.rd .rd-view-area .rd-note{color:#6b6e75}
 body.rd .rd-stat,body.rd .rd-panel,body.rd .rd-client,
 body.rd .rd-calendar-day,body.rd .panel,body.rd .order-card,
 body.rd .finance-hero,body.rd .finance-entry,
-body.rd .finance-activity,body.rd .team-item,body.rd .master-schedule-card{
+body.rd .finance-activity,body.rd .team-item{
  background:#fff;color:#202123;border:1px solid #e8e8ea;
  box-shadow:0 1px 3px rgba(25,25,25,.025);
 }
@@ -89,19 +89,15 @@ body.rd .panel .weekday,body.rd .muted,body.rd .count,
 body.rd .control-label,body.rd .finance-hero-label,
 body.rd .finance-hero-sub,body.rd .finance-tip,
 body.rd .finance-line-label,body.rd .finance-activity-sub,
-body.rd .master-schedule-address,
 body.rd .team-empty,body.rd .info{color:#676b73}
 body.rd .panel h2,body.rd .finance-title,body.rd .client,
-body.rd .finance-hero-value,body.rd .master-day-heading h3,
-body.rd .master-schedule-name{color:#222}
+body.rd .finance-hero-value{color:#222}
 body.rd .date-pill{background:#f1f4f8;color:#4b5b72}
 body.rd .secondary,body.rd .action,body.rd .compact-select,
-body.rd .calendar-date,body.rd .payment,body.rd .close,
-body.rd .master-schedule-toggle{
+body.rd .calendar-date,body.rd .payment,body.rd .close{
  background:#fff;border-color:#dedee1;color:#32353a;
 }
-body.rd .secondary:hover,body.rd .action:hover,body.rd .close:hover,
-body.rd .master-schedule-toggle:hover{background:#f5f5f5}
+body.rd .secondary:hover,body.rd .action:hover,body.rd .close:hover{background:#f5f5f5}
 body.rd .payment:not(.paid){color:#a34f22}
 body.rd .payment.paid{background:#ecf8ee;color:#20713b;border-color:#cde9d3}
 body.rd .action.wa{background:#eaf7ee;color:#166537;border-color:#cde7d5}
@@ -126,11 +122,10 @@ body.rd .push-panel{
  background:#f7f9fc;border-color:#dfe6f0;color:#273955;
 }
 body.rd .master-mode .master-cost .cost-label{color:#66758a}
-body.rd .master-schedule-toggle:active,
-body.rd .master-schedule-card.is-expanded .master-schedule-toggle{background:#f7f8fa}
-body.rd .master-schedule-card.is-expanded .master-schedule-toggle{border-color:#e6e8eb}
-body.rd .master-schedule-details>.order-card{background:transparent;box-shadow:none;border:0}
-body.rd .master-schedule-time,body.rd .master-schedule-price{color:#315c9b}
+
+
+
+
 body.rd .sync-note{color:#70757d}
 body.rd .sync-note.sync-error,body.rd .auth-message,body.rd .error{color:#b42318}
 body.rd .login-card{background:#fff;border:1px solid #e7e7e7;color:#242424;box-shadow:0 10px 34px #0000000b}

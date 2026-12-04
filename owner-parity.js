@@ -4,7 +4,6 @@
 (()=>{
   const $=id=>document.getElementById(id);
   const owner=()=>!!$("appScreen")?.matches(".rd-owner,.rd-manager");
-  const dayFormatter=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",timeZone:"UTC"});
   const statuses=[
     ["","Все",'M4 7h16M4 12h16M4 17h16'],
     ["Записан","Записаны",'M7 3v4M17 3v4M3 10h18M8 15l2 2 4-4'],
@@ -74,13 +73,6 @@
       button.setAttribute("aria-pressed",String(active));
     }
   }
-  function formatDay(value,today){
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return "Без даты";
-    const d=new Date(value+"T12:00:00Z");
-    if(!Number.isFinite(+d))return "Без даты";
-    const day=dayFormatter.format(d);
-    return value===today?"Сегодня · "+day:day.charAt(0).toLocaleUpperCase("ru-RU")+day.slice(1);
-  }
   function groupVisible(){
     const root=$("orders");
     if(!root||window.__rdCurrentPage!=="orders")return;
@@ -99,10 +91,7 @@
       const key=row.dataset.date||"";
       if(seen.has(key))continue;
       seen.add(key);
-      const group=make("div","owner-day-heading");
-      const label=make("strong","owner-day-label",formatDay(key,today));
-      const count=make("small","owner-day-count",masterOrderCount(counts.get(key)));
-      group.append(label,count);
+      const group=window.__rdMakeOrderDayHeading(make,key,today,masterOrderCount(counts.get(key)));
       root.insertBefore(group,row);
     }
   }
@@ -115,7 +104,6 @@
   if(typeof decorate==="function"){
     window.__rdDecorateOrder=(card,order)=>{
       decorate(card,order);
-      if(!owner())return;
       const toggle=card?.querySelector(".rd-list-toggle");
       if(!toggle)return;
       const fields=[];

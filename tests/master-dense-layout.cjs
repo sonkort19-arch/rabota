@@ -17,40 +17,21 @@ assert.deepEqual(links.slice(i,i+2),["master-dense.css","master-dense-enhancemen
 const styles=[inline,...links.map(file=>fs.readFileSync(path.join(root,file),"utf8"))].join("\n");
 const sharedHeader=html.match(/<header\b[^>]*\bid="rdScreenHeader"[^>]*>[\s\S]*?<\/header>/)?.[0];
 assert.ok(sharedHeader,"shared header markup");
+const sharedCalendar=html.match(/<section class="panel master-calendar-compact" id="calendarPanel">[\s\S]*?<\/section>/)?.[0];
+assert.ok(sharedCalendar,"shared calendar markup");
+const days=Array.from({length:7},(_,i)=>'<button class="day'+(i===3?' active':i===4?' has-orders':'')+'" type="button"><span class="weekday">'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][i]+'</span><strong>'+(i+9)+'</strong></button>').join("");
 const fixture=[
 sharedHeader,
-'<main id="appScreen" class="rd-master master-mode" aria-label="CRM «Работа»">',
+'<main id="appScreen" class="rd-master master-mode rd-unified-orders rd-view-orders" aria-label="CRM «Работа»">',
 '<div class="sync-note" id="syncStatus" hidden></div><div id="ordersArea">',
-'<section id="mwMasterFilterbar" class="mw-master-filterbar"><input class="mw-filter-search" placeholder="Поиск по заказам"><div class="mw-status-filters">',
-...["Все","Записаны","В работе","Выполнены","Отменены"].map(label=>'<button type="button" class="mw-filter-chip" aria-label="Фильтр: '+label+'"><span class="mw-filter-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="9"></circle></svg></span></button>'),
-'</div></section>',
-'<nav class="tabs"><button class="tab">По дням</button><button class="tab active">Расписание</button><button class="tab">История</button></nav>',
-'<section class="panel" id="calendarPanel"><div class="panel-top"><h2>Календарь</h2><div class="nav"><button class="secondary" id="prevWeek">‹</button><button class="secondary" id="goToday">Сегодня</button><button class="secondary" id="nextWeek">›</button></div></div>',
-'<input class="calendar-date" id="calendarDate" type="date" value="2026-11-12"><div class="week" id="weekDays">',
-...Array.from({length:7},(_,i)=>'<button class="day'+(i===3?' active':i===4?' has-orders':'')+'" type="button"><span class="weekday">'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][i]+'</span><strong>'+(i+9)+'</strong></button>'),'</div></section>',
-'<section class="master-today-summary"><div class="master-today-top"><strong class="master-today-title">Сегодня · 12 нояб.</strong><span class="master-today-count">1 заказ</span></div>',
+'<section id="owTools" aria-label="Управление заказами"><div class="ow-toolbar"><div id="owViewSwitch"><button data-ow-mode="calendar" aria-selected="true">По дням</button><button data-ow-mode="all" aria-selected="false">Все заказы</button></div><button id="owSearchToggle" class="ow-icon-button" aria-label="Найти заказ">⌕</button><div id="owSearch" hidden><input id="owSearchInput" type="search" placeholder="Имя, телефон, адрес, №"><button id="owSearchClose" class="ow-icon-button" aria-label="Закрыть поиск">×</button></div><button id="owFilterToggle" class="ow-icon-button" aria-label="Фильтры заказов">≡</button></div><div id="owStatuses" class="ow-statuses" hidden><button>В работе</button><button>Выполненные</button><button>Отменённые</button></div></section>',
+sharedCalendar.replace('<div class="week" id="weekDays"></div>','<div class="week" id="weekDays">'+days+'</div>').replace('>Выбрать дату</span>','>ноябрь 2026 г.</span>').replace('>Календарь</span>','>Сегодня</span>'),
+'<section id="masterTodaySummary" class="master-today-summary">',
 '<button class="master-next-jump"><span class="master-next-caption">Ближайший выезд</span><strong class="master-next-value">Сегодня · 18:00 · Давид</strong></button></section>',
 '<div class="list-head"><h2 id="listTitle">Моё расписание</h2><span class="count" id="orderCount">9 шт.</span></div><div id="orders">',
-'<div class="master-day-heading"><h3>Сегодня · 12 нояб.</h3><span class="muted">1 заказ</span></div>',
-'<article class="master-schedule-card is-next"><button class="master-schedule-toggle">',
-'<span class="master-schedule-main"><span class="master-schedule-avatar">Д</span><span class="master-schedule-identity">',
-'<strong class="master-schedule-name">Давид</strong><span class="master-schedule-address">Сунжа набережная 26 квартира 55</span></span></span>',
-'<span class="master-schedule-time">18:00</span><span class="master-schedule-chevron">›</span>',
-'<span class="master-schedule-work">Радиаторы: 9 · Тёплый пол: 3 конт.</span>',
-'<span class="master-schedule-meta"><span class="status-badge s-booked">Записан</span></span>',
-'<strong class="master-schedule-price">21 000 ₽</strong></button></article>',
-'<div class="master-day-heading"><h3>Пятница, 13 ноября</h3><span class="muted">2 заказа</span></div>',
-'<article class="master-schedule-card"><button class="master-schedule-toggle">',
-'<span class="master-schedule-main"><span class="master-schedule-avatar">О</span><span class="master-schedule-identity">',
-'<strong class="master-schedule-name">Очень длинное имя клиента с фамилией</strong>',
-'<span class="master-schedule-address">Очень длинный адрес с названием улицы и номером дома, занимает несколько строк</span></span></span>',
-'<span class="master-schedule-time">10:00</span><span class="master-schedule-chevron">›</span>',
-'<span class="master-schedule-work">Радиаторы: 5</span>',
-'<span class="master-schedule-meta"><span class="status-badge s-booked">Записан</span></span>',
-'<strong class="master-schedule-price">11 000 ₽</strong></button></article>',
 '</div></div></main>',
 '<button class="primary new-order" id="newOrderBtn"><span class="plus">+</span>Новый заказ</button>',
-'<nav id="mwMasterNav" class="mw-bottom-nav"><button class="mw-nav-btn is-active"><span class="mw-icon">▣</span>Заказы</button><button class="mw-nav-btn">Платежи</button><button class="mw-nav-btn">Отчёты</button><button class="mw-nav-btn">Настройки</button></nav>'
+'<nav id="mwMasterNav" class="rd-mobilebar"><button class="rd-nav-btn is-active"><span class="rd-icon">▣</span>Заказы</button><button class="rd-nav-btn">Платежи</button><button class="rd-nav-btn">Отчёты</button><button class="rd-nav-btn">Настройки</button></nav>'
 ].join("");
 (async()=>{
 const browserName=process.env.TEST_BROWSER||"webkit";
@@ -73,12 +54,12 @@ try{
   const result=await page.evaluate(()=>{
    const dim=sel=>{const node=document.querySelector(sel),r=node.getBoundingClientRect();return {height:r.height,size:parseFloat(getComputedStyle(node).fontSize)}};
    const workspace=document.getElementById("appScreen");
-   return {scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth,
+   const controls=[...document.querySelectorAll("#owViewSwitch button,#owSearchToggle,#owFilterToggle")].map(e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height,left:r.left,right:r.right};});
+   return {controls,scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth,
     workspaceOverflow:workspace.scrollWidth-workspace.clientWidth,
     newOrder:dim("#newOrderBtn"),profile:dim("#rdProfileTrigger"),bell:dim("#pushBellBtn"),
-    tab:dim(".mw-bottom-nav .mw-nav-btn"),next:dim(".master-next-jump"),
-    time:dim(".master-schedule-time"),name:dim(".master-schedule-name"),
-    summary:dim(".master-today-summary"),card:dim(".master-schedule-toggle"),avatar:dim(".master-schedule-avatar"),
+    tab:dim(".rd-mobilebar .rd-nav-btn"),next:dim(".master-next-jump"),
+    summary:dim(".master-today-summary"),
     calendar:dim("#calendarPanel"),calendarDate:dim("#calendarDate"),
     calendarHeader:dim("#calendarPanel .panel-top"),calendarNav:dim("#calendarPanel .nav"),
     calendarWeek:dim("#weekDays"),
@@ -91,53 +72,40 @@ try{
     })(),
     calendarDay:dim("#weekDays .day"),calendarToday:dim("#goToday"),
     calendarPrevious:dim("#prevWeek"),calendarNext:dim("#nextWeek"),
-    filterLayout:(()=>{
-      const parent=document.querySelector(".mw-status-filters");
-      const buttons=[...parent.querySelectorAll(".mw-filter-chip")];
-      const r=parent.getBoundingClientRect();
-      const boxes=buttons.map(button=>button.getBoundingClientRect());
-      return {parentWidth:r.width,buttonWidths:boxes.map(b=>b.width),
-        firstLeft:boxes[0].left,lastRight:boxes.at(-1).right,right:r.right,left:r.left,
-        gap:parseFloat(getComputedStyle(parent).gap),overflow:parent.scrollWidth>parent.clientWidth};
-    })()};
+    filterLayout:dim("#owTools")};
   });
   assert.ok(result.scroll<=result.width+1,"horizontal document overflow at "+width+" "+JSON.stringify(result));
   assert.ok(result.workspaceOverflow<=1,"horizontal workspace overflow at "+width+" "+JSON.stringify(result));
-  const filters=result.filterLayout;
-  assert.equal(filters.buttonWidths.length,5,"all status filters render at "+width);
-  assert.ok(filters.buttonWidths.every(w=>Math.abs(w-filters.buttonWidths[0])<1),
-    "filter buttons have equal width at "+width+": "+JSON.stringify(filters));
-  assert.ok(Math.abs(filters.firstLeft-filters.left)<1.5&&Math.abs(filters.lastRight-filters.right)<1.5,
-    "filter row fills available width at "+width+": "+JSON.stringify(filters));
-  assert.equal(filters.overflow,false,"filter bar does not scroll sideways at "+width);
-  assert.ok(filters.buttonWidths[0]>=40,"status filter remains tappable at "+width);
+  assert.equal(result.controls.length,4,"both modes, search and filter are visible at "+width);
+  assert.ok(result.controls.every(r=>r.height>=43.5&&r.width>=43.5&&r.left>=0&&r.right<=width+1),"shared controls fit and are tappable at "+width+": "+JSON.stringify(result.controls));
   for(const key of ["newOrder","profile","bell","tab","next"])
    assert.ok(result[key].height>=43.5,key+" tap target at "+width+" height "+result[key].height);
-  assert.ok(result.time.size<=19.1,"time font "+width);
-  assert.ok(result.name.size<=15.1,"client font "+width);
   assert.ok(result.summary.height<=120,"today block height "+width+" "+result.summary.height);
-  assert.ok(result.card.height<=88,"compact card at "+width+": "+result.card.height);
-  assert.ok(result.card.height>=62,"compact card remains tappable at "+width);
-  assert.ok(result.avatar.height>=26.5&&result.avatar.height<=29.5,"compact avatar geometry at "+width);
   assert.ok(result.calendar.height<=205,"calendar must be compact at "+width+": "+result.calendar.height);
-  assert.ok(result.calendar.height>=146,"calendar remains usable at "+width);
-  assert.ok(result.calendarWeek.height<=55,"week row must remain one row at "+width+": "+result.calendarWeek.height);
-  for(const key of ["calendarDate","calendarDay","calendarToday","calendarPrevious","calendarNext"])
-    assert.ok(result[key].height>=43.5,key+" usable touch target at "+width+": "+result[key].height);
+  assert.ok(result.calendar.height>=110,"shared calendar remains usable at "+width);
+  assert.ok(result.calendarWeek.height>=60&&result.calendarWeek.height<=62,"shared calendar week remains one 61px row at "+width+": "+result.calendarWeek.height);
+  for(const key of ["calendarDate","calendarToday","calendarPrevious","calendarNext"])
+    assert.ok(result[key].height>=35.5,key+" existing shared calendar control at "+width+": "+result[key].height);
+  assert.ok(result.calendarDay.height>=60,"day tile remains tappable");
+  await page.evaluate(()=>{
+    document.getElementById("owSearchToggle").hidden=true;
+    document.getElementById("owViewSwitch").hidden=true;
+    document.getElementById("owSearch").hidden=false;
+  });
 
   const shell=await page.evaluate(()=>{
     const r=selector=>document.querySelector(selector).getBoundingClientRect();
     const header=document.getElementById("rdScreenHeader"),menu=document.getElementById("rdProfileMenu");
     const app=document.getElementById("appScreen");
     const trigger=r("#rdProfileTrigger"),bell=r("#pushBellBtn"),title=r("#appTitle");
-    const search=r(".mw-filter-search"),chips=r(".mw-status-filters");
+    const search=r("#owSearchInput"),filter=r("#owFilterToggle");
     const initiallyClosed=menu.getClientRects().length===0;
     const hits=(selector,box)=>document.querySelector(selector).contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
     const profileHit=hits("#rdProfileTrigger",trigger),bellHit=hits("#pushBellBtn",bell);
-    const searchHit=document.elementFromPoint(search.right-3,search.top+search.height/2)?.matches(".mw-filter-search");
+    const searchHit=document.elementFromPoint(search.right-3,search.top+search.height/2)?.matches("#owSearchInput");
     menu.hidden=false;
     const logout=r("#logoutBtn"),panel=r("#rdProfileMenu");
-    const searchAfterMenu=r(".mw-filter-search").top;
+    const searchAfterMenu=r("#owSearchInput").top;
     menu.hidden=true;
     document.querySelector("#pushPopover").hidden=false;
     const notices=r("#pushPopover");
@@ -153,7 +121,7 @@ try{
       workspaceScroll:getComputedStyle(app).overflowY,workspaceTop,menuTop:panel.top,menuBottom:panel.bottom,dockTop:r("#mwMasterNav").top,
       insetHeight:insetHeader.height,insetTop:insetHeader.top,insetContentTop:insetWorkspace.top,insetBellTop:insetBell.top,
       searchTop:search.top,searchAfterMenu,
-      searchBottom:search.bottom,statusTop:chips.top,
+      searchBottom:search.bottom,searchRight:search.right,filterLeft:filter.left,filterRight:filter.right,
       menuLeft:panel.left,menuRight:panel.right,noticeTop:notices.top,noticeBottom:notices.bottom,noticeLeft:notices.left,noticeRight:notices.right,
       bell:bell.height,logout:logout.height,viewportWidth:document.documentElement.clientWidth};
   });
@@ -167,7 +135,7 @@ try{
     "safe top is added once and all controls clear it at "+detail);
   assert.ok(shell.menuTop>=shell.headerBottom-1&&shell.menuBottom<=shell.dockTop+1,"profile menu fits between header and dock at "+detail);
   assert.ok(shell.searchTop-shell.workspaceTop<=16&&shell.searchAfterMenu===shell.searchTop,"local search starts without a top band at "+detail);
-  assert.ok(shell.statusTop>=shell.searchBottom-2&&shell.statusTop-shell.searchBottom<28,"status icons follow search at "+detail);
+  assert.ok(shell.searchRight<=shell.filterLeft+1&&shell.filterRight<=shell.viewportWidth+1,"shared search and filter fit on one row at "+detail);
   assert.ok(shell.menuLeft>=0&&shell.menuRight<=shell.viewportWidth+1,"profile stays within the viewport at "+detail);
   assert.ok(shell.noticeLeft>=0&&shell.noticeRight<=shell.viewportWidth+1&&shell.noticeTop>=shell.headerBottom-1&&shell.noticeBottom<=shell.dockTop+1,
     "notifications fit between header and dock at "+detail);

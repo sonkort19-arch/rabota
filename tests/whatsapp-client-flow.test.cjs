@@ -38,7 +38,9 @@ test("Master and manager completion paths use same gated draft",()=>{
   assert.match(payment,/if\(generation!==accessGeneration\)return false;\s*if\(complete\)openCompletedClientDraft\(order\)/);
   const cards=between("function makeCard(order) {","let formPaymentChoice=null;");
   assert.match(cards,/if\(action==="complete"\)openCompletedClientDraft\(order\)/);
-  assert.match(cards,/if\(state!=="Выполнен" && next\.status==="Выполнен"\)/);
+  assert.match(cards,/if\(state!=="Выполнен" && status==="Выполнен"\)/);
+  assert.match(cards,/await changeOrderStatus\(order,status,\{travelTaken\}\)/);
+  assert.match(cards,/await changeOrderStatus\(order,action==="accept"\?"В работе":"Выполнен"\)/);
 });
 test("Draft handoff does not use unofficial WhatsApp APIs or send automatically",()=>{
   assert.match(html,/window\.location\.assign\(url\)/);

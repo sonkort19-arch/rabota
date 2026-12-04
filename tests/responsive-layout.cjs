@@ -256,8 +256,8 @@ async function verifyWorkspaceScroll(page,label){
    await p.goto('https://crm.test/');await p.locator('#appScreen').waitFor({state:'visible'});
    await verifyProfile(p,role);
    if(role==='master'){
-    await p.locator('.master-schedule-toggle').first().click();results.push(await scan(p,profile+' master schedule'));
-    await p.locator('.master-order-sheet .mw-order-modal-close').click();
+    await p.locator('.rd-list-toggle').first().click();results.push(await scan(p,profile+' master schedule'));
+    await p.locator('.rd-order-dialog .rd-order-close').click();
     await p.locator('#mwMasterNav [data-mw-page="payments"]').click();
     await p.locator('#mwMasterPayments .mw-payment-breakdown').waitFor();
     results.push(await scan(p,profile+' master finance'));

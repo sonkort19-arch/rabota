@@ -37,12 +37,6 @@ body.rd {
   --rd-dock-border:#e6eaf3;
 }
 
-body.rd[data-rd-role="master"] {
-  --rd-content-max:690px;
-  --rd-sidebar-width:0px;
-  --rd-content-bottom:var(--rd-dock-height);
-}
-
 body.rd #rdScreenHeader {
   position:fixed;
   z-index:50;
@@ -144,14 +138,14 @@ body.rd #appScreen.rd-master.master-mode {
 
 body.rd #appScreen.rd-master.master-mode #ordersArea > .tabs {top:0}
 
-html.rd-app-open body.rd:has(dialog[open], > :is(#orderOverlay,.qs-backdrop,.rd-pay-overlay,.rd-order-overlay,.mw-modal-backdrop,.mw-order-modal-backdrop,.fp-backdrop):not([hidden])) #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
+html.rd-app-open body.rd:has(dialog[open], > :is(#orderOverlay,.qs-backdrop,.rd-pay-overlay,.rd-order-overlay,.mw-modal-backdrop,.fp-backdrop):not([hidden])) #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
   overflow-y:hidden;
 }
 
 body.rd:not([data-rd-role]) > #rdSideNav {display:none}
 body.rd:not([data-rd-role="master"]) > #mwMasterNav {display:none}
 body.rd :is(#rdSideNav,#rdMobileNav,#mwMasterNav,#rdNoModules,#masterPushPanel)[hidden],
-body.rd :is(#rdSideNav,#rdMobileNav,#rdMobileMoreSheet,#mwMasterNav) button[hidden] {display:none!important}
+body.rd :is(#rdSideNav,#rdMobileNav,:is(#rdMobileMoreSheet,#mwMasterMoreSheet),#mwMasterNav) button[hidden] {display:none!important}
 body.rd > :is(#mwMasterNav,#rdMobileNav) {
   position:fixed;
   inset:auto 0 var(--rd-viewport-bottom, 0px);
@@ -172,14 +166,11 @@ body.rd > :is(#mwMasterNav,#rdMobileNav) {
   scroll-snap-type:none;
 }
 
-body.rd > #mwMasterNav {
-  --rd-dock-columns:4;
-  max-width:var(--rd-content-max);
-}
+body.rd > #mwMasterNav {--rd-dock-columns:4;display:none}
 
 body.rd > #rdMobileNav {--rd-dock-columns:5;display:none}
 
-body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) {
+body.rd > :is(#mwMasterNav,#rdMobileNav) > .rd-nav-btn {
   display:flex;
   flex-direction:column;
   align-items:center;
@@ -205,13 +196,13 @@ body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) {
   touch-action:manipulation;
 }
 
-body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) > span:last-child {
+body.rd > :is(#mwMasterNav,#rdMobileNav) > .rd-nav-btn > span:last-child {
   max-width:100%;
   overflow:hidden;
   text-overflow:ellipsis;
 }
 
-body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) :is(.mw-icon,.rd-icon) {
+body.rd > :is(#mwMasterNav,#rdMobileNav) > .rd-nav-btn .rd-icon {
   display:grid;
   place-items:center;
   flex:none;
@@ -220,17 +211,17 @@ body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) :is(.mw-
   color:inherit;
 }
 
-body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn)[aria-current="page"] {
+body.rd > :is(#mwMasterNav,#rdMobileNav) > .rd-nav-btn[aria-current="page"] {
   background:#edf1ff;
   color:#3659c7;
 }
 
-body.rd #rdMobileNav .rd-mobile-more-trigger:not([aria-current="page"]) {
+body.rd :is(#rdMobileNav,#mwMasterNav) .rd-mobile-more-trigger:not([aria-current="page"]) {
   background:transparent;
   color:var(--rd-dock-ink);
 }
 
-body.rd #rdMobileNav .rd-mobile-more-trigger:not([aria-current="page"]) .rd-icon {color:inherit}
+body.rd :is(#rdMobileNav,#mwMasterNav) .rd-mobile-more-trigger:not([aria-current="page"]) .rd-icon {color:inherit}
 
 body.rd > :is(#newOrderBtn,#newExpenseBtn) {display:none}
 
@@ -263,7 +254,7 @@ html.rd-app-open:has(#exMain:not([hidden])) body.rd[data-rd-role="owner"] > #new
 
 body.rd > :is(#newOrderBtn,#newExpenseBtn) .plus {margin:0;font-size:23px;line-height:1}
 body.rd > :is(#newOrderBtn,#newExpenseBtn):active {translate:0 1px}
-body.rd > #orderOverlay:not(.master-quick) {z-index:110}
+body.rd > #orderOverlay {z-index:110}
 
 body.rd #rdScreenHeader :is(#pushBellBtn,#rdProfileTrigger,#rdScreenBack) {
   position:relative;
@@ -398,11 +389,11 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
 
   body.rd > #rdSideNav {display:none}
   body.rd:is([data-rd-role="owner"],[data-rd-role="manager"]) > #rdMobileNav {display:grid}
-  body.rd[data-rd-role="master"] > #mwMasterNav {max-width:none}
+  body.rd[data-rd-role="master"] > #mwMasterNav {display:grid}
   body.rd #appScreen {scrollbar-width:none}
   body.rd #appScreen::-webkit-scrollbar {display:none}
 
-  body.rd.rd-more-open > #rdMobileNav {z-index:102}
+  body.rd.rd-more-open > :is(#rdMobileNav,#mwMasterNav) {z-index:102}
   body.rd > #rdMobileMoreVeil:not([hidden]) {
     position:fixed;
     inset:0;
@@ -415,7 +406,7 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
     touch-action:none;
   }
 
-  body.rd > #rdMobileMoreSheet:not([hidden]) {
+  body.rd > :is(#rdMobileMoreSheet,#mwMasterMoreSheet):not([hidden]) {
     position:fixed;
     inset:auto max(9px, var(--rd-safe-right)) calc(var(--rd-bottom-edge) + 6px) max(9px, var(--rd-safe-left));
     z-index:103;
@@ -434,7 +425,7 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
     box-shadow:0 12px 36px #172a4a30;
   }
 
-  body.rd #rdMobileMoreSheet .rd-more-header {
+  body.rd :is(#rdMobileMoreSheet,#mwMasterMoreSheet) .rd-more-header {
     position:sticky;
     top:0;
     z-index:1;
@@ -448,8 +439,8 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
     background:var(--rd-paper);
   }
 
-  body.rd #rdMobileMoreSheet .rd-more-header h2 {margin:0;font-size:17px}
-  body.rd #rdMobileMoreSheet .rd-more-close {
+  body.rd :is(#rdMobileMoreSheet,#mwMasterMoreSheet) .rd-more-header h2 {margin:0;font-size:17px}
+  body.rd :is(#rdMobileMoreSheet,#mwMasterMoreSheet) .rd-more-close {
     display:grid;
     place-items:center;
     width:var(--rd-touch-target);
@@ -463,7 +454,7 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
     line-height:1;
   }
 
-  body.rd #rdMobileMoreSheet .rd-nav-btn {flex:none;min-height:47px}
+  body.rd :is(#rdMobileMoreSheet,#mwMasterMoreSheet) .rd-nav-btn {flex:none;min-height:47px}
 }
 /* Service diagnostics use the same flow as the other settings panels. */
 .rd-system-status {display:grid;gap:8px;margin:12px 0}

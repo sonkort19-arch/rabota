@@ -109,10 +109,10 @@ async function check(browser, browserName, width) {
     assert.equal(await rows.count(), 1);
     assert.match(await rows.innerText(), /№00052/);
     await rows.click();
-    const sheet = page.locator(".master-order-sheet");
+    const sheet = page.locator(".rd-order-dialog");
     await sheet.waitFor();
     assert.match(await sheet.innerText(), /Тестовый адрес 1/);
-    await sheet.locator(".mw-order-modal-close").click();
+    await sheet.locator(".rd-order-close").click();
     await filter.selectOption("unknown");
     assert.equal(await rows.count(), 1);
     assert.doesNotMatch(await rows.innerText(), /№|order-2/);

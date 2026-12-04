@@ -7,6 +7,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {createMasterUI}=require("../master-ui.js");
+const {sharedCardStub}=require("./fixtures/shared-order-card.cjs");
 const {test}=require("node:test");
 const root=path.resolve(__dirname,"..");
 const html=fs.readFileSync(path.join(root,"index.html"),"utf8");
@@ -55,7 +56,7 @@ function fixture(role="master",tab="calendar"){
   getOrders:()=>records,
   getCurrentRole:()=>role,getCurrentTab:()=>tab,
   doc:document,ordersNode:element("section"),STATUSES:["Записан","В работе","Выполнен","Отменён"],
-  openMasterOrderDialog:()=>{},DateImpl:fixedDate
+  makeOrderCard:sharedCardStub(make),openMasterOrderDialog:()=>{},DateImpl:fixedDate
  });
  return {...api,summary};
 }
@@ -100,9 +101,8 @@ test("master presentation and role-scoped finance remain wired",()=>{
  assert.match(html,/ownerSnapshot\(\)\{\s*if\(currentRole!=="owner"\)throw Error/);
  assert.match(html,/financeModel\.calculateRecordedCashFlow\(/);
  assert.match(html,/href="\/master-dashboard\.css\?v=[^"]+"/);
- assert.match(css,/#appScreen\.master-mode \.master-schedule-toggle/);
- assert.match(css,/grid-template-columns:70px minmax\(0,1fr\) 18px/);
- assert.match(css,/min-height:48px;font:inherit;cursor:pointer/);
+ assert.doesNotMatch(css,/\.master-schedule-/);
+ assert.match(html,/makeOrderCard:order=>makeCompactOwnerOrder\(order\)/);
  assert.match(css,/max-width:390px/);
 });
 
@@ -140,7 +140,7 @@ test("changed order data restores focus to the same master's order row",()=>{
  assert.ok(start>=0&&end>start,"order data refresh function exists");
  const source=main.slice(start,end);
  assert.match(source,/focusedMasterOrderId=activeToggle\?\.closest/);
- assert.match(source,/row=>row\.dataset\.orderId===focusedMasterOrderId/);
+ assert.match(source,/row=>row\.dataset\.rdOrderId===focusedMasterOrderId/);
  assert.match(source,/\.focus\(\{preventScroll:true\}\)/);
  const reload=main.slice(end,main.indexOf("    function getOrders()",end));
  assert.match(reload,/await loadOrderData\(background\)/);
@@ -165,25 +165,20 @@ test("compact next visit has an accessible click action",()=>{
   assert.match(f.summary.children[0].attrs["aria-label"],/Ближайший выезд:/);
   assert.equal(typeof f.summary.children[0].events.click,"function");
 });
-test("Raul status filters use five compact accessible icons without changing status values",()=>{
+test("All roles use the same search and status filter module",()=>{
  const script=fs.readFileSync(path.join(root,"money-workspace.js"),"utf8");
  const styles=fs.readFileSync(path.join(root,"money-workspace.css"),"utf8");
- assert.match(script,/\["all","Все"\],\["Записан","Записаны"\]/);
- assert.match(script,/\["В работе","В работе"\],\["Выполнен","Выполнены"\],\["Отменён","Отменены"\]/);
- for(const status of ["all","Записан","В работе","Выполнен","Отменён"])
-   assert.ok(script.includes(status+":" )||script.includes('"'+status+'"'+":"),status+" icon available");
- assert.match(script,/chip\.append\(statusIcon\(value\)\)/);
- assert.match(script,/chip\.setAttribute\("aria-label","Фильтр: "\+label\)/);
- assert.match(script,/chip\.dataset\.status=value;filters\.append\(chip\)/);
- assert.match(script,/chip\.classList\.toggle\("active",active\);chip\.setAttribute\("aria-pressed",String\(active\)\)/);
- assert.match(script,/const statusMatch=orderStatus==="all"\|\|element\.dataset\.status===orderStatus/);
- assert.match(styles,/\.mw-status-filters \.mw-filter-chip\{/);
- assert.match(styles,/height:48px;min-height:48px/);
- assert.match(styles,/\.mw-filter-chip:focus-visible/);
- assert.match(styles,/flex:1 1 0;width:0;min-width:0/);
- assert.match(styles,/@media\(max-width:360px\)/);
- assert.doesNotMatch(script,/chip\.append\(statusIcon\(value\),el\("span","mw-filter-caption",label\)\)/);
- assert.doesNotMatch(styles,/\.mw-status-filters \.mw-filter-caption/);
+ const shared=fs.readFileSync(path.join(root,"orders-workspace.js"),"utf8");
+ const sharedStyles=fs.readFileSync(path.join(root,"orders-workspace.css"),"utf8");
+ assert.doesNotMatch(script,/mwMasterFilterbar|filterRows\(|syncFilterChips|orderQuery|orderStatus/);
+ assert.doesNotMatch(styles,/mw-filter-chip|mw-status-filters|mw-master-filterbar/);
+ assert.match(shared,/input.id="owSearchInput"/);
+ assert.match(shared,/filterOrderRows\(/);
+ for(const status of ["Записан","В работе","Выполнен","Отменён","unpaid"])
+   assert.ok(shared.includes('"'+status+'"'),status+" remains available");
+ assert.match(shared,/shortcut.setAttribute\("aria-pressed"/);
+ assert.match(sharedStyles,/#owTools \.ow-icon-button/);
+ assert.match(sharedStyles,/\.ow-statuses button\[aria-pressed="true"\]/);
 });
 test("Master navigation identifies the current section and report back stays in context",()=>{
  const script=fs.readFileSync(path.join(root,"money-workspace.js"),"utf8");

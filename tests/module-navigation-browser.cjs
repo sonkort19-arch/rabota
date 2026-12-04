@@ -705,7 +705,7 @@ async function assertWorkScroll(page, layout) {
   }
   await filter.click({trial:true});
 
-  const row = page.locator("#orders :is(.rd-list-toggle, .master-schedule-toggle)").nth(3);
+  const row = page.locator("#orders .rd-list-toggle").nth(3);
   await row.waitFor();
   const displacement = await row.evaluate(button => {
     const scroller = document.getElementById("appScreen");
@@ -1312,8 +1312,11 @@ async function settingsHubLayout(browser) {
         const {page} = f;
         await page.goto(origin);
         await page.locator("#appScreen").waitFor();
-        if (role === "master") await page.locator('#mwMasterNav [data-mw-page="settings"]').click();
-        else if (desktop) await page.locator('#rdSideNav [data-page="settings"]').click();
+        if (desktop) {
+          assert.equal(await page.locator("#rdSideNav").isVisible(),true,"all desktop roles share owner sidebar");
+          assert.equal(await page.locator(role==="master"?"#mwMasterNav":"#rdMobileNav").isVisible(),false);
+          await page.locator('#rdSideNav [data-page="settings"]').click();
+        }else if (role === "master") await page.locator('#mwMasterNav [data-mw-page="settings"]').click();
         else await go(page,"settings");
         const settings = page.locator(role === "master"?"#mwMasterSettings":"#rdSettings");
         const entries = settings.locator("[data-settings-page]:visible");
