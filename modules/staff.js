@@ -116,7 +116,7 @@
         const row=make("label","staff-toggle");
         const input=make("input");input.type="checkbox";
         input.checked=defaultVisible?!record.hidden_modules?.includes(key):record.shown_modules.includes(key);
-        row.append(make("span","",label),input);target.append(row);
+        row.append(make("span","",key==="leads"?"Продажи":label),input);target.append(row);
         return {key,defaultVisible,input};
       });
       return ()=>({
@@ -280,8 +280,8 @@
       });
       const filters=make("div","staff-filters");
       const search=field(filters,"Поиск",{type:"search",maxLength:100});search.placeholder="Имя сотрудника";
-      const role=select(filters,"Должность",[["","Все должности"],...Object.entries(roles)]);
-      const status=select(filters,"Статус",[["","Все статусы"],...Object.entries(statuses)]);
+      const role=select(filters,"Должность",[["","Все должности"],["manager",roles.manager],["master",roles.master]]);
+      const status=select(filters,"Статус",[["","Все статусы"],...Object.entries(statuses).filter(([key])=>key!=="accepted")]);
       search.addEventListener("input",()=>{query=search.value.trim().toLocaleLowerCase("ru");renderTeam();});
       role.addEventListener("change",()=>{roleFilter=role.value;renderTeam();});
       status.addEventListener("change",()=>{statusFilter=status.value;renderTeam();});
@@ -432,6 +432,7 @@
     }
     function mountInviteForm(entry,prior={}){
       const {panel}=entry;
+      entry.invitation=null;
       panel.replaceChildren();
       const {form,fields,message}=formSection(panel,invited(prior)?"Новое приглашение":"Данные сотрудника");
       const name=field(fields,"Имя и фамилия",{value:prior.full_name||prior.master_name||"",autocomplete:"name",required:true,maxLength:100});
@@ -497,6 +498,7 @@
       panel.replaceChildren();identity(panel,row);
       const status=notice();entry.message=status;showNotice(status,message);
       panel.append(status);
+      if(message){status.tabIndex=-1;status.focus({preventScroll:true});}
       const active=accountStatus(row)==="invited",secret=generatedInvites.get(row.id);
       if(active&&secret)panel.append(shareTools(row,secret));
       if(active&&!secret)panel.append(make("p","muted","Создайте новую ссылку, чтобы отправить приглашение повторно."));
@@ -682,7 +684,9 @@
         const update=updateView(entry,member,"approve",submit,fields,message);
         form.addEventListener("submit",event=>{
           event.preventDefault();
-          if(confirm("Подтвердить запрос на доступ?"))void update({p_full_name:name.value.trim(),p_role:role.value});
+          const fullName=name.value.trim();
+          if(fullName.length<2){showNotice(message,"Введите имя и фамилию сотрудника.");name.focus();return;}
+          if(confirm("Подтвердить запрос на доступ?"))void update({p_full_name:fullName,p_role:role.value});
         });
         if(member.email)target.append(button("Создать приглашение",()=>mountInviteForm(entry,member)));
       }else if(member.status!=="archived"){
@@ -861,7 +865,7 @@
           rows.push(...page);
           if(page.length<200)break;
         }
-        legacy=useLegacy;teamSnapshot=rows;teamUpdatedAt=Date.now();
+        legacy=useLegacy;teamSnapshot=rows.filter(row=>row.role!=="owner");teamUpdatedAt=Date.now();
         const validInvitations=new Set(rows.filter(row=>invited(row)&&accountStatus(row)==="invited").map(row=>row.id));
         for(const id of generatedInvites.keys())if(!validInvitations.has(id))generatedInvites.delete(id);
         renderTeam();showNotice(elements.status,"");

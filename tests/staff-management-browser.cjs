@@ -45,6 +45,8 @@ async function scenario(browser,device){
         assert.equal(url.searchParams.get("p_limit"),"200");
         return json([...receipts.values()].map(item=>item.row).filter(row=>!row.replaced).concat([request,master]));
       case "rabota_staff_detail":
+        if(url.searchParams.get("p_user_id")===rejectedId)
+          return json({member:request,stats:{assigned:0,completed:0,open:0},open_orders:[],audit:[]});
         assert.equal(url.searchParams.get("p_user_id"),masterId);
         return json(detail());
       case "rabota_staff_invite": {
@@ -132,6 +134,14 @@ async function scenario(browser,device){
     await search.fill("Тестов");
     await list.getByRole("button",{name:/Иван Тестов/}).waitFor();
     await search.clear();
+    await panel.getByRole("button",{name:/^Запросы на доступ/}).click();
+    await list.getByRole("button",{name:/new@example.invalid/}).click();
+    await card.getByRole("button",{name:"Подтвердить доступ",exact:true}).waitFor();
+    await card.getByRole("button",{name:"Создать приглашение",exact:true}).click();
+    const requestEmail=card.getByLabel("Электронная почта для подтверждения",{exact:true});
+    assert.equal(await requestEmail.inputValue(),"new@example.invalid");
+    assert.equal(await requestEmail.getAttribute("readonly"),"");
+    await back.click();
 
     async function createInvite(role,name,email){
       await add.click();
@@ -140,7 +150,7 @@ async function scenario(browser,device){
       await card.getByLabel("Электронная почта для подтверждения",{exact:true}).fill(email);
       await card.getByLabel("Должность",{exact:true}).selectOption(role);
       await checkLayout();
-      const checkbox=card.getByRole("checkbox",{name:role==="manager"?"Лиды":"Заказы и календарь",exact:true});
+      const checkbox=card.getByRole("checkbox",{name:role==="manager"?"Продажи":"Заказы и календарь",exact:true});
       await checkbox.uncheck();
       const save=card.getByRole("button",{name:"Создать приглашение",exact:true});
       await save.click();

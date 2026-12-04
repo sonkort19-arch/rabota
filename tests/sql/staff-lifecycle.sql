@@ -200,6 +200,22 @@ SELECT pg_temp.check_staff(NOT EXISTS (
   SELECT FROM private.rabota_staff_audit WHERE changes::text LIKE '%' || repeat('a',64) || '%'
 ),'Event metadata contains no credentials');
 
+INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
+  ('00000000-0000-4000-8000-000000000013','changing-address@example.test',now());
+SET ROLE authenticated;
+SELECT public.rabota_staff_invite('a1000000-0000-4000-8000-000000000009',encode(sha256(convert_to(repeat('f',64),'UTF8')),'hex'),
+  'Смена адреса','+79990000006','changing-address@example.test','manager',ARRAY[]::text[],ARRAY[]::text[]);
+RESET ROLE;
+UPDATE auth.users SET email='new-address@example.test' WHERE id='00000000-0000-4000-8000-000000000013';
+INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
+  ('00000000-0000-4000-8000-000000000014','changing-address@example.test',now());
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.email','changing-address@example.test',false);
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000013',false);
+SELECT pg_temp.expect_staff_error($q$SELECT public.rabota_staff_accept_invite(repeat('f',64))$q$,'42501');
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000014',false);
+SELECT pg_temp.expect_staff_error($q$SELECT public.rabota_staff_accept_invite(repeat('f',64))$q$,'42501');
+RESET ROLE;
 SET ROLE anon;
 SELECT pg_temp.expect_staff_error($q$SELECT public.rabota_staff_accept_invite(repeat('a',64))$q$,'42501');
 RESET ROLE;

@@ -55,7 +55,7 @@ flowchart TD
 | Зарплата | `finance-payroll.js`, финансовая модель и RPC `rabota_payroll_*_v3` | Начисления связаны с заказами, выплаты отражаются в журнале операций и кассовом снимке. |
 | Расходы | `expenses.js`, `rabota_record_expense_v1`, `rabota_finance_void` | Читает финансовые операции, обновляет снимок финансов, участвует в отчёте прибыли. |
 | Аналитика и отчёты | `modules/analytics-workspace.js`, `modules/order-analytics.js`, `profit-report.js`, `order-field-report.js`, `order-field-report-model.js` | Проекции заказов, поступлений, начислений и расходов с выгрузкой CSV. |
-| Сотрудники | `modules/staff.js` владеет экраном команды, списком активных мастеров и обработкой доступа | Список активных мастеров используется для назначений. Права проверяет Supabase. |
+| Сотрудники | `modules/staff.js` отвечает за список, карточку и действия владельца. `staff-invite.js` подключает активацию к существующему входу Supabase Auth. | Приглашения и изменения сотрудников проверяются RPC. Для расписания и формы заказа используется отдельная проекция имён активных исполнителей. |
 | Развитие MOBA | `growth.js`, `rabota_growth_plan` | План и отметки о выполнении доступны владельцу. |
 | WhatsApp | `whatsapp-client.js`, `whatsapp-order.js`, `whatsapp-settings.js` | Формирует черновики из заказа или лида. Пользователь отправляет сообщение в WhatsApp. |
 | Уведомления | `master-notifications.js`, `sw.js`, кандидат Edge Function в `supabase/functions/rabota-push/` | Читает уведомления мастера, управляет подписками и отправляет Web Push. Функция проверяет назначение и право отправки. |

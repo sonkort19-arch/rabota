@@ -21,7 +21,7 @@ case "${1:-}" in
       module-navigation-browser.cjs business-settings-browser.cjs master-dense-layout.cjs unified-orders-browser.cjs
       order-reschedule-browser.cjs order-field-report-browser.cjs travel-surcharge-browser.cjs
       finance-stability-browser.cjs master-payments-browser.cjs profit-report-browser.cjs
-      ai-stability-browser.cjs pwa-shell-browser.cjs)
+      ai-stability-browser.cjs pwa-shell-browser.cjs staff-invite-browser.cjs staff-management-browser.cjs)
     if [[ "$TEST_BROWSER" == chromium ]]; then
       export CHROMIUM_PATH="$TEST_BROWSER_PATH"
       suites+=(calendar-date-width.cjs order-filters-mobile.cjs whatsapp-raul-browser.cjs ui-smoke-v2.js)
@@ -40,6 +40,7 @@ case "${1:-}" in
     bash tests/cash-payroll-reservation-local.sh
     bash tests/payroll-v3-local.sh
     bash tests/module-permissions-local.sh
+    bash tests/staff-lifecycle-local.sh
     ;;
   *)
     echo 'Usage: bash scripts/test-crm.sh unit|browser|postgres' >&2

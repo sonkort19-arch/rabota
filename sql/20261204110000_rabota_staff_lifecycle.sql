@@ -14,10 +14,14 @@ ALTER TABLE public.rabota_members
 
 -- Before this migration, a self-request was an inactive master with an
 -- empty booking alias. Existing workers retain their prior membership dates.
-UPDATE public.rabota_members
+UPDATE public.rabota_members m
 SET activated_at = created_at,
     blocked_at = CASE WHEN NOT active THEN clock_timestamp() END
-WHERE active OR (role <> 'owner' AND (role <> 'master' OR btrim(master_name) <> ''));
+WHERE active OR (role <> 'owner' AND (
+  role <> 'master' OR btrim(master_name) <> ''
+  OR EXISTS (SELECT FROM public.rabota_orders o WHERE o.assigned_user_id=m.user_id)
+  OR EXISTS (SELECT FROM public.rabota_finance_operations f WHERE f.master_user_id=m.user_id)
+));
 
 CREATE TABLE private.rabota_staff_invitations (
   id uuid PRIMARY KEY,
@@ -162,6 +166,9 @@ BEGIN
     SELECT FROM public.rabota_members m
     WHERE m.user_id=p_user_id AND lower(btrim(m.master_name))=lower(btrim(p_name))
   ) INTO v_is_existing_alias;
+  IF NOT v_is_existing_alias THEN
+    PERFORM private.rabota_staff_validate_profile(p_name,'',false);
+  END IF;
   -- Never replace a historical master simply because a name matches.
   IF EXISTS (
     SELECT FROM public.rabota_members m
