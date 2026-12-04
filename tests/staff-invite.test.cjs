@@ -10,9 +10,9 @@ const user={id:"10000000-0000-4000-8000-000000000001"};
 const other={id:"10000000-0000-4000-8000-000000000002"};
 const member={user_id:user.id,role:"manager",active:true};
 
-function fixture({hash="#staff-invite="+token,previous,crypto=webcrypto}={}){
+function fixture({hash="#staff-invite="+token,origin="https://crm.test",previous,crypto=webcrypto}={}){
   const contents=previous?.contents??new Map();
-  const location={hash,pathname:"/",search:"?view=settings"};
+  const location={hash,origin,pathname:"/",search:"?view=settings"};
   const state={settings:"staff"},addresses=[];
   let timestamp=1000;
   const controller=createStaffInvitation({location,history:{state,replaceState(actual,_title,path){
@@ -25,6 +25,33 @@ function fixture({hash="#staff-invite="+token,previous,crypto=webcrypto}={}){
 }
 
 const failure=code=>Object.assign(new Error("private error details"),{code});
+
+test("staff signup returns only to the canonical CRM root on the production origin",()=>{
+  const origin="https://rabota-rust.vercel.app";
+  const tab=fixture({origin});
+  const path=tab.controller.signupPath();
+  const url=new URL(path,"https://auth.crm.test/auth/v1/");
+  assert.equal(url.pathname,"/auth/v1/signup");
+  assert.deepEqual([...url.searchParams],[["redirect_to",origin+"/"]]);
+  tab.controller.discard();
+  assert.equal(tab.controller.signupPath(),"signup");
+  assert.equal(fixture({origin:origin+".example.test"}).controller.signupPath(),"signup");
+  assert.equal(fixture().controller.signupPath(),"signup");
+});
+
+test("signup confirmation removes Auth credentials from the CRM address and preserves a pending invitation",async()=>{
+  const origin="https://rabota-rust.vercel.app";
+  const tab=fixture({origin});
+  await tab.controller.accept({user,claim:async()=>{throw new TypeError("Offline");}});
+  const hash="#access_token=fixture-access&refresh_token=fixture-refresh&type=signup";
+  const returned=fixture({origin,hash,previous:tab});
+  assert.equal(returned.location.hash,"");
+  assert.deepEqual(returned.addresses,["/?view=settings"]);
+  assert.equal(returned.controller.pending(),true);
+  assert.equal(JSON.stringify([...tab.contents.values()]).includes("fixture-access"),false);
+  const recovery=hash.replace("type=signup","type=recovery");
+  assert.equal(fixture({origin,hash:recovery}).location.hash,recovery);
+});
 
 test("the invitation fragment is immediately scrubbed and only the digest reaches the RPC",async()=>{
   const {controller,location,addresses,contents}=fixture();

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#fbfcff">
   <meta name="referrer" content="no-referrer">
-  <script src="/staff-invite.js?v=20261204-staff"></script>
+  <script src="/staff-invite.js?v=20261204-staff-confirm"></script>
   <link rel="preconnect" href="https://yedzfmibceboncrytbqz.supabase.co" crossorigin>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/rabota-soft-blue-192.png">
@@ -3286,8 +3286,9 @@
       login.disabled=signup.disabled=resumeSessionButton.disabled=true;
       authFormRequest=true;
       try {
+        const requestPath=path==="signup"?staffInvitation.signupPath():path;
         const data=await sharedServices.withRequestDeadline(
-          signal=>authRequest(path,"POST",payload,false,{signal}),8000,"Сервер не ответил вовремя. Повторите попытку."
+          signal=>authRequest(requestPath,"POST",payload,false,{signal}),8000,"Сервер не ответил вовремя. Повторите попытку."
         );
         if(generation!==accessGeneration)return;
         if(path==="signup"&&!data.access_token){

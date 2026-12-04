@@ -2,6 +2,7 @@
 "use strict";
 (function(root){
   const fragmentKey="staff-invite";
+  const productionOrigin="https://rabota-rust.vercel.app";
   const storageKey="rabota-staff-invitation-v1";
   const tabLifetime=24*60*60*1000;
   const tokenPattern=/^[0-9a-f]{64}$/;
@@ -41,7 +42,14 @@
     }
     function capture(){
       const hash=location.hash;
-      if(hash!=="#"+fragmentKey&&!hash.startsWith("#"+fragmentKey+"="))return false;
+      if(hash!=="#"+fragmentKey&&!hash.startsWith("#"+fragmentKey+"=")){
+        if(location.origin===productionOrigin&&hash.includes("access_token=")){
+          const confirmation=new URLSearchParams(hash.slice(1));
+          if(confirmation.get("type")==="signup"&&confirmation.has("access_token"))
+            history.replaceState(history.state,"",location.pathname+location.search);
+        }
+        return false;
+      }
       // Fragments stay out of HTTP requests. Remove this one before initializing the app.
       history.replaceState(history.state,"",location.pathname+location.search);
       linkRevision++;
@@ -65,6 +73,10 @@
     function pending(){
       if(active&&active.expiresAt<=now())discard(unavailable);
       return Boolean(active);
+    }
+    function signupPath(){
+      if(!pending()||location.origin!==productionOrigin)return "signup";
+      return "signup?"+new URLSearchParams({redirect_to:productionOrigin+"/"});
     }
     function loginHint(){
       if(pending())return "Для подключения войдите с почтой из приглашения. Если аккаунта ещё нет, зарегистрируйтесь.";
@@ -104,7 +116,7 @@
     }
 
     capture();
-    return {accept,capture,discard,loginHint,pending,revision:()=>linkRevision};
+    return {accept,capture,discard,loginHint,pending,signupPath,revision:()=>linkRevision};
   }
 
   if(root){

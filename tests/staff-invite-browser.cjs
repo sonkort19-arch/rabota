@@ -6,7 +6,6 @@ const path=require("node:path");
 const {chromium,webkit,devices}=require("playwright");
 
 const root=path.resolve(__dirname,"..");
-const crmOrigin="https://crm.test";
 const fakeSupabase="https://auth.crm.test";
 const token="badcafe1".repeat(8);
 const proof=createHash("sha256").update(token,"utf8").digest("hex");
@@ -18,7 +17,7 @@ const password="fixture-password";
 const credential={access_token:"synthetic-access",refresh_token:"synthetic-refresh",expires_in:3600};
 const member=(user,role)=>({user_id:user.id,role,active:true,master_name:role==="master"?"Тестовый мастер":""});
 
-async function fixture(browser,device,{signedIn=false,role="manager",outcome="success"}={}){
+async function fixture(browser,device,{signedIn=false,role="manager",outcome="success",crmOrigin="https://crm.test"}={}){
   const context=await browser.newContext({...devices[device],serviceWorkers:"block",timezoneId:"Europe/Moscow"});
   let user=signedIn?existing:invited,confirmed=signedIn,active=signedIn?member(existing,"manager"):null;
   const counts={signup:0,signIn:0,claims:0};
@@ -49,6 +48,8 @@ async function fixture(browser,device,{signedIn=false,role="manager",outcome="su
     if(request.method()==="OPTIONS")return respond({});
     if(url.pathname==="/auth/v1/signup"){
       counts.signup++;
+      const expectedRedirect=crmOrigin==="https://rabota-rust.vercel.app"?[["redirect_to",crmOrigin+"/"]]:[];
+      assert.deepEqual([...url.searchParams],expectedRedirect);
       assert.deepEqual(request.postDataJSON(),{email:invited.email,password});
       return respond({id:invited.id,email:invited.email});
     }
@@ -111,7 +112,8 @@ async function run(){
   const browser=await engine.launch({executablePath:process.env.TEST_BROWSER_PATH||process.env.CHROMIUM_PATH,
     ...(engine===chromium?{args:["--no-sandbox","--disable-background-networking","--host-resolver-rules=MAP * ~NOTFOUND"]}:{})});
   try{
-    const signup=await fixture(browser,"iPhone 13");
+    // Both origins are intercepted by the fixture. The browser never reaches production.
+    const signup=await fixture(browser,"iPhone 13",{crmOrigin:"https://rabota-rust.vercel.app"});
     await signup.page.locator("#staffInviteLogin").waitFor();
     await enterCredentials(signup.page);
     await signup.page.locator("#signupBtn").click();
