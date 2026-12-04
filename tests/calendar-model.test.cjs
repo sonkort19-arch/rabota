@@ -420,6 +420,6 @@ test("Raul's weekly color strip renders finished days grey, without changing own
   assert.ok(tile.className.includes("workload-completed"));
   assert.match(tile.attrs["aria-label"],/Все заказы выполнены/);
   assert.equal(tile.attrs["aria-pressed"],"false");
-  assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname,"..","master-calendar-load.css"),"utf8"),/\.day\.workload-completed/);
+  assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname,"..","orders-workspace.css"),"utf8"),/\.workload-completed,\.workload-gray\)/);
   assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname,"..","order-availability.css"),"utf8"),/\.oa-week-completed/);
 });

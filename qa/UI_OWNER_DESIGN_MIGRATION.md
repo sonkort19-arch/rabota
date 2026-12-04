@@ -31,3 +31,6 @@ NO_GO до прохождения CI, визуальной проверки и �
 ### Shared financial presentation
 - Owner and master report menus call the same existing report-group renderer, while report permissions and contents are unchanged. Master receipt/refund history calls the existing owner cashbook row renderer (same CSS, different scoped data and click handler). Removed separate report-entry and receipt-row visual declarations.
 - Browser tests continue to enforce role isolation. Isolated report fixtures now load the actual shared navigation and report components, rather than expecting the removed master-only components.
+
+### Общий календарь
+- Удалены старые цветовые правила календаря мастера. Для всех ролей используются существующие стили владельца из `orders-workspace.css`, сохранены классы занятости, горизонтальная прокрутка мастера и назначение заказов. Проверка цвета завершённых дней теперь обращается к общему CSS. До проверки браузерами выпуск не разрешён.
