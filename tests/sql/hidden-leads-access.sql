@@ -75,3 +75,5 @@ $anonymous$;
 ROLLBACK;
 
 SELECT 'PASS: hidden sales access, unchanged role grants and data preservation' AS outcome;
+
+\ir order-lead-link-access.sql
