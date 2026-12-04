@@ -148,6 +148,16 @@ async function session(browser, role, width, writeFixture = null) {
     if (url.pathname === "/auth/v1/user")
       return route.fulfill({ json: { id: member.user_id, email: member.email } });
     if (url.pathname.startsWith("/rest/v1/")) {
+      if (endpoint === "rabota_assignable_masters") {
+        assert.ok(["owner", "manager"].includes(role));
+        return route.fulfill({ json: MEMBERS.filter(member => member.role === "master" && member.active)
+          .map(({ master_name }) => ({ master_name })) });
+      }
+      if (endpoint === "rabota_staff_list") {
+        assert.equal(role, "owner");
+        return route.fulfill({ json: MEMBERS.filter(member => member.role !== "owner")
+          .map(member => ({ ...member, kind: "member", status: member.active ? "active" : "pending" })) });
+      }
       if(endpoint==="rabota_business_settings_v1")return route.fulfill({json:Object.fromEntries(
         Object.entries(businessDefaults).map(([section,settings])=>[section,{revision:1,settings}]))});
       if (endpoint === "rabota_payroll_snapshot_v3" && writeFixture?.payrollV3) {

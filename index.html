@@ -2740,11 +2740,15 @@
       navigateToOrder:id=>window.__rdOpenStaffOrder?.(id),
       getActiveElement:()=>document.activeElement,reloadOrders,friendlyError,
       confirm:message=>confirm(message),alert:message=>alert(message),
-      onMastersChange:()=>{
-        assignableMasters=null;
-        assignableMasterRead=null;
+      onMastersChange:({initial})=>{
+        // The first team read can finish after the independent assignment read.
+        if(!initial){
+          assignableMasters=null;
+          assignableMasterRead=null;
+        }
         updateMasters();
-        void readAssignableMasters().catch(()=>{});
+        window.__rdQuickSlotsRefresh?.();
+        if(!assignableMasters)void readAssignableMasters().catch(()=>{});
       },
       onError:()=>console.warn("Не удалось обновить список сотрудников.")
     });

@@ -1553,14 +1553,25 @@ async function assignableStaff(browser) {
     const f=await fixture(browser,root,390,role);
     const {page}=f;
     try {
+      const ownerRoster=role==="owner"?deferred():null;
+      if(ownerRoster)f.state.gates.set("staff",ownerRoster);
       f.state.assignableMasters=["Новый мастер"];
       await page.goto(origin+"/?view=orders");
       await page.locator("#newOrderBtn").waitFor();
       await page.waitForFunction(()=>window.__rdQuickSlotsSnapshot().masters.includes("Новый мастер"));
+      const assignmentRead=deferred();
+      if(ownerRoster){
+        // A slower startup team read must not clear the confirmed assignment list.
+        f.state.gates.set("rabota_assignable_masters",assignmentRead);
+        ownerRoster.release();
+        await page.evaluate(()=>window.__rdLoadTeam());
+      }
       assert.deepEqual(await page.evaluate(()=>window.__rdQuickSlotsSnapshot().masters),["Новый мастер"]);
       assert.deepEqual(await page.locator("#masterNames option").evaluateAll(options=>options.map(option=>option.value)),
         ["Новый мастер"],"History must not supply assignable names");
       f.state.assignableMasters=[];
+      assignmentRead.release();
+      f.state.gates.delete("rabota_assignable_masters");
       await page.evaluate(()=>window.__rdQuickSlotsRead());
       assert.deepEqual(await page.evaluate(()=>window.__rdQuickSlotsSnapshot().masters),[]);
       assert.equal(await page.locator("#masterNames option").count(),0);

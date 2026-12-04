@@ -874,7 +874,9 @@
         const names=rows.filter(member=>!invited(member)&&member.active&&member.role==="master")
           .map(member=>String(member.master_name||"").trim()).filter(Boolean);
         if(JSON.stringify(names)!==JSON.stringify(activeMasterNames)){
-          activeMasterNames=names;onMastersChange();
+          const initial=activeMasterNames===null&&!afterWrite;
+          activeMasterNames=names;
+          onMastersChange({initial});
         }
         const currentInvite=detailEntry?.invitation;
         if(currentInvite){
