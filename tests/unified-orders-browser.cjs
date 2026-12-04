@@ -232,6 +232,28 @@ async function resetFilters(page) {
   await page.locator("#owFilterApply").click();
 }
 
+// Verify the actual rendered badge, not its parent, for each role and viewport.
+async function checkSharedCardStyle(s, name, background, ink) {
+  const { page, role, width } = s;
+  const card = cards(page).filter({ hasText: name }).first();
+  await card.waitFor({ state: "visible" });
+  const appearance = await card.evaluate(row => {
+    const badge = row.querySelector(".status-badge, .rd-list-status");
+    const toggle = row.querySelector(".master-schedule-toggle, .rd-list-toggle");
+    const name = row.querySelector(".master-schedule-name, .rd-list-name");
+    const b = getComputedStyle(badge), t = getComputedStyle(toggle);
+    return {
+      background: b.backgroundColor, ink: b.color, badgeRadius: b.borderTopLeftRadius,
+      badgeSize: b.fontSize, cardRadius: getComputedStyle(row).borderTopLeftRadius,
+      padding: t.paddingTop, nameSize: getComputedStyle(name).fontSize
+    };
+  });
+  assert.deepEqual(appearance, {
+    background, ink, badgeRadius: "8px", badgeSize: "10px", cardRadius: "15px",
+    padding: width <= 350 ? "10px" : "12px", nameSize: width <= 350 ? "16px" : "17px"
+  }, role + " " + width + "px: shared order-card design for " + name);
+}
+
 async function checkGeometry(s) {
   const { page, role, width } = s;
   assert.equal(await selectedDay(page), TODAY, role + ": Moscow date, not UTC date");
@@ -290,6 +312,9 @@ async function checkGeometry(s) {
     assert.ok(addBox && navBox && addBox.y + addBox.height <= navBox.y + 2,
       role + ": add button stays above the bottom navigation");
   }
+  await checkSharedCardStyle(s, "Клиент Сегодня", "rgb(234, 240, 255)", "rgb(57, 90, 193)");
+  await checkSharedCardStyle(s, "Работа Сегодня", "rgb(255, 241, 221)", "rgb(169, 112, 27)");
+  await checkSharedCardStyle(s, "Готовый Сегодня", "rgb(225, 230, 238)", "rgb(108, 123, 145)");
   await capture(page, role + "-day-" + width);
 }
 
@@ -323,7 +348,7 @@ async function checkFilters(s) {
   assert.ok(statuses.every(status => status === "Выполнен"), "applied status filter is accurate");
   // Completed cards must use neutral styling rather than a green completion fill.
   const completedStyle = await cards(page).first().evaluate(card => {
-    const badge = card.querySelector(".status-badge, .rd-list-state") || card;
+    const badge = card.querySelector(".status-badge, .rd-list-status") || card;
     return { background: getComputedStyle(badge).backgroundColor, card: getComputedStyle(card).backgroundColor };
   });
   const components = completedStyle.background.match(/[\d.]+/g)?.map(Number) || [];
@@ -378,6 +403,7 @@ async function checkInteraction(s) {
   assert.equal(await cancelled.getAttribute("aria-expanded"), "false");
   await cancelled.click();
   await namesInclude(page, ["Отмена Сегодня"]);
+  await checkSharedCardStyle(s, "Отмена Сегодня", "rgb(254, 234, 236)", "rgb(185, 72, 92)");
   await cards(page).filter({ hasText: "Отмена Сегодня" }).locator("button").first().click();
   const existingDialog = page.locator(role === "master" ? ".master-order-sheet" : ".rd-order-dialog");
   await existingDialog.waitFor({ state: "visible" });
