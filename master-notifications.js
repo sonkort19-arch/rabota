@@ -17,6 +17,7 @@
   const status=document.getElementById("pushStatus");
   let busy=false,confirmed=false,initializedUser=null,accessVersion=0;
   let unread=null,unreadRequest=null,unreadVersion=0,reviewKey=null,unreadError="";
+  let settingsMount=null;
   const marking=new Set();
   const masterId=()=>currentRole==="master"?currentUser?.id||null:null;
   const ownsAccess=(version,account)=>version===accessVersion&&account===masterId()&&Boolean(account);
@@ -60,6 +61,30 @@
   document.addEventListener("keydown",event=>{
     if(event.key==="Escape"&&!popup.hidden)pop(false,true);
   });
+  function unmountSettings(){
+    if(!settingsMount)return;
+    for(const {node,placeholder} of settingsMount.controls)placeholder.replaceWith(node);
+    settingsMount.target.classList.remove("rd-push-phone-settings");
+    settingsMount=null;
+  }
+  function mountSettings(target){
+    if(!target||!masterId()||window.__rdCanShowModule?.("orders")===false||
+        window.__rdCanShowModule?.("settings")===false)return false;
+    if(settingsMount?.target===target)return true;
+    const row=toggle.closest(".push-setting-row");
+    if(!row)return false;
+    unmountSettings();
+    pop(false);
+    const controls=[row,status,test].map(node=>{
+      const placeholder=document.createComment("phone notification control");
+      node.before(placeholder);
+      return {node,placeholder};
+    });
+    settingsMount={target,controls};
+    target.classList.add("rd-push-phone-settings");
+    target.append(row,status,test);
+    return true;
+  }
 
   function refreshStatusReviews(){
     const reviews=window.__rdMasterStatusReview?.()||[];
@@ -271,6 +296,7 @@
   });
   function reset(){
     accessVersion++;unreadVersion++;
+    unmountSettings();
     unread=null;unreadRequest=null;unreadError="";reviewKey=null;initializedUser=null;
     busy=false;marking.clear();state(false);toggle.disabled=true;test.disabled=false;
     reviewList.replaceChildren();reviewList.hidden=true;
@@ -278,6 +304,7 @@
   }
   window.__rdRefreshMasterNotices=loadUnread;
   window.__rdClosePushPopover=()=>pop(false);
+  window.__rdMasterNotificationSettings={mount:mountSettings,unmount:unmountSettings};
   window.__rdDisableMasterPush=disablePush;
   window.__rdRemovePushOnLogout=async(erase,isCurrent)=>{
     const subscription=await getSubscription();

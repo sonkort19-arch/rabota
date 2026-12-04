@@ -63,6 +63,7 @@ async function setup(browser,device){
   await page.locator("#rdMobileMoreBtn").click();
   await page.locator('#rdMobileMoreSheet [data-page="settings"]').click();
  }
+ await page.locator('#rdSettings [data-settings-page="whatsapp"]').click();
  await page.locator("#rdShareRaulTomorrow").waitFor({state:"visible"});
  return {page,context,writes,errors};
 }

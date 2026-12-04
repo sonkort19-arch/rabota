@@ -1,0 +1,127 @@
+body.rd #appScreen .settings-hub {
+  width:100%;
+  max-width:680px;
+  min-width:0;
+  margin:0 auto;
+  padding:8px 0 12px;
+  color:var(--rd-ink);
+}
+.settings-hub :is(.settings-menu,.settings-panel,.settings-group)[hidden] {display:none!important}
+.settings-hub .settings-group + .settings-group {margin-top:20px}
+.settings-hub .settings-group-title {
+  margin:0 0 8px;
+  color:var(--rd-secondary);
+  font-size:14px;
+  line-height:1.35;
+  font-weight:700;
+}
+.settings-hub .settings-group-rows {
+  padding:0 12px;
+  border:1px solid var(--rd-line);
+  border-radius:var(--rd-card-radius);
+  background:var(--rd-paper);
+  box-shadow:0 2px 6px #162c4908;
+}
+.settings-hub .settings-row {
+  display:grid;
+  grid-template-columns:36px minmax(0,1fr) 12px;
+  align-items:center;
+  gap:11px;
+  width:100%;
+  min-width:0;
+  min-height:64px;
+  padding:10px 0;
+  border:0;
+  background:transparent;
+  color:inherit;
+  text-align:left;
+  transition:background var(--rd-interaction-duration,150ms) ease;
+}
+.settings-hub .settings-row:not([hidden]) ~ .settings-row:not([hidden]) {border-top:1px solid var(--rd-line)}
+.settings-hub :is(.settings-row,.team-member-button):active {background:#f1f5ff}
+@media(hover:hover) {
+  .settings-hub :is(.settings-row,.team-member-button):hover {background:#f7f9ff}
+}
+.settings-hub .settings-icon {
+  display:grid;
+  place-items:center;
+  width:36px;
+  height:36px;
+  border-radius:10px;
+  background:#edf2ff;
+  color:var(--rd-brand);
+}
+.settings-hub .settings-icon svg {width:20px;height:20px}
+.settings-hub .settings-row-copy {display:grid;min-width:0;gap:3px;overflow-wrap:anywhere}
+.settings-hub .settings-row-copy strong {font-size:16px;line-height:1.25;font-weight:650}
+.settings-hub .settings-row-description {color:var(--rd-secondary);font-size:13px;line-height:1.35}
+.settings-hub :is(.settings-chevron,.team-member-chevron) {color:var(--rd-secondary);font-size:24px;line-height:1}
+.settings-hub .settings-panel {min-width:0}
+.settings-hub :is(.settings-tool-card,.team-member-detail,.rd-push-phone-settings) {
+  min-width:0;
+  padding:14px;
+  border:1px solid var(--rd-line);
+  border-radius:var(--rd-card-radius);
+  background:var(--rd-paper);
+}
+.settings-hub .settings-tool-card {margin-bottom:12px}
+.settings-hub :is(.settings-tools-title,.team-visibility-title) {
+  margin:0 0 8px;
+  padding:0;
+  min-height:0;
+  cursor:auto;
+  font-size:16px;
+}
+.settings-hub .settings-tool-note {margin:0 0 12px;color:var(--rd-secondary);line-height:1.4;font-size:14px}
+.settings-hub .settings-tool-card .rd-raul-share-tools {display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.settings-hub .settings-tool-card button {
+  max-width:100%;
+  min-width:var(--rd-touch-target,44px);
+  min-height:var(--rd-touch-target,44px);
+  margin:0;
+  padding:8px 12px;
+  border:1px solid var(--rd-line);
+  border-radius:var(--rd-control-radius);
+  background:var(--rd-paper);
+  color:var(--rd-brand);
+  font:inherit;
+  font-size:14px;
+  font-weight:650;
+  overflow-wrap:anywhere;
+  white-space:normal;
+}
+.settings-hub .settings-tool-card .rd-orders-quick-slots {background:var(--rd-brand);color:#fff}
+.settings-hub #teamPanel {padding:0;margin:0;border:0;background:transparent;box-shadow:none}
+.settings-hub .team-list-actions {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.settings-hub .team-title {margin:0 0 6px;font-size:15px}
+.settings-hub .team-list-actions .team-title {margin:0}
+.settings-hub .rd-push-phone-settings .push-setting-row {border-bottom:0;padding:0}
+.settings-hub #teamRequests {margin-top:18px}
+.settings-hub .team-member-button {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  width:100%;
+  min-width:0;
+  min-height:var(--rd-touch-target,44px);
+  margin:6px 0 0;
+  padding:9px 12px;
+  border-color:var(--rd-line);
+  border-radius:var(--rd-control-radius);
+  background:var(--rd-paper);
+  color:inherit;
+  text-align:left;
+}
+.settings-hub .team-member-copy {display:grid;min-width:0;gap:3px;overflow-wrap:anywhere}
+.settings-hub .team-member-meta {margin:0 0 14px;overflow-wrap:anywhere}
+.settings-hub .team-visibility {padding-top:12px;margin:0;border-color:var(--rd-line)}
+.settings-hub .team-visibility-fields legend {font-size:14px;font-weight:650}
+.settings-hub .team-visibility-fields > p {margin:4px 0 6px}
+.settings-hub .team-visibility-fields .team-visibility-option {padding-block:3px}
+.settings-hub .team-visibility-action {margin-top:6px}
+.settings-hub :is(#refreshTeam,.team-approve,.team-name) {min-height:var(--rd-touch-target,44px)}
+.settings-hub :is(button,input,textarea,select):focus-visible {outline:2px solid var(--rd-brand);outline-offset:2px}
+@media(prefers-reduced-motion:reduce) {
+  .settings-hub .settings-row {transition:none}
+}

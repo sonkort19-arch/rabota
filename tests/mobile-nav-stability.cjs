@@ -200,6 +200,7 @@ async function runOne(browser,label,device){
   await page.locator("#rdMobileMoreSheet .rd-more-close").click();
   assert.equal(await page.locator("#rdMobileMoreBtn").getAttribute("aria-expanded"),"false",label+": more menu closes");
   await assertDocked(page,label+" menu closes");
+  await page.locator('#rdSettings [data-settings-page="whatsapp"]').click();
   assert.equal(await page.locator("#rdShareRaulTomorrow").isVisible(),true,label+": existing WhatsApp schedule tool remains accessible");
   assert.equal(await page.locator("#rdRaulWhatsAppSettings").isVisible(),true,label+": existing recipient settings remain accessible");
   await page.locator('#rdMobileNav [data-page="orders"]').click();

@@ -440,7 +440,7 @@ async function checkWhatsAppSettings({ page, role }, nav, attribute) {
   if(await direct.count())await direct.tap();
   else{await page.locator("#rdMobileMoreBtn").tap();await page.locator('#rdMobileMoreSheet [data-page="settings"]').tap();}
   const settings = page.locator(role === "master" ? "#mwMasterSettings" : "#rdSettings");
-  const entry = settings.getByRole("button", { name: /^WhatsApp/ });
+  const entry = settings.locator('[data-settings-page="whatsapp"]');
   const header = page.locator("#rdScreenHeader");
   const heading = header.getByRole("heading", { name: "WhatsApp", exact:true });
 
@@ -450,12 +450,14 @@ async function checkWhatsAppSettings({ page, role }, nav, attribute) {
   assert.equal(await back.evaluate(element => getComputedStyle(element).outlineStyle), "none", "tap does not outline the back button");
   await capture(page, role + "-whatsapp-settings-390");
   await back.tap();
-  assert.equal(await entry.getAttribute("aria-expanded"), "false");
+  await entry.waitFor();
+  assert.equal(await settings.locator('[data-settings-panel="whatsapp"]').isVisible(), false);
 
   await entry.press("Enter");
   assert.equal(await back.evaluate(element => document.activeElement === element), true, "keyboard opens at the back button");
   assert.equal(await back.evaluate(element => getComputedStyle(element).outlineStyle), "solid", "keyboard focus remains visible");
   await back.press("Enter");
+  await entry.waitFor();
   assert.equal(await entry.evaluate(element => document.activeElement === element), true, "closing restores focus to the entry");
 }
 

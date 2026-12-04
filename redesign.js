@@ -79,7 +79,7 @@ function uiIcon(name,extra=""){
  svg.innerHTML=iconPaths[name]||iconPaths.orders;return svg;
 }
 let activePage="home",ready=false,lastOrderKey="",rdSearchTerm="",builtRole=null,calendarMode="week",calendarMaster="",calendarStatus="",calendarHideDone=false,calendarOpened=false,profitReport=null,salaryRoot=null,ownerSalaryReport=null;
-let orderFieldReport=null,clientsView=null,dashboardView=null;
+let orderFieldReport=null,clientsView=null,dashboardView=null,settingsHub=null;
 window.__rdResetClientView=()=>clientsView?.reset();
 let resetOwnerSalaryReport=()=>{};
 let leadsSearchTerm="";
@@ -390,21 +390,19 @@ function build(){
  const ordersQuick=makeNode("button","rd-orders-quick-slots","Подбор времени");
  ordersQuick.type="button";
  ordersQuick.addEventListener("click",()=>window.__rdQuickSlots?.open());
- ordersTitle.append(ordersQuick);
  // Two optional manual WhatsApp actions for the owner/manager.
  const raulShareTools=makeNode("div","rd-raul-share-tools");
- const raulTomorrow=makeNode("button","rd-raul-share-tomorrow","Расписание Рауля на завтра · WhatsApp");
+ const raulTomorrow=makeNode("button","rd-raul-share-tomorrow","Расписание на завтра");
  raulTomorrow.type="button";
  raulTomorrow.id="rdShareRaulTomorrow";
  raulTomorrow.title="Открыть готовое расписание Рауля на завтра в WhatsApp";
  raulTomorrow.addEventListener("click",()=>window.__rdShareTomorrowRaul?.());
- const raulPhone=makeNode("button","rd-raul-share-settings","Номер Рауля");
+ const raulPhone=makeNode("button","rd-raul-share-settings","Номер WhatsApp");
  raulPhone.id="rdRaulWhatsAppSettings";
  raulPhone.type="button";
  raulPhone.title="Установить или изменить номер WhatsApp Рауля на этом устройстве";
  raulPhone.addEventListener("click",()=>window.__rdWhatsApp?.configurePhone());
  raulShareTools.append(raulTomorrow,raulPhone);
- ordersTitle.append(raulShareTools);
  const orderStats=makeNode("div","");orderStats.id="rdOrderStats";
  const filterToggle=makeNode("button","rd-orders-filter-toggle","Фильтры");
  filterToggle.id="rdOrdersFilterToggle";filterToggle.type="button";
@@ -645,10 +643,39 @@ function build(){
    ownerSalaryReport?.render();
  };
  const settings=sectionView("rdSettings","Настройки");
- window.__rdWhatsAppSettings?.mount(settings,{header:{
-  isActive:()=>activePage==="settings",setTitle:(...args)=>window.__rdSetScreenHeader?.(...args),
-  scrollToTop:()=>restoreVerticalScroll(0),back:$("rdScreenBack"),heading:$("appTitle")
- }});
+ let whatsappSettings;
+ settingsHub=window.__rdCreateSettingsHub(settings,{
+  isActive:()=>activePage==="settings"&&!app.hidden,
+  setHeader:(...args)=>window.__rdSetScreenHeader(...args),
+  scrollToTop:()=>restoreVerticalScroll(0),back:$("rdScreenBack"),heading:$("appTitle"),
+  sections:{
+   ...(currentRole==="owner"?{staff:{
+    mount(panel){const team=$("teamPanel");team.hidden=false;panel.append(team);},
+    enter:()=>void window.__rdLoadTeam().then(()=>settingsHub.activate()),
+    member:id=>window.__rdShowSettingsMember(id)
+   }}:{}),
+   schedule:{
+    allowed:()=>canOpen("orders"),
+    mount(panel){
+     const card=makeNode("div","settings-tool-card");
+     card.append(makeNode("p","settings-tool-note","Найдите свободное время и откройте форму заказа."),ordersQuick);
+     panel.append(card);
+    },
+    leave:()=>window.__rdQuickSlots?.close()
+   },
+   whatsapp:{
+    mount(panel){
+     const tools=makeNode("section","settings-tool-card");
+     tools.append(makeNode("h2","settings-tools-title","Рауль"),raulShareTools);
+     panel.append(tools);
+     whatsappSettings=window.__rdWhatsAppSettings?.mount(panel);
+    },
+    enter:()=>whatsappSettings?.open(),canClose:()=>whatsappSettings?.canClose(),
+    reset:()=>whatsappSettings?.reset()
+   }
+  }
+ });
+ window.__rdSettingsStaffNavigate=(id,keyboard)=>settingsHub.showMember(id,keyboard);
  app.insertBefore(settings,$("ordersArea"));
  app.insertBefore(reports,$("ordersArea"));
  app.insertBefore(home,$("ordersArea"));
@@ -659,8 +686,6 @@ function build(){
  const listActions=makeNode("div","rd-orders-list-actions");
  listActions.append($("orderCount"),filterToggle);
  listHead.append(listActions);
- // Staff access administration is still available, but should not obscure the booking list.
- settings.append($("teamPanel"));
  if(currentRole==="owner"){
   const moduleRequest=async(path,method,payload)=>{
    if(currentRole!=="owner"||!currentUser?.id)throw Error("Раздел доступен только владельцу.");
@@ -711,6 +736,7 @@ function navigate(key,updateHistory=true){
  if(key!=="orders"&&$("rdOrdersFilterDialog")?.open)
   window.__rdCloseOrderFilters?.();
  const changed=activePage!==key;
+ if(changed&&activePage==="settings")settingsHub?.deactivate();
  if(!changed&&ownerModules.has(key))return true;
  const dismissedCashbook=changed&&activePage==="finance"&&window.__rdCloseCashbookDialog?.();
  if(changed){
@@ -756,7 +782,6 @@ function navigate(key,updateHistory=true){
  $("orders").hidden=!isOrders;
  $("newOrderBtn").hidden=!isOrders || !(currentRole==="owner"||currentRole==="manager");
  $("newExpenseBtn").hidden=key!=="expenses"||currentRole!=="owner";
- $("teamPanel").hidden=key!=="settings"||currentRole!=="owner";
  app.className=app.className.replace(/\brd-view-\S+/g,"").trim()+" rd-view-"+(restricted?"restricted":key||"empty");
  const desktopNav=$("rdSideNav");
  const mobileNav=$("rdMobileNav");
@@ -774,7 +799,6 @@ function navigate(key,updateHistory=true){
  }else if(key==="home"){dashboardView?.draw();void window.__rdLoadTeam?.();}
  else if(key==="clients")clientsView?.draw();
  else if(key==="leads"){window.__rdLeadsRender?.();window.__rdLeadsSearch?.(leadsSearchTerm);}
- else if(key==="settings"){window.__rdWhatsAppSettings?.refresh();void window.__rdLoadTeam?.();}
  else if(key==="reports"){
   if(currentRole==="owner"){
    updateOwnerReportHeader();
@@ -790,16 +814,22 @@ function navigate(key,updateHistory=true){
  else if(!restricted)ownerModules.get(key)?.open(currentUser.id);
  if(!isOrders&&!isCalendar)window.__rdOrdersWorkspace?.refresh();
  restoreVerticalScroll(changed?sectionScroll.get(key)||0:0);
+ if(key==="settings")settingsHub?.activate();
  if(dismissedCashbook)$("appTitle").focus({preventScroll:true});
  return true;
 }
 window.__rdNavigate=navigate;
-window.addEventListener("popstate",()=>navigate(locationPage(),false));
+window.addEventListener("popstate",()=>{
+ const next=locationPage();
+ if(next!=="settings"||activePage!=="settings")navigate(next,false);
+});
 function refreshVisibleModule(){
  if(!document.hidden&&!app.hidden&&currentRole==="owner")ownerModules.get(activePage)?.refresh();
 }
 window.addEventListener("rd:resume",refreshVisibleModule);
 window.__rdResetOwnerModules=()=>{
+ settingsHub?.deactivate();
+ settingsHub?.reset();
  sectionScroll.clear();
  leadsSearchTerm="";
  if($("rdLeadSearch"))$("rdLeadSearch").value="";
@@ -1166,6 +1196,7 @@ window.__rdAccess=({visibilityChanged=false}={})=>{
   }
   else if(activePage==="home")dashboardView?.draw();
   else if(activePage==="clients")clientsView?.draw();
+  else if(activePage==="settings")settingsHub?.activate();
   else if(activePage==="leads")window.__rdLeadsRender?.();
  }
  else {
