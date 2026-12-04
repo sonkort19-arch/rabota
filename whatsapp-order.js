@@ -11,7 +11,49 @@
 })(typeof window!=="undefined"?window:globalThis,function(root,normalizePhone){
   "use strict";
   const PHONE_KEY="rd-raul-whatsapp-phone-v1";
+  const TEMPLATES_KEY="rd-raul-whatsapp-templates-v1";
   const MOSCOW="Europe/Moscow";
+  const masterTemplates=Object.freeze({
+    order:"Дата и время: {дата} · {время}\n{состояние}\n\n{заказ}",
+    daily:"Расписание Рауля на {дата}\nЗаказов: {число}\n\n{заказы}"
+  });
+  const masterTemplateTokens=Object.freeze({
+    order:Object.freeze(["дата","время","состояние","заказ"]),
+    daily:Object.freeze(["дата","число","заказы"])
+  });
+  function validateTemplates(value){
+    const result={};
+    for(const [kind,tokens] of Object.entries(masterTemplateTokens)){
+      const required=kind==="order"?["{дата}","{время}","{состояние}","{заказ}"]:["{дата}","{заказы}"];
+      const text=String(value?.[kind]??"").trim();
+      if(text.length>2500||required.some(token=>!text.includes(token))){
+        throw Error("Шаблон должен содержать "+required.join(", ")+" и не превышать 2500 символов.");
+      }
+      if([...text.matchAll(/\{([^{}]*)\}/g)].some(match=>!tokens.includes(match[1]))||
+         /[{}]/.test(text.replace(/\{[^{}]*\}/g,"")))
+        throw Error("Используйте переменные, указанные рядом с шаблоном.");
+      result[kind]=text;
+    }
+    return result;
+  }
+  function getTemplates(){
+    try{
+      const owner=root.__rdAccountSettings?.getUserId();
+      const raw=owner?root.localStorage.getItem(TEMPLATES_KEY+":"+owner):null;
+      return raw?validateTemplates(JSON.parse(raw)):{...masterTemplates};
+    }catch(_){return {...masterTemplates};}
+  }
+  function saveTemplates(value){
+    const settings=validateTemplates(value);
+    const owner=root.__rdAccountSettings?.getUserId();
+    if(!owner)throw Error("Требуется вход в аккаунт.");
+    try{root.localStorage.setItem(TEMPLATES_KEY+":"+owner,JSON.stringify(settings));}
+    catch(_){throw Error("Браузер не смог сохранить шаблоны.");}
+    return settings;
+  }
+  function renderTemplate(template,values){
+    return template.replace(/\{([^{}]*)\}/g,(_,name)=>values[name]??"");
+  }
   function clean(value){return String(value??"").trim().replace(/\s+/g," ");}
   function isRaul(order){
     return clean(order?.master).toLocaleLowerCase("ru")==="рауль";
@@ -72,9 +114,6 @@
       parts.push(f+" контуров тёплого пола");
     return parts.length?"Промывка "+parts.join(" + "):"Промывка отопления (объём уточнить)";
   }
-  function appointmentHeading(order){
-    return "Дата и время: "+displayDate(order.date)+" · "+displayTime(order.time)+(order.time?" МСК":"");
-  }
   function conciseDetails(order){
     const lines=[
       "Клиент: "+(clean(order.name)||"не указан"),
@@ -94,8 +133,14 @@
     const h=Number(m[1]),minutes=Number(m[2]);
     return h<24&&minutes<60?h*60+minutes:null;
   }
+  const bookingGap=()=>root.__rdBusinessSettingsModel?.bookingGapMinutes(
+    root.__rdBusinessSettings?.value("schedule"))??200;
+  function describeGap(minutes){
+    const hours=Math.floor(minutes/60),remaining=minutes%60;
+    return [hours?hours+" ч":"",remaining?remaining+" мин":""].filter(Boolean).join(" ");
+  }
   // Only confirmed assignment gaps and exact-time collisions require agreement.
-  // Nearby appointments are shown to the owner, but a 3h20m guideline must not
+  // Nearby appointments are shown to the owner, but an estimate must not
   // mislabel an already assigned job as "awaiting agreement".
   function reviewOrder(order,allOrders=[]){
     if(!isRaul(order))return {warnings:["Этот заказ не указан за Раулем."],requiresAgreement:true};
@@ -115,6 +160,7 @@
       String(other.id)!==String(order.id)
     );
     const time=timeMinutes(order.time);
+    const estimatedGap=bookingGap();
     if(time!==null){
       const matching=sameDate.filter(other=>timeMinutes(other.time)===time);
       if(matching.length){
@@ -123,12 +169,12 @@
       }
       const nearby=sameDate.filter(other=>{
         const otherTime=timeMinutes(other.time);
-        return otherTime!==null&&otherTime!==time&&Math.abs(otherTime-time)<200;
+        return otherTime!==null&&otherTime!==time&&Math.abs(otherTime-time)<estimatedGap;
       });
       if(nearby.length){
         warnings.push("Рядом по времени записи Рауля: "+
           nearby.map(o=>displayTime(o.time)).join(", ")+
-          ". Средняя работа около 3 часов и дорога, проверь, что он успевает.");
+          ". Проверь, что мастер успевает с учётом времени работы и дороги.");
       }
     }
     return {warnings,requiresAgreement};
@@ -153,6 +199,7 @@
     const relevant=[...new Map([...items,...all].filter(o=>isRaul(o)&&isActive(o))
       .map(o=>[String(o.id),o])).values()];
     const sameDay=relevant.filter(o=>items.some(chosen=>clean(chosen.date)===clean(o.date)));
+    const estimatedGap=bookingGap();
     const pairs=[];
     for(let i=0;i<sameDay.length;i++)for(let j=i+1;j<sameDay.length;j++){
       const a=sameDay[i],b=sameDay[j];
@@ -160,7 +207,7 @@
       const aTime=timeMinutes(a.time),bTime=timeMinutes(b.time);
       if(aTime===null||bTime===null)continue;
       const gap=Math.abs(aTime-bTime);
-      if(gap<200)pairs.push({first:aTime<=bTime?a:b,last:aTime<=bTime?b:a,gap});
+      if(gap<estimatedGap)pairs.push({first:aTime<=bTime?a:b,last:aTime<=bTime?b:a,gap});
     }
     pairs.sort((a,b)=>a.gap-b.gap||timeMinutes(a.first.time)-timeMinutes(b.first.time));
     if(pairs.length){
@@ -169,19 +216,22 @@
         notes.push(pair.gap===0?
           "Совпадение времени "+interval+": "+(clean(pair.first.name)||"клиент")+" и "+(clean(pair.last.name)||"клиент")+"."
           :"Плотно "+interval+": "+Math.floor(pair.gap/60)+" ч "+String(pair.gap%60).padStart(2,"0")+
-          " мин между началом работ (ориентир 3 ч 20 мин).");
+          " мин между началом работ (ориентир "+describeGap(estimatedGap)+").");
       }
       if(pairs.length>2)notes.push("Другие близкие записи: ещё "+(pairs.length-2)+".");
     }
     const requiresAgreement=reviews.some(r=>r.requiresAgreement);
     return {notes,reviews,requiresAgreement};
   }
-  function singleDraft(order,{preliminary=false}={}){
+  function singleDraft(order,{preliminary=false,templates=getTemplates()}={}){
     if(!isRaul(order))throw new Error("Отправить можно только заказ, отмеченный за Раулем.");
     const title=clean(order.status)==="Отменён"?"Отмена заказа":
       clean(order.status)==="Выполнен"?"Выполненный заказ":
       preliminary?"На согласование":"Новый заказ";
-    return appointmentHeading(order)+"\n"+title+"\n\n"+conciseDetails(order);
+    return renderTemplate(templates.order,{
+      дата:displayDate(order.date),время:displayTime(order.time)+(order.time?" МСК":""),
+      состояние:title,заказ:conciseDetails(order)
+    });
   }
   function tomorrowOrders(orders,now=new Date()){
     const date=tomorrowMoscow(now);
@@ -192,13 +242,11 @@
       clean(a.name).localeCompare(clean(b.name),"ru")
     );
   }
-  function dailyDraft(orders,now=new Date(),{preliminaryIds=[]}={}){
+  function dailyDraft(orders,now=new Date(),{preliminaryIds=[],templates=getTemplates()}={}){
     const items=tomorrowOrders(orders,now);
     if(!items.length)return "";
     const flagged=new Set(preliminaryIds.map(String));
-    return "Расписание Рауля на "+displayDate(tomorrowMoscow(now))+
-      "\nЗаказов: "+items.length+"\n\n"+
-      items.map((o,i)=>{
+    const details=items.map((o,i)=>{
         const title=(i+1)+". "+displayTime(o.time)+" — "+(clean(o.name)||"Клиент")+
           (flagged.has(String(o.id))?" (на согласование)":"");
         const extra=[
@@ -210,7 +258,10 @@
         const useful=notesForMaster(o.details);
         if(useful)extra.push("Примечание: "+useful);
         return title+"\n"+extra.join("\n");
-      }).join("\n\n");
+    }).join("\n\n");
+    return renderTemplate(templates.daily,{
+      дата:displayDate(tomorrowMoscow(now)),число:items.length,заказы:details
+    });
   }
   function whatsappURL(phone,text){
     const normalized=normalizePhone(phone);
@@ -297,5 +348,6 @@
     return openDraft(dailyDraft(orders,new Date(),{preliminaryIds:flagged}),phone);
   }
   return {normalizePhone,isRaul,tomorrowMoscow,tomorrowOrders,displayDate,singleDraft,
-    dailyDraft,reviewOrder,reviewWarnings,compactReview,recipientLabel,notesForMaster,whatsappURL,shareOne,shareTomorrow,configurePhone,savedPhone};
+    dailyDraft,reviewOrder,reviewWarnings,compactReview,recipientLabel,notesForMaster,whatsappURL,shareOne,shareTomorrow,configurePhone,savedPhone,
+    masterTemplates,masterTemplateTokens,validateTemplates,getTemplates,saveTemplates};
 });

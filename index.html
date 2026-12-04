@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-crm-release="2026.12.04">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -304,7 +304,7 @@
       .rd-startup-content::before{opacity:.65}
     }
   </style>
-  <link rel="stylesheet" href="/redesign.css?v=20261113-clean-v3">
+  <link rel="stylesheet" href="/redesign.css?v=20261204-crm">
   <link rel="stylesheet" href="/light-theme.css?v=20261113-clean-v3">
   <link rel="stylesheet" href="/polished-v2.css?v=20261128-ui-tokens">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
@@ -316,12 +316,12 @@
   <link rel="stylesheet" href="/order-payment.css?v=20261125-travel">
   <link rel="stylesheet" href="/master-notifications.css?v=20261203-settings-hub">
   <link rel="stylesheet" href="/orders-list.css?v=20261125-travel">
-  <link rel="stylesheet" href="/finance-payroll.css?v=20261125-accounting">
-  <link rel="stylesheet" href="/lead-assistant.css?v=20261126-pwa">
+  <link rel="stylesheet" href="/finance-payroll.css?v=20261204-crm">
+  <link rel="stylesheet" href="/lead-assistant.css?v=20261204-crm">
   <link rel="stylesheet" href="/ui-alignment.css?v=20261124-stability">
   <link rel="stylesheet" href="/ui-alignment-orders.css?v=20261113-stage8">
-  <link rel="stylesheet" href="/ui-alignment-home-calendar.css?v=20261113-stage8">
-  <link rel="stylesheet" href="/ui-alignment-mobile.css?v=20261113-stage8">
+  <link rel="stylesheet" href="/ui-alignment-home-calendar.css?v=20261204-crm">
+  <link rel="stylesheet" href="/ui-alignment-mobile.css?v=20261204-crm">
   <link rel="stylesheet" href="/master-dashboard.css?v=20261113-finance-clean-v3">
   <link rel="stylesheet" href="/master-dense.css?v=20261113-stage8">
   <link rel="stylesheet" href="/master-dense-enhancements.css?v=20261117-compact-v1">
@@ -445,13 +445,14 @@
   <link rel="stylesheet" href="/client-source.css?v=20261118-v1">
   <!-- Reports inherit the final light CRM palette, including on dark-mode iPhones. -->
   <link rel="stylesheet" href="/profit-report.css?v=20261201-profit-filters">
+  <link rel="stylesheet" href="/finance-analytics.css?v=20261204-workspace">
   <link rel="stylesheet" href="/order-field-report.css?v=20261126-sources">
   <link rel="stylesheet" href="/contextual-search.css?v=20261125-shell">
-  <link rel="stylesheet" href="/settings-hub.css?v=20261203-settings-hub">
-  <link rel="stylesheet" href="/expenses.css?v=20261125-write-integrity">
-  <link rel="stylesheet" href="/growth.css?v=20261125-reconcile">
-  <link rel="stylesheet" href="/orders-workspace.css?v=20261203-settings-hub">
-  <link rel="stylesheet" href="/app-shell.css?v=20261203-module-visibility">
+  <link rel="stylesheet" href="/settings-hub.css?v=20261204-crm">
+  <link rel="stylesheet" href="/expenses.css?v=20261204-crm">
+  <link rel="stylesheet" href="/growth.css?v=20261204-crm">
+  <link rel="stylesheet" href="/orders-workspace.css?v=20261204-crm">
+  <link rel="stylesheet" href="/app-shell.css?v=20261204-crm">
   <script src="/app-viewport.js?v=20261126-ios" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -611,11 +612,20 @@
         <div class="ex-summary-top">Расходы CRM за месяц</div>
         <strong id="exMonthlyTotal" class="ex-large-number">—</strong>
         <div class="ex-summary-bottom"><span id="exCount">—</span><span id="exAllTotal">Всего: —</span></div>
-        <p class="ex-scope">Расходы учётной кассы — в «Платежах».</p>
+        <p class="ex-scope">Расходы учётной кассы — в разделе «Касса».</p>
       </section>
       <div class="ex-status" id="exStatus" role="status" aria-live="polite"></div>
       <section class="ex-history">
         <h2 class="ex-history-heading" id="exHistoryTitle" tabindex="-1">История расходов</h2>
+        <label class="ex-filter" for="exHistoryFilter">Показать
+          <select id="exHistoryFilter">
+            <option value="">Все действующие</option>
+            <option value="order">По заказам</option>
+            <option value="general">Общие</option>
+            <option value="unresolved">На сверке</option>
+            <option value="voided">Отменённые</option>
+          </select>
+        </label>
         <div id="exCategoryTotals" class="ex-categories" hidden></div>
         <div class="module-load" id="exLoad" hidden>
           <span id="exLoadStatus" role="status"></span>
@@ -633,7 +643,7 @@
         <button type="button" data-period="year" role="tab" aria-selected="false">Год</button>
       </nav>
       <section class="gw-hero" aria-label="Главная цель">
-        <div class="gw-hero-caption">Цель на 2027 год</div>
+        <div class="gw-hero-caption">Годовая цель</div>
         <strong id="gwTarget">—</strong>
         <div class="gw-hero-subtitle">Чистая прибыль в месяц</div>
         <div class="gw-hero-foot" id="gwYearMeta">—</div>
@@ -813,6 +823,7 @@
                 <span class="mq-price-ruble mq-master-only" aria-hidden="true">₽</span>
               </div>
             </div>
+            <button type="button" class="secondary mq-owner-only" id="orderQuoteButton" hidden>Подставить расчёт</button>
             <div class="order-customer-total" id="orderCustomerTotalRow" hidden>
               <span>Итого для клиента</span>
               <output id="orderCustomerTotal" for="price orderTravelAmount" aria-label="Итого для клиента">—</output>
@@ -908,15 +919,16 @@
 
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261124-stable-reads"></script>
-  <script src="/order-model.js?v=20261128-import"></script>
-  <script src="/calendar-load.js?v=20261117-completed-v1"></script>
-   <script src="/calendar-model.js?v=20261128-date-index"></script>
+  <script src="/order-model.js?v=20261204-crm"></script>
+  <script src="/modules/business-settings.js?v=20261204"></script>
+  <script src="/calendar-load.js?v=20261204-crm"></script>
+   <script src="/calendar-model.js?v=20261204-crm"></script>
   <script src="/finance-model.js?v=20261128-paging"></script>
   <script src="/master-ui.js?v=20261125-travel"></script>
   <script src="/lead-ai-bridge.js?v=20261125-agreed-price"></script>
   <script src="/app-services.js?v=20261128-contacts"></script>
   <script src="/order-reschedule.js?v=20261125-reschedule"></script>
-  <script src="/modules/staff.js?v=20261203-settings-hub"></script>
+  <script src="/modules/staff.js?v=20261204-crm"></script>
   <script>
 
     "use strict";
@@ -1020,6 +1032,7 @@
     const calendarModule=window.__rdCreateCalendarModule({
       elements:{calendarDate,weekDays,ordersWeekDays,ordersDayDateLabel},
       make,getOrders:()=>window.__rdOrdersWorkspace?.calendarOrders(getOrders())||getOrders(),getOrdersRevision:()=>window.__rdOrdersRevision||0,
+      getScheduleRevision:()=>window.__rdBusinessSettings?.ready("schedule")?window.__rdBusinessSettings.revision("schedule"):0,
       isUnified:()=>window.__rdOrdersWorkspace?.isActive()||false,
       getSelectedDate:()=>selectedDate,setSelectedDate:date=>{
          selectedDate=date;
@@ -1118,6 +1131,7 @@
       if(ordersLoaded)window.__rdOrdersRevision=(window.__rdOrdersRevision||0)+1;
       currentUser=null;currentRole=null;currentMasterName="";cloudOrders=[];ordersLoaded=false;
       hiddenEmployeeModules=[];
+      window.__rdBusinessSettings.reset();
       backgroundSync=null;backgroundSyncAt=0;
       staffModule.reset();
       calendarModule.reset();
@@ -1210,6 +1224,37 @@
     async function dbRequest(path,method,payload,options){
       return sharedServices.dbRequest(path,method,payload,options);
     }
+    const requestSettings=(path,method,payload)=>sharedServices.withRequestDeadline(
+      signal=>dbRequest(path,method,payload,{signal}),8000,"Сервер настроек не ответил.");
+    window.__rdBusinessSettings=window.__rdBusinessSettingsModel.createStore({
+      request:requestSettings,getRole:()=>currentRole,
+      onChange(sections){
+        if(sections.includes("schedule")){
+          if(ordersLoaded){
+            window.__rdOrderAvailability?.refresh(getOrders());
+            if(!document.getElementById("ordersArea").hidden){
+              renderCalendar();
+              window.__rdOrdersWorkspace?.refresh();
+            }
+          }
+          window.__rdQuickSlotsRefresh?.();
+        }
+        if(sections.includes("pricing")){
+          updateOrderQuote();
+          window.__rdLeadsRefreshPricing?.();
+        }
+      }
+    });
+    window.__rdSettingsConnection={request:requestSettings,getScope:()=>accessGeneration};
+    window.__rdAccountSettings={
+      getUserId:()=>currentUser?.id??null,
+      getProfile:()=>({
+        name:document.getElementById("rdProfileName").textContent,
+        email:currentUser?.email||"",
+        role:document.getElementById("rdProfileRole").textContent
+      }),
+      logout:()=>logout()
+    };
     // Adapter: user-facing code keeps its existing function names. The
     // implementation lives in the isolated order-model.js module.
     const orderModel=window.__rdCreateOrdersModel({
@@ -1219,7 +1264,8 @@
       getOrders:()=>getOrders(),
       getCurrentUserId:()=>currentUser?.id||null,
       getScope:()=>accessGeneration,
-      getFinanceOperations:()=>financeOperations
+      getFinanceOperations:()=>financeOperations,
+      getBookingGapMinutes:()=>window.__rdBusinessSettingsModel.bookingGapMinutes(window.__rdBusinessSettings.value("schedule"))
     });
     window.__rdOrderReschedule=window.__rdCreateReschedule?.({
       request:(path,method,payload)=>sharedServices.withRequestDeadline(
@@ -1371,7 +1417,7 @@
     function hasConflict(date,time,master,excludeId) {
       return orderModel.hasConflict(date,time,master,excludeId);
     }
-    // Типовая работа 3 часа и 20 минут дороги. Исключения разрешает диспетчер.
+    // Интервал предупреждения рассчитывается по оценке работы и дороги из настроек.
     function findTightBookings(date,time,master,excludeId) {
       return orderModel.findTightBookings(date,time,master,excludeId);
     }
@@ -2026,6 +2072,35 @@
     }
     controls.price.addEventListener("input",syncOrderTravelFields);
     controls.travelAmount.addEventListener("input",syncOrderTravelFields);
+    const orderQuoteButton=document.getElementById("orderQuoteButton");
+    function orderQuote(){
+      if(editingId!==null||!["owner","manager"].includes(currentRole)||
+         !window.__rdBusinessSettings.ready("pricing")||form.dataset.leadId||
+         controls.type.value==="Чугунные")return null;
+      const {estimatePrice,estimateTravel}=window.__rdBusinessSettingsModel;
+      const settings=window.__rdBusinessSettings.value("pricing");
+      const currentPrice=orderFormPricing().price;
+      const estimated=estimatePrice(controls.radiators.value,controls.loops.value,settings);
+      const price=currentPrice===null&&estimated!==null&&estimated<=10000000?estimated:null;
+      const outside=window.__rdCalendarLoad.isOutOfTown(controls.address.value);
+      const fare=controls.address.value.trim()&&Number(controls.travelAmount.value)===0?
+        estimateTravel(price??currentPrice,outside,settings):null;
+      const travel=fare!==null&&(price??currentPrice??0)+fare<=10000000?fare:null;
+      return price!==null||travel>0?{price,travel}:null;
+    }
+    function updateOrderQuote(){
+      orderQuoteButton.hidden=overlay.hidden||!orderQuote();
+    }
+    for(const input of [controls.radiators,controls.loops,controls.type,controls.address,controls.price,controls.travelAmount])
+      input.addEventListener("input",updateOrderQuote);
+    orderQuoteButton.addEventListener("click",()=>{
+      const quote=orderQuote();
+      if(!quote)return;
+      if(quote.price!==null)controls.price.value=String(quote.price);
+      if(quote.travel!==null)controls.travelAmount.value=String(quote.travel);
+      syncOrderTravelFields();
+      updateOrderQuote();
+    });
     function orderHasTravelHistory(order){
       return window.__rdTravelAmount(order.travelAmount)>0||
         payrollLookup?.snapshot?.travelHistory?.some(entry=>entry.orderId===String(order.id));
@@ -2110,6 +2185,7 @@
       controls.paid.parentElement.style.display="none";
       syncOrderTravelFields();
       overlay.hidden=false;
+      updateOrderQuote();
       window.__rdOrderAvailability?.open(getOrders(),editingId);
       document.getElementById("orderFormScroll").scrollTop=0;
       // На iPhone автоматический фокус открывал клавиатуру и сдвигал форму.
@@ -2357,7 +2433,7 @@
           if(busy.length) {
             const neighbor=busy.map(o=>String(o.time||"")+" — "+(o.name||"Без имени")).join("; ");
             if(!confirm("Внимание: у "+assignedMaster+" уже есть близкая запись: "+neighbor+
-              ".\n\nСредняя работа 3 часа + дорога по городу 20 минут.\n"+
+              ".\n\nПроверьте продолжительность работ и время на дорогу.\n"+
               "Если новая работа начнётся вовремя и без пересечения, нажми ОК. Иначе выбери другое время."))return false;
           }
           if(assignedMaster&&!getOrders().some(o=>String(o.master||"").trim().toLowerCase()===assignedMaster.toLowerCase())&&
@@ -2592,8 +2668,9 @@
       return currentRole==="owner"&&!document.getElementById("financePanel").hidden;
     }
     function openFinanceView(){
-      if(!financeViewOpen())return;
-      window.__rdPaymentsRender?.(document.getElementById("financeContent"),true);
+      const cash=document.getElementById("financeContent");
+      if(!financeViewOpen()||cash.hidden)return;
+      window.__rdPaymentsRender?.(cash,true);
       void refreshFinance(false,{maxAge:30000});
     }
     window.__rdOpenFinanceView=openFinanceView;
@@ -2827,6 +2904,7 @@
       }
       currentRole=member.role;
       currentMasterName=name;
+      void window.__rdBusinessSettings.load().catch(()=>{});
       void readPayroll().catch(()=>{});
       // Label the menu with this authenticated member's name.
       const metadata=user.user_metadata||{};
@@ -3226,6 +3304,7 @@
       const pending=(async()=>{
         if(verify&&!await checkAccess({foreground:true}))return;
         if(generation!==accessGeneration)return;
+        void window.__rdBusinessSettings.load().catch(()=>{});
         if(foreground)window.dispatchEvent(new Event("rd:resume"));
         if(!ordersLoaded){startInitialOrders();return;}
         if(currentRole==="owner"&&["home","settings"].includes(window.__rdCurrentPage))void window.__rdLoadTeam();
@@ -3257,30 +3336,36 @@
     setInterval(syncInBackground,30000);
 
   </script>
-  <script src="/order-payment.js?v=20261125-travel" defer></script>
-  <script src="/booking-timeline.js?v=20261125-reschedule" defer></script>
-  <script src="/order-availability.js?v=20261125-midnight" defer></script>
+  <script src="/order-payment.js?v=20261204-crm" defer></script>
+  <script src="/booking-timeline.js?v=20261204-crm" defer></script>
+  <script src="/order-availability.js?v=20261204-crm" defer></script>
   <script src="/master-quick-order.js?v=20261117-mock-v1" defer></script>
-  <script src="/quick-slots.js?v=20261125-reschedule" defer></script>
-  <script src="/whatsapp-order.js?v=20261128-contacts" defer></script>
+  <script src="/quick-slots.js?v=20261204-crm" defer></script>
+  <script src="/whatsapp-order.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-client.js?v=20261128-contacts" defer></script>
-  <script src="/whatsapp-settings.js?v=20261203-settings-hub" defer></script>
-  <script src="/settings-hub.js?v=20261203-settings-hub" defer></script>
-  <script src="/profit-report.js?v=20261201-profit-filters" defer></script>
+  <script src="/whatsapp-settings.js?v=20261204-crm" defer></script>
+  <script src="/modules/business-settings-view.js?v=20261204-settings-back" defer></script>
+  <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
+  <script src="/modules/system-settings.js?v=20261204" defer></script>
+  <script src="/settings-hub.js?v=20261204-crm" defer></script>
+  <script src="/profit-report.js?v=20261204-crm" defer></script>
   <script src="/order-field-report-model.js?v=20261126-sources" defer></script>
   <script src="/order-field-report.js?v=20261126-sources" defer></script>
-  <script src="/expenses.js?v=20261125-durable-intent" defer></script>
-  <script src="/growth.js?v=20261125-reconcile" defer></script>
-  <script src="/modules/clients.js?v=20261203-module-visibility" defer></script>
-  <script src="/modules/dashboard.js?v=20261203-all-employee-modules" defer></script>
-  <script src="/redesign.js?v=20261203-settings-hub" defer></script>
+  <script src="/modules/order-analytics.js?v=20261204-order-analytics" defer></script>
+  <script src="/modules/analytics-workspace.js?v=20261204-analytics-workspace" defer></script>
+  <script src="/modules/finance-workspace.js?v=20261204-finance-workspace" defer></script>
+  <script src="/expenses.js?v=20261204-crm" defer></script>
+  <script src="/growth.js?v=20261204-crm" defer></script>
+  <script src="/modules/clients.js?v=20261204-crm" defer></script>
+  <script src="/modules/dashboard.js?v=20261204-crm" defer></script>
+  <script src="/redesign.js?v=20261204-crm" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261203-module-visibility" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
-  <script src="/lead-assistant.js?v=20261203-module-visibility" defer></script>
-  <script src="/orders-workspace.js?v=20261203-settings-hub" defer></script>
+  <script src="/lead-assistant.js?v=20261204-crm" defer></script>
+  <script src="/orders-workspace.js?v=20261204-crm" defer></script>
   <script src="/app-start.js?v=20261203-settings-hub" defer></script>
-  <script src="/finance-payroll.js?v=20261125-travel" defer></script>
-  <script src="/money-workspace.js?v=20261203-settings-hub" defer></script>
+  <script src="/finance-payroll.js?v=20261204-crm" defer></script>
+  <script src="/money-workspace.js?v=20261204-crm" defer></script>
 </body>
 </html>

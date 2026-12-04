@@ -122,6 +122,43 @@ body.rd #appScreen .settings-hub {
 .settings-hub .team-visibility-action {margin-top:6px}
 .settings-hub :is(#refreshTeam,.team-approve,.team-name) {min-height:var(--rd-touch-target,44px)}
 .settings-hub :is(button,input,textarea,select):focus-visible {outline:2px solid var(--rd-brand);outline-offset:2px}
+.settings-hub .business-settings {
+  display:grid;
+  gap:14px;
+  padding:14px;
+  border:1px solid var(--rd-line);
+  border-radius:var(--rd-card-radius);
+  background:var(--rd-paper);
+}
+.settings-hub .business-settings .settings-tool-note {margin:0}
+.settings-hub .business-fields {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
+  gap:12px;
+  margin:0;
+  padding:0;
+  min-width:0;
+  border:0;
+}
+.settings-hub .business-control {display:grid;gap:6px;min-width:0}
+.settings-hub .business-control :is(input,textarea) {width:100%;margin:0}
+.settings-hub .business-methods {display:grid;gap:10px;border:0;margin:0;padding:0}
+.settings-hub .business-methods legend {margin-bottom:8px;font-weight:650}
+.settings-hub .business-methods label {display:flex;gap:8px;align-items:center}
+.settings-hub .business-methods input {width:auto;margin:0}
+.settings-hub .business-actions {display:flex;flex-wrap:wrap;gap:8px}
+.settings-hub .business-status {margin:0;color:var(--rd-secondary)}
+.settings-hub .business-status.is-error {color:#b42318}
+.settings-hub .business-history {padding-top:12px;border-top:1px solid var(--rd-line)}
+.settings-hub .business-history summary {cursor:pointer;font-weight:650}
+.settings-hub .business-history-list {list-style:none;margin:8px 0;padding:0}
+.settings-hub .business-history-list li {padding:8px 0;border-bottom:1px solid var(--rd-line)}
+.settings-hub .business-history-values {display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+.settings-hub .business-history-values dd {margin:0;overflow-wrap:anywhere}
+.settings-hub .business-history-values dt {color:var(--rd-secondary)}
+.settings-hub .business-account-name {font-weight:700;overflow-wrap:anywhere}
+#orderQuoteButton[hidden] {display:none!important}
+#orderQuoteButton {padding:8px 10px;justify-self:start}
 @media(prefers-reduced-motion:reduce) {
   .settings-hub .settings-row {transition:none}
 }

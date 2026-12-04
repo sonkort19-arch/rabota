@@ -1,12 +1,15 @@
 "use strict";
-window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpenses, getExpensesSnapshot, onExpenseChanged}) {
+window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpenses, getExpensesSnapshot, getOrders,
+  getPayroll, classifyExpenses, onExpenseChanged}) {
   const ZONE="Europe/Moscow";
-  const CATEGORIES=["Запчасти","Расходники","Реклама","Оборудование","Транспорт","Прочее"];
+  const categories=()=>window.__rdBusinessSettings?.value("expenses").categories??
+    window.__rdBusinessSettingsModel.defaults.expenses.categories;
   const $=id=>root.querySelector("#"+id);
   const createButton=root.ownerDocument.getElementById("newExpenseBtn");
   const dialog=root.ownerDocument.getElementById("exDialog");
   const editor=id=>dialog.querySelector("#"+id);
   const form=editor("exForm");
+  const historyFilter=$("exHistoryFilter");
   const viewport=window.visualViewport;
   const writeIntents=window.__rdCreateWriteIntents("expense");
   const receiptId=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -25,7 +28,7 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
   retryButton.hidden=newButton.hidden=true;
   form.append(retryButton,newButton);
   const moscowMonth=()=>monthFormat.format(new Date());
-  let selectedMonth=null, renderedMonth=null;
+  let selectedMonth=null, renderedMonth=null,orderSource=null,payrollSource=null;
   const monthOf=stamp=>monthFormat.format(new Date(stamp));
   const fmtDate=stamp=>dateFormat.format(new Date(stamp));
   const monthTitle=iso=>{
@@ -56,6 +59,13 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
   }
   function openEditor(){
     if(!ownerId||root.hidden||createButton.hidden||busy||dialog.open)return;
+    const select=editor("exCategory");
+    const options=categories().map(category=>{
+      const option=el("option","",category);
+      option.value=category;
+      return option;
+    });
+    select.replaceChildren(...options);
     syncDialogViewport();
     dialog.showModal();
     viewport?.addEventListener("resize",syncDialogViewport);
@@ -102,8 +112,8 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
   }
   function parseNote(value){
     const s=String(value||"").trim();
-    const matched=s.match(/^\[([^\]]{1,25})\](?:\s+(.*))?$/s);
-    if(matched&&CATEGORIES.includes(matched[1]))return {category:matched[1],details:matched[2]||""};
+    const matched=s.match(/^\[([^\]\r\n]{1,25})\](?:\s+(.*))?$/su);
+    if(matched)return {category:matched[1],details:matched[2]||""};
     return {category:"Прочее",details:s};
   }
   function draw(){
@@ -111,6 +121,11 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
     renderedMonth=month;
     const current=rows?.filter(row=>!row.voided_at) ?? [];
     const monthRows=current.filter(row=>monthOf(row.created_at)===month);
+    orderSource=getOrders();payrollSource=getPayroll();
+    const classify=classifyExpenses(orderSource,payrollSource);
+    const selected=historyFilter.value;
+    const visibleRows=selected==="voided"?rows?.filter(row=>row.voided_at&&monthOf(row.created_at)===month)??[]:
+      selected?monthRows.filter(row=>classify(row)===selected):monthRows;
     $("exMonth").textContent=monthTitle(month);
     $("exMonthlyTotal").textContent=rows ? money(sum(monthRows)) : "—";
     const count=monthRows.length;
@@ -128,8 +143,10 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
     breakdown.hidden=totals.size===0;
     const list=$("exList");
     list.replaceChildren();
-    $("exEmpty").hidden=!rows||monthRows.length>0;
-    monthRows.forEach(row=>{
+    $("exEmpty").hidden=!rows||visibleRows.length>0;
+    $("exEmpty").textContent=selected?"За выбранный месяц расходов с таким фильтром нет.":
+      "За выбранный месяц расходов пока нет.";
+    visibleRows.forEach(row=>{
       const note=parseNote(row.note),item=el("article","ex-item");
       const head=el("div","ex-item-head"),left=el("div","ex-item-title");
       left.append(el("strong","",note.category));
@@ -137,7 +154,10 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
       head.append(left,el("span","ex-item-amount",money(row.amount)));
       const foot=el("div","ex-item-foot");
       foot.append(el("span","",fmtDate(row.created_at)));
-      if(row.order_id===null){
+      const kind=classify(row);
+      if(row.voided_at)foot.append(el("span","","Отменён · "+fmtDate(row.voided_at)));
+      else if(kind==="unresolved")foot.append(el("span","","Связь с заказом требует сверки"));
+      if(!row.voided_at&&row.order_id===null){
         const cancel=el("button","ex-cancel","Отменить");
         cancel.type="button";
         cancel.setAttribute("aria-label","Отменить расход "+money(row.amount));
@@ -305,7 +325,13 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
     const amount=parseAmount(editor("exAmount").value);
     if(amount===null){setEditorStatus("Укажите сумму от 0,01 до 10 000 000 ₽.");return}
     const category=editor("exCategory").value;
-    if(!CATEGORIES.includes(category)){setEditorStatus("Выберите категорию.");return}
+    if(!categories().includes(category)){
+      const options=categories().map(name=>{
+        const option=el("option","",name);option.value=name;return option;
+      });
+      editor("exCategory").replaceChildren(...options);
+      setEditorStatus("Категории обновились. Выберите категорию.");return;
+    }
     const detail=editor("exDetail").value.trim().replace(/\s+/g," ");
     const order=editor("exOrder").value.trim();
     if(order&&!/^\d{1,8}$/.test(order)){setEditorStatus("Номер заказа должен содержать только цифры.");return}
@@ -320,6 +346,7 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
     read=null;
     busy=false;
     selectedMonth=null;
+    historyFilter.value="";
     closeEditor();
     setSaving(false);
     setStatus("");
@@ -334,6 +361,7 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
       const operations=getExpensesSnapshot?.();
       if(operations)useOperations(operations);
     }
+    refreshLinks();
     return refresh();
   }
   function changeMonth(offset){
@@ -342,6 +370,7 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
   }
   $("exPrev").addEventListener("click",()=>changeMonth(-1));
   $("exNext").addEventListener("click",()=>changeMonth(1));
+  historyFilter.addEventListener("change",draw);
   createButton.addEventListener("click",openEditor);
   editor("exClose").addEventListener("click",()=>{if(!busy)close()});
   dialog.addEventListener("cancel",event=>{
@@ -358,5 +387,8 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
       void saveExpense(choice.payload,{independent:true,acknowledged:choice.receipt?choice.intent:null});
   });
   $("exRetry").addEventListener("click",()=>void refresh());
-  return {open,refresh,reset,close};
+  function refreshLinks(){
+    if(!root.hidden&&rows&&(orderSource!==getOrders()||payrollSource!==getPayroll()))draw();
+  }
+  return {open,refresh,refreshLinks,reset,close};
 };

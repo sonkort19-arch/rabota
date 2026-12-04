@@ -40,11 +40,11 @@ test("icon alignment covers desktop and compact phone widths",()=>{
  assert.ok(css.includes("flex:0 0 23px"));
  assert.ok(css.includes("flex:0 0 38px"));
 });
-test("AI controls have exactly one decoration rather than duplicated glyphs",()=>{
- assert.ok(dashboard.includes('panel("ai","ИИ-помощник"'));
- assert.ok(!dashboard.includes('✦ ИИ-помощник'));
- assert.ok(dashboard.includes('makeNode("button","rd-quick",label)'));
- assert.ok(!dashboard.includes('label+"  ›"'));
+test("AI shortcuts use a single icon and a separate label on the assistant screen",()=>{
+ const assistant=fs.readFileSync(path.join(__dirname,"../ai.html"),"utf8");
+ assert.match(assistant,/symbol\.setAttribute\("aria-hidden","true"\);symbol\.textContent=suggestion\.icon/);
+ assert.match(assistant,/copy\.textContent=suggestion\.label/);
+ assert.doesNotMatch(dashboard,/panel\("ai"/);
 });
 test("chart tooltips are event-driven; missing customer names cannot crash summary",()=>{
  assert.ok(dashboard.includes("hideChartTip()"));

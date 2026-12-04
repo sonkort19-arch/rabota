@@ -127,3 +127,5 @@ $test$;
 ROLLBACK;
 
 SELECT 'PASS: AI preview preserves wash and travel; v2 confirmation applies travel once; invalid and unauthorized requests are denied';
+
+\ir ai-settings.sql

@@ -21,15 +21,23 @@ async function check(browser,role){
     const header=page.locator("#rdScreenHeader");
     assert.equal(await header.locator("#appTitle").innerText(),"Главная");
     assert.equal(await home.locator(".rd-home-metrics button").count(),3);
-    assert.equal(await home.locator(".rd-home-actions .rd-svgicon").count(),3);
+    assert.equal(await home.locator(".rd-home-actions .rd-svgicon").count(),2);
     assert.equal(await page.locator("#rdTopSearch").isVisible(),false);
-    await home.locator("summary").click();
-    await home.getByRole("heading",{name:"Динамика заказов"}).waitFor();
-    assert.equal(await home.locator(".rd-chart-month").count(),1);
-    await page.evaluate(()=>window.__rdRefresh());
-    assert.equal(await home.locator(".rd-chart-month").count(),1,"refresh retains one chart");
+    if(role==="manager"){
+      await home.locator("summary").click();
+      await home.getByRole("heading",{name:"Динамика заказов"}).waitFor();
+      assert.equal(await home.locator(".rd-chart-month").count(),1);
+      await page.evaluate(()=>window.__rdRefresh());
+      assert.equal(await home.locator(".rd-chart-month").count(),1,"refresh retains one chart");
+    }else{
+      assert.equal(await home.locator(".rd-home-analytics").count(),0);
+    }
+    await home.getByRole("button",{name:"Создать лид",exact:true}).click();
+    await header.getByRole("heading",{name:"Новый лид"}).waitFor();
+    await header.getByRole("button",{name:"Назад к списку лидов"}).click();
+    assert.equal(await header.locator("#appTitle").innerText(),"Продажи");
 
-    await home.getByRole("button",{name:"Календарь",exact:true}).click();
+    await go(page,"orders");
     const calendar = page.locator("#calendarPanel");
     await calendar.waitFor();
     assert.equal(await calendar.locator("#weekDays .day").count(),7);
@@ -43,7 +51,9 @@ async function check(browser,role){
     await page.locator("#owFilterStatus").selectOption("В работе");
     await page.locator("#owFilterApply").click();
     assert.equal(await page.locator("#orders .rd-list-row").count(),0);
-    await page.locator("#owFilterSummary").getByRole("button",{name:"Сбросить"}).click();
+    const activeStatus = page.locator('#owStatuses [data-status="В работе"]');
+    assert.equal(await activeStatus.getAttribute("aria-pressed"),"true");
+    await activeStatus.click();
     assert.equal(await page.locator("#orders .rd-list-row").count(),18);
     const order = page.locator("#orders .rd-list-row").filter({hasText:"Тестовый заказ 17"});
     await order.locator(".rd-list-toggle").click();
@@ -86,16 +96,18 @@ async function check(browser,role){
       await go(page,"finance");
       const finance=page.locator("#financePanel");
       await finance.waitFor();
-      assert.equal(await header.locator("#appTitle").innerText(),"Платежи");
+      assert.equal(await header.locator("#appTitle").innerText(),"Финансы");
       const create=finance.locator(".mw-owner-create");
       await create.click();
       await finance.getByRole("button",{name:/Создать приход/}).waitFor();
       await finance.getByRole("button",{name:/Создать расход/}).waitFor();
       assert.equal(await finance.getByRole("button",{name:/Сдать наличные|Подтвердить передачу/}).count(),0);
       await create.click();
+      await finance.locator('[data-finance-section="payroll"]').click();
+      await finance.locator("#rdSalaryReport").waitFor();
       await go(page,"reports");
-      await page.locator("#rdReports .rd-salary-entry").waitFor();
       await page.locator("#rdReports").getByRole("button",{name:/^Прибыль по заказам/}).waitFor();
+      await page.locator("#rdReports").getByRole("button",{name:"Динамика заказов",exact:true}).waitFor();
     }else{
       assert.equal(await page.locator('[data-page="finance"], [data-page="reports"], [data-page="ai"]').count(),0);
       await page.evaluate(()=>window.__rdNavigate("finance"));

@@ -9,8 +9,7 @@
   const weekStrip=$("oaWeekStrip");
   if(!grid||!dayInput||!timeInput||!masterInput||!message||!toggle||!calendarBody||!dayLoad)return;
 
-  const ESTIMATED_GAP_MINUTES=200; // 3 hours of work + 20 minutes for travel.
-  const suggestedTimes=["10:00","15:00","18:00"];
+  const rules=()=>window.__rdBusinessSettings?.value("schedule");
   let orders=[],editingId=null,visible=false,viewYear=null,viewMonth=null;
   let bookingsByDate=new Map(),renderedDate=null;
 
@@ -87,13 +86,14 @@
     if(!bookings||start===null)return "unknown";
     // Check ALL existing starts before warning about near-time bookings:
     // otherwise the earlier 10:00 booking can hide an exact 13:00 collision.
+    const estimatedGap=window.__rdBusinessSettingsModel?.bookingGapMinutes(rules())??200;
     let unknown=false,tight=false;
     for(const order of bookings){
       if(isOwn(order))continue;
       const booked=mins(order.time);
       if(booked===start)return "busy";
       if(booked===null)unknown=true;
-      else if(Math.abs(start-booked)<ESTIMATED_GAP_MINUTES)tight=true;
+      else if(Math.abs(start-booked)<estimatedGap)tight=true;
     }
     return unknown?"unknown":tight?"tight":"available";
   }
@@ -248,7 +248,8 @@
     let available=0;
     // The four compact suggestions are exclusive to Raul's quick form.
     // Each time still goes through the same busy/tight/available checks.
-    const times=raulQuick?["10:00","12:30","15:00","18:00"]:suggestedTimes;
+    const times=window.__rdBusinessSettingsModel?.suggestedTimes(rules(),raulQuick)??
+      (raulQuick?["10:00","12:30","15:00","18:00"]:["10:00","15:00","18:00"]);
     for(const time of times){
       const state=timeState(time,date,master);
       const estimatedBusy=raulQuick?timeline?.findInDay(blocks,time):null;

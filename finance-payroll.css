@@ -260,7 +260,6 @@ body.rd .fp-error.fp-progress{color:#435fd0}
 /* The salary screen is now mounted under owner Reports; it retains the existing
    payroll cards, employee balances, transaction ledger and payout dialog. */
 body.rd :is(#rdSalaryReport,.fp-master-payroll)[hidden]{display:none!important}
-body.rd #rdReports .rd-salary-entry{margin-top:10px}
 body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-report-head{
  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
  margin:0 0 13px;

@@ -1,0 +1,133 @@
+/* Shared settings model. Defaults match the pre-migration application. */
+"use strict";
+(function(root){
+  const defaults=Object.freeze({
+    pricing:Object.freeze({
+      radiatorPrice:2000,loopPrice:1000,minimumPrice:10000,
+      cityFare:null,outsideFare:null,freeTravelFrom:null
+    }),
+    schedule:Object.freeze({
+      start:"10:00",end:"18:00",radiatorMinutes:20,loopMinutes:10,
+      defaultWorkMinutes:180,cityTravelMinutes:30,outsideTravelMinutes:60,bookingTravelMinutes:20
+    }),
+    expenses:Object.freeze({categories:Object.freeze([
+      "Запчасти","Расходники","Реклама","Оборудование","Транспорт","Прочее"
+    ])}),
+    payments:Object.freeze({methods:Object.freeze(["cash","card"])})
+  });
+  const hour=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  const money=(value,max=10000000)=>typeof value==="number"&&Number.isFinite(value)&&
+    value>=0&&value<=max&&Number(value.toFixed(2))===value;
+  const minutes=(value,min)=>Number.isInteger(value)&&value>=min&&value<=480;
+  const isCategory=value=>typeof value==="string"&&Array.from(value).length>=1&&
+    Array.from(value).length<=25&&value.trim()===value&&!/[\x00-\x1f\x7f\[\]]/.test(value);
+
+  function validate(section,values){
+    const baseline=section==="payroll"?{ratePercent:0,bonus:0}:defaults[section];
+    if(!baseline||!values||typeof values!=="object"||
+       Object.keys(baseline).length!==Object.keys(values).length||
+       Object.keys(baseline).some(key=>!Object.hasOwn(values,key)))return false;
+    switch(section){
+      case "pricing":
+        return ["radiatorPrice","loopPrice","minimumPrice"].every(key=>money(values[key]))&&
+          ["cityFare","outsideFare","freeTravelFrom"].every(key=>values[key]===null||money(values[key]));
+      case "schedule":
+        return typeof values.start==="string"&&hour.test(values.start)&&
+          typeof values.end==="string"&&hour.test(values.end)&&values.start<values.end&&
+          ["radiatorMinutes","loopMinutes","defaultWorkMinutes"].every(key=>minutes(values[key],1))&&
+          ["cityTravelMinutes","outsideTravelMinutes","bookingTravelMinutes"].every(key=>minutes(values[key],0));
+      case "expenses":
+        return Array.isArray(values.categories)&&values.categories.length>=1&&values.categories.length<=20&&
+          values.categories.every(isCategory)&&new Set(values.categories).size===values.categories.length;
+      case "payments":
+        return Array.isArray(values.methods)&&["cash","card","cash,card"].includes(values.methods.join(","))&&
+          values.methods.every(value=>value==="cash"||value==="card");
+      case "payroll":
+        return money(values.ratePercent,100)&&money(values.bonus);
+    }
+    return false;
+  }
+  function estimatePrice(radiators,loops,pricing=defaults.pricing){
+    const parse=value=>value==null||value===""?0:Number(value);
+    const r=parse(radiators),l=parse(loops);
+    if(!Number.isInteger(r)||!Number.isInteger(l)||r<0||l<0||r+l===0)return null;
+    return Math.max(pricing.minimumPrice,
+      Math.round(r*Math.round(pricing.radiatorPrice*100)+l*Math.round(pricing.loopPrice*100))/100);
+  }
+  function estimateTravel(price,outside,pricing=defaults.pricing){
+    if(pricing.freeTravelFrom!==null&&price!==null&&price>=pricing.freeTravelFrom)return 0;
+    return outside?pricing.outsideFare:pricing.cityFare;
+  }
+  function suggestedTimes(schedule=defaults.schedule,compact=false){
+    const preferred=compact?["10:00","12:30","15:00","18:00"]:["10:00","15:00","18:00"];
+    return [...new Set([schedule.start,...preferred.filter(time=>time>schedule.start&&time<schedule.end),schedule.end])];
+  }
+  function bookingGapMinutes(schedule=defaults.schedule){
+    return schedule.defaultWorkMinutes+schedule.bookingTravelMinutes;
+  }
+
+  function createStore({request,getRole,onChange=()=>{}}){
+    let snapshot={},generation=0,pending=null;
+    function parseEntry(section,row){
+      if(!Number.isSafeInteger(row?.revision)||row.revision<1||!validate(section,row.settings))
+        throw Error("Сервер вернул недопустимые настройки.");
+      for(const value of Object.values(row.settings))if(Array.isArray(value))Object.freeze(value);
+      return {revision:row.revision,settings:Object.freeze(row.settings)};
+    }
+    function accept(section,row){
+      if((snapshot[section]?.revision||0)>=row.revision)return false;
+      snapshot[section]=row;
+      return true;
+    }
+    function load(){
+      if(!getRole())return Promise.reject(Error("Требуется вход в аккаунт."));
+      if(pending)return pending;
+      const scope=generation;
+      const work=(async()=>{
+        const result=await request("rpc/rabota_business_settings_v1","GET");
+        if(scope!==generation)throw Error("Сеанс изменился.");
+        if(!result||typeof result!=="object"||Array.isArray(result))
+          throw Error("Сервер вернул недопустимые настройки.");
+        const entries=Object.entries(result).map(([section,row])=>[section,parseEntry(section,row)]);
+        if(!["pricing","schedule","payments"].every(section=>Object.hasOwn(result,section)))
+          throw Error("Сервер вернул неполные настройки.");
+        const changed=[];
+        for(const [section,row] of entries)if(accept(section,row))changed.push(section);
+        if(changed.length)onChange(changed);
+      })().finally(()=>{if(pending===work)pending=null;});
+      pending=work;
+      return work;
+    }
+    async function history(section,before=null){
+      if(getRole()!=="owner")throw Error("История настроек доступна владельцу.");
+      const scope=generation;
+      const data=await request("rpc/rabota_business_settings_history_v1","POST",{
+        p_section:section,p_before_revision:before
+      });
+      if(scope!==generation)throw Error("Сеанс изменился.");
+      if(!Array.isArray(data))throw Error("Сервер вернул недопустимую историю.");
+      return data.map(row=>({...row,...parseEntry(section,row)}));
+    }
+    async function save(section,{revision,values,restoreRevision=null,requestId}){
+      if(getRole()!=="owner")throw Error("Изменять настройки может только владелец.");
+      const scope=generation;
+      const row=await request("rpc/rabota_business_settings_save_v1","POST",{
+        p_section:section,p_revision:revision,p_settings:values,p_request_id:requestId,
+        p_restore_revision:restoreRevision
+      });
+      if(scope!==generation)throw Error("Сеанс изменился.");
+      if(accept(section,parseEntry(section,row)))onChange([section]);
+      return snapshot[section];
+    }
+    return {
+      load,history,save,
+      value:section=>snapshot[section]?.settings??defaults[section]??null,
+      revision:section=>snapshot[section]?.revision??(defaults[section]?1:null),
+      ready:section=>Object.hasOwn(snapshot,section),
+      reset(){generation++;snapshot={};pending=null;}
+    };
+  }
+  const api={defaults,validate,estimatePrice,estimateTravel,suggestedTimes,bookingGapMinutes,createStore};
+  if(root)root.__rdBusinessSettingsModel=api;
+  if(typeof module!=="undefined"&&module.exports)module.exports=api;
+})(typeof window!=="undefined"?window:null);

@@ -72,6 +72,13 @@
     const number=expenseOrderNumber(operation);
     return number===null?null:index?.byNumber.get(number);
   }
+  function classifyExpenses(orders,payroll){
+    const index=expenseOrderIndex(orders,orderHolds(payroll));
+    return operation=>{
+      const link=resolveExpenseOrder(operation,index);
+      return link===undefined?"unresolved":link===null?"general":"order";
+    };
+  }
   function linkedExpensesByOrder(orders,operations,holdsByOrder){
     const linked=new Map();
     if(!operations?.length)return linked;
@@ -1125,9 +1132,13 @@
         ...Object.values(metricsValues),paidCount,avg,netValue])element.replaceChildren();
     }
     if(startOpen)open();
-    return {render,close,back,backLabel,title,reset,refreshCompany,isOpen:()=>active};
+    function openReview(){
+      open();
+      if(view!=="review")enter("review",reviewLink.hidden?periodButton:reviewLink);
+    }
+    return {render,open,openReview,close,back,backLabel,title,reset,refreshCompany,isOpen:()=>active};
   }
-  const model={reportRow,summary,financialSummary,filterRows,selectReportRows,bounds,moscowDay,getDate,quoteCsv,csvFor,
+  const model={reportRow,summary,financialSummary,filterRows,selectReportRows,bounds,moscowDay,getDate,quoteCsv,csvFor,classifyExpenses,
     orderProfit,reconciliationReasons,profitTrend,companySummary,sortReportRows};
   if(root){
     root.__rdCreateProfitReport=mount;

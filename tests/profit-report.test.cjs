@@ -2,7 +2,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {reportRow,summary,financialSummary,filterRows,selectReportRows,bounds,moscowDay,csvFor,
-  reconciliationReasons,profitTrend,companySummary,sortReportRows,orderProfit}=require("../profit-report.js");
+  reconciliationReasons,profitTrend,companySummary,sortReportRows,orderProfit,classifyExpenses}=require("../profit-report.js");
 function order(fields={}){
   return {id:"a",orderNumber:12,referenceCode:"№00012",createdAt:"2026-11-12T12:00:00Z",
     completedAt:"2026-11-13T15:00:00Z",date:"2026-11-13",name:"Клиент",
@@ -277,16 +277,26 @@ test("previous-month creation with current-month closure belongs to current-mont
   assert.equal(filterRows([record],{period:"month",today:"2026-11-19",masterId:"raul-uuid"}).length,1);
   assert.equal(filterRows([record],{period:"month",today:"2026-11-19",basis:"created",masterId:"raul-uuid"}).length,0);
 });
-test("owner reports navigation retains salary scope outside build()",()=>{
+test("the owner finance workspace hosts payroll independently of analytics",()=>{
   const fs=require("node:fs"),path=require("node:path");
   const ui=fs.readFileSync(path.join(__dirname,"..","redesign.js"),"utf8");
-  assert.match(ui,/calendarOpened=false,profitReport=null,salaryRoot=null,ownerSalaryReport=null/);
-  assert.match(ui,/salaryRoot=makeNode\("div","rd-salary-report"\)/);
-  assert.doesNotMatch(ui,/const salaryRoot=makeNode/);
-  const reportsNav=ui.match(/else if\(key==="reports"\)\{([\s\S]*?)\n \}/)?.[1];
-  assert.match(reportsNav,/updateOwnerReportHeader\(\);\s*profitReport\?\.render\(\);/);
-  assert.match(reportsNav,/if\(salaryRoot&&!salaryRoot\.hidden\)ownerSalaryReport\?\.render\(\)/);
-  assert.match(ui,/__rdSetScreenHeader\?\.\(profitReport\.title\(\),profitReport\.back,profitReport\.backLabel\(\)\)/);
+  const finance=fs.readFileSync(path.join(__dirname,"..","modules/finance-workspace.js"),"utf8");
+  const analytics=fs.readFileSync(path.join(__dirname,"..","modules/analytics-workspace.js"),"utf8");
+  assert.match(ui,/if\(currentRole==="owner"\)return key==="payroll"\|\|sections\.includes\(key\)/);
+  assert.match(ui,/__rdOwnerPayrollUpdated=\(\)=>financeWorkspace\?\.renderPayroll\(\)/);
+  assert.match(finance,/\["payroll",salary\]/);
+  assert.match(finance,/reset\(\)\{\s*hide\(\);account=null;payroll=null;salary\.replaceChildren\(\)/);
+  assert.doesNotMatch(analytics,/__rdPayrollReport|rdSalaryReport/);
+  assert.match(analytics,/setHeader\(profit\.title\(\),profit\.back,profit\.backLabel\(\)\)/);
+});
+
+test("expense history uses the profit report's authoritative classification",()=>{
+  const classify=classifyExpenses([order(),order({id:"b",orderNumber:40}),order({id:"c",orderNumber:40})]);
+  assert.equal(classify({note:"[Материалы] Кран"}),"general");
+  assert.equal(classify({note:"[Материалы] Кран · Заказ №00012"}),"order");
+  assert.equal(classify({order_id:"a",note:"[Материалы] Кран · Заказ №00040"}),"order");
+  assert.equal(classify({order_id:"missing",note:"[Материалы] Кран · Заказ №00012"}),"unresolved");
+  assert.equal(classify({note:"[Материалы] Кран · Заказ №00040"}),"unresolved");
 });
 
 test("CSV never labels unpaid orders as having a recorded payment",()=>{

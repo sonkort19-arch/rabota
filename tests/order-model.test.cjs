@@ -16,7 +16,7 @@ const base={
  created_at:"2026-11-13T09:00:00Z",assigned_user_id:"master1",
  updated_at:"2026-11-13T09:00:00.123456+00:00"
 };
-function setup({orders=[],operations=[],onRequest=async(path,method,data)=>
+function setup({orders=[],operations=[],getBookingGapMinutes,onRequest=async(path,method,data)=>
   [{id:method==="PATCH"?"111":data.id,created_by:"owner1"}]}={}){
  const calls=[];let reloads=0;
  const keys=new Map();
@@ -25,6 +25,7 @@ function setup({orders=[],operations=[],onRequest=async(path,method,data)=>
    getCurrentUserId:()=>"owner1",
    getOrders:()=>orders,
    getFinanceOperations:()=>operations,
+   getBookingGapMinutes,
    writeIntents:createWriteIntents("test-order",{crypto:webcrypto,getStorage:()=>({
      getItem:key=>keys.get(key),setItem:(key,value)=>keys.set(key,value),removeItem:key=>keys.delete(key)
    })}),
@@ -33,6 +34,16 @@ function setup({orders=[],operations=[],onRequest=async(path,method,data)=>
  });
  return {model,calls,reloads:()=>reloads};
 }
+
+test("close-visit confirmation reads the current schedule estimate and its exact edge",()=>{
+  let gap=61;
+  const orders=[{id:"nearby",date:"2026-11-15",time:"12:00",master:"Рауль",status:"Записан"}];
+  const {model}=setup({orders,getBookingGapMinutes:()=>gap});
+  assert.deepEqual(model.findTightBookings("2026-11-15","13:00","РАУЛЬ"),orders);
+  gap=60;
+  assert.deepEqual(model.findTightBookings("2026-11-15","13:00","Рауль"),[]);
+  assert.deepEqual(setup({orders}).model.findTightBookings("2026-11-15","15:00","Рауль"),orders);
+});
 
 test("order reference uses assigned five-digit database number, never UUID",()=>{
   assert.equal(orderReference.code(1),"№00001");

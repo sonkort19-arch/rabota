@@ -5,6 +5,8 @@ const {test}=require("node:test");
 const fs=require("node:fs");
 const vm=require("node:vm");
 const path=require("node:path");
+const {normalizeRussianPhone}=require("../app-services.js");
+const businessSettings=require("../modules/business-settings.js");
 const source=fs.readFileSync(path.join(__dirname,"../lead-assistant.js"),"utf8");
 class Element {
   constructor(tag){
@@ -49,12 +51,17 @@ function setup({initialRows=[],role="manager",user="manager-a"}={}){
   const storage=new Map(),events={},calls=[];
   const localStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)};
   const window={addEventListener:(event,fn)=>{events[event]=fn},setInterval(){},confirm(){return true},
+    __rdNormalizeRussianPhone:normalizeRussianPhone,__rdBusinessSettingsModel:businessSettings,
     __rdLeadContext:()=>({role,userId:user,orders:[]})};
   let rows=initialRows,get=null,sequence=0;
   async function dbRequest(query,method,body){
     const url=new URL(query,"https://test.invalid/");
     calls.push({query,method,body,user});
-    if(method==="GET")return get?get(user):rows.map(value=>({...value}));
+    if(method==="GET"){
+      const after=url.searchParams.get("id")?.slice(3)||"";
+      return get?get(user):rows.filter(value=>value.id>after).sort((a,b)=>a.id.localeCompare(b.id))
+        .slice(0,Number(url.searchParams.get("limit"))).map(value=>({...value}));
+    }
     const old=rows.find(value=>url.searchParams.get("id")==="eq."+value.id);
     if(method!=="POST"&&(!old||url.searchParams.get("updated_at")!=="eq."+old.updated_at))return [];
     if(method==="DELETE"){rows=rows.filter(value=>value!==old);return [old];}
@@ -291,4 +298,81 @@ test("failed background read retains the list and retries without another render
   await f.button("Повторить загрузку").click();
   assert.doesNotMatch(f.root.textContent,/Повторить загрузку/);
   assert.match(f.root.textContent,/Сохранённый список/);
+});
+test("Sales separates lead status from reminders and requires callback consent",async()=>{
+  const f=setup({initialRows:[
+    row("new","Новый контакт"),
+    {...row("hot","Горячий контакт"),status:"hot"},
+    {...row("lost","Закрытый контакт"),status:"lost"},
+    {...row("due","Позвонить сегодня"),status:"callback",consent:true,follow_up_date:"2000-01-01"},
+    {...row("planned","Позвонить в будущем"),status:"waiting",consent:true,follow_up_date:"2099-01-01"},
+    {...row("self","Позвонит сам"),status:"waiting",consent:true,client_will_call:true,follow_up_date:"2000-01-01"},
+    {...row("no-consent","Нет согласия"),status:"waiting",consent:false,follow_up_date:"2000-01-01"}
+  ]});
+  await f.window.__rdLeadsRender();
+  await f.button("Горячие").click();
+  assert.match(f.root.textContent,/Горячий контакт/);
+  assert.doesNotMatch(f.root.textContent,/Новый контакт|Закрытый контакт/);
+  await f.button("Отказались").click();
+  assert.match(f.root.textContent,/Закрытый контакт/);
+  await f.button("Напоминания · 1").click();
+  assert.match(f.root.textContent,/Позвонить сегодня/);
+  assert.match(f.root.textContent,/Позвонить в будущем/);
+  assert.doesNotMatch(f.root.textContent,/Позвонит сам|Нет согласия/);
+  await f.button("Предстоящие").click();
+  assert.doesNotMatch(f.root.textContent,/Позвонить сегодня/);
+  assert.match(f.root.textContent,/Позвонить в будущем/);
+  assert.equal(f.calls.filter(call=>call.method!=="GET").length,0);
+});
+test("pagination and deep linking expose actual leads without extra writes",async()=>{
+  const f=setup({initialRows:Array.from({length:101},(_,index)=>row(String(index).padStart(3,"0"),"Лид №"+index))});
+  f.window.__rdCurrentPage="clients";
+  f.window.__rdGoToLeads=()=>{f.window.__rdCurrentPage="leads";return true;};
+  await f.window.__rdLeadsRender();
+  await f.button("Следующая").click();
+  assert.match(f.root.textContent,/Лид №100/);
+  assert.doesNotMatch(f.root.textContent,/Лид №99/);
+  assert.equal(await f.window.__rdOpenLinkedLead("099"),true);
+  assert.equal(f.field("Имя клиента").value,"Лид №99");
+  f.window.__rdCanShowModule=()=>false;
+  assert.equal(await f.window.__rdOpenLinkedLead("099"),false);
+  assert.equal(f.window.__rdOpenNewLead(),false);
+  assert.equal(f.root.textContent,"");
+  assert.equal(f.calls.length,1);
+});
+test("Sales fetches rows beyond the API page boundary",async()=>{
+  const records=Array.from({length:1001},(_,index)=>row(String(index).padStart(4,"0"),"Контакт №"+index));
+  const f=setup({initialRows:records});
+  await f.window.__rdLeadsRender();
+  f.window.__rdLeadsSearch("Контакт №1000");
+  assert.match(f.root.textContent,/Контакт №1000/);
+  assert.equal(f.getLeads().length,2);
+  assert.equal(new URL(f.getLeads()[1].query,"https://test.invalid/").searchParams.get("id"),"gt.0999");
+});
+test("stored lead quote survives tariff revision and history retains original notes",async()=>{
+  const first={...row("agreed","Лид с договорённостью"),status:"ready",material:"Биметаллические",
+    radiators:8,loops:0,price_agreed:true,history:[{at:stamp,event:"Первый звонок",status:"new",note:"Первая заметка"}]};
+  const f=setup({initialRows:[first]});
+  const quotes=[];
+  f.window.__rdLeadOpenOrder=lead=>quotes.push(lead.price);
+  let version=2;
+  const base=businessSettings.defaults.pricing;
+  f.window.__rdBusinessSettings={value:()=>({...base,radiatorPrice:version===2?2250.25:3000}),revision:()=>version};
+  await f.window.__rdLeadsRender();
+  await f.button("В заказ").click();
+  assert.equal(quotes.at(-1),16000,"historical agreement still uses the original rates");
+  await f.button("Открыть").click();
+  assert.match(f.root.textContent,/История общения.*Первый звонок.*Первая заметка/);
+  const agreement=f.root.querySelector("#laPriceAgreed");
+  agreement.checked=false;
+  await agreement.fire("change");
+  agreement.checked=true;
+  await agreement.fire("change");
+  await f.button("Сохранить изменения").click();
+  assert.equal(f.rows[0].history.at(-1).pricingAgreement.revision,2);
+  assert.equal(f.rows[0].history.at(-1).pricingAgreement.amount,18002);
+  assert.equal(f.rows[0].history[0].note,"Первая заметка");
+  version=3;
+  await f.button("В заказ").click();
+  assert.equal(quotes.at(-1),18002,"updating a tariff does not reprice a confirmed lead");
 });

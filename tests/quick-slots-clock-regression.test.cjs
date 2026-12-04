@@ -1,6 +1,9 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const {readFileSync}=require("node:fs");
+const {runInNewContext}=require("node:vm");
+const businessSettings=require("../modules/business-settings.js");
 const {candidateSlots,inspectDay,moscowClock}=require("../quick-slots.js");
 
 test("Moscow clock controls near-midnight slot suggestions regardless of UTC day",()=>{
@@ -13,6 +16,24 @@ test("Moscow clock controls near-midnight slot suggestions regardless of UTC day
   assert.ok(slots.every(s=>s.date==="2026-11-16"));
   assert.deepEqual(slots.map(s=>s.time),["10:00","15:00","18:00"]);
   assert.ok(checked.every(([,date])=>date==="2026-11-16"));
+});
+
+test("configured slots respect the unchanged 20-minute cutoff over Moscow midnight",()=>{
+  const module={exports:{}};
+  const schedule={...businessSettings.defaults.schedule,start:"00:10",end:"23:59",bookingTravelMinutes:90};
+  runInNewContext(readFileSync(require.resolve("../quick-slots.js"),"utf8"),{
+    module,window:{
+      __rdBusinessSettings:{value:()=>schedule},
+      __rdBusinessSettingsModel:businessSettings
+    }
+  });
+  const now=new Date("2026-11-15T20:50:00Z");
+  const options={masters:["Рауль"],now,checkTime:()=>"available"};
+  const next="2026-11-16";
+  const slots=module.exports.inspectDay({...options,date:next});
+  assert.equal(slots.find(slot=>slot.time==="00:10").state,"past");
+  assert.equal(slots.find(slot=>slot.time==="10:00").state,"available");
+  assert.ok(!module.exports.candidateSlots({...options,horizon:2}).some(slot=>slot.time==="00:10"));
 });
 
 test("quick slots deduplicate master names case-insensitively without losing ordering",()=>{

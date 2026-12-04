@@ -40,15 +40,17 @@ function build({date="2026-11-13",role="owner",orders=[]}={}){
   let selectedDate=date,currentTab="calendar",currentRole=role,renderCount=0;
   let scroll=380;const restores=[];let queued=[];
   let revision=0;let currentOrders=orders;
+  let scheduleRevision=1,schedule;
   const observers=[];
   const module=createCalendarModule({
     elements,
     make:(tag,css,text)=>new Node(tag,css,text),
     getOrders:()=>currentOrders,getOrdersRevision:()=>revision,
+    getScheduleRevision:()=>scheduleRevision,
     getSelectedDate:()=>selectedDate,
     setSelectedDate:date=>{selectedDate=date;},
     getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,
-    estimateDayLoad:(rows,day)=>require("../calendar-load.js").estimateDay(rows,day),
+    estimateDayLoad:(rows,day)=>require("../calendar-load.js").estimateDay(rows,day,schedule),
     setCurrentTab:tab=>{currentTab=tab;},
     render:()=>{renderCount++;},
     verticalScrollPosition:()=>scroll,
@@ -63,6 +65,7 @@ function build({date="2026-11-13",role="owner",orders=[]}={}){
     getSelected:()=>selectedDate,getTab:()=>currentTab,getRenders:()=>renderCount,
     setRole:x=>{currentRole=x;},setTab:x=>{currentTab=x;},
     setOrders:x=>{currentOrders=x;revision++;},
+    setSchedule:x=>{schedule=x;scheduleRevision++;},
     triggerResize:()=>{observers.forEach(observer=>observer.cb());},
     runFrames:()=>{queued.splice(0).forEach(fn=>fn());}
   };
@@ -208,13 +211,14 @@ test("quick-slot validation rejects invalid roles, times, and unavailable slots"
 });
 test("app loads calendar before use while preserving availability scripts",()=>{
   const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
-  assert.match(html,/src="\/calendar-model\.js\?v=20261128-date-index"/);
+  const sourceTag=html.match(/src="\/calendar-model\.js\?v=[^"]+"/)?.[0];
+  assert.ok(sourceTag,"the calendar asset has a version for the PWA shell");
   assert.match(html,/src="\/order-availability\.js(?:\?[^"]*)?"/);
   assert.match(html,/src="\/quick-slots\.js\?v=[^"]+"/);
   assert.match(html,/calendarModule\.renderCalendar\(\)/);
   assert.match(html,/calendarModule\.bindNavigation\(\)/);
   assert.match(html,/__rdCalendarUtils\.canPrefillSlot/);
-  assert.ok(html.indexOf('src="/calendar-model.js?v=20261128-date-index"')<
+  assert.ok(html.indexOf(sourceTag)<
     html.indexOf("const calendarModule=window.__rdCreateCalendarModule"));
   const inline=html.split("<script>\n").at(-1).split("</script>")[0];
   assert.doesNotThrow(()=>new Function(inline));
@@ -313,6 +317,22 @@ test("native strip reuses DOM nodes during background updates and keeps the offs
   assert.equal(bar.children.find(x=>x.dataset.date==="2026-11-17"),selected);
   assert.equal(bar.scrollLeft,offset,"an updated order does not scroll the carousel");
   assert.ok(selected.className.includes("workload-full"),"load colours reflect new data");
+});
+test("master workload repaints under newer schedule rules without replacing the calendar or moving it",()=>{
+  const {defaults}=require("../modules/business-settings.js");
+  const date="2026-11-17",orders=[{date,radiators:5,time:"10:00",status:"Записан"}];
+  const app=build({role:"master",date,orders}),bar=app.elements.weekDays;
+  bar.clientWidth=350;
+  app.module.renderCalendar();
+  const tile=bar.children.find(item=>item.dataset.date===date);
+  assert.match(tile.className,/workload-light/);
+  bar.scrollLeft+=150;
+  const offset=bar.scrollLeft;
+  app.setSchedule({...defaults.schedule,radiatorMinutes:100});
+  app.module.renderCalendar();
+  assert.equal(bar.children.find(item=>item.dataset.date===date),tile);
+  assert.equal(bar.scrollLeft,offset);
+  assert.match(tile.className,/workload-full/);
 });
 test("ResizeObserver aligns a hidden initial calendar when it becomes visible",()=>{
   const app=build({role:"master",date:"2026-11-17"});

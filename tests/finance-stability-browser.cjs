@@ -228,6 +228,11 @@ async function fixture(browser,{source=root,latency=0,role="owner",width=390,pay
   return {page,state,calls,writes,payoutReceipts,close,newPage};
 }
 const dock=(page,name)=>page.locator('#rdMobileNav [data-page="'+name+'"]');
+const financeTab=(page,name)=>page.locator('#financePanel [data-finance-section="'+name+'"]');
+async function openReports(page){
+  await page.locator('#rdMobileMoreBtn').click();
+  await page.locator('#rdMobileMoreSheet [data-page="reports"]').click();
+}
 const count=(calls,name)=>calls.filter(resource=>resource===name).length;
 async function assertNoCustody(view,calls){
   assert.equal(await view.locator(".mw-handoff-action, .mw-handoff-card, .mw-handoff-form").count(),0);
@@ -319,7 +324,7 @@ async function ownerCashbook(browser){
     assert.equal(await data.isVisible(),false);
     await dock(page,"orders").click();
     await dock(page,"finance").click();
-    await dock(page,"expenses").click();
+    await financeTab(page,"expenses").click();
     await dock(page,"finance").click();
     assert.equal(count(calls,bookName),1,"Rapid entries share a pending cashbook read");
     state.holds.delete(bookName);initial.release();
@@ -404,13 +409,18 @@ async function ownerCashbook(browser){
       .getByText("Расход кассы",{exact:true}).waitFor();
     await history.locator(".mw-owner-row").filter({hasText:"Материалы"})
       .getByText("Расход CRM",{exact:true}).waitFor();
-    await dock(page,"expenses").click();
+    await financeTab(page,"expenses").click();
     const crmExpenses=page.locator("#exMain");
     await crmExpenses.getByText("Расходы CRM за месяц",{exact:true}).waitFor();
-    await crmExpenses.getByText("Расходы учётной кассы — в «Платежах».",{exact:true}).waitFor();
+    await crmExpenses.getByText("Расходы учётной кассы — в разделе «Касса».",{exact:true}).waitFor();
     await crmExpenses.getByText("Материалы",{exact:true}).waitFor();
     assert.equal(cleanMoney(await page.locator("#exMonthlyTotal").innerText()),"500₽");
     assert.equal(await crmExpenses.getByText("Тестовый расход из кассы",{exact:true}).count(),0);
+    await crmExpenses.locator("#exHistoryFilter").selectOption("general");
+    assert.equal(await crmExpenses.getByText("Материалы",{exact:true}).count(),1);
+    await crmExpenses.locator("#exHistoryFilter").selectOption("voided");
+    await crmExpenses.getByText("Отменённый тестовый расход",{exact:true}).waitFor();
+    assert.equal(cleanMoney(await page.locator("#exMonthlyTotal").innerText()),"500₽");
     await dock(page,"finance").click();
 
     const lostNote="Сбой подтверждения расхода кассы";
@@ -648,19 +658,15 @@ async function latePaymentScripts(browser){
     await f.page.waitForFunction(()=>window.__rdFinanceStatus?.().ready===true);
     await f.page.waitForFunction(()=>document.getElementById("financePanel")?.hidden===false);
     assert.equal(await f.page.locator(".mw-owner-actions").count(),0);
-    await dock(f.page,"reports").click();
-    const salary=f.page.locator("#rdReports .rd-salary-entry");
-    await salary.click();
-    const fallback=f.page.locator("#rdSalaryReport");
-    await fallback.getByText("Модуль зарплаты недоступен. Обновите страницу.",{exact:true}).waitFor();
-    await assertReportHeading(f.page,"Зарплата");
-    await f.page.locator("#rdScreenBack").click();
-    assert.equal(await salary.evaluate(node=>node===document.activeElement),true);
-    await dock(f.page,"finance").click();
+    await financeTab(f.page,"payroll").click();
+    const salary=f.page.locator("#rdSalaryReport");
+    await salary.getByText("Загружаем модуль зарплаты…",{exact:true}).waitFor();
     payroll.release();
     await f.page.waitForFunction(()=>Boolean(window.__rdPayrollReport));
     assert.equal(await f.page.locator(".mw-money-stats").count(),0);
     money.release();
+    await salary.locator(".fp-v3-payroll").waitFor();
+    await financeTab(f.page,"finance").click();
     await f.page.locator(".mw-money-stats").waitFor();
     assert.equal(count(f.calls,"rabota_cashbook_entries"),1);
   }finally{await f.close();}
@@ -685,7 +691,7 @@ async function ownerReports(browser){
     await assertReportHeading(page,orderTitle,"Назад к заказам");
     await dock(page,"finance").click();
     assert.equal(await back.isVisible(),false);
-    await dock(page,"reports").click();
+    await openReports(page);
     await assertReportHeading(page,orderTitle,"Назад к заказам");
     state.fail.add("rabota_finance_operations");
     await page.evaluate(()=>void window.__rdMoneyUi.refreshFinance());
@@ -699,11 +705,9 @@ async function ownerReports(browser){
     await back.click();
     assert.equal(await profitEntry.isVisible(),true);
     assert.equal(await profitEntry.evaluate(node=>node===document.activeElement),true);
-    const salaryEntry=page.locator("#rdReports .rd-salary-entry");
-    await salaryEntry.click();
-    const salary=v3Report(page);
-    await salary.waitFor();
-    await assertReportHeading(page,"Зарплата");
+    const salary=await openOwnerPayroll(page);
+    assert.equal(await page.locator("#appTitle").innerText(),"Финансы");
+    assert.equal(await financeTab(page,"payroll").getAttribute("aria-current"),"page");
     state.fail.add("rabota_finance_operations");
     await page.evaluate(()=>void window.__rdMoneyUi.refreshFinance());
     await page.getByText(/Показаны последние расчёты зарплаты/).waitFor();
@@ -711,10 +715,36 @@ async function ownerReports(browser){
     assert.equal(await salary.getByRole("button",{name:"Выплатить всё"}).isDisabled(),true);
     await page.locator("#rdSalaryReport .fp-retry").click();
     await page.waitForFunction(()=>document.querySelector("#rdSalaryReport .fp-balance-payout:enabled"));
-    await back.click();
-    assert.equal(await salaryEntry.isVisible(),true);
+    await financeTab(page,"finance").click();
+    assert.equal(await salary.isVisible(),false);
     assert.equal(await back.isVisible(),false);
-    assert.equal(await salaryEntry.evaluate(node=>node===document.activeElement),true);
+    assert.equal(await financeTab(page,"finance").getAttribute("aria-current"),"page");
+  }finally{await f.close();}
+}
+
+async function orderAnalytics(browser){
+  const f=await fixture(browser,{payrollV3:true});
+  const {page,writes}=f;
+  try{
+    await page.goto(origin+"/?view=reports&section=orders");
+    const report=page.locator("#rdOrderAnalytics");
+    await report.getByRole("heading",{name:"Динамика заказов"}).waitFor();
+    await report.getByLabel("Период",{exact:true}).selectOption("all");
+    assert.equal(await report.locator(".ra-summary dd").first().innerText(),String(sales.length));
+    assert.equal(await report.locator(".ra-recent button").count(),sales.length);
+    const exported=page.waitForEvent("download");
+    await report.getByRole("button",{name:"Скачать CSV"}).click();
+    assert.match((await exported).suggestedFilename(),/^rabota-orders-\d{4}-\d{2}-\d{2}\.csv$/);
+    await page.locator("#rdScreenBack").click();
+    assert.equal(await report.isVisible(),false);
+    assert.equal(new URL(page.url()).searchParams.has("section"),false);
+    assert.equal(await page.locator(".rd-order-analytics-entry").evaluate(entry=>entry===document.activeElement),true);
+    await page.getByRole("button",{name:"Финансовая сверка",exact:true}).click();
+    assert.equal(await page.locator("#appTitle").innerText(),"Финансовая сверка");
+    assert.equal(new URL(page.url()).searchParams.get("section"),"finance");
+    await page.locator("#rdScreenBack").click();
+    assert.equal(await page.locator("#appTitle").innerText(),"Прибыль по заказам");
+    assert.deepEqual(writes,[]);
   }finally{await f.close();}
 }
 
@@ -738,7 +768,8 @@ async function assertPhoneFit(node){
   assert.ok(layout.left>=-1&&layout.right<=layout.viewport+1&&layout.scroll<=layout.width+1,JSON.stringify(layout));
 }
 async function openOwnerPayroll(page){
-  await page.locator("#rdReports .rd-salary-entry").click();
+  if(!(await page.locator("#financePanel").isVisible()))await dock(page,"finance").click();
+  await financeTab(page,"payroll").click();
   await v3Report(page).waitFor();
   return v3Report(page);
 }
@@ -863,7 +894,7 @@ async function v3Owner(browser,width){
     await dock(page,"finance").click();
     await assertOwnerReceipts(page,calls);
     await assertOwnerTotals(page,startingBookBalance-amountDue,500,salaryEarned);
-    await dock(page,"reports").click();
+    await openOwnerPayroll(page);
     if(interrupted){
       state.denied.add(payrollSnapshotRpc);
       await page.evaluate(()=>void window.__rdMoneyUi.reloadPayroll());
@@ -996,8 +1027,7 @@ async function unavailableAccounting(browser){
     assert.equal(await cash.locator(".mw-money-stats, .mw-owner-history").count(),0);
     assert.equal(await cash.locator(".mw-owner-create").isDisabled(),true);
     await assertNoCustody(cash,f.calls);
-    await f.page.goto(origin+"/?view=reports");
-    await f.page.locator("#rdReports .rd-salary-entry").click();
+    await financeTab(f.page,"payroll").click();
     await f.page.locator("#rdSalaryReport").getByText(/недоступ|не удалось/i).waitFor();
     assert.equal(await f.page.locator("#rdSalaryReport .fp-person-row, #rdSalaryReport .fp-v3-actions").count(),0);
     assert.deepEqual(f.writes,[]);
@@ -1020,7 +1050,7 @@ async function unavailableAccounting(browser){
     await equalExpensesInSeparateTabs(browser);
     await equalCashbookExpensesInSeparateTabs(browser);
     console.log("PASS",name,"simultaneous equal Expenses and cashbook debits each total 80 rubles");
-    await ownerCashbook(browser);await ownerReports(browser);await latePaymentScripts(browser);
+    await ownerCashbook(browser);await ownerReports(browser);await latePaymentScripts(browser);await orderAnalytics(browser);
     console.log("PASS",name,"stable cashbook, accounting, finance faults, write acknowledgement, payroll and profit");
     for(const width of [320,375,390,430]){
       await v3Owner(browser,width);await v3Master(browser,width);await v3Manager(browser,width);

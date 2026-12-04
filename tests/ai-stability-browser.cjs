@@ -24,7 +24,7 @@ async function fixture(browser,width,role="owner"){
   "chat-a":[row("a1","user","Старый чат A",1)],
   "chat-b":[row("b1","user","Начало чата B",1),row("b2","assistant","Ответ в чате B",2)]
  };
- const state={next:3,holdAI:null,proposal:null};
+ const state={next:3,holdAI:null,proposal:null,orderReadOverrides:null};
  const orderWrites=[];
  await context.addInitScript(key=>{
   if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({
@@ -67,8 +67,9 @@ async function fixture(browser,width,role="owner"){
   if(table==="rabota_orders"&&method==="GET"&&url.searchParams.get("id")==="eq.confirmed-travel-order"){
    assert.ok(url.searchParams.get("select").split(",").includes("travel_amount"));
    const p=state.proposal;
-   return route.fulfill({json:[{name:p.client_name,master:p.master,appointment_date:p.date,
-     appointment_time:p.time+":00",travel_amount:p.travel_amount}]});
+   return route.fulfill({json:[{id:"confirmed-travel-order",name:p.client_name,master:p.master,
+     appointment_date:p.date,appointment_time:p.time+":00",price:p.price,travel_amount:p.travel_amount,
+     ...state.orderReadOverrides}]});
   }
   if(table==="rabota_ai_chats"){
    if(method==="GET")return route.fulfill({json:chats});
@@ -167,12 +168,13 @@ async function denied(browser,width,role){
   assert.deepEqual(f.writes,[]);
  }finally{await f.close();}
 }
-async function travelPreview(browser,width){
+async function travelPreview(browser,width,orderReadOverrides){
  const f=await fixture(browser,width);
  const {page,state,orderWrites}=f;
  try{
   state.proposal={action:"create",client_name:"Тестовая запись",master:"Рауль",phone:"79000000000",
    date:"2026-12-18",time:"17:30",price:10000,travel_amount:1000};
+  state.orderReadOverrides=orderReadOverrides;
   await page.locator("#layout").waitFor();
   await openChat(page,"Чат A");
   await page.getByText("Старый чат A").waitFor();
@@ -185,7 +187,11 @@ async function travelPreview(browser,width){
   assert.equal(orderWrites[0].params.p_price,10000);
   assert.equal(orderWrites[0].params.p_travel_amount,1000);
   await page.locator("#confirmOrder").click();
-  await page.getByText(/Заявка создана: Тестовая запись/).waitFor();
+  if(orderReadOverrides){
+   await page.getByText(/Заказ сохранён в базе, но его повторная проверка/).waitFor();
+   assert.equal(await page.locator("#proposalCard").isHidden(),true);
+   assert.equal(await page.getByText(/Заявка создана: Тестовая запись/).count(),0);
+  }else await page.getByText(/Заявка создана: Тестовая запись/).waitFor();
   assert.equal(orderWrites.length,2);
   assert.equal(orderWrites[1].params.p_draft_id,"travel-preview");
  }finally{await f.close();}
@@ -220,6 +226,62 @@ async function interruptedConnection(browser){
   assert.deepEqual(writes.map(row=>row.role),["user"]);
  }finally{await f.close();}
 }
+
+async function versionedSettings(browser){
+ const page=await browser.newPage({viewport:{width:375,height:760}});
+ try{
+  await page.setContent('<section id="aiSettings" aria-label="Настройки ИИ"></section>');
+  await page.addScriptTag({path:path.join(root,"modules/ai-settings.js")});
+  await page.evaluate(()=>{
+   const state={revision:0,instructions:"",allow_create:true,allow_move:true,history:[]};
+   window.fixtureSettingsState=state;
+   const settings=window.__rdAISettingsSection({
+    getScope:()=>1,
+    async request(endpoint,method,payload){
+     if(method==="GET"&&endpoint==="rpc/rabota_ai_settings_snapshot?p_include_history=true")
+      return structuredClone(state);
+     if(method!=="POST"||endpoint!=="rpc/rabota_ai_save_settings")throw new Error("Unexpected request");
+     if(payload.p_expected_revision!==state.revision)
+      throw Object.assign(new Error("Настройки ИИ уже изменились. Обновите раздел"),{status:409});
+     Object.assign(state,{revision:state.revision+1,instructions:payload.p_instructions,
+      allow_create:payload.p_allow_create,allow_move:payload.p_allow_move});
+     const {history,...changed}=state;
+     history.unshift({...changed,changed_at:"2026-12-04T00:00:00Z"});
+     return structuredClone(state);
+    }
+   });
+   settings.mount(document.getElementById("aiSettings"));
+   settings.enter();
+  });
+  const instructions=page.getByLabel("Дополнительные инструкции");
+  const create=page.getByLabel("Предлагать создание заказа");
+  const save=page.getByRole("button",{name:"Сохранить",exact:true});
+  await page.getByText("Настройки загружены. Версия 0.").waitFor();
+  assert.equal(await save.isDisabled(),true);
+  await instructions.fill("Короткие ответы");
+  await create.uncheck();
+  await save.click();
+  await page.getByText("Настройки сохранены. Версия 1.").waitFor();
+  assert.equal(await create.isChecked(),false);
+  await page.getByText(/История версий/).click();
+  await page.getByRole("button",{name:"Исходные настройки"}).click();
+  assert.equal(await instructions.inputValue(),"");
+  assert.equal(await create.isChecked(),true);
+  await save.click();
+  await page.getByText("Настройки сохранены. Версия 2.").waitFor();
+  await instructions.fill("Устаревший черновик");
+  await page.evaluate(()=>window.fixtureSettingsState.revision++);
+  await save.click();
+  await page.getByText(/Настройки ИИ уже изменились/).waitFor();
+  assert.equal(await save.isDisabled(),true);
+  assert.equal(await instructions.inputValue(),"Устаревший черновик");
+  page.once("dialog",dialog=>dialog.accept());
+  await page.getByRole("button",{name:"Обновить",exact:true}).click();
+  await page.getByText("Настройки загружены. Версия 3.").waitFor();
+  assert.equal(await instructions.inputValue(),"");
+ }finally{await page.close();}
+}
+
 (async()=>{
  const name=process.env.TEST_BROWSER||"chromium";
  const engine=name==="webkit"?webkit:chromium;
@@ -228,7 +290,9 @@ async function interruptedConnection(browser){
   args:name==="chromium"?["--no-sandbox"]:[]
  });
  try{
+  await versionedSettings(browser);
   await interruptedConnection(browser);
+  await travelPreview(browser,390,{master:"Другой мастер"});
   for(const width of [320,375,390,430]){
    await owner(browser,width);
    for(const role of ["manager","master"])await denied(browser,width,role);

@@ -1,4 +1,4 @@
-/* Работа — зарплата владельца теперь отображается в «Отчётах», данные из финансовой модели. */
+/* Работа — зарплата из общего финансового снимка. */
 "use strict";
 (()=>{
  let resetPayoutDialog=null,localIntent=null;
@@ -381,9 +381,11 @@
      return {render:redraw};
    }
  };
+ window.__rdClosePayrollDialog=()=>resetPayoutDialog?.();
  window.__rdResetPayrollUi=()=>{
    resetPayoutDialog?.();
    localIntent=null;
    $("rdSalaryReport")?.replaceChildren();
  };
+ window.__rdOwnerPayrollUpdated?.();
 })();

@@ -3,18 +3,36 @@
 ((root)=>{
   const historyKey="rabotaSettings";
   const groups=[
-    ["Управление",["staff","schedule"]],
-    ["Коммуникации",["whatsapp","notifications"]]
+    ["Управление",["staff","pricing","scheduleRules","schedule"]],
+    ["Финансы",["expenseCategories","paymentMethods","payrollRules"]],
+    ["Коммуникации",["whatsapp","notifications"]],
+    ["Приложение",["aiRules","system","account"]]
   ];
   const entries={
     staff:["Сотрудники","Запросы на доступ и видимость модулей",
       '<circle cx="9" cy="8" r="3"/><path d="M3 19v-2a6 6 0 0 1 12 0v2m1-14a3 3 0 0 1 0 6m2 2a5 5 0 0 1 3 4v2"/>'],
-    schedule:["Расписание","Подбор свободного времени для заказа",
+    pricing:["Ценообразование","Промывка и стоимость выезда",
+      '<path d="M8 21V3h5a5 5 0 0 1 0 10H5m0 4h11"/>'],
+    scheduleRules:["Настройки расписания","Рабочее время, длительность работ и дороги",
+      '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v3l2 1"/>'],
+    schedule:["Подбор времени","Свободные окна для записи",
       '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h4m-4 3h7"/>'],
+    expenseCategories:["Категории расходов","Список для новых расходов",
+      '<path d="M4 5h16M4 12h16M4 19h16m-16-9h3m-3 7h3m-3-14h3"/>'],
+    paymentMethods:["Способы оплаты","Оплата заказов",
+      '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-13 5h3"/>'],
+    payrollRules:["Правила начисления зарплаты","Доля от стоимости и фиксированная доплата",
+      '<path d="M12 2v20m4-15H9a3 3 0 0 0 0 6h6a3 3 0 0 1 0 6H7"/>'],
     whatsapp:["WhatsApp","Шаблоны сообщений и ссылки на отзывы",
       '<path d="M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L4 20l1-3.8A8.5 8.5 0 1 1 20.5 11.5Z"/><path d="M9 10h6m-6 4h4"/>'],
     notifications:["Уведомления","Новые заявки на этом телефоне",
-      '<path d="M18 8a6 6 0 0 0-12 0c0 3-1.6 5-3 7l1 2h16l1-2c-1.4-2-3-4-3-7m-8 12a2 2 0 0 0 4 0"/>']
+      '<path d="M18 8a6 6 0 0 0-12 0c0 3-1.6 5-3 7l1 2h16l1-2c-1.4-2-3-4-3-7m-8 12a2 2 0 0 0 4 0"/>'],
+    aiRules:["Настройки ИИ","Инструкции и доступные действия",
+      '<path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/>'],
+    system:["Система и безопасность","Версия, диагностика и резервные копии",
+      '<path d="M12 21s7-3 7-10V5l-7-2-7 2v6c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/>'],
+    account:["Аккаунт","Личные данные и выход",
+      '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>']
   };
   function node(tag,className,text){
     const element=document.createElement(tag);

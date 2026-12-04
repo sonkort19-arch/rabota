@@ -1,7 +1,7 @@
 .gw-main{width:min(100%,690px);min-width:0;margin-inline:auto;color:var(--ui-ink)}
 .gw-hero{border:1px solid #e2eaf7;border-radius:18px;background:#f5f8ff;padding:17px 17px 15px;margin-bottom:17px;box-shadow:0 1px 5px #334c8704}
 .gw-hero-caption{font-size:12px;color:#5d668b;font-weight:600}
-.gw-hero strong{display:block;font-size:32px;letter-spacing:-1px;line-height:1.25;font-weight:800;color:var(--ui-link);margin:7px 0 1px;font-variant-numeric:tabular-nums}
+.gw-hero strong{display:block;font-size:32px;letter-spacing:-1px;line-height:1.25;font-weight:800;color:var(--ui-link);margin:7px 0 1px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .gw-hero-subtitle{font-size:13px;color:#555e76}
 .gw-hero-foot{min-height:calc(2.9em + 12px);font-size:12px;line-height:1.45;color:#666f84;margin-top:13px;border-top:1px solid #e1e4f0;padding-top:11px}
 .gw-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;border:1px solid #e9eaf1;border-radius:14px;padding:4px;background:var(--ui-muted-surface);margin-bottom:23px}
@@ -30,13 +30,25 @@
 .gw-period-selector{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-bottom:16px}
 .gw-period-selector button{flex:0 0 44px;border:1px solid var(--ui-border);background:var(--ui-surface);border-radius:11px;width:44px;height:44px;font-size:22px;font-weight:500;line-height:1;color:#515a71}
 .gw-period-selector span{font-size:15px;font-weight:720;text-align:center}
-.gw-month-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--ui-surface);border:0;border-bottom:1px solid #eeeef2;padding:14px 13px;color:var(--ui-ink)}
+.gw-month-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--ui-surface);border:0;border-bottom:1px solid #eeeef2;min-height:44px;padding:14px 13px;color:var(--ui-ink)}
 .gw-month-row:last-child{border-bottom:0}
-.gw-month-num{width:28px;flex:none;color:#8e93a0;font-size:12px;font-weight:700}
 .gw-month-copy{flex:1;min-width:0}
-.gw-month-copy strong{display:block;font-size:14px;line-height:1.35;font-weight:640}
+.gw-month-copy strong{display:block;font-size:14px;line-height:1.35;font-weight:640;overflow-wrap:anywhere}
 .gw-month-copy small{display:block;color:#8a8e98;font-size:11px;margin-top:3px}
 .gw-chevron{font-size:21px;color:#9296a0}
 .gw-month-row.is-complete .gw-month-copy strong{color:#7a8c81}
 .gw-notice{margin-top:14px;min-height:18px;color:#a53343;font-size:12px}
+.gw-progress{display:block;width:100%;height:8px;margin-top:8px;accent-color:var(--ui-link)}
+.gw-tools{margin-bottom:16px}
+.gw-tools[hidden],.gw-tools [hidden]{display:none}
+.gw-tool-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.gw-tool-row button{min-height:44px}
+.gw-status-filter{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:650;font-size:13px}
+.gw-status-filter select{min-width:0;max-width:100%;min-height:44px;padding:6px 12px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-surface);color:var(--ui-ink);font-size:16px}
+.gw-editor{padding:14px;margin-top:12px}
+.gw-editor h3{margin:0 0 12px;font-size:16px}
+.gw-editor fieldset{margin:0;padding:0;border:0;min-width:0}
+.gw-editor-field{display:grid;gap:6px;margin:0 0 12px;font-size:13px;font-weight:650}
+.gw-editor-field :is(input,textarea,select){min-width:0;max-width:100%;min-height:44px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-surface);color:var(--ui-ink);font-size:16px;padding:8px 10px}
+.gw-editor .gw-notice:empty{display:none}
 @media(max-width:350px){.gw-hero strong{font-size:28px}.gw-tabs button{font-size:12px}.gw-task{gap:10px;padding:14px 11px}}

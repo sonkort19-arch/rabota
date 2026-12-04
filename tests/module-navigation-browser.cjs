@@ -14,6 +14,7 @@ const widths = [320, 375, 390, 430];
 const delayMs = 75;
 const origin = "https://crm.test";
 const expenseRecordRpc = "rabota_record_expense_v1";
+const growthCreateRpc = "rabota_growth_create_item_v1";
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
 const stamp = today + "T08:00:00Z";
 const safeAreaInsets = { top: 47, right: 29, bottom: 34, left: 21 };
@@ -42,8 +43,8 @@ const sectionsByRole = {
   master: ["payments", "reports", "settings", "orders"],
 };
 const sectionTitles = {
-  home: "Главная", orders: "Заказы", calendar: "Заказы", expenses: "Расходы", growth: "Развитие MOBA",
-  finance: "Платежи", payments: "Платежи", reports: "Отчёты", leads: "Лиды", clients: "Клиенты", settings: "Настройки",
+  home: "Главная", orders: "Заказы", calendar: "Заказы", expenses: "Финансы", growth: "Развитие MOBA",
+  finance: "Финансы", payments: "Платежи", reports: "Аналитика и отчёты", leads: "Продажи", clients: "Клиенты", settings: "Настройки",
 };
 const slowReads = { owner: ["operations", "growth"], manager: ["rabota_leads"], master: ["payroll"] };
 
@@ -54,7 +55,7 @@ function deferred() {
 }
 
 async function fixture(browser, source, width, role, {safeArea = null, standalone = false, height = 760, touch = true,
-  hiddenModules = [], masterName = fixtureMaster.master_name} = {}) {
+  hiddenModules = [], masterName = fixtureMaster.master_name, clientLedger = false} = {}) {
   const context = await browser.newContext({
     ...(touch ? devices["iPhone 13"] : {}), viewport: { width, height }, screen: { width, height },
     timezoneId: "Europe/Moscow", reducedMotion: "reduce", serviceWorkers: "block",
@@ -70,6 +71,8 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
   }));
   orders[0].phone = "+7 (900) 123-45-67";
   orders[1].phone = "89001234567";
+  if(clientLedger)Object.assign(orders[0],{lead_id:leads[0].id,order_number:123,status:"Выполнен",
+    paid:true,travel_amount:250,address:"Клиентская улица, 9"});
   const member = role === "master" ? {...fixtureMaster, master_name:masterName} :
     {user_id:"fixture-"+role,role,active:true};
   const requests = [], documents = [], writes = [], errors = [];
@@ -170,6 +173,15 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       } else if (endpoint === "rabota_finance_void") {
         const item = state.expenses.find(row => row.id === payload.p_operation_id);
         item.voided_at = stamp;
+      } else if (endpoint === growthCreateRpc) {
+        assert.match(payload.p_id, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
+        const existing = state.tasks.find(item => item.id === payload.p_id);
+        assert.equal(payload.p_kind, "day");
+        json = existing || {
+          ...task, id:payload.p_id, title:payload.p_title, details:payload.p_details,
+          start_on:payload.p_date, end_on:payload.p_date, updated_at:stamp
+        };
+        if (!existing) state.tasks.push(json);
       } else if (endpoint === "rabota_growth_plan" && request.method() === "PATCH") {
         assert.equal(url.searchParams.get("owner_id"), "eq.fixture-owner");
         const item = state.tasks.find(row => url.searchParams.get("id") === "eq." + row.id);
@@ -187,6 +199,10 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       if (bucket === "orders") json = orders;
       if (bucket === "growth") json = role === "owner" ? state.tasks : [];
       if (bucket === "rabota_leads" && role !== "master") json = leads;
+      if (endpoint === "rabota_ai_settings_snapshot") {
+        assert.equal(role, "owner");
+        json = {revision:0, instructions:"", allow_create:true, allow_move:true, history:[]};
+      }
       if (bucket === "rabota_order_notifications" && role === "master") json = [notification];
       if (["expenses", "operations"].includes(bucket)) {
         const requestId=url.searchParams.get("request_id");
@@ -230,6 +246,11 @@ function navigation(page, view) {
 
 async function destination(page, view) {
   await page.locator("#rdMobileNav").waitFor();
+  const expenses = page.locator('#financePanel [data-finance-section="expenses"]');
+  if (view === "expenses" && await expenses.count()) {
+    if (!(await expenses.isVisible())) await page.locator('#rdMobileNav [data-page="finance"]').click();
+    return expenses;
+  }
   const { dock, menu } = navigation(page, view);
   if (await dock.count()) return dock;
   await page.locator("#rdMobileMoreBtn").click();
@@ -332,7 +353,10 @@ async function assertDock(page, role, view) {
   assert.equal(active.length, 1, "exactly one visible dock section is selected");
   assert.deepEqual(state.buttons.filter(button => button.background !== "rgba(0, 0, 0, 0)"), active,
     "only the active dock item has selected styling");
-  if (view) assert.equal(active[0].key, state.buttons.some(button => button.key === view) ? view : "more");
+  if (view) {
+    const section = view === "expenses" ? "finance" : view;
+    assert.equal(active[0].key, state.buttons.some(button => button.key === section) ? section : "more");
+  }
   return state;
 }
 
@@ -340,7 +364,8 @@ async function assertHeaderLayout(page, view, initial = null, detail = null) {
   const header = page.locator("#rdScreenHeader");
   await header.waitFor();
   assert.equal(await header.count(), 1);
-  const title = detail?.title || sectionTitles[view];
+  const isMasterReport = view === "reports" && await page.locator("#mwMasterReports").isVisible();
+  const title = detail?.title || (isMasterReport ? "Отчёты" : sectionTitles[view]);
   assert.equal(await header.locator("#appTitle").innerText(), title, view + ": title matches the active route");
   assert.equal(await page.getByRole("heading", {name:title, exact:true}).count(), 1, view + ": one visible title");
   const back = header.locator("#rdScreenBack");
@@ -787,7 +812,7 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
       const bounds = await sheet.boundingBox();
       assert.ok(bounds.x >= insets.left - 1 && bounds.x + bounds.width <= width - insets.right + 1 &&
         bounds.y >= insets.top - 1 && bounds.y + bounds.height < dock.top, "More stays within the safe content area");
-      const view = role === "owner" ? "growth" : "home";
+      const view = role === "owner" ? "growth" : "settings";
       await sheet.locator('[data-page="' + view + '"]').click();
       await page.locator(sectionRoots[view]).waitFor();
       await assertDock(page, role, view);
@@ -825,7 +850,8 @@ async function desktopScrollLayout(browser) {
     });
     assert.deepEqual(scroll, {content:300, document:0});
     await assertHeaderLayout(page, "orders", header);
-    await page.locator('.rd-shell [data-page="expenses"]').click();
+    await page.locator('.rd-shell [data-page="finance"]').click();
+    await page.locator('#financePanel [data-finance-section="expenses"]').click();
     await assertHeaderLayout(page, "expenses");
     assert.equal(await page.locator("#appScreen").evaluate(node => node.scrollTop), 0);
     await page.locator('.rd-shell [data-page="orders"]').click();
@@ -1149,7 +1175,7 @@ async function cashbookFocus(browser) {
     const { page } = f;
     await page.goto(origin + "/?view=finance");
     const create = page.locator(".mw-owner-create");
-    const expenses = page.locator('#rdMobileNav [data-page="expenses"]');
+    const expenses = page.locator('#financePanel [data-finance-section="expenses"]');
     await create.click();
     await page.getByRole("button", { name: "− Создать расход", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Создать расход" });
@@ -1205,7 +1231,7 @@ async function orderFocus(browser, role, width) {
 
 async function clientsAndStaff(browser) {
   for (const role of ["owner", "manager"]) {
-    const f = await fixture(browser, root, 390, role);
+    const f = await fixture(browser, root, 390, role, {clientLedger:true});
     try {
       const {page} = f;
       await page.goto(origin + "/");
@@ -1218,13 +1244,24 @@ async function clientsAndStaff(browser) {
       await cards.filter({hasText:"Тестовый заказ 0"}).getByRole("button", {name:"Вся история клиента"}).click();
       const history = page.getByRole("region", {name:"История заказов клиента"});
       await history.waitFor();
+      await history.getByText("Клиентская улица, 9",{exact:true}).first().waitFor();
+      assert.match(await history.locator(".rd-client-total").innerText(),/1\s?250/);
       await history.getByRole("button", {name:"Открыть заявку"}).click();
-      await page.locator("#orderOverlay").waitFor();
-      assert.equal(await page.locator("#clientName").inputValue(), "Тестовый заказ 0");
+      const readOnlyOrder=page.locator(".rd-order-dialog");
+      await readOnlyOrder.waitFor();
+      assert.match(await readOnlyOrder.innerText(),/Тестовый заказ 0/);
+      assert.equal(await page.locator("#orderOverlay").isVisible(),false,"Paid orders open the details, not the edit form");
       await page.keyboard.press("Escape");
-      await page.locator("#orderOverlay").waitFor({state:"hidden"});
+      await history.waitFor();
       await page.getByRole("button", {name:"Назад к клиентам"}).click();
       assert.equal(await search.inputValue(), "79001234567");
+      await search.fill("Клиентская улица");
+      assert.equal(await cards.count(),1,"Address search returns the matching customer");
+      await cards.first().getByRole("button",{name:"Вся история клиента"}).click();
+      await history.getByRole("button",{name:"Обращение по заказу №00123"}).click();
+      const lead=page.locator("#rdLeadsMount").getByPlaceholder("Имя клиента");
+      await lead.waitFor();
+      assert.equal(await lead.inputValue(),leads[0].name,"Client card opens the explicitly associated lead");
 
       await go(page, "settings");
       const panel = page.locator("#teamPanel");
@@ -1244,13 +1281,28 @@ async function clientsAndStaff(browser) {
       assert.deepEqual(f.writes, []);
     } finally { await f.close(); }
   }
+  const restricted=await fixture(browser,root,390,"manager",{clientLedger:true,hiddenModules:["leads"]});
+  try{
+    const {page}=restricted;
+    await page.goto(origin+"/");
+    await go(page,"clients");
+    const client=page.locator("#rdClientsList .rd-client").filter({hasText:"Тестовый заказ 0"});
+    await client.getByRole("button",{name:"Вся история клиента"}).click();
+    const history=page.getByRole("region",{name:"История заказов клиента"});
+    await history.waitFor();
+    assert.equal(await history.getByRole("heading",{name:"Связанные обращения"}).count(),0);
+    assert.equal(restricted.requests.includes("rabota_leads"),false,"Client history never requests hidden Sales data");
+  }finally{await restricted.close();}
 }
 
 async function settingsHubLayout(browser) {
   const screenshotDirectory = process.env.RABOTA_SETTINGS_SCREENSHOTS;
   if (screenshotDirectory) mkdirSync(screenshotDirectory, {recursive:true});
-  const expectedPages = {owner:["schedule","staff","whatsapp"], manager:["schedule","whatsapp"],
-    master:["notifications","whatsapp"]};
+  const expectedPages = {
+    owner:["account","aiRules","expenseCategories","paymentMethods","payrollRules","pricing","schedule","scheduleRules","staff","system","whatsapp"],
+    manager:["account","schedule","whatsapp"],
+    master:["account","notifications","whatsapp"],
+  };
   for (const width of [360,390,430,1440]) {
     for (const role of roles) {
       const desktop = width >= 1000;
@@ -1307,6 +1359,8 @@ async function settingsHubLayout(browser) {
           const entry = settings.locator(`[data-settings-page="${subsection}"]`);
           const panel = settings.locator(`[data-settings-panel="${subsection}"]`);
           const stableDocument = await page.evaluate(() => window.fixtureDocument);
+          const loadingAI = subsection === "aiRules" ? deferred() : null;
+          if (loadingAI) f.state.gates.set("rabota_ai_settings_snapshot", loadingAI);
           await entry.click();
           await panel.waitFor();
           assert.equal(await panels.count(), 1);
@@ -1314,7 +1368,16 @@ async function settingsHubLayout(browser) {
           assert.equal(await back.isVisible(), true);
           await assertFits(subsection);
 
-          if (subsection === "staff") {
+          if (loadingAI) {
+            await panel.getByText("Загружаем настройки…").waitFor();
+            await back.click();
+            await entry.waitFor();
+            assert.equal(await panel.isVisible(), false, "Back works while the settings read is pending");
+            f.state.gates.delete("rabota_ai_settings_snapshot");
+            loadingAI.release();
+            await entry.click();
+            await panel.getByText("Настройки загружены. Версия 0.").waitFor();
+          } else if (subsection === "staff") {
             const employee = panel.locator('[data-settings-member="fixture-master"]');
             await employee.waitFor();
             await capture("settings-staff-list-390");
@@ -1373,7 +1436,7 @@ async function settingsHubLayout(browser) {
               }
               await capture("settings-whatsapp-390");
               const reviewLink=panel.locator('input[id^="wa-review-source-avito-"]');
-              const status=panel.getByRole("status");
+              const status=panel.locator('.wa-settings-editor > [role="status"]');
               await reviewLink.fill("http://example.invalid/review");
               await save.click();
               assert.match(await status.innerText(),/должна начинаться с https:\/\//);
@@ -1417,7 +1480,7 @@ async function settingsHubLayout(browser) {
       const settings=f.page.locator(role==="master"?"#mwMasterSettings":"#rdSettings");
       await settings.locator('[data-settings-page="whatsapp"]').waitFor();
       assert.deepEqual(await settings.locator("[data-settings-page]:visible").evaluateAll(nodes=>
-        nodes.map(node=>node.dataset.settingsPage)),["whatsapp"]);
+        nodes.map(node=>node.dataset.settingsPage).sort()),["account","whatsapp"]);
     } finally { await f.close(); }
   }
 }
@@ -1428,7 +1491,57 @@ async function modalFocus(browser) {
     await orderFocus(browser, role, width);
 }
 
-module.exports = { fixture, go, assertHeaderLayout, modalFocus, clientsAndStaff, settingsHubLayout };
+async function salesAndGrowthStatus(browser) {
+  for (const width of [320, 390, 1280]) {
+    const f = await fixture(browser, root, width, "owner", { touch: width < 700 });
+    const { page } = f;
+    try {
+      await page.goto(origin + "/?view=leads");
+      await page.getByText(leads[0].name, {exact:true}).waitFor();
+      await page.getByRole("button", {name:"Горячие",exact:true}).click();
+      await page.getByText("В этой категории пока нет записей.").waitFor();
+      await page.getByRole("button", {name:"Напоминания",exact:true}).click();
+      await page.getByText("Нет согласованных напоминаний.").waitFor();
+      assert.equal(await page.locator("#rdLeads").evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+
+      if (width < 700) await go(page, "growth");
+      else await page.locator('#rdSideNav [data-page="growth"]').click();
+      const taskInput = page.getByRole("checkbox", {name:task.title,exact:true});
+      await taskInput.waitFor();
+      const status = page.getByLabel("Статус задач");
+      await status.selectOption("complete");
+      await page.getByText("Нет задач по выбранному фильтру").waitFor();
+      await status.selectOption("open");
+      await taskInput.click();
+      await page.getByText("Нет задач по выбранному фильтру").waitFor();
+      await status.selectOption("complete");
+      assert.equal(await taskInput.isChecked(), true);
+      assert.equal(await page.locator("#gwMain").evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+      assert.deepEqual(f.writes.map(write => write.endpoint), ["rabota_growth_plan"]);
+      if (width === 390) {
+        await page.getByRole("button", {name:"Добавить в план",exact:true}).click();
+        const editor = page.locator(".gw-editor");
+        const label = "Тестовая новая задача";
+        await editor.getByLabel("Название", {exact:true}).fill(label);
+        const submit = editor.getByRole("button", {name:"Сохранить",exact:true});
+        f.state.loseResponse.add(growthCreateRpc);
+        await submit.click();
+        await editor.locator(".gw-notice:not(:empty)").waitFor();
+        await editor.locator("fieldset:not([disabled])").waitFor();
+        assert.equal(f.state.tasks.filter(item => item.title === label).length, 1);
+        await submit.click();
+        await page.getByRole("checkbox", {name:label,exact:true}).waitFor();
+        assert.equal(await editor.count(), 0);
+        const retry = f.writes.filter(write => write.endpoint === growthCreateRpc).map(write => write.payload);
+        assert.equal(retry.length, 2);
+        assert.deepEqual(retry[0], retry[1]);
+        assert.equal(f.state.tasks.filter(item => item.title === label).length, 1);
+      }
+    } finally { await f.close(); }
+  }
+}
+
+module.exports = { fixture, go, assertHeaderLayout, modalFocus, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,
@@ -1464,6 +1577,8 @@ if (require.main === module) (async () => {
     console.log("PASS", browserName, "settings hub, role visibility and subpage navigation across mobile and desktop widths");
     await dataFlow(browser);
     await growthRecovery(browser);
+    await salesAndGrowthStatus(browser);
+    console.log("PASS", browserName, "sales filters, reminders and MOBA task completion at mobile and desktop widths");
     await modalFocus(browser);
     console.log("PASS", browserName, "cashbook and order dialog keyboard focus");
     await legacyLinks(browser);

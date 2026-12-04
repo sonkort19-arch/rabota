@@ -1,5 +1,4 @@
 /* 2026-11-08 · Compact, action-first home dashboard. */
-body.rd #appScreen.rd-view-home #syncStatus{display:none!important}
 body.rd #rdHome .rd-view-kicker,body.rd #rdHome .rd-view-subtitle{display:none}
 body.rd #rdHome .rd-home-titlebar{
   display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;
@@ -54,6 +53,8 @@ body.rd #rdHome .rd-home-primary-panel .rd-row:last-child{padding-bottom:0}
 body.rd #rdHome .rd-home-primary-panel .rd-row-main strong{font-size:14px}
 body.rd #rdHome .rd-home-primary-panel .rd-row-main span{font-size:11px}
 body.rd #rdHome .rd-home-primary-panel .rd-row-meta{font-size:14px;font-weight:750}
+body.rd #rdHome .rd-home-upcoming h3{margin:0;font-size:14px;color:var(--rd-ink)}
+body.rd #rdHome .rd-home-upcoming .rd-empty{margin:8px 0 0;padding:0;text-align:left}
 body.rd #rdHome .rd-home-all-clear{
   display:flex;align-items:center;gap:8px;margin:0 0 11px;
   padding:10px 12px;border:1px solid #d8ece2;background:#f1faf5;
@@ -61,8 +62,9 @@ body.rd #rdHome .rd-home-all-clear{
 }
 body.rd #rdHome .rd-home-all-clear svg{flex:none;width:18px;height:18px}
 body.rd #rdHome .rd-home-actions{
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:1px 0 13px
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:1px 0 8px
 }
+body.rd #rdHome .rd-home-shortcuts .rd-home-slot-picker{margin-bottom:0}
 body.rd #rdHome .rd-home-action{
   box-sizing:border-box;appearance:none;background:#fff;border:1px solid #dce5f3;
   border-radius:12px;min-height:62px;padding:8px 5px;display:flex;align-items:center;

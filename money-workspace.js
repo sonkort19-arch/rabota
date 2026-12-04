@@ -130,6 +130,7 @@
       setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
       scrollToTop:()=>window.__rdViewportScroll.restore(0),back:$("rdScreenBack"),heading:$("appTitle"),
       sections:{
+        account:window.__rdCreateAccountSettingsSection(window.__rdAccountSettings),
         whatsapp:{
           mount:panel=>{whatsappSettings=window.__rdWhatsAppSettings?.mount(panel);},
           enter:()=>whatsappSettings?.open(),canClose:()=>whatsappSettings?.canClose(),
@@ -243,8 +244,10 @@
           parent.append(stats);
         },
         isActive:()=>page==="home",getRole:()=>"master",getOrders:getAssignedOrders,
+        isOrdersLoaded:()=>ordersLoaded,
         todayMoscow:()=>masterClock().date,parseDate,dateLong:masterDateLong,cash:rub,normalizePhone,customerAmount,
         canOpenOrders:showOrders,openDashboardOrders:options=>window.__rdOrdersWorkspace?.show(options),
+        overdueOrders:rows=>window.__rdOrdersWorkspace?.overdueOrders(rows)||[],
         openAssignOrder:()=>false,openOrders:()=>switchPage("orders"),openCalendar:()=>switchPage("day")
       });
     }
@@ -255,8 +258,10 @@
       const section=createMasterSection("rdClients","clients");
       masterClientsView=window.__rdCreateClientsView({
         section,title:masterModuleLabels.get("clients"),makeNode:el,getOrders:getAssignedOrders,
+        hasLoadedOrders:()=>ordersLoaded,
         isActive:()=>page==="clients",getSearch:()=>"",normalizePhone,canOpenOrder:showOrders,
-        openForm:id=>window.__rdOrdersWorkspace?.show({orderId:id}),
+        openOrder:order=>window.__rdOrdersWorkspace?.show({orderId:order.id}),
+        canOpenLead:()=>false,
         setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
         focusHeaderBack:()=>$("rdScreenBack")?.focus({preventScroll:true}),
         verticalScrollPosition:()=>window.__rdViewportScroll.position(),
