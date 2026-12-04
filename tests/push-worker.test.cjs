@@ -14,6 +14,7 @@ function subscription(url = endpoint, storedEndpoint = url) {
 async function fixture({
   role = "master", active = true, subscriptions = [subscription()], orderStatus = "Записан",
   assigned = "test-user", providerStatus = 201, deactivateAfterSubscriptions = false, failFinalization = false,
+  revokedSession = false,
 } = {}) {
   const { createPushHandler } = await edge;
   const event = {
@@ -21,6 +22,7 @@ async function fixture({
     sent_at: null, delivery_error: null,
   };
   const reads = [], sends = [], changes = [], errors = [];
+  let testRequest = false;
   const handler = createPushHandler({
     databaseUrl: "https://database.invalid",
     serviceRoleKey: "synthetic-service-role",
@@ -36,7 +38,12 @@ async function fixture({
       reads.push({ table, method: options.method, query: url.searchParams });
       if (table === "user") {
         assert.equal(options.headers.Authorization, "Bearer synthetic-user-jwt");
+        testRequest = true;
         return Response.json({ id: "test-user" });
+      }
+      if (table === "rabota_members" && testRequest) {
+        assert.equal(options.headers.Authorization, "Bearer synthetic-user-jwt");
+        return Response.json(revokedSession ? [] : [{ role, active }]);
       }
       assert.equal(options.headers.Authorization, "Bearer synthetic-service-role");
       if (table === "rabota_members") return Response.json([{ role, active }]);
@@ -137,11 +144,14 @@ test("a reassigned or canceled order and a revoked master never reach the provid
 
 test("test notifications target only the active authenticated master or owner", async t => {
   const headers = { authorization: "Bearer synthetic-user-jwt", origin: "https://rabota-rust.vercel.app" };
-  for (const options of [{ role: "owner" }, { role: "master" }, { role: "manager" }, { active: false }]) {
+  for (const options of [
+    { role: "owner" }, { role: "master" }, { role: "manager" },
+    { active: false }, { revokedSession: true },
+  ]) {
     await t.test(JSON.stringify(options), async () => {
       const f = await fixture(options);
       const response = await f.run({ action: "test" }, headers);
-      const allowed = options.active !== false && options.role !== "manager";
+      const allowed = options.active !== false && options.role !== "manager" && !options.revokedSession;
       assert.equal(response.status, allowed ? 200 : 401);
       assert.equal(f.sends.length, allowed ? 1 : 0);
       assert.equal(response.headers.get("access-control-allow-origin"), headers.origin);

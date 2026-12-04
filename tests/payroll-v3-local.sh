@@ -266,3 +266,4 @@ grep -qx 'status:occupied' "$cluster/move-legacy-second.log"
 echo 'PASS: quick move rechecks a conflicting ordinary write after it commits'
 
 db -f tests/sql/business-settings.sql
+db -f tests/sql/staff-payroll.sql

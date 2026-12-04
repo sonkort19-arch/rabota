@@ -102,7 +102,7 @@ export function createPushHandler({
     previewOrigin || EXISTING_PREVIEW_ORIGIN,
   ]);
 
-  async function database(table, query, signal, patch) {
+  async function database(table, query, signal, patch, authorization = "Bearer " + serviceRoleKey) {
     const search = query ? "?" + new URLSearchParams(query) : "";
     const response = await requestFetch(
       databaseUrl + "/rest/v1/" + table + search,
@@ -110,7 +110,7 @@ export function createPushHandler({
         method: patch ? (table.startsWith("rpc/") ? "POST" : "PATCH") : "GET",
         headers: {
           apikey: serviceRoleKey,
-          Authorization: "Bearer " + serviceRoleKey,
+          Authorization: authorization,
           "Content-Type": "application/json",
           Prefer: "return=representation",
         },
@@ -123,12 +123,12 @@ export function createPushHandler({
     return response.json();
   }
 
-  async function member(userId, signal) {
+  async function member(userId, signal, authorization) {
     const rows = await database("rabota_members", {
       select: "role,active",
       user_id: "eq." + userId,
       limit: "1",
-    }, signal);
+    }, signal, undefined, authorization);
     const result = rows?.[0];
     return result?.active === true ? result.role : null;
   }
@@ -147,8 +147,8 @@ export function createPushHandler({
     if (typeof user?.id !== "string" || !user.id) {
       throw new Error("auth_response");
     }
-    const role = await member(user.id, signal);
-    return role === "master" || role === "owner" ? { id: user.id, role } : null;
+    const role = await member(user.id, signal, authorization);
+    return role === "master" || role === "owner" ? { id: user.id, role, authorization } : null;
   }
 
   async function secrets(signal) {
@@ -325,7 +325,7 @@ export function createPushHandler({
           private_key,
           signal,
           async () => (
-            (await member(actor.id, signal)) === actor.role
+            (await member(actor.id, signal, actor.authorization)) === actor.role
               ? null
               : "inactive_recipient"
           ),
