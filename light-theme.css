@@ -91,7 +91,7 @@ body.rd .finance-hero-sub,body.rd .finance-tip,
 body.rd .finance-line-label,body.rd .finance-activity-sub,
 body.rd .team-empty,body.rd .info{color:#676b73}
 body.rd .panel h2,body.rd .finance-title,body.rd .client,
-body.rd .finance-hero-value,body.rd .master-day-heading h3{color:#222}
+body.rd .finance-hero-value{color:#222}
 body.rd .date-pill{background:#f1f4f8;color:#4b5b72}
 body.rd .secondary,body.rd .action,body.rd .compact-select,
 body.rd .calendar-date,body.rd .payment,body.rd .close{

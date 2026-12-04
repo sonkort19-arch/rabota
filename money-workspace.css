@@ -119,7 +119,7 @@ body.rd #appScreen.rd-master.master-mode .mw-status-filters .mw-filter-chip{
   outline:2px solid #4776e9;outline-offset:2px;
 }
 body.rd #appScreen.rd-master.master-mode #orders .rd-list-row[hidden],
-body.rd #appScreen.rd-master.master-mode #orders .master-day-heading[hidden]{
+body.rd #appScreen.rd-master.master-mode #orders .owner-day-heading[hidden]{
   display:none!important;
 }
 /* Customer payment and refund history for the authenticated master. */

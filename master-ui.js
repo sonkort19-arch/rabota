@@ -4,6 +4,22 @@
  */
 "use strict";
 (function(root){
+  // Existing owner date heading, also used by the master's grouped schedule.
+  const dayFormatter=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",timeZone:"UTC"});
+  function formatDay(value,today){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return "Без даты";
+    const d=new Date(value+"T12:00:00Z");
+    if(!Number.isFinite(+d))return "Без даты";
+    const day=dayFormatter.format(d);
+    return value===today?"Сегодня · "+day:day.charAt(0).toLocaleUpperCase("ru-RU")+day.slice(1);
+  }
+  function makeOrderDayHeading(make,date,today,countText){
+    const group=make("div","owner-day-heading");
+    group.append(make("strong","owner-day-label",formatDay(date,today)),
+      make("small","owner-day-count",countText));
+    return group;
+  }
+  if(root)root.__rdMakeOrderDayHeading=makeOrderDayHeading;
   function createMasterUI(deps){
     if(!deps||typeof deps.make!=="function"||
       typeof deps.getOrders!=="function"||
@@ -124,11 +140,7 @@ function masterDayLabel(day) {
         .sort((a,b)=>masterScheduleSort(a,b,today))[0];
       grouped.forEach((items,date)=>{
         if(getCurrentTab()!=="calendar"){
-          const heading=make("div","master-day-heading");
-          const label=getCurrentTab()==="history"?masterDayLabel(date):
-            date===today?"Сегодня · "+formatDate(date):masterDayLabel(date);
-          heading.append(make("h3","",label));
-          heading.append(make("span","muted",masterOrderCount(dayCounts?.get(date)??items.length)));
+          const heading=makeOrderDayHeading(make,date,today,masterOrderCount(dayCounts?.get(date)??items.length));
           ordersNode.append(heading);
         }
         items.forEach(order=>ordersNode.append(makeMasterScheduleRow(order,String(order.id)===String(next?.id))));

@@ -125,14 +125,14 @@
     const finishGroup=()=>{
       if(!heading)return;
       heading.hidden=visibleInGroup===0;
-      const count=heading.querySelector(".muted");
+      const count=heading.querySelector(".owner-day-count");
       if(count)count.textContent=visibleInGroup+" "+(
         visibleInGroup%100>=11&&visibleInGroup%100<=14?"заказов":
         visibleInGroup%10===1?"заказ":
         visibleInGroup%10>=2&&visibleInGroup%10<=4?"заказа":"заказов");
     };
     for(const element of root.children){
-      if(element.classList.contains("master-day-heading")){
+      if(element.classList.contains("owner-day-heading")){
         finishGroup();heading=element;visibleInGroup=0;
       }else if(element.classList.contains("rd-list-row")){
         const statusMatch=orderStatus==="all"||element.dataset.status===orderStatus;

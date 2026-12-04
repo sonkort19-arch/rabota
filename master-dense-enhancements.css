@@ -75,10 +75,10 @@ body.rd #appScreen.rd-master.master-mode .master-review-item:focus-visible{
  body.rd #appScreen.rd-master.master-mode #ordersArea>.list-head{margin:10px 1px 3px}
  body.rd #appScreen.rd-master.master-mode #ordersArea>.list-head h2{font-size:17px;line-height:1.15}
  body.rd #appScreen.rd-master.master-mode #orderCount{font-size:11px}
- body.rd #appScreen.rd-master.master-mode .master-day-heading{gap:5px;margin:9px 1px 3px;min-height:23px}
- body.rd #appScreen.rd-master.master-mode .master-day-heading h3{font-size:13px;line-height:1.24;gap:6px}
- body.rd #appScreen.rd-master.master-mode .master-day-heading h3:before{flex-basis:23px;width:23px;height:23px;border-radius:7px;background-size:15px 15px}
- body.rd #appScreen.rd-master.master-mode .master-day-heading .muted{font-size:10.5px}
+ 
+ 
+ 
+ 
  
  
  
@@ -569,7 +569,6 @@ body.rd #appScreen.rd-master.master-mode .master-header-actions .rd-profile-menu
     flex-basis:16px;
   }
   body.rd #appScreen.rd-master.master-mode .master-today-summary,
-  body.rd #appScreen.rd-master.master-mode .master-day-heading,
   body.rd #appScreen.rd-master.master-mode #calendarPanel,
   body.rd #appScreen.rd-master.master-mode #ordersArea > .list-head {
     scroll-margin-top:calc(var(--master-sticky-safe) + var(--master-brand-height) + var(--master-heading-height) + var(--master-tabs-height) + 12px);

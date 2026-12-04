@@ -68,10 +68,18 @@ test("Raul's history displays compact rows grouped by booking dates",()=>{
   const x=fixture({tab:"history",rows});
   x.ui.renderMasterSchedule(rows);
   assert.equal(x.ordersNode.children.length,4);
-  assert.equal(x.ordersNode.children.filter(n=>n.className==="master-day-heading").length,2);
+  assert.equal(x.ordersNode.children.filter(n=>n.className==="owner-day-heading").length,2);
   assert.equal(x.ordersNode.children.filter(n=>n.className.includes("rd-list-row")).length,2);
   assert.ok(!flat(x.ordersNode).some(n=>String(n.textContent).includes("Проверить дату")));
   const empty=fixture({tab:"history"});
   empty.ui.renderMasterSchedule([]);
   assert.equal(empty.ordersNode.children[0].textContent,"Выполненных заказов нет");
+});
+
+test("owner and master use one date heading component",()=>{
+  const source=fs.readFileSync(path.join(root,"master-ui.js"),"utf8");
+  const owner=fs.readFileSync(path.join(root,"owner-parity.js"),"utf8");
+  assert.match(source,/const heading=makeOrderDayHeading\(make,date,today,/);
+  assert.match(owner,/window\.__rdMakeOrderDayHeading\(make,key,today,/);
+  assert.doesNotMatch(source,/make\("div","master-day-heading"\)/);
 });

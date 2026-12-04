@@ -248,10 +248,10 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-paid{grid-
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-paid[aria-hidden="true"]{display:none!important}
 body.rd #appScreen.rd-unified-orders #orders :is(.order-card.rd-list-row)[data-status="Выполнен"]{background:#f2f4f8;border-color:#dde3ed;box-shadow:none}
 body.rd #appScreen.rd-unified-orders #orders [data-status="Выполнен"] :is(.status-badge,.rd-list-status){background:#e1e6ee;color:#6c7b91}
-body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading,.owner-day-heading){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 1px 0;padding:0;color:#233656}
-body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading h3,.owner-day-label){font-size:14px;font-weight:750;line-height:1.3;margin:0}
-body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading h3,.owner-day-label):before{display:none;content:none}
-body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading .muted,.owner-day-count){font-size:11px;color:#8290a8}
+body.rd #appScreen.rd-unified-orders #orders :is(.owner-day-heading){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 1px 0;padding:0;color:#233656}
+body.rd #appScreen.rd-unified-orders #orders :is(.owner-day-label){font-size:14px;font-weight:750;line-height:1.3;margin:0}
+body.rd #appScreen.rd-unified-orders #orders :is(.owner-day-label):before{display:none;content:none}
+body.rd #appScreen.rd-unified-orders #orders :is(.owner-day-count){font-size:11px;color:#8290a8}
 body.rd #appScreen.rd-unified-orders #orders .empty{box-sizing:border-box;width:100%;min-height:0;margin:0;padding:20px 12px;border:0;border-radius:12px;background:#ecf1fa;color:#75849d;font-size:14px;line-height:1.5;text-align:center}
 body.rd #appScreen.rd-unified-orders #orders .ow-empty-next{display:block;width:auto;max-width:100%;min-height:40px;margin:9px auto 0;padding:8px 10px;border:1px solid #d3dff6;border-radius:10px;background:#fff;color:#365dc6;font-size:12px;line-height:1.35;font-weight:650}
 body.rd #appScreen.rd-unified-orders .ow-cancelled{width:100%;min-width:0;margin:1px 0 0}

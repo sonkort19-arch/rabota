@@ -152,7 +152,7 @@ test("schedule creates same group headings and rows for all orders",()=>{
   ];
   const {ui,ordersNode}=setup({rows,tab:"all"});
   ui.renderMasterSchedule(rows);
-  assert.equal(ordersNode.children.filter(x=>x.className==="master-day-heading").length,2);
+  assert.equal(ordersNode.children.filter(x=>x.className==="owner-day-heading").length,2);
   assert.equal(ordersNode.children.filter(x=>x.className.includes("rd-list-row")).length,3);
 });
 test("daily calendar does not insert group headers",()=>{
