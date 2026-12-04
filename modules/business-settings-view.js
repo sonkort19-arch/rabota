@@ -55,18 +55,19 @@
     const definition=definitions[section];
     let status,form,fieldset,save,refresh,details,list,more;
     const inputs=new Map();
-    let generation=0,base=null,busy=false,pendingWrite=null,oldest=null,historyGeneration=0;
+    let generation=0,base=null,busy=null,pendingWrite=null,oldest=null,historyGeneration=0;
     function msg(value,error=false){
       status.textContent=value;
       status.classList.toggle("is-error",error);
     }
     function setBusy(value){
       busy=value;
-      fieldset.disabled=busy||!base;
-      for(const button of list.querySelectorAll("button"))button.disabled=busy||!base;
-      save.disabled=busy||!base;
-      refresh.disabled=busy;
-      more.disabled=busy;
+      const locked=Boolean(busy)||!base;
+      fieldset.disabled=locked;
+      for(const button of list.querySelectorAll("button"))button.disabled=locked;
+      save.disabled=locked;
+      refresh.disabled=Boolean(busy);
+      more.disabled=Boolean(busy);
     }
     function currentValues(){
       return Object.fromEntries(definition.fields.map(field=>{
@@ -132,13 +133,13 @@
         if(scope===generation&&historyScope===historyGeneration)
           msg("Не удалось загрузить историю. "+error.message,true);
       }finally{
-        if(scope===generation&&historyScope===historyGeneration)more.disabled=busy;
+        if(scope===generation&&historyScope===historyGeneration)more.disabled=Boolean(busy);
       }
     }
     async function load({discard=false}={}){
       if(busy||(!discard&&dirty()))return;
       const scope=generation;
-      setBusy(true);
+      setBusy("reading");
       msg("Загружаем настройки…");
       try{
         await store.load();
@@ -155,7 +156,7 @@
       }catch(error){
         if(scope===generation)msg("Не удалось загрузить настройки. "+error.message,true);
       }finally{
-        if(scope===generation)setBusy(false);
+        if(scope===generation)setBusy(null);
       }
     }
     async function write(values,restoreRevision=null){
@@ -167,7 +168,7 @@
       const signature=JSON.stringify([base.revision,values,restoreRevision]);
       if(pendingWrite?.signature!==signature)pendingWrite={signature,id:requestId()};
       const scope=generation;
-      setBusy(true);
+      setBusy("writing");
       msg("Сохраняем настройки…");
       try{
         const row=await store.save(section,{
@@ -182,7 +183,7 @@
         if(scope===generation)msg((error.code==="40001"?"Обновите настройки и повторите изменение. ":
           "Сохранение не подтверждено. Повторите с теми же значениями. ")+error.message,true);
       }finally{
-        if(scope===generation)setBusy(false);
+        if(scope===generation)setBusy(null);
       }
     }
     return {
@@ -242,13 +243,19 @@
         panel.append(form);
       },
       enter:()=>void load(),
-      canClose(){return !busy&&(!dirty()||confirm("Закрыть настройки без сохранения?"));},
-      leave(){if(base)apply({revision:base.revision,settings:base.values});},
+      canClose(){
+        return busy==="reading"||(!busy&&(!dirty()||confirm("Закрыть настройки без сохранения?")));
+      },
+      leave(){
+        historyGeneration++;
+        if(busy==="reading"){generation++;setBusy(null);}
+        if(base&&busy!=="writing")apply({revision:base.revision,settings:base.values});
+      },
       reset(){
         generation++;historyGeneration++;base=null;oldest=null;pendingWrite=null;
         if(!form)return;
         form.reset();details.open=false;list.replaceChildren();more.hidden=true;
-        setBusy(false);msg("");
+        setBusy(null);msg("");
       }
     };
   }

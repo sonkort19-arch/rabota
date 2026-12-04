@@ -23,6 +23,8 @@ async function scenario(browser){
   const latest=section=>versions[section].at(-1);
   const receipts=new Map();
   let loseResponse=true;
+  let releaseSettingsRead;
+  const settingsRead=new Promise(resolve=>{releaseSettingsRead=resolve;});
   const stamp=new Date().toISOString();
   await context.route("**/*",route=>{
     const url=new URL(route.request().url()),request=route.request();
@@ -44,7 +46,7 @@ async function scenario(browser){
         earned:0,paid:0,due:0,orders:[],payouts:[],accounting_receipts:[],accounting_payouts:[]
       });
       case "rabota_business_settings_v1":
-        return json(Object.fromEntries(Object.keys(versions).map(section=>[section,latest(section)])));
+        return settingsRead.then(()=>json(Object.fromEntries(Object.keys(versions).map(section=>[section,latest(section)]))));
       case "rabota_business_settings_history_v1": {
         const {p_section,p_before_revision}=request.postDataJSON();
         return json(versions[p_section].filter(row=>!p_before_revision||row.revision<p_before_revision).slice().reverse());
@@ -87,8 +89,14 @@ async function scenario(browser){
   page.on("dialog",dialog=>dialog.accept());
   try{
     await page.goto(origin+"/?view=settings");
-    await page.locator('#rdSettings [data-settings-page="pricing"]').click();
+    const pricing=page.locator('#rdSettings [data-settings-page="pricing"]');
+    await pricing.click();
     const panel=page.locator('[data-settings-panel="pricing"]');
+    await panel.getByText("Загружаем настройки…").waitFor();
+    await page.getByRole("button",{name:"Назад к настройкам"}).click();
+    await pricing.waitFor();
+    releaseSettingsRead();
+    await pricing.click();
     const price=panel.getByLabel("Промывка радиатора, ₽");
     await panel.getByText("Текущая версия 1.").waitFor();
     assert.equal(await price.inputValue(),"2000");
@@ -129,7 +137,7 @@ async function scenario(browser){
     await payment.getByRole("button",{name:"Отмена",exact:true}).click();
     assert.equal(await pending,null);
     assert.deepEqual(errors,[]);
-  }finally{await context.close();}
+  }finally{releaseSettingsRead();await context.close();}
 }
 
 (async()=>{

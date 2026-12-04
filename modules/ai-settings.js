@@ -73,7 +73,7 @@
     }
     async function applyRequest(path,method,payload,success){
       if(pending)return;
-      const scope=getScope(), operation={};
+      const scope=getScope(), operation={method};
       const current=()=>pending===operation&&scope===getScope();
       pending=operation;
       tell(method==="GET"?"Загружаем настройки…":"Сохраняем настройки…");
@@ -147,6 +147,11 @@
     }
     return {mount,enter(){
       if(!dirty())void load();
+    },leave(){
+      if(pending?.method!=="GET")return;
+      pending=null;
+      tell("");
+      updateControls();
     },reset(){
       pending=null;
       snapshot=null;
@@ -155,7 +160,7 @@
       tell("");
       renderHistory();
       updateControls();
-    },canClose:()=>!pending};
+    },canClose:()=>pending?.method!=="POST"};
   }
   root.__rdAISettingsSection=createAISettingsSection;
 })(window);

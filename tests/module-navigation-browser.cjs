@@ -199,6 +199,10 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       if (bucket === "orders") json = orders;
       if (bucket === "growth") json = role === "owner" ? state.tasks : [];
       if (bucket === "rabota_leads" && role !== "master") json = leads;
+      if (endpoint === "rabota_ai_settings_snapshot") {
+        assert.equal(role, "owner");
+        json = {revision:0, instructions:"", allow_create:true, allow_move:true, history:[]};
+      }
       if (bucket === "rabota_order_notifications" && role === "master") json = [notification];
       if (["expenses", "operations"].includes(bucket)) {
         const requestId=url.searchParams.get("request_id");
@@ -1355,6 +1359,8 @@ async function settingsHubLayout(browser) {
           const entry = settings.locator(`[data-settings-page="${subsection}"]`);
           const panel = settings.locator(`[data-settings-panel="${subsection}"]`);
           const stableDocument = await page.evaluate(() => window.fixtureDocument);
+          const loadingAI = subsection === "aiRules" ? deferred() : null;
+          if (loadingAI) f.state.gates.set("rabota_ai_settings_snapshot", loadingAI);
           await entry.click();
           await panel.waitFor();
           assert.equal(await panels.count(), 1);
@@ -1362,7 +1368,16 @@ async function settingsHubLayout(browser) {
           assert.equal(await back.isVisible(), true);
           await assertFits(subsection);
 
-          if (subsection === "staff") {
+          if (loadingAI) {
+            await panel.getByText("Загружаем настройки…").waitFor();
+            await back.click();
+            await entry.waitFor();
+            assert.equal(await panel.isVisible(), false, "Back works while the settings read is pending");
+            f.state.gates.delete("rabota_ai_settings_snapshot");
+            loadingAI.release();
+            await entry.click();
+            await panel.getByText("Настройки загружены. Версия 0.").waitFor();
+          } else if (subsection === "staff") {
             const employee = panel.locator('[data-settings-member="fixture-master"]');
             await employee.waitFor();
             await capture("settings-staff-list-390");
