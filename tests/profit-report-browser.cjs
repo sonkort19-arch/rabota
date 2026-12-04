@@ -582,10 +582,15 @@ async function checkRaulPortal(browserType,name,shouldHaveProfit){
         masterReportOrders:()=>masterName==="Рауль"?orders.filter(o=>o.assignedUserId==="raul-uid"):[]
       };
     },name);
+    await page.addStyleTag({path:path.join(__dirname,"..","polished-v2.css")});
+    await page.addStyleTag({path:path.join(__dirname,"..","app-shell.css")});
+    await page.addScriptTag({path:path.join(__dirname,"..","modules","analytics-workspace.js")});
+    await page.addScriptTag({path:path.join(__dirname,"..","redesign.js")});
+    await page.evaluate(()=>document.body.dataset.rdRole="master");
     await page.addScriptTag({path:path.join(__dirname,"..","money-workspace.js")});
     await page.evaluate(()=>window.__rdMoneyAccess());
-    await page.locator('[data-mw-page="reports"]').click();
-    const entry=page.locator('.mw-entry').filter({hasText:"Прибыль по заказам"});
+    await page.locator('#mwMasterNav [data-mw-page="reports"]').click();
+    const entry=page.locator('#mwMasterReports .rd-report-item').filter({hasText:"Прибыль по заказам"});
     if(!shouldHaveProfit){
       assert.equal(await entry.count(),0,"A different master cannot see Raul's profit report");
       assert.deepEqual(errors,[],"Isolated master portal has no JavaScript errors");

@@ -260,8 +260,8 @@ function buildNavigation({navSections,primaryMobileSections,appendButton=appendN
   // The menu is outside the app; background controls must not receive input.
   app.inert=opening;
   if($("rdScreenHeader"))$("rdScreenHeader").inert=opening;
-  $("newOrderBtn").inert=opening;
-  $("newExpenseBtn").inert=opening;
+  if($("newOrderBtn"))$("newOrderBtn").inert=opening;
+  if($("newExpenseBtn"))$("newExpenseBtn").inert=opening;
  };
  const closeMore=()=>setMoreOpen(false);
  moreClose.addEventListener("click",()=>{closeMore();navMore.focus({preventScroll:true})});

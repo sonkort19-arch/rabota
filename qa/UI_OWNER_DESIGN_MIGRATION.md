@@ -27,3 +27,7 @@ NO_GO до прохождения CI, визуальной проверки и �
 ### Shared application navigation and dashboard
 - Extracted the existing owner navigation builder; all roles mount the same sidebar, mobile dock, icon and overflow menu components. Legacy master IDs remain only as router/test hooks. Master modules and permission gates are unchanged.
 - Master home now calls the existing owner stat renderer and icon factory. Removed the separate master navigation glyph and overflow stylesheet. The owner's card density selector applies to all roles without copying declarations.
+
+### Shared financial presentation
+- Owner and master report menus call the same existing report-group renderer, while report permissions and contents are unchanged. Master receipt/refund history calls the existing owner cashbook row renderer (same CSS, different scoped data and click handler). Removed separate report-entry and receipt-row visual declarations.
+- Browser tests continue to enforce role isolation. Isolated report fixtures now load the actual shared navigation and report components, rather than expecting the removed master-only components.

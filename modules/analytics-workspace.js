@@ -1,5 +1,19 @@
 "use strict";
 ((root)=>{
+  function addReportGroup(menu,title,entries,{makeNode,icon}){
+      const section=makeNode("section","rd-report-section");
+      const heading=makeNode("h2","rd-report-section-title",title);
+      const items=makeNode("div","rd-report-section-items");
+      for(const [label,iconName,entry] of entries){
+        const arrow=entry.querySelector(".pr-report-arrow")||makeNode("span","pr-report-arrow","›");
+        arrow.setAttribute("aria-hidden","true");
+        entry.classList.add("rd-report-item");
+        entry.replaceChildren(icon(iconName,"rd-report-item-icon"),makeNode("span","rd-report-item-label",label),arrow);
+        items.append(entry);
+      }
+      section.append(heading,items);menu.append(section);return section;
+    }
+  root.__rdAddReportGroup=addReportGroup;
   function mount(panel,{
     makeNode,icon,financialData,orderData,isActive,setHeader,getHeaderBack,scrollToTop,
     getCompanyStatus,onLoadCompany,refreshFinance,refreshProfit,openOrder,updateReportLocation
@@ -43,19 +57,7 @@
     addGroup("Аналитика заказов",[["Динамика заказов","orders",ordersEntry]]);
     addGroup("Маркетинговая аналитика",[["Источники заказов","chart",marketingEntry]]);
 
-    function addGroup(title,entries){
-      const section=makeNode("section","rd-report-section");
-      const heading=makeNode("h2","rd-report-section-title",title);
-      const items=makeNode("div","rd-report-section-items");
-      for(const [label,iconName,entry] of entries){
-        const arrow=entry.querySelector(".pr-report-arrow")||makeNode("span","pr-report-arrow","›");
-        arrow.setAttribute("aria-hidden","true");
-        entry.classList.add("rd-report-item");
-        entry.replaceChildren(icon(iconName,"rd-report-item-icon"),makeNode("span","rd-report-item-label",label),arrow);
-        items.append(entry);
-      }
-      section.append(heading,items);menu.append(section);
-    }
+    function addGroup(title,entries){return addReportGroup(menu,title,entries,{makeNode,icon});}
     function viewChanged(key,open,entry){
       menu.hidden=open;
       updateReportLocation(key,open);

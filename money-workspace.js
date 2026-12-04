@@ -60,7 +60,7 @@
     if(masterReady||api()?.snapshot()?.role!=="master")return;
     const app=$("appScreen"),orders=$("ordersArea"),finance=$("financePanel");
     if(!app||!orders||!finance)return;
-    const reports=el("section","mw-master-reports");reports.id="mwMasterReports";reports.hidden=true;
+    const reports=el("section","mw-master-reports pr-report-scope");reports.id="mwMasterReports";reports.hidden=true;
     reports.setAttribute("aria-label","Отчёты мастера");
     const payments=el("section","mw-master-payments");payments.id="mwMasterPayments";payments.hidden=true;
     payments.setAttribute("aria-label","Платежи мастера");
@@ -314,19 +314,21 @@
         rows=el("div","mw-payment-day-rows");
         group.append(el("h3","mw-payment-date",day),rows);list.append(group);
       }
-      const name=box("mw-payment-name",el("strong","",order.name||"Клиент"));
-      if(order.reference)name.append(el("span","mw-payment-reference",order.reference));
       const method=validMethod(order.method)?accountName(order.method):"Способ не указан";
       const refund=order.type==="refund";
       const orderId=order.orderId??order.id;
-      const item=btn("","mw-payment-row",()=>window.__rdOpenMasterOrder?.(orderId));
-      item.dataset.orderId=orderId;
+      const item=renderCashbookRow({
+        kind:refund?"refund":"receipt",title:order.name||"Клиент",orderId,
+        occurredAt:order.occurredAt||order.paidAt,amount:order.amount,method:order.method,
+        note:[order.reference,refund?"Возврат клиенту":"",
+          order.travelAmount>0?"Дорога "+rub(order.travelAmount):""].filter(Boolean).join(" · ")
+      },{
+        onOpen:()=>window.__rdOpenMasterOrder?.(orderId),
+        dateText:timestamp===null?"Дата операции не указана":paymentTime.format(timestamp),
+        methodText:method,amountText:(refund?"−":"+")+paymentCurrency.format(order.amount)
+      });
+      item.classList.add("mw-payment-row");
       item.dataset.paymentType=order.type;
-      const chevron=el("span","mw-payment-chevron","›");chevron.setAttribute("aria-hidden","true");
-      const detail=[timestamp===null?"":paymentTime.format(timestamp),method,refund?"Возврат клиенту":"",
-        order.travelAmount>0?"Дорога "+rub(order.travelAmount):""].filter(Boolean);
-      item.append(name,el("strong",refund?"mw-payment-amount mw-minus":"mw-payment-amount",
-        (refund?"−":"+")+paymentCurrency.format(order.amount)),chevron,el("small","mw-payment-meta",detail.join(" · ")));
       rows.append(item);
     }
   }
@@ -470,19 +472,18 @@
     masterPayrollReport=null;
     root.replaceChildren();
     if(step==="menu"){
-      const entry=btn("","mw-entry",()=>showMasterReport("detail"));
+      const menu=el("div","pr-menu");
+      const entry=btn("","pr-report-link",()=>showMasterReport("detail"));
       entry.dataset.report="detail";
-      entry.append(el("span","mw-entry-icon","▤"),box("mw-entry-copy",
-        el("strong","","Зарплата"),el("small","","Баланс, начисления и выплаты")),el("span","mw-chevron","›"));
-      root.append(entry);
+      const entries=[["Зарплата","wallet",entry]];
       if(isRaul){
-        const orderProfit=btn("","mw-entry",()=>showMasterReport("orderProfit"));
+        const orderProfit=btn("","pr-report-link",()=>showMasterReport("orderProfit"));
         orderProfit.dataset.report="orderProfit";
-        orderProfit.append(el("span","mw-entry-icon","▤"),box("mw-entry-copy",
-          el("strong","","Прибыль по заказам"),
-          el("small","","Мои заказы, оплаты и начисления")),el("span","mw-chevron","›"));
-        root.append(orderProfit);
+        entries.push(["Прибыль по заказам","wallet",orderProfit]);
       }
+      window.__rdAddReportGroup(menu,"Финансовая аналитика",entries,{
+        makeNode:window.__rdSharedUI.makeNode,icon:window.__rdSharedUI.uiIcon});
+      root.append(menu);
       return;
     }
     const unavailable=()=>{
@@ -617,6 +618,25 @@
     ownerView.revision=revision;ownerView.book=book.rows;
     renderOwner(content,d.accounting,d.companyProfit);
   }
+  function renderCashbookRow(row,{onOpen=null,amountText=null,dateText=null,methodText=null}={}){
+      const incoming=row.kind==="receipt"||row.kind==="income";
+      const transfer=row.kind==="transfer";
+      const voided=Boolean(row.voidedAt);
+      const amountClass=transfer||voided?"":incoming?"mw-plus":"mw-minus";
+      const entry=onOpen?btn("","mw-owner-row",onOpen):el("div","mw-owner-row");
+      entry.append(
+        box("",el("strong","",row.title),el("small","",dateText??(row.occurredAt?date(row.occurredAt):"Дата не указана")),el("small","",row.note||"")),
+        box("mw-owner-row-right",el("strong",amountClass,
+          amountText??((transfer?"⇄ ":incoming?"+":"−")+rub(row.amount))),
+          el("small","",methodText??(transfer?"Из прежнего учёта":accountName(row.method)))));
+      entry.dataset.kind=row.kind;
+      if(row.orderId!=null)entry.dataset.orderId=row.orderId;
+      if(voided){
+        entry.dataset.status="voided";
+        entry.firstElementChild.append(el("small","mw-owner-voided","Отменён · "+date(row.voidedAt)));
+      }
+      return entry;
+  }
   function renderOwner(root,accounting,companyProfit){
     const items=[];
     const orderNote=(row,reference)=>[reference,row.travelAmount>0?"Дорога "+rub(row.travelAmount):""].filter(Boolean).join(" · ");
@@ -656,24 +676,7 @@
     const history=el("div","mw-owner-history");
     items.sort((a,b)=>String(b.occurredAt||"").localeCompare(String(a.occurredAt||"")));
     if(!items.length)history.append(el("p","mw-notice","Операций ещё нет."));
-    const renderItem=row=>{
-      const incoming=row.kind==="receipt"||row.kind==="income";
-      const transfer=row.kind==="transfer";
-      const voided=Boolean(row.voidedAt);
-      const amountClass=transfer||voided?"":incoming?"mw-plus":"mw-minus";
-      const entry=box("mw-owner-row",
-        box("",el("strong","",row.title),el("small","",row.occurredAt?date(row.occurredAt):"Дата не указана"),el("small","",row.note||"")),
-        box("mw-owner-row-right",el("strong",amountClass,
-          (transfer?"⇄ ":incoming?"+":"−")+rub(row.amount)),
-          el("small","",transfer?"Из прежнего учёта":accountName(row.method))));
-      entry.dataset.kind=row.kind;
-      if(row.orderId!=null)entry.dataset.orderId=row.orderId;
-      if(voided){
-        entry.dataset.status="voided";
-        entry.firstElementChild.append(el("small","mw-owner-voided","Отменён · "+date(row.voidedAt)));
-      }
-      return entry;
-    };
+    const renderItem=row=>renderCashbookRow(row);
     const batchSize=250;
     let visible=0;
     const more=btn("Показать ещё","secondary mw-owner-more",appendHistory);
