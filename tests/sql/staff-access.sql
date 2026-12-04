@@ -146,6 +146,13 @@ BEGIN
     OR EXISTS (SELECT 1 FROM public.rabota_members WHERE user_id = auth.uid()) THEN
     RAISE EXCEPTION 'A session issued before revocation must remain out after restoration';
   END IF;
+  BEGIN
+    PERFORM public.rabota_record_order_payment('a3000000-0000-4000-8000-000000000023', 100, 'cash');
+    RAISE EXCEPTION 'A session issued before revocation must not record a payment';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+    WHEN raise_exception THEN
+      IF SQLERRM <> 'Нет прав для оплаты заказа' THEN RAISE; END IF;
+  END;
 END;
 $restored_old$;
 SELECT set_config('request.jwt.claims', '{"sub":"a3000000-0000-4000-8000-000000000003","role":"authenticated","session_id":"a3000000-0000-4000-8000-000000000014"}', true);

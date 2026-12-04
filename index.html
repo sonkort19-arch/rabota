@@ -2735,6 +2735,7 @@
       make,dbRequest,getRole:()=>currentRole,getScope:()=>accessGeneration,getPage:()=>window.__rdCurrentPage,
       moduleVisibility:window.__rdModuleVisibility,withRequestDeadline:sharedServices.withRequestDeadline,
       navigateToMember:(id,keyboard)=>window.__rdSettingsStaffNavigate?.(id,keyboard),
+      refreshMemberHeader:()=>window.__rdRefreshSettingsStaffHeader?.(),
       navigateToPayroll:id=>window.__rdOpenStaffPayroll?.(id),
       navigateToOrder:id=>window.__rdOpenStaffOrder?.(id),
       getActiveElement:()=>document.activeElement,reloadOrders,friendlyError,

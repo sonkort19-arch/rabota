@@ -47,7 +47,7 @@
   }
   function createStaffModule({elements,make,dbRequest,getRole,getScope,getPage,getActiveElement,
     reloadOrders,friendlyError,confirm,alert,onMastersChange,onError,moduleVisibility,withRequestDeadline,
-    navigateToMember,navigateToPayroll,navigateToOrder,payroll=root?.__rdStaffPayroll,
+    navigateToMember,navigateToPayroll,navigateToOrder,refreshMemberHeader,payroll=root?.__rdStaffPayroll,
     browser=root,digestInvite=root?.__rdStaffInviteDigest}){
     let teamSnapshot=null,teamRead=null,teamUpdatedAt=0,activeMasterNames=null,legacy=false;
     let selectedMember=null,detailEntry=null,controls=null,addEntry=null;
@@ -547,8 +547,10 @@
             const open=Number(detail.stats?.open)||0;
             const note=action==="block"||action==="archive"
               ?"Доступ закрыт. "+(open?"Незавершённых заказов: "+open+". Назначения сохранены.":"Незавершённых заказов нет.")
-              :action==="restore"&&detail.member.status==="pending"?"Запрос восстановлен.":"Изменения сохранены.";
+              :action==="restore"?detail.member.status==="pending"?"Запрос восстановлен.":"Доступ восстановлен. Сотрудник может войти снова.":
+                "Изменения сохранены.";
             renderMember(entry,detail,note);
+            if(action==="profile")refreshMemberHeader?.();
             entry.message.tabIndex=-1;entry.message.focus({preventScroll:true});
             if(action==="approve")void reloadOrders({background:true}).catch(()=>{});
           }

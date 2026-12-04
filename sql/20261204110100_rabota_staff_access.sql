@@ -3,6 +3,28 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '30s';
 
+-- The accounting cutover retired these write paths. In particular, the old
+-- partial handoff RPC checked only the membership row, independently of Auth
+-- sessions. Reject an outdated ledger schema before applying access changes.
+DO $preflight$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM unnest(ARRAY[
+      'public.rabota_cash_distribute(uuid)',
+      'public.rabota_cash_submit(uuid)',
+      'public.rabota_cash_confirm(uuid)',
+      'public.rabota_cash_submit_amount(numeric,uuid,uuid)',
+      'public.rabota_cash_confirm_amount(uuid,numeric,numeric)'
+    ]) AS legacy(signature)
+    WHERE to_regprocedure(legacy.signature) IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Обнаружены устаревшие функции записи передач наличных. Проверьте переход на действующий учёт'
+      USING ERRCODE = '55000';
+  END IF;
+END;
+$preflight$;
+
 -- Keep authorization local to this CRM, which shares GoTrue with other apps.
 ALTER TABLE public.rabota_members ADD COLUMN staff_sessions_revoked_at timestamptz;
 UPDATE public.rabota_members SET staff_sessions_revoked_at = clock_timestamp()

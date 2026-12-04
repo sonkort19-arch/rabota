@@ -637,6 +637,7 @@ function build(){
   }
  });
  window.__rdSettingsStaffNavigate=(id,keyboard)=>settingsHub.showMember(id,keyboard);
+ window.__rdRefreshSettingsStaffHeader=()=>settingsHub.activate();
  app.insertBefore(settings,$("ordersArea"));
  app.insertBefore(reports,$("ordersArea"));
  app.insertBefore(home,$("ordersArea"));
