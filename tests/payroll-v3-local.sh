@@ -209,6 +209,8 @@ echo 'PASS: travel correction and concurrent payouts serialize on the payroll ma
 
 db -f tests/sql/ai-order-travel.sql
 
+sed -n '/^CREATE OR REPLACE FUNCTION public\.rabota_master_action(/,/^\$function\$;/p' \
+  sql/011-retire-unused-new-order-status.sql | db
 db -f tests/sql/order-reschedule.sql
 move_a='40000000-0000-4000-8000-000000000010'
 move_b='40000000-0000-4000-8000-000000000011'
@@ -262,3 +264,5 @@ wait "$first_pid" || { cat "$cluster/move-legacy-first.log" >&2; exit 1; }
 wait "$second_pid" || { cat "$cluster/move-legacy-second.log" >&2; exit 1; }
 grep -qx 'status:occupied' "$cluster/move-legacy-second.log"
 echo 'PASS: quick move rechecks a conflicting ordinary write after it commits'
+
+db -f tests/sql/business-settings.sql

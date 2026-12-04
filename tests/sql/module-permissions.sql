@@ -123,6 +123,8 @@ ROLLBACK;
 
 SELECT 'PASS: expense RPCs and growth RLS on disposable PostgreSQL' AS outcome;
 
+\ir growth-create.sql
 \ir master-notification-permissions.sql
 \ir module-visibility.sql
 \ir optional-module-visibility.sql
+\ir hidden-leads-access.sql

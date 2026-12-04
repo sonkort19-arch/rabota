@@ -199,3 +199,5 @@ END;
 $ledgers$;
 ROLLBACK;
 SELECT 'PASS: quick move permissions, occupied windows across midnight, recovery, history and unchanged financial ledgers';
+
+\ir hidden-order-access.sql
