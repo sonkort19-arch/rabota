@@ -83,9 +83,8 @@ test("HTML links CSS parts adjacently and preserves downstream precedence",()=>{
   assert.equal(files[start+4],"master-dashboard.css");
   const masterStart=files.indexOf("master-dense.css");
   assert.deepEqual(files.slice(masterStart,masterStart+2),master);
-  assert.deepEqual(files.slice(masterStart+2,masterStart+4),[
-    "master-completed-day.css","money-workspace.css"
-  ]);
+  assert.equal(files[masterStart+2],"money-workspace.css");
+  assert.ok(!files.includes("master-completed-day.css"),"retired duplicated status group stylesheet");
   assert.deepEqual(files.slice(-4),["expenses.css","growth.css","orders-workspace.css","app-shell.css"],
     "shared screen layout follows module and orders styles");
   assert.equal(validCssBoundary(read("settings-hub.css")),true);

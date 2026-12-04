@@ -20,6 +20,27 @@
     return group;
   }
   if(root)root.__rdMakeOrderDayHeading=makeOrderDayHeading;
+  // The existing owner's collapsed order group, used for both status groups.
+  function makeOrderGroup(make,{label,rows,id,open,onToggle,createCard,ariaLabel="",eager=false,cancelled=false}){
+    const section=make("section","ow-order-group"+(cancelled?" ow-cancelled":""));
+    if(ariaLabel)section.setAttribute("aria-label",ariaLabel);
+    const toggle=make("button","ow-order-group-toggle"+(cancelled?" ow-cancelled-toggle":""),label+" · "+rows.length);
+    toggle.type="button";
+    const list=make("div","ow-order-group-body"+(cancelled?" ow-cancelled-body":""));
+    list.id=id;list.hidden=!open;
+    toggle.setAttribute("aria-controls",id);
+    toggle.setAttribute("aria-expanded",String(!list.hidden));
+    const fill=()=>{if(!list.children.length)rows.forEach(order=>list.append(createCard(order)));};
+    if(eager||open)fill();
+    toggle.addEventListener("click",()=>{
+      if(list.hidden)fill();
+      list.hidden=!list.hidden;
+      toggle.setAttribute("aria-expanded",String(!list.hidden));
+      onToggle(!list.hidden);
+    });
+    section.append(toggle,list);return section;
+  }
+  if(root)root.__rdMakeOrderGroup=makeOrderGroup;
   function createMasterUI(deps){
     if(!deps||typeof deps.make!=="function"||
       typeof deps.getOrders!=="function"||
@@ -158,35 +179,11 @@ function masterDayLabel(day) {
         order?.date===date&&order.status==="Выполнен")
         .sort((a,b)=>String(a.time||"").localeCompare(String(b.time||"")));
       if(!items.length)return;
-      const section=make("section","master-completed-day");
-      section.setAttribute("aria-label","Выполненные заказы за "+formatDate(date));
-      const button=make("button","master-completed-toggle");
-      button.type="button";
-      button.setAttribute("aria-expanded",String(completedOpenDate===date));
-      button.setAttribute("aria-controls","masterCompletedOrders");
-      const title=make("span","master-completed-caption","Выполненные");
-      const count=make("span","master-completed-count",String(items.length));
-      const arrow=make("span","master-completed-chevron","⌄");
-      arrow.setAttribute("aria-hidden","true");
-      button.append(title,count,arrow);
-      const list=make("div","master-completed-list");
-      list.id="masterCompletedOrders";
-      list.hidden=completedOpenDate!==date;
-      const fill=()=>{
-        if(!list.children.length)
-          items.forEach(order=>list.append(makeMasterScheduleRow(order)));
-      };
-      if(!list.hidden)fill();
-      button.addEventListener("click",()=>{
-        const expand=list.hidden;
-        if(expand)fill();
-        list.hidden=!expand;
-        completedOpenDate=expand?date:null;
-        button.setAttribute("aria-expanded",String(expand));
-        section.classList.toggle("is-open",expand);
+      const section=makeOrderGroup(make,{
+        label:"Выполненные",rows:items,id:"masterCompletedOrders",
+        open:completedOpenDate===date,ariaLabel:"Выполненные заказы за "+formatDate(date),
+        createCard:makeMasterScheduleRow,onToggle:open=>{completedOpenDate=open?date:null;}
       });
-      if(!list.hidden)section.classList.add("is-open");
-      section.append(button,list);
       ordersNode.append(section);
     }
 

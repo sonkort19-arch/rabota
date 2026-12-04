@@ -254,11 +254,11 @@ body.rd #appScreen.rd-unified-orders #orders :is(.owner-day-label):before{displa
 body.rd #appScreen.rd-unified-orders #orders :is(.owner-day-count){font-size:11px;color:#8290a8}
 body.rd #appScreen.rd-unified-orders #orders .empty{box-sizing:border-box;width:100%;min-height:0;margin:0;padding:20px 12px;border:0;border-radius:12px;background:#ecf1fa;color:#75849d;font-size:14px;line-height:1.5;text-align:center}
 body.rd #appScreen.rd-unified-orders #orders .ow-empty-next{display:block;width:auto;max-width:100%;min-height:40px;margin:9px auto 0;padding:8px 10px;border:1px solid #d3dff6;border-radius:10px;background:#fff;color:#365dc6;font-size:12px;line-height:1.35;font-weight:650}
-body.rd #appScreen.rd-unified-orders .ow-cancelled{width:100%;min-width:0;margin:1px 0 0}
-body.rd #appScreen.rd-unified-orders .ow-cancelled-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;width:100%;min-height:39px;padding:9px 11px;border:1px solid #e0e7f4;border-radius:12px;background:transparent;color:#73829c;text-align:left;font-size:12px;line-height:1.4;font-weight:650}
-body.rd #appScreen.rd-unified-orders .ow-cancelled-toggle:after{content:"⌄";flex:none;font-size:20px;line-height:1}
-body.rd #appScreen.rd-unified-orders .ow-cancelled-toggle[aria-expanded="true"]:after{transform:rotate(180deg)}
-body.rd #appScreen.rd-unified-orders .ow-cancelled-body{display:flex;flex-direction:column;gap:8px;padding-top:8px;min-width:0}
+body.rd #appScreen.rd-unified-orders .ow-order-group{width:100%;min-width:0;margin:1px 0 0}
+body.rd #appScreen.rd-unified-orders .ow-order-group-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;width:100%;min-height:39px;padding:9px 11px;border:1px solid #e0e7f4;border-radius:12px;background:transparent;color:#73829c;text-align:left;font-size:12px;line-height:1.4;font-weight:650}
+body.rd #appScreen.rd-unified-orders .ow-order-group-toggle:after{content:"⌄";flex:none;font-size:20px;line-height:1}
+body.rd #appScreen.rd-unified-orders .ow-order-group-toggle[aria-expanded="true"]:after{transform:rotate(180deg)}
+body.rd #appScreen.rd-unified-orders .ow-order-group-body{display:flex;flex-direction:column;gap:8px;padding-top:8px;min-width:0}
 
 body.rd > #orderOverlay{z-index:110}
 @media(min-width:791px){

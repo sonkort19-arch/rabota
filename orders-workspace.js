@@ -353,18 +353,12 @@
   }
   function renderCancelled(rows,createCard){
     if(!rows.length)return;
-    const section=node("section","ow-cancelled");
-    const toggle=node("button","ow-cancelled-toggle","Отменённые · "+rows.length);toggle.type="button";
-    const list=node("div","ow-cancelled-body");list.id="owCancelledOrders";
-    list.hidden=!cancelledOpen.has(selectedDate);
-    toggle.setAttribute("aria-controls",list.id);toggle.setAttribute("aria-expanded",String(!list.hidden));
-    rows.forEach(order=>list.append(createCard(order)));
-    toggle.addEventListener("click",()=>{
-      list.hidden=!list.hidden;
-      if(list.hidden)cancelledOpen.delete(selectedDate);else cancelledOpen.add(selectedDate);
-      toggle.setAttribute("aria-expanded",String(!list.hidden));
+    const section=window.__rdMakeOrderGroup(node,{
+      label:"Отменённые",rows,id:"owCancelledOrders",open:cancelledOpen.has(selectedDate),
+      createCard,eager:true,cancelled:true,
+      onToggle:open=>{if(open)cancelledOpen.add(selectedDate);else cancelledOpen.delete(selectedDate);}
     });
-    section.append(toggle,list);$("orders").append(section);
+    $("orders").append(section);
   }
   function refresh(){
     const active=isActive();$("appScreen")?.classList.toggle("rd-unified-orders",active);
