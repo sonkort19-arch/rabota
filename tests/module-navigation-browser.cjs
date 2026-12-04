@@ -1436,7 +1436,7 @@ async function settingsHubLayout(browser) {
               }
               await capture("settings-whatsapp-390");
               const reviewLink=panel.locator('input[id^="wa-review-source-avito-"]');
-              const status=panel.getByRole("status");
+              const status=panel.locator('.wa-settings-editor > [role="status"]');
               await reviewLink.fill("http://example.invalid/review");
               await save.click();
               assert.match(await status.innerText(),/должна начинаться с https:\/\//);

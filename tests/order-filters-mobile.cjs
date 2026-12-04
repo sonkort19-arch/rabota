@@ -98,7 +98,9 @@ async function mobile(browser,name,device){
     ["Выполнен"],name+": every shown card matches the applied status");
   assert.match(await toggle.getAttribute("aria-label"),/активно:\s*1/,name+": accessible active filter count");
   assert.equal(await toggle.evaluate(e=>e.classList.contains("has-filters")),true,name+": active filter indicator");
-  assert.match(await page.locator("#owFilterSummary").innerText(),/Выполнен/,name+": applied status is visible above the list");
+  const completedShortcut=page.locator('#owStatuses [data-status="Выполнен"]');
+  assert.equal(await completedShortcut.isVisible(),true,name+": applied status is visible above the list");
+  assert.equal(await completedShortcut.getAttribute("aria-pressed"),"true",name+": the matching quick filter reflects the applied status");
   await toggle.click();
   await page.locator("#owFilterReset").click();
   assert.equal(await count.innerText(),filtered,name+": Reset remains draft");
@@ -111,6 +113,7 @@ async function mobile(browser,name,device){
   assert.equal(await count.innerText(),first,name+": Reset/Apply restores all orders");
   assert.equal(await visibleRows.count(),9,name+": Reset/Apply restores all cards");
   assert.equal(await toggle.getAttribute("aria-label"),"Фильтры заказов",name+": no active filters");
+  assert.equal(await completedShortcut.getAttribute("aria-pressed"),"false",name+": cleared filter deselects the quick filter");
   assert.equal(await page.locator("#owFilterSummary").isVisible(),false,name+": cleared summary disappears");
   assert.deepEqual(writes,[],name+": no production mutations");
   assert.deepEqual(errors,[],name+": no page errors");
