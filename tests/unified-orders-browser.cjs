@@ -334,6 +334,8 @@ async function checkGeometry(s) {
     /\bworkload-completed\b/, "completed-only date has the completed visual state");
   if (width <= 790) {
     const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
+    assert.equal(await nav.evaluate(node=>node.classList.contains("rd-mobilebar")),true,"All roles reuse owner mobile navigation");
+    assert.equal(await nav.locator("button:not(.rd-nav-btn)").count(),0,"One nav button component");
     const expected = role === "master" ? ["orders", "payments", "reports", "settings"] :
       role === "owner" ? ["home", "orders", "leads", "finance", "more"] : ["orders", "leads", "home", "clients", "more"];
     const actions = await nav.locator("button:visible").evaluateAll(buttons =>

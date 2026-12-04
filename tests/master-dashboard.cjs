@@ -140,7 +140,7 @@ test("changed order data restores focus to the same master's order row",()=>{
  assert.ok(start>=0&&end>start,"order data refresh function exists");
  const source=main.slice(start,end);
  assert.match(source,/focusedMasterOrderId=activeToggle\?\.closest/);
- assert.match(source,/row=>row\.dataset\.orderId===focusedMasterOrderId/);
+ assert.match(source,/row=>row\.dataset\.rdOrderId===focusedMasterOrderId/);
  assert.match(source,/\.focus\(\{preventScroll:true\}\)/);
  const reload=main.slice(end,main.indexOf("    function getOrders()",end));
  assert.match(reload,/await loadOrderData\(background\)/);

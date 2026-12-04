@@ -148,7 +148,7 @@ function sectionView(id,title){
  n.setAttribute("aria-label",title);
  return n;
 }
-function stats(node,items){
+function stats(node,items,{onFilter=applySummaryFilter,selectedFilter=()=>summaryFilter}={}){
  const wrap=makeNode("div","rd-stats");
  items.forEach(item=>{
   const label=item.label;
@@ -161,9 +161,9 @@ function stats(node,items){
    card.type="button";
    card.dataset.filter=item.filter;
    card.setAttribute("aria-label","Показать заказы: "+label+", "+item.value);
-   card.setAttribute("aria-pressed",String(summaryFilter===item.filter));
-   card.classList.toggle("is-selected",summaryFilter===item.filter);
-   card.addEventListener("click",()=>applySummaryFilter(item.filter));
+   card.setAttribute("aria-pressed",String(selectedFilter()===item.filter));
+   card.classList.toggle("is-selected",selectedFilter()===item.filter);
+   card.addEventListener("click",()=>onFilter(item.filter));
   }
   const icon=makeNode("span","rd-stat-icon");
   icon.setAttribute("aria-hidden","true");
@@ -176,9 +176,13 @@ function stats(node,items){
  });
  node.append(wrap);
 }
-function navButton(key){const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
+window.__rdSharedUI={makeNode,uiIcon,stats,sectionView,dateLong,cash};
+function navButton(key,{label=titles[key],onNavigate=navigate,master=false}={}){
+ const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
+ if(master)btn.dataset.mwPage=key;
  const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key==="payments"?"finance":key));
- btn.append(emblem,boxText("span",titles[key]));btn.addEventListener("click",()=>navigate(key));return btn}
+ btn.append(emblem,boxText("span",label));btn.addEventListener("click",()=>onNavigate(key));return btn;
+}
 const optionalManagerButtons=[];
 function appendNavButton(nav,key){
  const button=navButton(key);
@@ -213,35 +217,22 @@ function syncManagerNav(){
  mobile.style.setProperty("--rd-dock-columns",String(Math.max(1,visibleMobileButtons)));
  mobile.hidden=app.hidden||visibleMobileButtons===0;
 }
-function build(){
- if(ready)return;
+function buildNavigation({navSections,primaryMobileSections,appendButton=appendNavButton,master=false,isEmpty=()=>false}){
  const side=makeNode("aside","rd-shell");side.id="rdSideNav";side.setAttribute("aria-label","Главное меню");
  const brand=makeNode("div","rd-brand");brand.append(boxText("span","▰","rd-logo"));
  const brandText=makeNode("div");brandText.append(boxText("strong","Работа"),boxText("small","CRM · промывка отопления"));brand.append(brandText);side.append(brand);
  const nav=makeNode("nav","rd-nav");
- const navSections=(currentRole==="manager"?managerSections:sections).filter(key=>
-  key!=="calendar"&&(currentRole!=="owner"||key!=="expenses"));
- for(const key of navSections)appendNavButton(nav,key);
+ for(const key of navSections)appendButton(nav,key);
  side.append(nav);
- const search=makeNode("input","rd-inline-search");
- search.id="rdOrderSearch";search.type="search";search.placeholder="Поиск по заказам";
- search.setAttribute("aria-label","Поиск по заказам");
- search.addEventListener("input",()=>{
-   clearQuickFilter();
-   rdSearchTerm=window.__rdOrderReference.normalize(search.value);
-   filterCards();
- });
- const mobile=makeNode("nav","rd-mobilebar");mobile.id="rdMobileNav";
+ const mobile=makeNode("nav","rd-mobilebar");mobile.id=master?"mwMasterNav":"rdMobileNav";
  mobile.setAttribute("aria-label","Основные разделы приложения");
- const primaryMobileSections=currentRole==="owner"?
-  ["home","orders","leads","finance"]:["orders","leads","home","clients"];
- for(const key of primaryMobileSections)appendNavButton(mobile,key);
+ for(const key of primaryMobileSections)appendButton(mobile,key);
  const navMore=makeNode("button","rd-nav-btn rd-mobile-more-trigger");
- navMore.type="button";navMore.id="rdMobileMoreBtn";
+ navMore.type="button";navMore.id=master?"mwMasterMoreBtn":"rdMobileMoreBtn";
  navMore.setAttribute("aria-label","Ещё: другие разделы");
  navMore.setAttribute("aria-haspopup","true");
  navMore.setAttribute("aria-expanded","false");
- navMore.setAttribute("aria-controls","rdMobileMoreSheet");
+ navMore.setAttribute("aria-controls",master?"mwMasterMoreSheet":"rdMobileMoreSheet");
  const moreIcon=makeNode("span","rd-icon");moreIcon.append(uiIcon("more"));
  navMore.append(moreIcon,boxText("span","Ещё"));
  // Fifth owner tab is part of the bottom navigation, never moved into Settings.
@@ -250,7 +241,7 @@ function build(){
  veil.setAttribute("aria-label","Закрыть дополнительные разделы");
  veil.hidden=true;
  const moreSheet=makeNode("nav","rd-more-sheet");
- moreSheet.id="rdMobileMoreSheet";moreSheet.hidden=true;
+ moreSheet.id=master?"mwMasterMoreSheet":"rdMobileMoreSheet";moreSheet.hidden=true;
  moreSheet.setAttribute("aria-label","Дополнительные разделы");
  const moreHeader=makeNode("div","rd-more-header");
  moreHeader.append(boxText("h2","Другие разделы"));
@@ -259,7 +250,7 @@ function build(){
  moreClose.setAttribute("aria-label","Закрыть меню дополнительных разделов");
  moreHeader.append(moreClose);
  moreSheet.append(moreHeader);
- for(const key of navSections.filter(section=>!primaryMobileSections.includes(section)))appendNavButton(moreSheet,key);
+ for(const key of navSections.filter(section=>!primaryMobileSections.includes(section)))appendButton(moreSheet,key);
  const setMoreOpen=opening=>{
   if(opening)window.__rdCloseHeaderMenus?.();
   moreSheet.hidden=!opening;
@@ -273,7 +264,6 @@ function build(){
   $("newExpenseBtn").inert=opening;
  };
  const closeMore=()=>setMoreOpen(false);
- closeMobileMore=closeMore;
  moreClose.addEventListener("click",()=>{closeMore();navMore.focus({preventScroll:true})});
  navMore.addEventListener("click",event=>{
   const opening=moreSheet.hidden;
@@ -291,12 +281,37 @@ function build(){
  window.addEventListener("pagehide",closeMore);
  const syncMobileNavigationVisibility=()=>{
   if(app.hidden){closeMore();window.__rdCloseHeaderMenus?.();}
-  mobile.hidden=app.hidden||(currentRole==="manager"&&defaultPage()===null);
+  mobile.hidden=app.hidden||isEmpty();
+  side.hidden=app.hidden||isEmpty();
  };
  new MutationObserver(syncMobileNavigationVisibility).observe(app,{
   attributes:true,attributeFilter:["hidden"]
  });
  syncMobileNavigationVisibility();
+ return {side,mobile,moreSheet,navMore,closeMore};
+}
+window.__rdCreateMasterNavigation=({entries,primary,onNavigate,allowed})=>buildNavigation({
+ navSections:entries.map(([key])=>key),primaryMobileSections:primary,master:true,
+ isEmpty:()=>!entries.some(([key])=>allowed(key)),
+ appendButton:(nav,key)=>nav.append(navButton(key,{label:entries.find(entry=>entry[0]===key)?.[1],onNavigate,master:true}))
+});
+function build(){
+ if(ready)return;
+ const navSections=(currentRole==="manager"?managerSections:sections).filter(key=>
+  key!=="calendar"&&(currentRole!=="owner"||key!=="expenses"));
+ const primaryMobileSections=currentRole==="owner"?
+  ["home","orders","leads","finance"]:["orders","leads","home","clients"];
+ const {side,mobile,moreSheet,navMore,closeMore}=buildNavigation({navSections,primaryMobileSections,
+  isEmpty:()=>currentRole==="manager"&&defaultPage()===null});
+ closeMobileMore=closeMore;
+ const search=makeNode("input","rd-inline-search");
+ search.id="rdOrderSearch";search.type="search";search.placeholder="Поиск по заказам";
+ search.setAttribute("aria-label","Поиск по заказам");
+ search.addEventListener("input",()=>{
+   clearQuickFilter();
+   rdSearchTerm=window.__rdOrderReference.normalize(search.value);
+   filterCards();
+ });
  const home=sectionView("rdHome","Главная");
  dashboardView=window.__rdCreateDashboardView({
   root:home,makeNode,uiIcon,stats,getOrders,todayMoscow,parseDate,dateLong,cash,normalizePhone,customerAmount,

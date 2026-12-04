@@ -23,3 +23,7 @@ NO_GO до прохождения CI, визуальной проверки и �
 - Реализован общий рендерер карточки `makeCompactOwnerOrder` и существующий `.rd-order-dialog` для всех ролей. Дублированная разметка и `master-order-sheet.css` удалены. Мастер открывает только собственный назначенный заказ; действующие кнопки мастерского RPC и оплаты перемещаются в существующий футер владельца, без копирования обработчиков. Сохранены звонок, карта, WhatsApp, комментарии, история переноса и открытие из истории оплат/уведомлений.
 - Удалены селекторы упразднённой карточки мастера из прежних CSS, сохранены оставшиеся общие селекторы. Сравнение фактически вычисляемого оформления карточек добавлено в браузерную матрицу. Старые тесты отдельного макета заменены проверками общей реализации, проверки полномочий сохранены.
 - Проверка предыдущего SHA формы заказа: 11/12 workflows успешны, один тайм-аут PWA WebKit. Новый SHA требует самостоятельного CI; не считать выпуск разрешённым.
+
+### Shared application navigation and dashboard
+- Extracted the existing owner navigation builder; all roles mount the same sidebar, mobile dock, icon and overflow menu components. Legacy master IDs remain only as router/test hooks. Master modules and permission gates are unchanged.
+- Master home now calls the existing owner stat renderer and icon factory. Removed the separate master navigation glyph and overflow stylesheet. The owner's card density selector applies to all roles without copying declarations.

@@ -33,7 +33,7 @@ sharedHeader,
 '<div class="list-head"><h2 id="listTitle">Моё расписание</h2><span class="count" id="orderCount">9 шт.</span></div><div id="orders">',
 '</div></div></main>',
 '<button class="primary new-order" id="newOrderBtn"><span class="plus">+</span>Новый заказ</button>',
-'<nav id="mwMasterNav" class="mw-bottom-nav"><button class="mw-nav-btn is-active"><span class="mw-icon">▣</span>Заказы</button><button class="mw-nav-btn">Платежи</button><button class="mw-nav-btn">Отчёты</button><button class="mw-nav-btn">Настройки</button></nav>'
+'<nav id="mwMasterNav" class="rd-mobilebar"><button class="rd-nav-btn is-active"><span class="rd-icon">▣</span>Заказы</button><button class="rd-nav-btn">Платежи</button><button class="rd-nav-btn">Отчёты</button><button class="rd-nav-btn">Настройки</button></nav>'
 ].join("");
 (async()=>{
 const browserName=process.env.TEST_BROWSER||"webkit";
@@ -59,7 +59,7 @@ try{
    return {scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth,
     workspaceOverflow:workspace.scrollWidth-workspace.clientWidth,
     newOrder:dim("#newOrderBtn"),profile:dim("#rdProfileTrigger"),bell:dim("#pushBellBtn"),
-    tab:dim(".mw-bottom-nav .mw-nav-btn"),next:dim(".master-next-jump"),
+    tab:dim(".rd-mobilebar .rd-nav-btn"),next:dim(".master-next-jump"),
     summary:dim(".master-today-summary"),
     calendar:dim("#calendarPanel"),calendarDate:dim("#calendarDate"),
     calendarHeader:dim("#calendarPanel .panel-top"),calendarNav:dim("#calendarPanel .nav"),
