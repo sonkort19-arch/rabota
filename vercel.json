@@ -3,7 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "codex/rabota-architecture": false,
-      "codex/crm-reorganization": false
+      "codex/crm-reorganization": false,
+      "main": false
     }
   }
 }
