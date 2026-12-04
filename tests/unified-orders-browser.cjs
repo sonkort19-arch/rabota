@@ -293,6 +293,53 @@ async function checkSharedCardAppearance(s){
   if(role==="owner"||!ownerCardAppearance.has(width))ownerCardAppearance.set(width,appearance);
   else assert.deepEqual(appearance,ownerCardAppearance.get(width),role+" "+width+"px: same existing owner card");
 }
+const ownerCalendarAppearance=new Map(),ownerDetailAppearance=new Map();
+async function checkSharedCalendarAndDetail(s){
+  const {page,role,width,writes}=s;
+  const calendar=await page.locator("#calendarPanel").evaluate((root,dates)=>{
+    const pick=(element,properties,pseudo=null)=>{
+      const style=getComputedStyle(element,pseudo);
+      return Object.fromEntries(properties.map(prop=>[prop,style[prop]]));
+    };
+    return {
+      panel:pick(root,["borderRadius","backgroundColor","borderColor","padding","boxShadow"]),
+      days:dates.map(date=>{
+        const tile=[...root.querySelectorAll("#weekDays > .day")].find(day=>day.dataset.date===date);
+        return {
+          tile:pick(tile,["height","borderRadius","backgroundColor","borderColor","borderWidth","color","padding"]),
+          weekday:pick(tile.querySelector(".weekday"),["fontSize","color"]),
+          number:pick(tile.querySelector("strong"),["fontSize","fontWeight","color"]),
+          marker:pick(tile,["display","width","height","backgroundColor","borderRadius"],"::after")
+        };
+      })
+    };
+  },[TODAY,CANCELLED_DAY,COMPLETED_DAY]);
+  if(role==="owner"||!ownerCalendarAppearance.has(width))ownerCalendarAppearance.set(width,calendar);
+  else assert.deepEqual(calendar,ownerCalendarAppearance.get(width),role+" "+width+"px: same owner calendar tiles");
+  const card=cards(page).filter({hasText:"Клиент Сегодня"}).first();
+  await card.locator(".rd-list-toggle").click();
+  const dialog=page.locator(".rd-order-dialog");
+  await dialog.waitFor({state:"visible"});
+  const appearance=await dialog.evaluate(root=>{
+    const pick=(element,properties)=>{
+      const style=getComputedStyle(element);
+      return Object.fromEntries(properties.map(prop=>[prop,style[prop]]));
+    };
+    return {
+      shell:pick(root,["width","maxHeight","borderRadius","backgroundColor","boxShadow"]),
+      title:pick(root.querySelector(".rd-order-title"),["fontSize","fontWeight","color"]),
+      close:pick(root.querySelector(".rd-order-close"),["width","height","borderRadius","backgroundColor","color"])
+    };
+  });
+  if(role==="owner"||!ownerDetailAppearance.has(width))ownerDetailAppearance.set(width,appearance);
+  else assert.deepEqual(appearance,ownerDetailAppearance.get(width),role+" "+width+"px: same owner detail dialog");
+  assert.equal(await dialog.locator(".action.edit").count(),role==="master"?0:1);
+  assert.equal(await page.locator(".master-order-sheet,.mw-order-modal").count(),0);
+  await dialog.locator(".rd-order-close").click();
+  await dialog.waitFor({state:"hidden"});
+  assert.deepEqual(writes,[],"comparison must not write any orders or payments");
+}
+
 async function checkGeometry(s) {
   const { page, role, width } = s;
   assert.equal(await selectedDay(page), TODAY, role + ": Moscow date, not UTC date");
@@ -1038,6 +1085,7 @@ async function checkLargeOrderList(browser,kind){
         try {
           await checkGeometry(s);
           await checkSharedCardAppearance(s);
+          await checkSharedCalendarAndDetail(s);
           await checkSharedCreateForm(s);
           if (width === 390) await checkInteraction(s);
         } catch (error) {

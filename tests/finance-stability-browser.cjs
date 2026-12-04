@@ -935,11 +935,11 @@ async function v3Master(browser,width){
       const row=paymentRow(payments,order.id);
       await row.waitFor();
       assert.equal(await row.count(),1);
-      signedAmount(await row.locator(".mw-payment-amount").innerText(),"+",order.payment_amount);
+      signedAmount(await row.locator(".mw-owner-row-right > strong").innerText(),"+",order.payment_amount);
     }
     const refund=paymentRow(payments,refundedOrder.id,"refund");
     assert.equal(await refund.count(),1);
-    signedAmount(await refund.locator(".mw-payment-amount").innerText(),"−",refundedAmount);
+    signedAmount(await refund.locator(".mw-owner-row-right > strong").innerText(),"−",refundedAmount);
     const filter=payments.getByRole("combobox",{name:"Способ оплаты заказов"});
     await filter.selectOption("cash");
     assert.equal(await refund.count(),1,"A refund follows the original receipt's payment method");
@@ -1001,7 +1001,7 @@ async function v3OtherMaster(browser){
     const row=paymentRow(payments,otherSale.id);
     await row.waitFor();
     assert.equal(await payments.locator(".mw-payment-row").count(),1);
-    signedAmount(await row.locator(".mw-payment-amount").innerText(),"+",masterCardPayment);
+    signedAmount(await row.locator(".mw-owner-row-right > strong").innerText(),"+",masterCardPayment);
     f.state.accountingRefunds=[
       {order_id:refundedOrder.id,amount:refundedAmount,refunded_at:stamp},
       {order_id:otherSale.id,amount:masterCardPayment,refunded_at:stamp}
@@ -1009,7 +1009,7 @@ async function v3OtherMaster(browser){
     await f.page.evaluate(()=>void window.__rdMoneyUi.reloadPayroll());
     const refund=paymentRow(payments,otherSale.id,"refund");
     await refund.waitFor();
-    signedAmount(await refund.locator(".mw-payment-amount").innerText(),"−",masterCardPayment);
+    signedAmount(await refund.locator(".mw-owner-row-right > strong").innerText(),"−",masterCardPayment);
     assert.equal(await payments.locator(".mw-payment-row").count(),2);
     assert.equal(await paymentRow(payments,refundedOrder.id,"refund").count(),0);
     assert.match(cleanMoney(await payments.locator("summary strong").innerText()),/^0(?:,00)?₽$/);

@@ -79,8 +79,12 @@
       stripDayData.set(date,info);
       return info;
     }
-    function paintMasterTile(button,date,selectedDate){
-      const {hasOrders,load}=dayData(date);
+    // One date tile for the existing owner week and the master's scrollable week.
+    // The scrolling buffer is independent of the tile's presentation.
+    function paintDayTile(button,date,selectedDate,includeLoad=true){
+      const {hasOrders,load}=includeLoad?dayData(date):{
+        hasOrders:(stripOrdersByDate.get(date)||[]).some(order=>order.status!=="Отменён"),load:null
+      };
       const isSelected=date===selectedDate;
       const cls="day"+(isSelected?" active":"")+
         (hasOrders?" has-orders":"")+(load?" workload-"+load.level:"");
@@ -92,14 +96,14 @@
       else button.removeAttribute?.("title");
       button.setAttribute("aria-pressed",String(isSelected));
     }
-    function createMasterTile(date,selectedDate){
+    function createDayTile(date,selectedDate,{includeLoad=true,buffered=false}={}){
       const day=parseDate(date),button=make("button","day");
       button.type="button";button.dataset.date=date;
       button.append(make("span","weekday",day.toLocaleDateString("ru-RU",{weekday:"short"})),
         make("strong","",day.getDate()));
       button.addEventListener("click",()=>selectDay(date,true));
-      paintMasterTile(button,date,selectedDate);
-      stripTiles.set(date,button);
+      paintDayTile(button,date,selectedDate,includeLoad);
+      if(buffered)stripTiles.set(date,button);
       return button;
     }
     function tileStep(){
@@ -173,7 +177,7 @@
       stripEnd=addDays(monday,70);
       stripTiles.clear();weekDays.replaceChildren();
       for(let day=stripStart;day<=stripEnd;day=addDays(day,1))
-        weekDays.append(createMasterTile(day,selectedDate));
+        weekDays.append(createDayTile(day,selectedDate,{buffered:true}));
       stripReady=false;stripWidth=0;stripUnit=0;
       stripTarget=monday;stripTargetAction=false;
       stripRenderedSelection=selectedDate;
@@ -184,11 +188,11 @@
         resetStrip(selectedDate,selectedDate);
       else if(dataChanged){
         // Repaint only: a background order refresh never destroys the scroll DOM.
-        for(const [date,tile] of stripTiles)paintMasterTile(tile,date,selectedDate);
+        for(const [date,tile] of stripTiles)paintDayTile(tile,date,selectedDate);
       }else if(selectedDate!==stripRenderedSelection){
         for(const date of [stripRenderedSelection,selectedDate]){
           const tile=stripTiles.get(date);
-          if(tile)paintMasterTile(tile,date,selectedDate);
+          if(tile)paintDayTile(tile,date,selectedDate);
         }
       }
       stripRenderedSelection=selectedDate;
@@ -207,7 +211,7 @@
           const original=weekDays.firstElementChild,oldLeft=original.offsetLeft;
           const start=stripStart,added=[];
           for(let i=EXTEND_DAYS;i>=1;i--)
-            added.push(createMasterTile(addDays(start,-i),date));
+            added.push(createDayTile(addDays(start,-i),date,{buffered:true}));
           weekDays.prepend(...added);stripStart=addDays(start,-EXTEND_DAYS);
           weekDays.scrollLeft+=original.offsetLeft-oldLeft;
           if(stripTiles.size>MAX_STRIP_DAYS){
@@ -221,7 +225,7 @@
         }else if(weekDays.scrollLeft+weekDays.clientWidth>weekDays.scrollWidth-edge){
           const end=stripEnd,added=[];
           for(let i=1;i<=EXTEND_DAYS;i++)
-            added.push(createMasterTile(addDays(end,i),date));
+            added.push(createDayTile(addDays(end,i),date,{buffered:true}));
           weekDays.append(...added);stripEnd=addDays(end,EXTEND_DAYS);
           if(stripTiles.size>MAX_STRIP_DAYS){
             const anchor=weekDays.children[EXTEND_DAYS],oldLeft=anchor.offsetLeft;
@@ -288,21 +292,7 @@
         const day=parseDate(date);
         const dayOrders=stripOrdersByDate.get(date)||[];
         const hasOrders=dayOrders.some(order=>order.status!=="Отменён");
-        if(!isMaster){
-          const btn=make("button","day"+(date===selectedDate?" active":"")+
-            (hasOrders?" has-orders":""));
-          btn.type="button";btn.dataset.date=date;
-          if(estimateLoad){
-            const load=deps.estimateDayLoad(dayOrders,date);
-            if(load)btn.classList.add("workload-"+load.level);
-          }
-          btn.setAttribute("aria-label",day.toLocaleDateString("ru-RU"));
-          btn.setAttribute("aria-pressed",String(date===selectedDate));
-          btn.append(make("span","weekday",day.toLocaleDateString("ru-RU",{weekday:"short"})));
-          btn.append(make("strong","",day.getDate()));
-          btn.addEventListener("click",()=>selectDay(date,true));
-          weekDays.append(btn);
-        }
+        if(!isMaster)weekDays.append(createDayTile(date,selectedDate,{includeLoad:estimateLoad}));
         const chip=make("button","rd-orders-weekday"+(date===selectedDate?" is-selected":"")+
           (hasOrders?" has-orders":""));
         chip.type="button";

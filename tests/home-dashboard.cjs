@@ -181,7 +181,9 @@ test("dashboard links overdue work to the matching order view and respects hidde
 
 test("fixed mobile navigation exposes additional sections through the More menu",()=>{
  assert.ok(source.includes('mobile.append(navMore);'));
- assert.ok(source.includes('navMore.setAttribute("aria-controls","rdMobileMoreSheet");'));
+ assert.ok(source.includes('navMore.setAttribute("aria-controls",master?"mwMasterMoreSheet":"rdMobileMoreSheet");'));
+ assert.ok(source.includes('window.__rdCreateMasterNavigation='));
+ assert.ok(source.includes('=buildNavigation({navSections,primaryMobileSections,'));
  assert.ok(source.includes('navMore.setAttribute("aria-expanded",String(opening));'));
  assert.ok(source.includes('moreSheet.hidden=!opening;'));
 });
