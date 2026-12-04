@@ -3,6 +3,30 @@
 body.rd #appScreen.rd-unified-orders{
   --ow-ink:#17243e;--ow-muted:#72819c;--ow-blue:#315cd9;
   --ow-border:#dce4f5;--ow-surface:#fff;--ow-background:#f3f6fd;
+  /* Canonical presentation tokens shared by owner, manager and master.
+     Keep status semantics and dimensions here, not in role-specific CSS. */
+  --rd-order-card-radius:15px;
+  --rd-order-card-border:#d9e3f5;
+  --rd-order-card-shadow:0 2px 8px #29477806;
+  --rd-order-card-padding:12px;
+  --rd-order-card-columns:77px minmax(0,1fr) 16px;
+  --rd-order-card-gap:6px 8px;
+  --rd-order-name-size:17px;
+  --rd-order-detail-size:12px;
+  --rd-order-price-size:15px;
+  --rd-order-status-size:10px;
+  --rd-order-status-height:22px;
+  --rd-order-status-radius:8px;
+  --rd-order-booked-bg:#eaf0ff;
+  --rd-order-booked-ink:#395ac1;
+  --rd-order-progress-bg:#fff1dd;
+  --rd-order-progress-ink:#a9701b;
+  --rd-order-cancelled-bg:#feeaec;
+  --rd-order-cancelled-ink:#b9485c;
+  --rd-order-done-bg:#e1e6ee;
+  --rd-order-done-ink:#6c7b91;
+  --rd-order-done-card-bg:#f2f4f8;
+  --rd-order-done-card-border:#dde3ed;
   color:var(--ow-ink);background:var(--ow-background);
 }
 body.rd #appScreen.rd-unified-orders :is(#ordersArea,#orders,#owViewSwitch,#owSearch){min-width:0;max-width:100%;box-sizing:border-box}
@@ -171,15 +195,15 @@ body.rd #appScreen.rd-unified-orders .ow-list-pages button{min-height:44px;margi
 body.rd #appScreen.rd-unified-orders .ow-list-pages button:disabled{opacity:.45}
 body.rd #appScreen.rd-unified-orders #orders :is(.master-schedule-card,.rd-list-row){
   box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:0!important;
-  border:1px solid #d9e3f5;border-radius:15px;background:#fff;
-  box-shadow:0 2px 8px #29477806;overflow:hidden;
+  border:1px solid var(--rd-order-card-border);border-radius:var(--rd-order-card-radius);background:var(--ow-surface);
+  box-shadow:var(--rd-order-card-shadow);overflow:hidden;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-card .master-schedule-toggle,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-row .rd-list-toggle{
-  display:grid;grid-template-columns:77px minmax(0,1fr) 16px;
+  display:grid;grid-template-columns:var(--rd-order-card-columns);
   grid-template-areas:"time who arrow" "address address address" "work work work" "state price price" "note note note";
-  align-items:center;gap:6px 8px;box-sizing:border-box;width:100%;min-width:0;
-  min-height:0;height:auto;margin:0;padding:12px;border:0;border-radius:0;
+  align-items:center;gap:var(--rd-order-card-gap);box-sizing:border-box;width:100%;min-width:0;
+  min-height:0;height:auto;margin:0;padding:var(--rd-order-card-padding);border:0;border-radius:0;
   color:var(--ow-ink);background:transparent;box-shadow:none;text-align:left;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle :is(.master-schedule-main,.master-schedule-identity),
@@ -201,13 +225,13 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-when>small
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-name,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-name{
-  grid-area:who;display:block;min-width:0;font-size:17px;line-height:1.25;font-weight:800;
+  grid-area:who;display:block;min-width:0;font-size:var(--rd-order-name-size);line-height:1.25;font-weight:800;
   color:#1a2a46;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-address,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-address{
   grid-area:address;position:relative;display:block;min-width:0;max-width:100%;margin:1px 0 0;padding-left:18px;
-  color:#7a89a3;font-size:12px;line-height:1.4;font-weight:400;
+  color:#7a89a3;font-size:var(--rd-order-detail-size);line-height:1.4;font-weight:400;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-address:before,
@@ -218,7 +242,7 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-address:be
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-work,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .owner-list-work{
   grid-area:work;position:relative;display:block;min-width:0;max-width:100%;padding:0 0 0 20px;margin:0;
-  color:#637793;font-size:12px;line-height:1.4;font-weight:500;
+  color:#637793;font-size:var(--rd-order-detail-size);line-height:1.4;font-weight:500;
   white-space:normal;overflow-wrap:anywhere;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-work:not(:empty):before,
@@ -231,23 +255,35 @@ body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-sch
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-state{grid-area:state;justify-self:start;display:flex;min-width:0;padding:0;margin:1px 0 0}
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .status-badge,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-status{
-  min-height:22px;margin:0;padding:3px 7px;border:0;border-radius:8px;
-  font-size:10px;line-height:1.3;font-weight:750;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+  min-height:var(--rd-order-status-height);margin:0;padding:3px 7px;border:0;border-radius:var(--rd-order-status-radius);
+  font-size:var(--rd-order-status-size);line-height:1.3;font-weight:750;white-space:nowrap;
+}
+/* Earlier role styles assign different colors to the same status.
+   This shared rule owns the visual meaning on the unified orders screen. */
+body.rd #appScreen.rd-unified-orders #orders :is(.master-schedule-toggle,.rd-list-toggle) :is(.status-badge,.rd-list-status).s-booked{
+  background:var(--rd-order-booked-bg);color:var(--rd-order-booked-ink);
+}
+body.rd #appScreen.rd-unified-orders #orders :is(.master-schedule-toggle,.rd-list-toggle) :is(.status-badge,.rd-list-status).s-progress{
+  background:var(--rd-order-progress-bg);color:var(--rd-order-progress-ink);
+}
+body.rd #appScreen.rd-unified-orders #orders :is(.master-schedule-toggle,.rd-list-toggle) :is(.status-badge,.rd-list-status).s-cancelled{
+  background:var(--rd-order-cancelled-bg);color:var(--rd-order-cancelled-ink);
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-price,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-price{
   grid-area:price;justify-self:end;display:block!important;min-width:0;max-width:100%;
-  margin:1px 0 0;padding:0;color:#192b49;font-size:15px;font-weight:800;
+  margin:1px 0 0;padding:0;color:#192b49;font-size:var(--rd-order-price-size);font-weight:800;
   line-height:1.3;text-align:right;white-space:normal;overflow-wrap:anywhere;
 }
-body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-price strong{color:inherit;font-size:15px;line-height:1.3;font-weight:800;white-space:normal}
+body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-price strong{color:inherit;font-size:var(--rd-order-price-size);line-height:1.3;font-weight:800;white-space:normal}
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-chevron,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-arrow{grid-area:arrow;justify-self:end;font-size:23px;line-height:1;color:#7c8da9}
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-money-note,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-paid{grid-area:note;justify-self:start;min-width:0;margin:0;padding:0;font-size:11px;color:#7e8da5;background:transparent}
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-paid[aria-hidden="true"]{display:none!important}
-body.rd #appScreen.rd-unified-orders #orders :is(.master-schedule-card,.order-card.rd-list-row)[data-status="Выполнен"]{background:#f2f4f8;border-color:#dde3ed;box-shadow:none}
-body.rd #appScreen.rd-unified-orders #orders [data-status="Выполнен"] :is(.status-badge,.rd-list-status){background:#e1e6ee;color:#6c7b91}
+body.rd #appScreen.rd-unified-orders #orders :is(.master-schedule-card,.order-card.rd-list-row)[data-status="Выполнен"]{background:var(--rd-order-done-card-bg);border-color:var(--rd-order-done-card-border);box-shadow:none}
+body.rd #appScreen.rd-unified-orders #orders [data-status="Выполнен"] :is(.status-badge,.rd-list-status){background:var(--rd-order-done-bg);color:var(--rd-order-done-ink)}
 body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading,.owner-day-heading){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 1px 0;padding:0;color:#233656}
 body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading h3,.owner-day-label){font-size:14px;font-weight:750;line-height:1.3;margin:0}
 body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading h3,.owner-day-label):before{display:none;content:none}
@@ -271,10 +307,12 @@ body.rd > #orderOverlay:not(.master-quick){z-index:110}
   body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .master-calendar-date-trigger{font-size:12px}
   body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel #goToday.master-calendar-title-button{min-width:50px;padding:0 6px;font-size:11px}
   body.rd #appScreen.rd-unified-orders #ordersArea>.list-head #listTitle{font-size:15px}
-  body.rd #appScreen.rd-unified-orders #orders .master-schedule-card .master-schedule-toggle,
-  body.rd #appScreen.rd-unified-orders #orders .rd-list-row .rd-list-toggle{grid-template-columns:70px minmax(0,1fr) 13px;padding:10px;column-gap:6px}
-  body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-name,
-  body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-name{font-size:16px}
+  body.rd #appScreen.rd-unified-orders{
+    --rd-order-card-columns:70px minmax(0,1fr) 13px;
+    --rd-order-card-padding:10px;
+    --rd-order-card-gap:6px;
+    --rd-order-name-size:16px;
+  }
   body.rd #appScreen.rd-unified-orders #masterTodaySummary .master-next-caption{font-size:10px}
   body.rd #appScreen.rd-unified-orders #masterTodaySummary .master-next-value{font-size:11px}
 }
