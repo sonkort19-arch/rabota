@@ -38,6 +38,11 @@
       const travel=window.__rdTravelAmount(order.travelAmount);
       const error=$(".rd-pay-error");
       const confirm=$(".rd-pay-confirm");
+      const methods=window.__rdBusinessSettings?.value("payments").methods??["cash","card"];
+      for(const field of overlay.querySelectorAll('input[name="rdPayMethod"]')){
+        if(!methods.includes(field.value))field.closest("label").remove();
+      }
+      $('input[name="rdPayMethod"]').checked=true;
       $("#rdPayTitle").textContent=complete?"Завершение заказа":"Получение оплаты";
       $("#rdPayClient").textContent=order.name||"Клиент";
       $("#rdPaySumValue").textContent=amount===null?"Сумма не указана":fmt(amount);

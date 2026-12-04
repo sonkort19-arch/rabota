@@ -202,17 +202,16 @@ async function verifyWorkspaceScroll(page,label){
     await page.getByRole('button',{name:/создать расход/i}).click();
     results.push(await scan(page,'finance-expense-dialog'));
     await page.locator('.mw-modal').getByRole('button',{name:'Отмена'}).click();
-   }
-   if(section==='reports'){
-    await page.locator('#rdReports .rd-salary-entry').click();
-    assert.equal(await page.locator('#rdScreenHeader #appTitle').textContent(),'Зарплата');
-    assert.equal(await page.locator('#rdSalaryReport').getByRole('heading',{name:'Зарплата',exact:true}).count(),0,'report title appears once');
+    const salary=page.locator('#financePanel [data-finance-section="payroll"]');
+    await salary.click();
+    assert.equal(await page.locator('#rdScreenHeader #appTitle').textContent(),'Финансы');
+    assert.equal(await salary.getAttribute('aria-current'),'page','payroll is the active finance section');
     await page.locator('.fp-balance-value').waitFor();results.push(await scan(page,'salary-detail'));
     await page.locator('.fp-subtab').nth(1).click();results.push(await scan(page,'salary-payments'));
     await page.locator('.fp-balance-payout').click();results.push(await scan(page,'payout-dialog'));
     await page.locator('.fp-close').click();
-    await page.locator('#rdScreenHeader #rdScreenBack').click();
-    assert.equal(await page.locator('#rdReports .rd-salary-entry').evaluate(node=>node===document.activeElement),true,'report back restores focus');
+    await page.locator('#financePanel [data-finance-section="finance"]').click();
+    assert.equal(await page.locator('#rdSalaryReport').isVisible(),false,'switching to cash hides payroll');
    }
    if(section==='settings'){
     await page.locator('#rdSettings [data-settings-page="staff"]').click();
@@ -264,7 +263,7 @@ async function verifyWorkspaceScroll(page,label){
     results.push(await scan(p,profile+' master finance'));
    }else{
     await p.locator('#rdMobileMoreBtn').click();results.push(await scan(p,profile+' '+role+' menu'));
-    await p.locator('#rdMobileMoreSheet [data-page="'+(role==='owner'?'clients':'home')+'"]').click();
+    await p.locator('#rdMobileMoreSheet [data-page="'+(role==='owner'?'clients':'settings')+'"]').click();
     assert.equal(await p.locator('.rd-more-sheet').isVisible(),false);
     if(role==='manager')await p.locator('#rdMobileNav [data-page="clients"]').click();
     await p.locator('.rd-mobilebar [data-page="orders"]').click();await p.locator('#newOrderBtn').click();

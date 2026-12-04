@@ -179,9 +179,9 @@ async function changeStatus(page, status) {
 }
 
 async function salary(page, expectedDue) {
-  await go(page, "reports");
+  await go(page, "finance");
+  await page.locator('#financePanel [data-finance-section="payroll"]').click();
   const report = page.locator("#rdSalaryReport .fp-v3-payroll");
-  if (await page.locator("#rdSalaryReport").isHidden()) await page.locator("#rdReports .rd-salary-entry").click();
   await report.waitFor();
   try {
     await page.waitForFunction(expected =>
@@ -265,7 +265,6 @@ async function paymentWorkflow(browser) {
       amountNearLabel(await page.locator("#financePanel .mw-money-stat").filter({ hasText: label }).innerText(), label, 1000);
 
     await go(page, "reports");
-    if (await page.locator("#rdSalaryReport").isVisible()) await page.locator("#rdScreenBack").click();
     await page.getByRole("button", { name: /^Прибыль по заказам/ }).click();
     const report = page.locator("#rdReports .pr-detail");
     await report.locator(".pr-tabs").getByRole("button", { name: "Заказы", exact: true }).click();

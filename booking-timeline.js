@@ -4,6 +4,10 @@
 "use strict";
 (function(root){
   const MINUTES_PER_DAY=24*60;
+  const baseline=(root?.__rdBusinessSettingsModel??require("./modules/business-settings.js")).defaults.schedule;
+  function schedule(){
+    return root?.__rdBusinessSettings?.value("schedule")??baseline;
+  }
   function dayNumber(date){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||"")))return NaN;
     return Date.parse(date+"T00:00:00Z")/86400000;
@@ -24,15 +28,17 @@
       String(within%60).padStart(2,"0");
     return days?value+" (+"+days+" дн.)":value;
   }
-  function workMinutes(order){
-    return (quantity(order.radiators)||0)*20+(quantity(order.floorLoops)||0)*10;
+  function workMinutes(order,rules){
+    return (quantity(order.radiators)||0)*rules.radiatorMinutes+
+      (quantity(order.floorLoops)||0)*rules.loopMinutes;
   }
   function estimate(order,travelFn){
     if(!order||order.status==="Отменён"||order.status==="Выполнен")return null;
     const start=minute(order.time);
     if(start===null)return null;
-    const work=workMinutes(order);
-    const travel=typeof travelFn==="function"?travelFn(order.address):30;
+    const rules=schedule();
+    const work=workMinutes(order,rules);
+    const travel=typeof travelFn==="function"?travelFn(order.address):rules.cityTravelMinutes;
     const end=work>0&&Number.isFinite(travel)?start+work+travel:null;
     return {id:order.id,start,end,estimated:end!==null,time:order.time,
       name:String(order.name||"Клиент")};
@@ -77,8 +83,8 @@
     const master=masterName(order.master);
     const sameMaster=row=>order.assignedUserId&&row.assignedUserId?
       order.assignedUserId===row.assignedUserId:Boolean(master)&&master===masterName(row.master);
-    // Use the usual three-hour visit for orders whose scope is still unknown.
-    const visitMinutes=row=>(workMinutes(row)||180)+travelFn(row.address);
+    const rules=schedule();
+    const visitMinutes=row=>(workMinutes(row,rules)||rules.defaultWorkMinutes)+travelFn(row.address);
     const blocks=[];
     for(const row of orders){
       if(!row||String(row.id)===String(order.id)||row.status==="Отменён"||!sameMaster(row))continue;

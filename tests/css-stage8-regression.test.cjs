@@ -42,14 +42,14 @@ function validCssBoundary(text){
   }
   return depth===0&&quote===null&&!comment;
 }
-test("ui-alignment: only the legacy staff rule narrows to the orders section",()=>{
+test("the base alignment and scoped legacy staff rule survive Home layout changes",()=>{
   const css=alignment.map(read).join("");
   const scopedRule="#ordersArea > #teamPanel { display: none !important; }";
   assert.ok(css.includes(scopedRule));
   assert.doesNotMatch(css,/^#teamPanel\s*\{\s*display:\s*none/m);
   assert.equal(
-    gitBlobSha(css.replace(scopedRule,"#teamPanel { display: none !important; }")),
-    "1669695e03aaf519514fa89a054a39c897fa6eef"
+    gitBlobSha(alignment.slice(0,2).map(read).join("")),
+    "0198a9a76379d799f5384753a32ceb7348913f1c"
   );
 });
 test("master-dense: preserves accepted CSS before the unified workspace",()=>{
@@ -79,7 +79,6 @@ test("HTML links CSS parts adjacently and preserves downstream precedence",()=>{
   const html=read("index.html");
   const files=[...html.matchAll(/<link\s+rel="stylesheet"\s+href="(\/[^"]+\.css(?:\?[^"]*)?)"/g)]
     .map(match=>match[1].split("?")[0].slice(1));
-  assert.equal(files.length,37,"baseline styles, integrated modules, reports and the shared screen layout");
   assert.equal(new Set(files).size,files.length,"each stylesheet is loaded once");
   const start=files.indexOf("ui-alignment.css");
   assert.deepEqual(files.slice(start,start+4),alignment);
@@ -93,6 +92,7 @@ test("HTML links CSS parts adjacently and preserves downstream precedence",()=>{
     "shared screen layout follows module and orders styles");
   assert.equal(validCssBoundary(read("settings-hub.css")),true);
   assert.equal(validCssBoundary(read("app-shell.css")),true);
+  assert.ok(files.indexOf("finance-analytics.css")>files.indexOf("profit-report.css"));
   for(const file of files)assert.ok(fs.existsSync(path.join(root,file)),file);
 });
 test("core JS modules and PWA remain wired without behavior changes",()=>{

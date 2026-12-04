@@ -111,7 +111,7 @@ html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-m
 }
 
 html.rd-app-open body.rd:has(> #newOrderBtn:not([hidden])) #appScreen:has(> #ordersArea:not([hidden])),
-html.rd-app-open body.rd[data-rd-role="owner"] #appScreen:has(> #exMain:not([hidden])) {
+html.rd-app-open body.rd[data-rd-role="owner"] #appScreen:has(#exMain:not([hidden])) {
   padding-bottom:calc(var(--rd-fab-height) + var(--rd-fab-gap) + var(--rd-screen-gutter));
 }
 
@@ -465,3 +465,8 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
 
   body.rd #rdMobileMoreSheet .rd-nav-btn {flex:none;min-height:47px}
 }
+/* Service diagnostics use the same flow as the other settings panels. */
+.rd-system-status {display:grid;gap:8px;margin:12px 0}
+.rd-system-status > div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px}
+.rd-system-status dt {font-weight:650}
+.rd-system-status dd {margin:0;max-width:100%;overflow-wrap:anywhere}

@@ -127,15 +127,12 @@ body.rd #rdHome .rd-home-slot-picker{
 body.rd #rdHome .rd-home-slot-heading{
  display:flex;align-items:start;justify-content:space-between;gap:10px;
 }
-body.rd #rdHome .rd-home-slot-heading h2{
- margin:0 0 3px;font-size:17px;line-height:1.25;font-weight:800;
-}
-body.rd #rdHome .rd-home-slot-heading p{
- margin:0;font-size:12px;line-height:1.4;color:#647c9f;
+body.rd #rdHome .rd-home-slot-heading h3{
+ margin:0;font-size:17px;line-height:1.25;font-weight:800;
 }
 body.rd #rdHome .rd-home-slots-all{
  display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
- min-height:38px;padding:7px 10px;border:1px solid #d3dff1;border-radius:10px;
+ min-height:44px;padding:7px 10px;border:1px solid #d3dff1;border-radius:10px;
  background:#fff;color:#3d64a1;font:inherit;font-size:12px;font-weight:750;
  cursor:pointer;touch-action:manipulation;
 }
@@ -191,7 +188,7 @@ body.rd .rd-nav-more[hidden]{display:none!important}
    font-size:11px;font-weight:800;font-family:inherit;cursor:pointer;
  }
  body.rd #rdHome .rd-home-slot-picker{padding:12px}
- body.rd #rdHome .rd-home-slot-heading h2{font-size:16px}
+ body.rd #rdHome .rd-home-slot-heading h3{font-size:16px}
  body.rd #rdHome .rd-home-slot-choice{min-height:67px}
  body.rd #rdHome .rd-home-metric{min-height:64px;padding:8px}
  body.rd #rdHome .rd-home-metric strong{font-size:23px}

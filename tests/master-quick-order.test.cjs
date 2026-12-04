@@ -40,9 +40,11 @@ test("only Raul sees icon fields, work steppers and premium bottom sheet",()=>{
   assert.match(css,/background:linear-gradient\(105deg,#2879ff/);
 });
 
-test("four time suggestions for Raul are still checked, others unchanged",()=>{
-  assert.match(availability,/const suggestedTimes=\["10:00","15:00","18:00"\]/);
-  assert.match(availability,/const times=raulQuick\?\["10:00","12:30","15:00","18:00"\]:suggestedTimes/);
+test("the configured suggestions preserve the legacy defaults and check actual availability",()=>{
+  const { defaults, suggestedTimes } = require("../modules/business-settings.js");
+  assert.deepEqual(suggestedTimes(defaults.schedule),["10:00","15:00","18:00"]);
+  assert.deepEqual(suggestedTimes(defaults.schedule,true),["10:00","12:30","15:00","18:00"]);
+  assert.match(availability,/suggestedTimes\(rules\(\),raulQuick\)/);
   assert.match(availability,/const state=timeState\(time,date,master\)/);
   assert.match(availability,/button\.disabled=!selectable/);
   assert.match(availability,/timeInput\.dispatchEvent\(new Event\("change"/);
@@ -115,7 +117,7 @@ test("compact Raul form has dense 16px text inputs and accessible touch targets"
 test("one unified time row replaces double red-green timeline",()=>{
   assert.doesNotMatch(html,/id="oaBusyTimeline"/);
   assert.match(html,/id="oaSlotSuggestions" class="oa-slots"/);
-  assert.match(html,/src="\/booking-timeline\.js\?v=20261125-reschedule"/);
+  assert.match(html,/src="\/booking-timeline\.js\?v=[^"]+"/);
   assert.match(html,/src="\/order-availability\.js\?v=[^"]+"/);
   assert.match(html,/master-quick-order\.css\?v=[^"]+"/);
   assert.match(availability,/function renderBusySummary\(blocks,date\)/);

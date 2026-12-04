@@ -10,6 +10,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium, webkit } = require("playwright");
 const {mockAccountingSnapshot}=require("./fixtures/legacy-payroll.cjs");
+const {defaults:businessDefaults}=require("../modules/business-settings.js");
 
 const ROOT = path.resolve(__dirname, "..");
 const CAPTURE_DIR = process.env.RABOTA_SCREENSHOT_DIR || "/tmp/rabota-unified-qa";
@@ -72,7 +73,7 @@ async function session(browser, role, width, writeFixture = null) {
   await page.clock.setFixedTime(FIXED_TIME);
   const member = MEMBERS.find(candidate => candidate.role === role);
   const writes = [], unexpected = [], errors = [], missing = [];
-  page.on("pageerror", error => errors.push(error.message));
+  page.on("pageerror", error => errors.push(error.stack || error.message));
   await context.addInitScript(() => {
     localStorage.setItem("rabota-auth-session-v1", JSON.stringify({
       access_token: "synthetic-fixture-token", refresh_token: "synthetic-fixture-refresh",
@@ -147,6 +148,8 @@ async function session(browser, role, width, writeFixture = null) {
     if (url.pathname === "/auth/v1/user")
       return route.fulfill({ json: { id: member.user_id, email: member.email } });
     if (url.pathname.startsWith("/rest/v1/")) {
+      if(endpoint==="rabota_business_settings_v1")return route.fulfill({json:Object.fromEntries(
+        Object.entries(businessDefaults).map(([section,settings])=>[section,{revision:1,settings}]))});
       if (endpoint === "rabota_payroll_snapshot_v3" && writeFixture?.payrollV3) {
         const saved=writeFixture.saved;
         const accrual=saved?.paid&&saved.status==="Выполнен"&&saved.assigned_user_id==="fixture-raul";
@@ -271,7 +274,7 @@ async function checkGeometry(s) {
   if (width <= 790) {
     const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
     const expected = role === "master" ? ["orders", "payments", "reports", "settings"] :
-      role === "owner" ? ["orders", "expenses", "finance", "reports", "more"] : ["orders", "leads", "clients", "settings", "more"];
+      role === "owner" ? ["home", "orders", "leads", "finance", "more"] : ["orders", "leads", "home", "clients", "more"];
     const actions = await nav.locator("button:visible").evaluateAll(buttons =>
       buttons.map(button => button.dataset.mwPage || button.dataset.page || (button.id==="rdMobileMoreBtn"?"more":"unknown")));
     assert.deepEqual(actions, expected, role + ": correct role-specific actions; manager gains no financial rights");
@@ -294,6 +297,13 @@ async function checkFilters(s) {
   const { page, role } = s;
   await chooseMode(page, "all");
   const original = await cards(page).count();
+  const completedShortcut = page.locator('#owStatuses [data-status="Выполнен"]');
+  await completedShortcut.click();
+  await namesInclude(page, ["Готовый Сегодня", "Архив Завершён", "Только Выполнен"]);
+  assert.equal(await completedShortcut.getAttribute("aria-pressed"), "true");
+  assert.equal(await cards(page).count(), role === "master" ? 3 : 4);
+  await completedShortcut.click();
+  assert.equal(await cards(page).count(), original, "Selecting the active shortcut clears it");
   const toggle = page.locator("#ordersArea #owTools #owFilterToggle");
   await toggle.click();
   assert.equal(await page.locator("#ordersArea #owTools #owFilters").isVisible(), true);
@@ -348,6 +358,21 @@ async function checkInteraction(s) {
   const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
   const attribute = role === "master" ? "data-mw-page" : "data-page";
   await namesInclude(page, ["Клиент Сегодня", "Работа Сегодня", "Готовый Сегодня"]);
+  const slots = page.locator("#owFindSlots");
+  assert.equal(await slots.isVisible(), role !== "master");
+  if (role !== "master") {
+    await page.locator("#owWorkload summary").click();
+    const workload = page.locator("#owWorkloadRows");
+    await workload.getByText("Рауль", {exact:true}).waitFor();
+    await workload.getByText("Другой мастер", {exact:true}).waitFor();
+    await page.locator("#owWorkload summary").click();
+    await slots.click();
+    const picker = page.locator("#rdQuickSlots");
+    await picker.waitFor({state:"visible"});
+    assert.match(await picker.getByRole("button",{name:"Сегодня",exact:true}).getAttribute("class"),/is-active/);
+    await page.keyboard.press("Escape");
+    await picker.waitFor({state:"hidden"});
+  }
   assert.equal(await cards(page).filter({ hasText: "Чужой Мастер" }).count(), role === "master" ? 0 : 1);
   const cancelled = page.locator(".ow-cancelled-toggle");
   assert.equal(await cancelled.getAttribute("aria-expanded"), "false");
@@ -463,16 +488,15 @@ async function checkWhatsAppSettings({ page, role }, nav, attribute) {
 
 async function checkOwnerDashboard(page) {
   async function home() {
-    await page.locator("#rdMobileMoreBtn").click();
-    await page.locator('#rdMobileMoreSheet [data-page="home"]').click();
+    await page.locator('#rdMobileNav [data-page="home"]').click();
     await page.locator("#rdHome").waitFor({ state: "visible" });
   }
   await home();
-  await page.locator("#rdHome").getByRole("button", { name: /^Сегодня:/ }).click();
+  await page.locator("#rdHome").getByRole("button", { name: /^Заказы сегодня:/ }).click();
   await namesInclude(page, ["Клиент Сегодня", "Работа Сегодня", "Готовый Сегодня"]);
   assert.equal(await selectedDay(page), TODAY, "Home Today opens the unified day view");
   await home();
-  await page.locator("#rdHome").getByRole("button", { name: /^Долги:/ }).click();
+  await page.locator("#rdHome").getByRole("button", { name: /^Ожидают оплаты:/ }).click();
   await namesInclude(page, ["Архив Завершён"]);
   assert.equal(await cards(page).count(), 1, "Home debt metric opens the unpaid filter across dates");
   await home();
@@ -704,7 +728,8 @@ async function checkOrderDraftHistory(browser) {
   const s=await session(browser,"owner",390);
   try {
     const {page,writes}=s;
-    await page.locator('#rdMobileNav [data-page="expenses"]').click();
+    await page.locator('#rdMobileNav [data-page="finance"]').click();
+    await page.locator('#financePanel [data-finance-section="expenses"]').click();
     await page.locator("#exMain").waitFor();
     await page.locator('#rdMobileNav [data-page="orders"]').click();
     await page.locator("#newOrderBtn").click();
@@ -906,7 +931,10 @@ async function checkLargeOrderList(browser,kind){
         const nav=role==="owner"?"#rdMobileNav":"#mwMasterNav";
         const destination=role==="owner"?'[data-page="reports"]':'[data-mw-page="reports"]';
         const ordersButton=role==="owner"?'[data-page="orders"]':'[data-mw-page="orders"]';
-        await page.locator(nav).locator(destination).click();
+        if(role==="owner"){
+          await page.locator("#rdMobileMoreBtn").click();
+          await page.locator("#rdMobileMoreSheet").locator(destination).click();
+        }else await page.locator(nav).locator(destination).click();
         await page.locator(nav).locator(ordersButton).click();
         assert.match(await pager.innerText(),/2 из 20/);
         await page.waitForFunction(()=>Math.abs(document.getElementById("appScreen").scrollTop-240)<=1);

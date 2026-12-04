@@ -49,12 +49,16 @@
     let stripStart=null,stripEnd=null,stripReady=false,stripTarget=null;
     let stripTargetAction=false,stripWidth=0,stripUnit=0;
     let stripViewportDate=null,stripViewportFraction=0,extending=false;
-    let stripOrdersRef=null,stripRevision=null,stripOrdersByDate=new Map();
+    let stripOrdersRef=null,stripRevision=null,stripScheduleRevision=null,stripOrdersByDate=new Map();
     let stripDayData=new Map(),stripTiles=new Map(),stripRenderedSelection=null;
     const activeMaster=()=>getCurrentRole()==="master"&&getCurrentTab()==="calendar";
     function updateSource(orders){
       const revision=deps.getOrdersRevision?.()??null;
-      if(stripOrdersRef===orders&&stripRevision===revision)return false;
+      const scheduleRevision=deps.getScheduleRevision?.()??null;
+      const scheduleChanged=stripScheduleRevision!==scheduleRevision;
+      stripScheduleRevision=scheduleRevision;
+      if(scheduleChanged)stripDayData.clear();
+      if(stripOrdersRef===orders&&stripRevision===revision)return scheduleChanged;
       stripOrdersRef=orders;stripRevision=revision;
       stripDayData.clear();stripOrdersByDate=new Map();
       for(const order of orders){
@@ -251,7 +255,7 @@
     }
     function reset(){
       clearStrip();
-      stripOrdersRef=null;stripRevision=null;
+      stripOrdersRef=null;stripRevision=null;stripScheduleRevision=null;
       stripOrdersByDate.clear();stripDayData.clear();
       stripViewportDate=null;stripViewportFraction=0;
       stripWidth=0;stripUnit=0;stripTargetAction=false;

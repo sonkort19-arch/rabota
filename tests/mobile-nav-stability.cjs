@@ -62,6 +62,11 @@ async function setup(browser,device){
 }
 
 async function goSection(page,section){
+ if(section==="expenses"){
+  await goSection(page,"finance");
+  await page.locator('#financePanel [data-finance-section="expenses"]').click();
+  return;
+ }
  if(section==="calendar"){
   await page.locator('#rdMobileNav [data-page="orders"]').click();
   await page.locator('#owViewSwitch [data-ow-mode="calendar"]').click();
@@ -163,7 +168,7 @@ async function runOne(browser,label,device){
   const tabs=page.locator("#rdMobileNav .rd-nav-btn");
   assert.equal(await tabs.count(),5,label+": five navigation actions");
   assert.deepEqual(await tabs.evaluateAll(items=>items.map(item=>item.dataset.page||(item.id==="rdMobileMoreBtn"?"more":"unknown"))),
-    ["orders","expenses","finance","reports","more"],label+": unified owner destinations");
+    ["home","orders","leads","finance","more"],label+": unified owner destinations");
   const tabGeometry=await tabs.evaluateAll(items=>items.map(i=>{const r=i.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width};}));
   assert.ok(tabGeometry.every(r=>Math.abs(r.top-tabGeometry[0].top)<1&&Math.abs(r.bottom-tabGeometry[0].bottom)<1),label+": five buttons share one row");
   assert.ok(tabGeometry.every((r,i)=>r.width>=44&&(i===0||r.left>=tabGeometry[i-1].right)),label+": tabs are separate, tappable, non-overlapping");
@@ -196,7 +201,7 @@ async function runOne(browser,label,device){
   assert.equal(menuState.parent,"BODY",label+": secondary sheet is outside scrolling screen");
   assert.ok(menuState.bottom<=menuState.navTop-1,label+": menu never overlaps dock");
   assert.equal(menuState.active,1,label+": exactly one primary selection");
-  for(const name of ["home","leads","clients","growth","settings","ai"])assert.ok(menuState.available.includes(name),label+": menu includes "+name);
+  assert.deepEqual(menuState.available,["clients","reports","growth","settings","ai"],label+": secondary modules retain their defined order");
   await page.locator("#rdMobileMoreSheet .rd-more-close").click();
   assert.equal(await page.locator("#rdMobileMoreBtn").getAttribute("aria-expanded"),"false",label+": more menu closes");
   await assertDocked(page,label+" menu closes");
@@ -255,7 +260,7 @@ async function runOne(browser,label,device){
   await assertDocked(page,label+" restored app");
   // The owner modules use the existing dock and menu in the same document.
   await page.evaluate(()=>{window.fixtureMobileNavigation=document.getElementById("rdMobileNav")});
-  await page.locator('#rdMobileNav [data-page="expenses"]').click();
+  await goSection(page,"expenses");
   await page.locator("#exMain").waitFor();
   await assertHeaderLayout(page,"expenses",header);
   await assertDocked(page,label+" expenses dock");

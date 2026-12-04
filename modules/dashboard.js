@@ -2,8 +2,8 @@
 (function(global){
  function createDashboardView({root,makeNode,uiIcon,stats,isActive,getRole,getOrders,todayMoscow,
    parseDate,dateLong,cash,normalizePhone,customerAmount,getSlotSnapshot,findSlots,openSlots,
-   bookSlot,openDashboardOrders,openAssignOrder,createOrder,openOrders,openCalendar,openAiChat,
-   canOpenOrders=()=>true}){
+   bookSlot,openDashboardOrders,openAssignOrder,createOrder,createLead,openCalendar,
+   isOrdersLoaded=()=>true,canOpenOrders=()=>true,canOpenLeads=()=>false,overdueOrders=()=>[]}){
   const document=root.ownerDocument;
   const boxText=(tag,text,className)=>makeNode(tag,className||"",text);
   const smText=value=>String(value||"").trim();
@@ -184,13 +184,13 @@
    const section=makeNode("section","rd-home-slot-picker");
    section.dataset.options=key;
    const header=makeNode("div","rd-home-slot-heading");
-   const heading=makeNode("div");
-   heading.append(boxText("h2","Подбор времени"),boxText("p","Предварительные варианты для клиента"));
-   const all=makeNode("button","rd-home-slots-all","Все варианты ›");
+   const heading=boxText("h3","Ближайшие окна");
+   const all=makeNode("button","rd-home-slots-all","Подобрать свободное время");
    all.type="button";all.addEventListener("click",openSlots);
    header.append(heading,all);section.append(header);
    const note=makeNode("p","rd-home-slots-note",
-     primary?"Мастер: "+primary+" · время предварительное":"Уточните исполнителя, чтобы подобрать время");
+     primary?"Мастер: "+primary:"Уточните исполнителя, чтобы подобрать время");
+   note.setAttribute("role","status");
    section.append(note);
    if(spots.length){
      const grid=makeNode("div","rd-home-slot-grid");
@@ -216,7 +216,7 @@
      section.append(makeNode("p","rd-home-slots-empty",
        primary?"Подходящих типовых окон не найдено. Откройте календарь для уточнения.":"Список мастеров пока недоступен."));
    }
-   section.append(boxText("small","По текущим заказам · перед записью перепроверим","rd-home-slots-disclaimer"));
+   if(spots.length)section.append(boxText("small","Перед записью перепроверим время","rd-home-slots-disclaimer"));
    return section;
   }
   function refreshSlots(){
@@ -230,38 +230,32 @@
   function draw(){
    if(!isActive())return;
    root.replaceChildren();
-   const allOrders=getOrders(),role=getRole();
+   const allOrders=getOrders(),role=getRole(),loaded=isOrdersLoaded();
    const orders=allOrders.filter(order=>order.status!=="Отменён");
    const today=todayMoscow(),month=today.slice(0,7);
    root.dataset.date=today;
    const showOrderActions=canOpenOrders();
-   if(showOrderActions&&(role==="owner"||role==="manager"))root.append(homeSlotPicker());
-   const thisMonth=orders.filter(o=>o.date?.startsWith(month));
-   // Monetary figure represents recorded paid job prices by appointment date, not bank or cash receipts.
-   const paid=thisMonth.filter(o=>o.paid).map(customerAmount).filter(amount=>amount!==null);
    const inProgress=orders.filter(o=>o.status==="В работе");
    const unpaid=orders.filter(o=>o.status==="Выполнен"&&!o.paid);
    const noMaster=role==="master"?[]:orders.filter(o=>!smText(o.master)&&o.status!=="Выполнен");
+   const overdue=overdueOrders(orders);
    const todayCount=orders.filter(o=>o.date===today).length;
+   const summary=panel("home","Оперативная сводка");
+   summary.classList.add("rd-home-primary-panel");
    const metrics=makeNode("div","rd-home-metrics");
    metrics.append(
-    dashboardMetric("Сегодня",todayCount,{date:today}),
-    dashboardMetric("В работе",inProgress.length,{filter:"progress"}),
-    dashboardMetric("Долги",unpaid.length,{filter:"unpaid"})
+    dashboardMetric("Заказы сегодня",loaded?todayCount:"—",{date:today}),
+    dashboardMetric("В работе",loaded?inProgress.length:"—",{filter:"progress"}),
+    dashboardMetric("Ожидают оплаты",loaded?unpaid.length:"—",{filter:"unpaid"})
    );
-   root.append(metrics);
-   const paidTotal=paid.reduce((cents,amount)=>cents+Math.round(amount*100),0)/100;
-   const paidSummary=makeNode("div","rd-home-paid-summary");
-   paidSummary.append(
-    boxText("span","Стоимость оплаченных заказов за месяц","rd-home-paid-label"),
-    boxText("strong",cash(paidTotal),"rd-home-paid-total"),
-    boxText("small","По дате визита · не остаток кассы и не прибыль","rd-home-paid-hint")
-   );
+   summary.append(metrics);root.append(summary);
    let attention=null;
-   if(unpaid.length||noMaster.length){
+   if(loaded&&(overdue.length||unpaid.length||noMaster.length)){
     attention=panel("alert","Требуют внимания");
     attention.classList.add("rd-home-attention","rd-home-primary-panel");
-    if(unpaid.length)rowEntry(attention,"Завершены без оплаты","Нужно получить или проверить оплату",String(unpaid.length),
+    if(overdue.length)rowEntry(attention,"Просроченные заказы","Проверьте статус или перенесите выезд",
+     String(overdue.length),()=>openDashboardOrders({filter:"overdue"}));
+    if(unpaid.length)rowEntry(attention,"Неоплаченные заказы","Нужно получить или проверить оплату",String(unpaid.length),
      ()=>openDashboardOrders({filter:"unpaid"}));
     if(noMaster.length){
      const first=[...noMaster].sort((a,b)=>
@@ -275,33 +269,50 @@
        if(!openAssignOrder(first.id))openDashboardOrders({filter:"unassigned"});
       });
     }
-   }else{
+   }else if(loaded){
     attention=makeNode("div","rd-home-all-clear");
-    attention.append(uiIcon("check"),boxText("span",role==="master"?"Нет завершённых заказов без оплаты":
-     "Нет срочных задач по оплате и назначению мастеров"));
+    attention.append(uiIcon("check"),boxText("span","Нет заказов, требующих внимания"));
    }
    const nowMoscow=new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Europe/Moscow"});
    const future=orders.filter(o=>o.status!=="Выполнен"&&o.date&&
      (o.date>today||(o.date===today&&(o.time||"23:59")>=nowMoscow)))
      .sort((a,b)=>String(a.date+" "+(a.time||"")).localeCompare(String(b.date+" "+(b.time||""))));
-   const upcoming=panel("clients","Ближайшая запись");
-   upcoming.classList.add("rd-home-upcoming","rd-home-primary-panel");
+   const upcoming=makeNode("div","rd-home-upcoming");
+   upcoming.append(boxText("h3","Ближайший выезд"));
    if(future.length){
     const next=future[0];
     const shortDate=dateLong(next.date)+(next.master?" · "+next.master:"");
     rowEntry(upcoming,next.name||"Клиент",shortDate,next.time||"—",
      ()=>openDashboardOrders({orderId:next.id}));
-   }else upcoming.append(boxText("div","Ближайших записей нет","rd-empty"));
-   root.append(upcoming);
+   }else upcoming.append(boxText("p",loaded?"Ближайших выездов нет":"Расписание ещё загружается","rd-empty"));
+   summary.append(upcoming);
    if(attention)root.append(attention);
-   if(showOrderActions){
+   const showCreateOrder=showOrderActions&&typeof createOrder==="function";
+   const showCreateLead=canOpenLeads()&&typeof createLead==="function";
+   const showPicker=showOrderActions&&typeof openSlots==="function";
+   const showCalendar=showOrderActions&&!showPicker&&typeof openCalendar==="function";
+   if(showCreateOrder||showCreateLead||showPicker||showCalendar){
+    const shortcuts=panel("plus","Быстрые действия");
+    shortcuts.classList.add("rd-home-shortcuts","rd-home-primary-panel");
     const actions=makeNode("div","rd-home-actions");
-    if(role==="owner"||role==="manager")actions.append(dashboardAction("plus","Новый заказ",createOrder));
-    actions.append(dashboardAction("calendar","Календарь",openCalendar));
-    if(role==="owner")actions.append(dashboardAction("ai","ИИ-чат",()=>openAiChat()));
-    else actions.append(dashboardAction("orders","Заказы",openOrders));
-    root.append(actions);
+    if(showCreateOrder)actions.append(dashboardAction("orders","Создать заказ",createOrder));
+    if(showCreateLead)actions.append(dashboardAction("leads","Создать лид",createLead));
+    if(showCalendar)actions.append(dashboardAction("calendar","Календарь",openCalendar));
+    if(actions.children.length)shortcuts.append(actions);
+    if(showPicker)shortcuts.append(homeSlotPicker());
+    root.append(shortcuts);
    }
+   // Managers retain their existing operational history without gaining access to owner reports.
+   if(!loaded||role!=="manager"||!showOrderActions)return;
+   const thisMonth=orders.filter(o=>o.date?.startsWith(month));
+   const paid=thisMonth.filter(o=>o.paid).map(customerAmount).filter(amount=>amount!==null);
+   const paidTotal=paid.reduce((cents,amount)=>cents+Math.round(amount*100),0)/100;
+   const paidSummary=makeNode("div","rd-home-paid-summary");
+   paidSummary.append(
+    boxText("span","Стоимость оплаченных заказов за месяц","rd-home-paid-label"),
+    boxText("strong",cash(paidTotal),"rd-home-paid-total"),
+    boxText("small","По дате визита","rd-home-paid-hint")
+   );
    root.append(paidSummary);
    const details=document.createElement("details");
    details.className="rd-home-analytics";
@@ -312,7 +323,7 @@
    const renderWhenOpen=()=>{
     if(!details.open||rendered)return;
     rendered=true;
-    drawAnalytics(details,allOrders,thisMonth,today,month,role);
+    drawAnalytics(details,allOrders,thisMonth,today,month);
    };
    renderWhenOpen();
    details.addEventListener("toggle",()=>{
@@ -337,7 +348,7 @@
    }
    return latest.map(item=>item.order);
   }
-  function drawAnalytics(details,allOrders,thisMonth,today,month,role){
+  function drawAnalytics(details,allOrders,thisMonth,today,month){
    const customers=new Set(thisMonth.map(o=>normalizePhone(o.phone)||String(o.name||"").toLocaleLowerCase("ru")).filter(Boolean));
    const completed=thisMonth.filter(o=>o.status==="Выполнен");
    const analytics=makeNode("div","rd-home-analytics-content");
@@ -367,15 +378,6 @@
      amount===null?"—":cash(amount),()=>openDashboardOrders({orderId:o.id}));
    });
    analytics.append(latest);
-   if(role==="owner"){
-    const assistant=panel("ai","ИИ-помощник","Вопросы о заказах и расписании");
-    for(const label of ["Найти свободное окно","Показать неоплаченные заказы","Сколько заказов за неделю?"]){
-     const b=makeNode("button","rd-quick",label);b.type="button";
-     b.addEventListener("click",()=>openAiChat(label));
-     assistant.append(b);
-    }
-    analytics.append(assistant);
-   }
    details.append(analytics);
   }
 

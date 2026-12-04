@@ -2,6 +2,12 @@
 (function () {
   "use strict";
   const TIMES=["10:00","15:00","18:00"];
+  const MIN_BOOKING_LEAD=20;
+  const schedule=()=>typeof window==="undefined"?null:window.__rdBusinessSettings?.value("schedule");
+  function scheduleTimes(){
+    const rules=schedule();
+    return rules?window.__rdBusinessSettingsModel.suggestedTimes(rules):TIMES;
+  }
   const moscowFormatter=new Intl.DateTimeFormat("en-GB",{
     timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit",
     hour:"2-digit",minute:"2-digit",hourCycle:"h23"
@@ -25,6 +31,12 @@
     const match=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
     return match?Number(match[1])*60+Number(match[2]):NaN;
   }
+  function isPastSlot(date,time,clock){
+    const start=timeMinutes(time),boundary=clock.minutes+MIN_BOOKING_LEAD;
+    if(!Number.isFinite(start)||date<clock.today)return true;
+    if(date===clock.today)return start<=boundary;
+    return boundary>=1440&&date===addDay(clock.today,1)&&start<=boundary-1440;
+  }
   function normalizeMasterNames(masters){
     const names=[],seen=new Set();
     for(const raw of Array.isArray(masters)?masters:[]){
@@ -40,12 +52,12 @@
     const max=Math.max(0,Math.trunc(Number(limit))||0);
     if(!max||typeof checkTime!=="function")return [];
     const clock=moscowClock(now),free=[],tight=[];
-    const names=normalizeMasterNames(masters),earliest=sort==="earliest";
+    const names=normalizeMasterNames(masters),earliest=sort==="earliest",times=scheduleTimes();
     if(earliest)names.sort((a,b)=>a.localeCompare(b,"ru"));
     for(let day=0;day<horizon;day++){
       const date=addDay(clock.today,day);
-      for(const time of TIMES){
-        if(day===0&&timeMinutes(time)<=clock.minutes+20)continue;
+      for(const time of times){
+        if(isPastSlot(date,time,clock))continue;
         for(const master of names){
           const state=checkTime(time,date,master);
           if(state!=="available"&&state!=="tight")continue;
@@ -64,8 +76,8 @@
     if(typeof checkTime!=="function"||!/^\d{4}-\d{2}-\d{2}$/.test(date||""))return [];
     const clock=moscowClock(now);
     const names=normalizeMasterNames(masters);
-    return TIMES.flatMap(time=>names.map(master=>{
-      const state=date<clock.today||(date===clock.today&&timeMinutes(time)<=clock.minutes+20)
+    return scheduleTimes().flatMap(time=>names.map(master=>{
+      const state=isPastSlot(date,time,clock)
         ?"past":checkTime(time,date,master);
       return {date,time,master,state,
         tight:state==="tight",selectable:state==="available"||state==="tight"};
@@ -77,12 +89,11 @@
     const calendar=commonJs?require("./calendar-load.js"):window.__rdCalendarLoad;
     const check=timeline.rescheduleCheck(orders,order,calendar.travelMinutes);
     const clock=moscowClock(now);
-    const midnight=timeline.appointmentMinute(clock.today,"00:00");
     const rejected=new Set(unavailable.map(slot=>slot.date+"T"+slot.time));
     return (time,date)=>{
       const proposed=timeline.appointmentMinute(date,time);
       if(!Number.isFinite(timeMinutes(time))||proposed===null)return "unknown";
-      if(proposed<=midnight+clock.minutes+20)return "past";
+      if(isPastSlot(date,time,clock))return "past";
       if(rejected.has(date+"T"+time))return "busy";
       return check(date,time);
     };
@@ -159,7 +170,7 @@
   status.setAttribute("aria-live","polite");
   const list=make("div","qs-list");
   const foot=make("p","qs-footnote",
-    "Оценка: 3 часа работы + 20 минут дороги. Реальная длительность и маршрут не известны. Перед записью перепроверяйте.");
+    "Свободные окна рассчитаны по настройкам работ и дороги. Уточните длительность работ и маршрут перед записью.");
   dialog.append(heading,actions,dates,status,list,foot);
   host.append(dialog);
   document.body.append(host);
@@ -343,8 +354,7 @@
     }
     const state=window.__rdOrderAvailability?.checkTime(slot.time,slot.date,slot.master);
     const clock=moscowClock(new Date());
-    if(slot.date<clock.today||(slot.date===clock.today&&timeMinutes(slot.time)<=clock.minutes+20)
-      ||state!==expected){
+    if(!scheduleTimes().includes(slot.time)||isPastSlot(slot.date,slot.time,clock)||state!==expected){
       paint("Расписание изменилось. Время перепроверено — выберите актуальный вариант.");
       return;
     }
@@ -361,9 +371,8 @@
       const data=await window.__rdQuickSlotsRead();
       const members=namesFrom(data),clock=moscowClock(new Date());
       const expected=slot.tight?"tight":"available";
-      if(!members.includes(slot.master)||!TIMES.includes(slot.time)||
-        slot.date<clock.today||slot.date>addDay(clock.today,13)||
-        (slot.date===clock.today&&timeMinutes(slot.time)<=clock.minutes+20)||
+      if(!members.includes(slot.master)||!scheduleTimes().includes(slot.time)||
+        isPastSlot(slot.date,slot.time,clock)||slot.date>addDay(clock.today,13)||
         window.__rdOrderAvailability?.checkTime(slot.time,slot.date,slot.master)!==expected){
         open();
         return false;
@@ -373,11 +382,14 @@
       booking=false;
     }
   }
-  function open() {
+  function open({date=""}={}) {
     if(visible||!window.__rdQuickSlotsRead||!window.__rdQuickSlotFill)return;
     if(!document.getElementById("appScreen")||document.getElementById("appScreen").hidden)return;
     visible=true;
-    mode="free";selectedDay="";customDateOpen=false;dateInput.value="";
+    const selectableDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=moscowClock(new Date()).today;
+    mode=selectableDate?"day":"free";
+    selectedDay=selectableDate?date:"";
+    customDateOpen=false;dateInput.value=selectedDay;
     updateDateControls();
     previousFocus=document.activeElement;
     host.hidden=false;

@@ -534,7 +534,8 @@ async function iphoneEntryMode(browser, mode, width) {
     }));
     assert.ok(Math.abs(dock.end - dock.viewport) <= 1 && dock.touchEnd <= dock.end - safeArea.bottom + 1,
       "dock attaches to the viewport while touch targets remain above the home indicator");
-    await page.locator('#rdMobileNav [data-page="expenses"]').click();
+    await page.locator('#rdMobileNav [data-page="finance"]').click();
+    await page.locator('#financePanel [data-finance-section="expenses"]').click();
     await page.locator("#exMain").waitFor();
     await assertHeaderLayout(page, "expenses", initial);
     await page.locator('#rdMobileNav [data-page="orders"]').click();
@@ -715,8 +716,8 @@ async function masterModuleVisibilityIsRechecked(browser) {
 }
 
 async function managerCanSeeEnabledExtrasWithoutOwnerAccess(browser) {
-  const extras = new Map([["finance", "Платежи"], ["reports", "Отчёты"], ["expenses", "Расходы"],
-    ["growth", "Развитие MOBA"], ["ai", "ИИ-чат"]]);
+  const extras = new Map([["finance", "Платежи"], ["reports", "Аналитика и отчёты"], ["expenses", "Расходы"],
+    ["growth", "Развитие MOBA"], ["ai", "ИИ-помощник"]]);
   const s = await session(browser, {role: "manager", view: "finance",
     shownModules: ["payments", "reports", "expenses", "growth", "ai"]});
   try {
@@ -757,13 +758,21 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
     const more = page.locator("#mwMasterMoreBtn");
     await more.click();
     await sheet.locator('[data-mw-page="home"]').click();
-    await page.locator("#rdHome").waitFor();
+    const home=page.locator("#rdHome");
+    await home.waitFor();
     assert.equal(await page.locator("#appTitle").innerText(), "Главная");
+    await home.getByRole("button",{name:"Календарь",exact:true}).waitFor();
+    assert.equal(await home.getByRole("button",{name:"Подобрать свободное время",exact:true}).count(),0);
     await more.click();
     await sheet.locator('[data-mw-page="clients"]').click();
     const clients = page.locator("#rdClients");
     await clients.getByText("Тестовый выезд", {exact:true}).waitFor();
     assert.equal(await clients.getByText("Клиент другого мастера", {exact:true}).count(), 0);
+    await clients.getByRole("button",{name:"Вся история клиента"}).first().click();
+    const history=clients.getByRole("region",{name:"История заказов клиента"});
+    await history.waitFor();
+    assert.equal(await history.getByRole("heading",{name:"Связанные обращения"}).count(),0);
+    await page.getByRole("button",{name:"Назад к клиентам"}).click();
     for (const [key,label] of [["leads","Лиды"],["ai","ИИ-чат"]]) {
       await more.click();
       await sheet.locator(`[data-mw-page="${key}"]`).click();

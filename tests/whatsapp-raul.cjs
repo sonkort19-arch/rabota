@@ -144,3 +144,48 @@ test("WhatsApp recipient is explicitly displayed as a readable Russian number",(
  assert.equal(wa.recipientLabel("89188200595"),"+7 918 820-05-95");
  assert.equal(wa.recipientLabel("not a phone"),"номер не указан");
 });
+
+test("custom master messages stay on the signed-in account and preserve private note filtering",()=>{
+ const original={
+  storage:Object.getOwnPropertyDescriptor(globalThis,"localStorage"),
+  account:globalThis.__rdAccountSettings,
+  notes:globalThis.__rdOrderNotes,
+  open:globalThis.open
+ };
+ const memory=new Map();
+ let user="fixture-owner",opened=0;
+ try{
+  Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{
+   getItem:key=>memory.get(key)??null,setItem:(key,value)=>memory.set(key,value)
+  }});
+  globalThis.__rdAccountSettings={getUserId:()=>user};
+  globalThis.__rdOrderNotes=notes;
+  globalThis.open=()=>{opened++;};
+  const custom={
+   order:"Визит {дата} {время} · {состояние}\n{заказ}",
+   daily:"План на {дата}, всего {число}\n{заказы}"
+  };
+  assert.deepEqual(wa.saveTemplates(custom),custom);
+  const order={...seed,date:"2026-11-12",details:notes.pack("Сообщить о приезде","Внутренняя запись")};
+  assert.match(wa.singleDraft(order),/^Визит 12\.11\.2026 18:00 МСК · Новый заказ\nКлиент: Алан/);
+  assert.match(wa.singleDraft(order),/Сообщить о приезде/);
+  assert.doesNotMatch(wa.singleDraft(order),/Внутренняя запись/);
+  assert.match(wa.dailyDraft([order],new Date("2026-11-11T12:00:00Z")),/^План на 12\.11\.2026, всего 1/);
+  assert.throws(()=>wa.saveTemplates({...custom,order:"Общий текст без заказа"}),/Шаблон должен содержать/);
+  user="fixture-other-owner";
+  assert.deepEqual(wa.getTemplates(),wa.masterTemplates);
+  assert.match(wa.singleDraft({...order,status:"Отменён"}),/Отмена заказа/);
+  user=null;
+  assert.throws(()=>wa.saveTemplates(custom),/Требуется вход/);
+  assert.equal(opened,0,"preview, validation and saving never open an external chat");
+ }finally{
+  if(original.storage)Object.defineProperty(globalThis,"localStorage",original.storage);
+  else delete globalThis.localStorage;
+  for(const [key,value] of [
+   ["__rdAccountSettings",original.account],["__rdOrderNotes",original.notes],["open",original.open]
+  ]){
+   if(value===undefined)delete globalThis[key];
+   else globalThis[key]=value;
+  }
+ }
+});

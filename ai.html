@@ -145,7 +145,7 @@ const $=id=>document.getElementById(id);
 const allowedReturnPages=new Set(["home","orders","calendar","leads","clients","finance","reports","settings","expenses","growth"]);
 const sourcePage=new URLSearchParams(window.location.search).get("from");
 const returnPage=allowedReturnPages.has(sourcePage)?sourcePage:"home";
-$("crmBack").href=returnPage==="home"?"/":"/?view="+encodeURIComponent(returnPage);
+$("crmBack").href="/?view="+encodeURIComponent(returnPage);
 function syncSendAvailability(){
  $("send").disabled=!ownerReady||busy||photoProcessing||Boolean(chatLoad)||Boolean(chatLoadError)||
    deletingChats.has(activeChat)||(!$("input").value.trim()&&!pendingImageData);
@@ -224,7 +224,8 @@ function renderMessages(){
     {label:"Добавить заказ",icon:"＋",kind:"draft"},
     {label:"Отправить фото",icon:"▣",kind:"photo"},
     {label:"Свободные окна",icon:"◷",kind:"prompt",prompt:"Покажи свободные окна Рауля на ближайшие три дня, учитывая дорогу и текущие заказы."},
-    {label:"Неоплаченные",icon:"₽",kind:"prompt",prompt:"Покажи выполненные, но не оплаченные заказы и общую сумму."}
+    {label:"Неоплаченные",icon:"₽",kind:"prompt",prompt:"Покажи выполненные, но не оплаченные заказы и общую сумму."},
+    {label:"Заказы за неделю",icon:"≡",kind:"prompt",prompt:"Покажи итоги по заказам за текущую неделю."}
   ];
   for(const suggestion of suggestions){
     const button=document.createElement("button");
@@ -521,11 +522,13 @@ $("confirmOrder").addEventListener("click",async()=>{
    p_draft_id:draft.draft_id,p_allow_tight_schedule:Boolean(draft.schedule_warning&&$("allowTightSchedule").checked)
   });
   if(!saved?.ok||!saved?.order_id)throw new Error("Нет подтверждения сохранения от базы.");
-  const rows=await db("rabota_orders?select=id,name,appointment_date,appointment_time,master,radiators,floor_loops,details,travel_amount&id=eq."+encodeURIComponent(saved.order_id));
+  const rows=await db("rabota_orders?select=id,name,appointment_date,appointment_time,master,price,radiators,floor_loops,travel_amount&id=eq."+encodeURIComponent(saved.order_id));
   const actual=rows?.[0];
-  if(!actual||actual.appointment_date!==draft.date||String(actual.appointment_time||"").slice(0,5)!==draft.time||
+  if(!actual||actual.id!==saved.order_id||actual.name!==draft.name||actual.master!==draft.master||
+   actual.appointment_date!==draft.date||String(actual.appointment_time||"").slice(0,5)!==draft.time||
    (draft.action==="create"&&((draft.radiators!=null&&actual.radiators!==draft.radiators)||
     (draft.floor_loops!=null&&actual.floor_loops!==draft.floor_loops)||
+    (draft.price!=null&&(actual.price==null||Number(actual.price)!==Number(draft.price)))||
     Number(actual.travel_amount||0)!==Number(draft.travel_amount||0)))){
    throw new Error("Изменение выполнено, но не удалось подтвердить запись повторным чтением. Проверьте календарь.");
   }

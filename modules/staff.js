@@ -26,7 +26,7 @@
       const title=make("h2","team-visibility-title","Видимость модулей");
       const fields=make("fieldset","team-visibility-fields");
       fields.append(make("legend","","Показывать сотруднику"),
-        make("p","muted","Данные и действия в разделах определяются ролью сотрудника."));
+        make("p","muted","Роль ограничивает доступ к данным. Выключение продаж закрывает доступ к лидам, а выключение заказов блокирует их создание и изменение."));
       const checkboxes=options.map(({key,label,defaultVisible})=>{
         const row=make("label","team-visibility-option");
         const checkbox=make("input");

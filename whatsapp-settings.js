@@ -8,7 +8,75 @@
   };
   let nextId=0;
   const controllers=new WeakMap();
-  function mount(target){
+  function mountMasterTemplates(target,id){
+    const api=root.__rdWhatsApp;
+    const panel=create("section","wa-template-card");
+    const title=create("h3","","Сообщения Раулю");
+    const hint=create("p","wa-settings-hint","Шаблоны сохраняются на этом устройстве для вашего аккаунта.");
+    const previewOrder={
+      id:"preview",name:"Тестовый клиент",master:"Рауль",address:"Тестовая улица",
+      time:"12:00",radiators:4,floorLoops:2,price:10000,status:"Записан"
+    };
+    const now=new Date("2026-11-20T08:00:00Z");
+    previewOrder.date=api.tomorrowMoscow(now);
+    panel.append(title,hint);
+    const fields={},previews={};
+    for(const [kind,labelText] of [["order","Сообщение по заказу"],["daily","Расписание на завтра"]]){
+      const label=create("label","wa-settings-label",labelText);
+      const field=create("textarea","wa-settings-textarea");
+      field.id="wa-master-"+kind+"-"+id;
+      field.rows=5;field.maxLength=2500;label.htmlFor=field.id;
+      const tokenText=api.masterTemplateTokens[kind].map(token=>"{"+token+"}").join(", ");
+      fields[kind]=field;
+      previews[kind]=create("pre","wa-settings-preview");
+      panel.append(label,field,create("p","wa-settings-hint","Переменные "+tokenText),previews[kind]);
+      field.addEventListener("input",refreshPreview);
+    }
+    const actions=create("div","wa-settings-actions");
+    const save=create("button","primary","Сохранить сообщения мастеру");
+    const standard=create("button","secondary","Стандартные сообщения");
+    const status=create("div","wa-settings-status");status.setAttribute("role","status");
+    save.type=standard.type="button";
+    actions.append(save,standard);
+    panel.append(actions,status);
+    target.append(panel);
+    let saved=null;
+    const read=()=>({order:fields.order.value,daily:fields.daily.value});
+    const dirty=()=>saved&&JSON.stringify(saved)!==JSON.stringify(read());
+    function show(values){
+      for(const field of Object.keys(fields))fields[field].value=values[field];
+      refreshPreview();
+    }
+    function refreshPreview(){
+      const templates=read();
+      previews.order.textContent=api.singleDraft(previewOrder,{templates});
+      previews.daily.textContent=api.dailyDraft([previewOrder],now,{templates});
+    }
+    function apply(values){
+      try{
+        saved=api.saveTemplates(values);
+        show(saved);
+        status.classList.remove("is-error");
+        status.textContent="Шаблоны сохранены.";
+      }catch(error){status.classList.add("is-error");status.textContent=error.message;}
+    }
+    save.addEventListener("click",()=>apply(read()));
+    standard.addEventListener("click",()=>{
+      if(root.confirm("Восстановить стандартные сообщения Раулю?"))apply(api.masterTemplates);
+    });
+    return {
+      dirty,
+      open(){
+        if(dirty())return;
+        saved=api.getTemplates();show(saved);
+      },
+      reset(){
+        saved=null;show(api.masterTemplates);
+        status.textContent="";status.classList.remove("is-error");
+      }
+    };
+  }
+  function mount(target,{masterMessages=false}={}){
     if(!target||!wa())return;
     if(controllers.has(target))return controllers.get(target);
     const id=++nextId;
@@ -97,6 +165,7 @@
     buttons.append(save,restore);
     editor.append(reviewSettings,buttons,status,locality);
     target.append(editor);
+    const master=masterMessages&&root.__rdWhatsApp?mountMasterTemplates(editor,id):null;
     let savedValues=null;
     function values(){return {
       booking:forms.booking.field.value,review:forms.review.field.value,reviewUrl:urlField.value,
@@ -122,6 +191,7 @@
     }
     function hasDraft(){return savedValues&&JSON.stringify(values())!==JSON.stringify(savedValues);}
     function open(){
+      master?.open();
       if(hasDraft())return;
       const stored=wa().getSettings();
       if(JSON.stringify(stored)===JSON.stringify(savedValues))return;
@@ -131,13 +201,14 @@
       status.textContent="";
     }
     function reset(){
+      master?.reset();
       if(savedValues)setValues(savedValues);
       savedValues=null;
       status.classList.remove("is-error");
       status.textContent="";
     }
     function canClose(){
-      if(hasDraft()&&!root.confirm("Несохранённые изменения будут потеряны. Закрыть?"))return false;
+      if((hasDraft()||master?.dirty())&&!root.confirm("Несохранённые изменения будут потеряны. Закрыть?"))return false;
       reset();
       return true;
     }

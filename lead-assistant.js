@@ -6,7 +6,7 @@
   const group=(cls,...children)=>{const n=node("div",cls);n.append(...children);return n};
   const btn=(label,cls,action)=>{const n=node("button",cls,label);n.type="button";n.addEventListener("click",action);return n};
   const text=(v)=>String(v??"").trim(),cap=(s,max=500)=>text(s).slice(0,max);
-  const currencyFormat=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0});
+  const currencyFormat=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2});
   const dayFormat=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"});
   const clockFormat=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Moscow",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
   const money=value=>currencyFormat.format(Number(value)||0)+" ₽";
@@ -25,12 +25,42 @@
   const nowClock=(date=new Date())=>clockFormat.format(date);
   const humanDate=iso=>iso?new Date(iso+"T12:00:00Z").toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}):"не назначена";
   const number=x=>x===null||x===undefined||x===""?null:Number(x);
-  const calc=(r,c)=>{const a=number(r),b=number(c);return (a===null||Number.isInteger(a)&&a>=0)&&(b===null||Number.isInteger(b)&&b>=0)&&((a??0)+(b??0)>0)?Math.max(10000,(a??0)*2000+(b??0)*1000):null};
-  const priceLabel=(r,c)=>{const amount=calc(r,c);return amount===null?null:(r===""||r==null||c===""||c==null?"от ":"")+money(amount)};
+  const {defaults:{pricing:basePricing},estimatePrice}=window.__rdBusinessSettingsModel;
+  const pricing=()=>window.__rdBusinessSettings?.value("pricing")??basePricing;
+  function calc(r,c,prices=pricing()){
+    if(number(r)>999||number(c)>999)return null;
+    return estimatePrice(r,c,prices);
+  }
+  function quote(lead,prices=pricing(),revision=window.__rdBusinessSettings?.revision("pricing")??1){
+    if(lead.material==="Чугунные"||number(lead.radiators)===null||number(lead.loops)===null)return null;
+    const amount=calc(lead.radiators,lead.loops,prices);
+    return amount===null?null:{amount,revision,terms:quoteTerms(lead)};
+  }
+  const quoteTerms=lead=>JSON.stringify([number(lead.radiators),number(lead.loops),lead.material]);
+  function readAgreement(lead){
+    if(!lead.priceAgreed)return null;
+    const record=lead.history.findLast(item=>item&&Object.hasOwn(item,"pricingAgreement"));
+    if(!record)return quote(lead,basePricing,1);
+    const saved=record.pricingAgreement;
+    return saved?.terms===quoteTerms(lead)&&Number.isFinite(saved.amount)&&saved.amount>=0?saved:null;
+  }
+  function priceLabel(lead){
+    if(lead.pricingAgreement)return money(lead.pricingAgreement.amount);
+    const {radiators,loops}=lead,amount=calc(radiators,loops);
+    return amount===null?null:(number(radiators)===null||number(loops)===null?"от ":"")+money(amount);
+  }
+  function pricingDescription(){
+    const prices=pricing();
+    return "По текущим тарифам минимум "+money(prices.minimumPrice)+", радиатор — "+money(prices.radiatorPrice)+
+      ", контур — "+money(prices.loopPrice)+". Если известно только одно количество, показана нижняя оценка.";
+  }
   const statuses={new:"Новый",hot:"Горячий",waiting:"Думает / ждём",callback:"Перезвонить",ready:"Согласился",booked:"Записан",lost:"Отказался"};
+  const leadFilters={all:"Все лиды",new:"Новые",hot:"Горячие",waiting:"Ожидают решения",callback:"Перезвонить",
+    ready:"Согласились",booked:"Записаны",lost:"Отказались"};
+  const reminderFilters={all:"Все",due:"Пора связаться",scheduled:"Предстоящие"};
   const reasons={none:"Не выбрано",salary:"После зарплаты",price:"Дорого",time:"Нет времени",family:"Посоветуется",other:"Другая причина"};
-  const blank=()=>({id:null,name:"",phone:"",address:"",radiators:"",material:"",loops:"",notes:"",status:"new",reason:"none",followUpDate:"",followUpTime:"18:00",dateApprox:false,clientWillCall:false,consent:false,priceAgreed:false,updatedAt:"",history:[]});
-  const phoneKey=s=>{let digits=String(s||"").replace(/\D/g,"");if(digits.length===11&&digits[0]==="8")digits="7"+digits.slice(1);if(digits.length===10)digits="7"+digits;return digits.length===11&&digits[0]==="7"?digits:""};
+  const blank=()=>({id:null,name:"",phone:"",address:"",radiators:"",material:"",loops:"",notes:"",status:"new",reason:"none",followUpDate:"",followUpTime:"18:00",dateApprox:false,clientWillCall:false,consent:false,priceAgreed:false,pricingAgreement:null,updatedAt:"",history:[]});
+  const phoneKey=value=>window.__rdNormalizeRussianPhone(value)||"";
   function dueFromText(value,base=today()){
     const s=text(value).toLocaleLowerCase("ru");
     const after=s.match(/через\s+(\d{1,3})\s*(день|дня|дней|сут)/);
@@ -73,21 +103,26 @@
     if(follow||o.clientWillCall||o.reason)o.status="waiting";
     return o;
   }
-  let draft=blank(),activeFilter="all",openId=null,notice="",leadCache=[];
+  const PAGE_SIZE=100;
+  let draft=blank(),activeFilter="all",activeView="leads",page=0,openId=null,notice="",leadCache=[];
   let editing=false,cloudReady=false,read=null,write=null,loadError="",lastFetch=0,searchTerm="";
   let cachedUserId=null,accountVersion=0,cacheVersion=0,lastDueKey="",listScroll=0;
   const usesScreenHeader=()=>typeof window.__rdSetScreenHeader==="function";
-  const editorTitle=()=>openId?"Карточка клиента":"Новый лид";
+  const editorTitle=()=>openId?"Карточка лида":"Новый лид";
   const notified=new Set();
   const context=()=>window.__rdLeadContext?.()||{};
   const canOpenOrders=()=>window.__rdCanShowModule?.("orders")!==false;
   function accountId(){
     const {role,userId}=context();
-    return ["owner","manager"].includes(role)?userId||null:null;
+    return ["owner","manager"].includes(role)&&window.__rdCanShowModule?.("leads")!==false?userId||null:null;
   }
   const ownsAccount=version=>version===accountVersion&&Boolean(cachedUserId)&&accountId()===cachedUserId;
   const storeKey=()=>{const id=context().userId;return id?"rabota-preview-leads-v1:"+id:null};
   const notificationKey=()=>{const id=context().userId;return id?"rabota-lead-notifications:"+id:null};
+  function remindersEnabled(){
+    try {const key=notificationKey();return Boolean(key&&localStorage.getItem(key)==="1");}
+    catch {return false;}
+  }
   function localPreviews(){
     const key=storeKey();if(!key)return [];
     try{const value=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(value)?value.filter(x=>x&&typeof x==="object"):[]}catch{return []}
@@ -96,19 +131,21 @@
     const id=force?null:accountId();
     if(!force&&id===cachedUserId)return;
     accountVersion++;cacheVersion++;cachedUserId=id;leadCache=[];cloudReady=false;read=null;write=null;loadError="";
-    lastFetch=0;searchTerm="";activeFilter="all";lastDueKey="";listScroll=0;
+    lastFetch=0;searchTerm="";activeFilter="all";activeView="leads";page=0;lastDueKey="";listScroll=0;
     editing=false;openId=null;notice="";draft=blank();notified.clear();
     $("rdLeadsMount")?.replaceChildren();
   }
   const load=()=>leadCache;
   function fromRow(row){
-    return {...blank(),id:row.id,name:row.name||"",phone:row.phone||"",address:row.address||"",
+    const lead={...blank(),id:row.id,name:row.name||"",phone:row.phone||"",address:row.address||"",
       radiators:row.radiators??"",material:row.material||"",loops:row.loops??"",notes:row.notes||"",
       status:row.status||"new",reason:row.reason||"none",followUpDate:row.follow_up_date||"",
       followUpTime:row.follow_up_time?String(row.follow_up_time).slice(0,5):"18:00",
       dateApprox:Boolean(row.date_approx),clientWillCall:Boolean(row.client_will_call),
       consent:Boolean(row.consent),priceAgreed:Boolean(row.price_agreed),updatedAt:row.updated_at||"",
       history:Array.isArray(row.history)?row.history:[]};
+    lead.pricingAgreement=readAgreement(lead);
+    return lead;
   }
   function toRow(lead){
     return {name:cap(lead.name,100),phone:cap(lead.phone,30),phone_normalized:phoneKey(lead.phone),
@@ -118,10 +155,11 @@
       follow_up_date:lead.followUpDate||null,follow_up_time:lead.followUpTime||"18:00",
       date_approx:Boolean(lead.dateApprox),client_will_call:Boolean(lead.clientWillCall),
       consent:Boolean(lead.consent),price_agreed:Boolean(lead.priceAgreed),
-      history:(lead.history||[]).slice(-30)};
+      history:lead.history||[]};
   }
   const isOpen=lead=>!["ready","booked","lost"].includes(lead.status);
-  const needsCall=(lead,day=today(),clock=nowClock())=>isOpen(lead)&&lead.consent===true&&!lead.clientWillCall&&!!lead.followUpDate&&
+  const hasReminder=lead=>isOpen(lead)&&lead.consent===true&&!lead.clientWillCall&&!!lead.followUpDate;
+  const needsCall=(lead,day=today(),clock=nowClock())=>hasReminder(lead)&&
     (lead.followUpDate<day||(lead.followUpDate===day&&clock>=(lead.followUpTime||"18:00")));
   window.__rdLeadLogic={today,shifted,nextMonth,weekday,dueFromText,parseNotes,calc,phoneKey,needsCall};
   function dueLeads(leads=load()){
@@ -135,9 +173,9 @@
     const count=countDue();
     document.querySelectorAll(".rd-nav-btn[data-page=leads]").forEach(b=>{
       const spans=b.querySelectorAll("span"),label=spans[spans.length-1];
-      const caption="Лиды"+(count?" · "+count:"");
+      const caption="Продажи"+(count?" · "+count:"");
       if(label&&label.textContent!==caption)label.textContent=caption;
-      const accessibleLabel=count?"Лиды, нужно связаться: "+count:"Лиды";
+      const accessibleLabel=count?"Продажи, нужно связаться: "+count:"Продажи";
       if(b.getAttribute("aria-label")!==accessibleLabel)b.setAttribute("aria-label",accessibleLabel);
     });
   }
@@ -149,14 +187,20 @@
     const account=accountVersion,version=cacheVersion;
     const request={version};
     request.promise=(async()=>{
-      const rows=[];
-      for(let offset=0;offset<100000;offset+=1000){
-        const page=await dbRequest("rabota_leads?select=*&order=updated_at.desc,id.asc&limit=1000&offset="+offset,"GET");
+      const rows=[],pageSize=1000;
+      let cursor="";
+      while(true){
+        const page=await dbRequest("rabota_leads?select=*&order=id.asc&limit="+pageSize+
+          (cursor?"&id=gt."+encodeURIComponent(cursor):""),"GET");
         if(!ownsAccount(account)||version!==cacheVersion)return;
         if(!Array.isArray(page))throw new Error("Не удалось получить список лидов.");
         rows.push(...page);
-        if(page.length<1000)break;
+        if(page.length<pageSize)break;
+        const last=page.at(-1)?.id;
+        if(!last||last===cursor)throw new Error("Не удалось подтвердить полный список лидов.");
+        cursor=last;
       }
+      rows.sort((a,b)=>String(b.updated_at||"").localeCompare(String(a.updated_at||""))||String(a.id).localeCompare(String(b.id)));
       const firstCloudLoad=!cloudReady;
       const changed=rows.length!==leadCache.length||rows.some((row,index)=>
         row.id!==leadCache[index].id||(row.updated_at||"")!==leadCache[index].updatedAt);
@@ -203,8 +247,9 @@
     }
   }
   function selectLead(id){
-    if(write)return;
+    if(write||!cachedUserId)return false;
     const match=load().find(l=>l.id===id);
+    if(id&&!match)return false;
     draft=match?{...blank(),...match}:blank();
     listScroll=window.__rdViewportScroll?.position()??0;
     openId=match?.id||null;editing=true;notice="";render();
@@ -212,13 +257,14 @@
       window.__rdViewportScroll?.restore(0);
       $("rdScreenBack")?.focus({preventScroll:true});
     }
+    return true;
   }
   function listView(){
     if(write)return;
     editing=false;openId=null;draft=blank();render();
     if(usesScreenHeader()){
       window.__rdViewportScroll?.restore(listScroll);
-      $("rdLeadsMount")?.querySelector(".la-compact-heading button")?.focus({preventScroll:true});
+      ($("rdLeadsMount")?.querySelector(".la-compact-heading button")||$("rdLeadsMount")?.querySelector(".la-views .is-active"))?.focus({preventScroll:true});
     }
     refresh();
   }
@@ -226,6 +272,12 @@
     if(write)return;
     const clean={...blank(),...draft};
     if(!text(clean.name)||!phoneKey(clean.phone)){notice="Укажите имя и правильный телефон (10–11 цифр).";render();return}
+    if([clean.radiators,clean.loops].some(value=>{
+      const count=number(value);
+      return count!==null&&(!Number.isInteger(count)||count<0||count>999);
+    })){
+      notice="Введите целое количество радиаторов и контуров от 0 до 999.";render();return;
+    }
     if(["callback","waiting"].includes(clean.status)&&!clean.followUpDate){
       notice="Укажите дату повторного контакта, чтобы не потерять клиента.";render();return
     }
@@ -237,8 +289,12 @@
     }
     const dupe=load().find(l=>l.id!==clean.id&&phoneKey(l.phone)===phoneKey(clean.phone));
     if(dupe){notice="Телефон уже принадлежит лиду «"+dupe.name+"». Откройте его карточку.";render();return}
-    clean.history=[...(draft.history||[]),{at:new Date().toISOString(),
-      event:clean.id?"Карточка обновлена":"Лид создан",status:clean.status}].slice(-30);
+    const previous=load().find(lead=>lead.id===clean.id&&lead.updatedAt===clean.updatedAt);
+    const note=cap(clean.notes,4000);
+    clean.history=[...draft.history,{at:new Date().toISOString(),
+      event:clean.id?"Карточка обновлена":"Лид создан",status:clean.status,
+      pricingAgreement:clean.pricingAgreement,
+      ...(note&&note!==previous?.notes?{note}:{})}];
     if(clean.id&&!clean.updatedAt){notice="Этот лид не найден в общей базе. Обновите список.";render();return}
     if(!cloudReady){notice="Нет соединения с общей базой. Обновите список лидов.";render();return}
     return mutate(async isCurrent=>{
@@ -249,6 +305,7 @@
       if(!Array.isArray(rows)||rows.length!==1)throw new Error("Карточка изменилась на другом устройстве. Вернитесь к списку и обновите данные.");
       cacheChanged();
       const record=fromRow(rows[0]);leadCache=[record,...leadCache.filter(l=>l.id!==record.id)];
+      if(!clean.id){activeView="leads";activeFilter="all";page=0;}
       notice="Лид сохранён в общей базе.";editing=false;openId=null;draft=blank();
     });
   }
@@ -270,7 +327,8 @@
     if(write||!window.confirm("Отметить повторный контакт? Напоминание будет снято."))return;
     return mutate(async isCurrent=>{
       const updated={...lead,followUpDate:"",dateApprox:false,status:"hot"};
-      updated.history=[...(lead.history||[]),{at:new Date().toISOString(),event:"Связались повторно",status:"hot"}].slice(-30);
+      updated.history=[...lead.history,{at:new Date().toISOString(),event:"Связались повторно",status:"hot",
+        pricingAgreement:lead.pricingAgreement}];
       const rows=await dbRequest(versionedLeadPath(lead),"PATCH",toRow(updated));
       if(!isCurrent())return;
       if(!Array.isArray(rows)||rows.length!==1)throw new Error("Карточка изменилась. Обновите данные.");
@@ -308,6 +366,11 @@
   // Conversion is atomic in the database trigger on rabota_orders.
   // No separate client write to change the lead status.
   async function enableReminders(){
+    if(remindersEnabled()){
+      try {localStorage.removeItem(notificationKey());notice="Уведомления отключены в этом браузере.";}
+      catch {notice="Не удалось изменить настройку уведомлений.";}
+      render();return;
+    }
     if(!("Notification" in window)){notice="Системные уведомления недоступны в этом браузере. Внутренние напоминания работают.";render();return}
     const account=accountVersion;
     try{
@@ -321,26 +384,27 @@
   async function maybeNotify(){
     if(!cloudReady||!("Notification" in window)||Notification.permission!=="granted")return;
     const account=accountVersion;
-    const key=notificationKey();if(!key||localStorage.getItem(key)!=="1")return;
+    if(!remindersEnabled())return;
     for(const lead of dueLeads()){
-      if(!ownsAccount(account))return;
+      if(!ownsAccount(account)||!remindersEnabled())return;
       const marker=lead.id+":"+(lead.followUpDate||"")+":"+(lead.followUpTime||"");
       if(notified.has(marker))continue;
       notified.add(marker);
       try{
         const title="Пора связаться с клиентом";
-        const options={body:lead.name+" · "+humanDate(lead.followUpDate)+" "+lead.followUpTime,tag:"lead-"+lead.id};
+        const options={body:humanDate(lead.followUpDate)+" · "+lead.followUpTime+" МСК",tag:"lead-"+lead.id,
+          data:{url:"/?view=leads"}};
         const registration=await navigator.serviceWorker?.getRegistration?.();
-        if(!ownsAccount(account))return;
+        if(!ownsAccount(account)||!remindersEnabled())return;
         if(registration&&registration.showNotification)await registration.showNotification(title,options);
         else new Notification(title,options);
-      }catch(error){console.warn("Lead notification",error)}
+      }catch(error){if(ownsAccount(account))notified.delete(marker);}
     }
   }
   function setField(key,value){
     const priceInputsChanged=key==="material"?text(draft[key])!==text(value):
       (key==="radiators"||key==="loops")&&number(draft[key])!==number(value);
-    if(priceInputsChanged)draft.priceAgreed=false;
+    if(priceInputsChanged){draft.priceAgreed=false;draft.pricingAgreement=null;}
     draft[key]=value;
   }
   function field(label,key,type="text",placeholder="",opts={}){
@@ -350,7 +414,7 @@
     if(type==="select"){
       for(const [value,title] of Object.entries(opts)){const option=node("option","",title);option.value=value;input.append(option)}
     }else if(type==="textarea"){input.rows=4;input.maxLength=4000;input.placeholder=placeholder}
-    else{input.type=type;input.placeholder=placeholder;input.maxLength=type==="number"?undefined:240;if(type==="number"){input.min="0";input.step="1"}}
+    else{input.type=type;input.placeholder=placeholder;input.maxLength=type==="number"?undefined:240;if(type==="number"){input.min="0";input.max="999";input.step="1"}}
     input.value=draft[key]??"";
     input.addEventListener("input",()=>{setField(key,input.value);if(key==="followUpDate")draft.dateApprox=false;updatePreview()});
     input.addEventListener("change",()=>{setField(key,input.value);if(key==="followUpDate")draft.dateApprox=false;if(key==="status"){render();return}updatePreview()});
@@ -359,19 +423,29 @@
   function tick(label,key){
     const wrap=node("label","la-check"),input=node("input");input.type="checkbox";input.checked=!!draft[key];
     if(key==="priceAgreed")input.id="laPriceAgreed";
-    input.addEventListener("change",()=>{draft[key]=input.checked;updatePreview()});
+    input.addEventListener("change",()=>{
+      if(key==="priceAgreed"){
+        draft.pricingAgreement=input.checked?quote(draft):null;
+        draft.priceAgreed=Boolean(draft.pricingAgreement);
+      }else draft[key]=input.checked;
+      updatePreview();
+    });
     wrap.append(input,node("span","",label));return wrap;
   }
   function quickDay(n,label){
     return btn(label,"la-chip",()=>{draft.followUpDate=shifted(today(),n);draft.dateApprox=false;draft.status="callback";render()})
   }
   function updatePreview(){
-    const agreement=$("laPriceAgreed");if(agreement)agreement.checked=draft.priceAgreed;
+    const agreement=$("laPriceAgreed");if(agreement){
+      agreement.checked=draft.priceAgreed;
+      agreement.disabled=!draft.priceAgreed&&!quote(draft);
+    }
     const container=$("laAdvisor");if(container)fillAdvisor(container);
     const preview=$("laPrice");if(preview){
-      const amount=calc(draft.radiators,draft.loops);
-      preview.textContent=draft.material==="Чугунные"?"Нужна консультация мастера":amount===null?"Укажите радиаторы или контуры":priceLabel(draft.radiators,draft.loops);
+      preview.textContent=draft.material==="Чугунные"?"Нужна консультация мастера":priceLabel(draft)||"Укажите радиаторы или контуры";
     }
+    const rate=$("laPriceCaption");if(rate)rate.textContent=draft.pricingAgreement?"Согласованная стоимость":"Предварительная стоимость";
+    const details=$("laPriceDetails");if(details)details.textContent=pricingDescription();
   }
   function missing(){
     return [{key:"radiators",label:"число радиаторов"},{key:"material",label:"тип радиаторов"},{key:"loops",label:"контуры тёплого пола"},
@@ -381,7 +455,7 @@
   function fillAdvisor(root){
     root.replaceChildren();
     root.append(node("strong","la-advisor-title","Что сказать клиенту"));
-    const m=missing(),cost=calc(draft.radiators,draft.loops),chugun=draft.material==="Чугунные";
+    const m=missing(),cost=priceLabel(draft),chugun=draft.material==="Чугунные";
     let script="";
     if(chugun)script="У вас чугунные радиаторы. Для такой системы сначала нужно уточнить возможность подключения оборудования. Стоимость и результат пока не обещайте.";
     else if(draft.status==="waiting"||draft.status==="callback")
@@ -398,7 +472,7 @@
     else if(text(draft.loops)==="")
       script="Есть ли тёплый пол? Если да, сколько контуров?";
     else if(cost!==null)
-      script="Стоимость промывки вашей системы — "+money(cost)+". Мы промываем каждый радиатор отдельно, а котёл и трубы входят в эту сумму. Подскажите, когда вам удобно принять мастера?";
+      script="Стоимость промывки вашей системы — "+cost+". Мы промываем каждый радиатор отдельно, а котёл и трубы входят в эту сумму. Подскажите, когда вам удобно принять мастера?";
     else script="Давайте уточним состав системы, чтобы правильно рассчитать стоимость.";
     root.append(node("p","",script));
     if(m.length)root.append(node("small","la-muted","Уточнить: "+m.slice(0,4).join(" · ")));
@@ -421,28 +495,37 @@
   }
   function previewSlots(){
     const wrap=node("section","la-box la-slots"),head=node("strong","","Возможные окна мастера");
-    wrap.append(head,node("p","la-muted","Число заказов в день не ограничено. Совпадение времени у мастера запрещено. Близкие записи требуют проверки длительности работы и дороги."));
-    const orders=context().orders||[];
-    const master="Рауль",out=node("div","la-slot-list"),instant=new Date(),base=today(instant),clock=nowClock(instant);
-    const booked=new Set(orders.filter(order=>order.status!=="Отменён"&&
-      text(order.master).toLocaleLowerCase("ru")==="рауль").map(order=>order.date+" "+String(order.time||"").slice(0,5)));
-    for(let day=0;day<3;day++){
-      const date=shifted(base,day);
-      for(const time of ["10:00","15:00","18:00"]){
-        if(day===0&&time<=clock)continue;
-        if(!booked.has(date+" "+time))out.append(btn((day===0?"Сегодня":day===1?"Завтра":"Послезавтра")+" · "+time,"la-slot",()=>{
-          notice="Возможный вариант: "+humanDate(date)+" в "+time+". Спросите согласие клиента. Окончательная проверка — в форме заказа.";
-          draft.notes=cap(draft.notes+"\nЖелаемый визит: "+date+" "+time+"; мастер: "+master,4000);render();
-        }));
-      }
-    }
-    if(!out.children.length)out.append(node("small","la-muted","В ближайшие три дня подходящих вариантов не найдено. Откройте календарь."));
+    const out=node("div","la-slot-list");
+    const masters=window.__rdQuickSlotsSnapshot?.()?.masters??[];
+    const slots=window.__rdQuickSlots?.core.candidateSlots({masters,horizon:3,limit:9,
+      checkTime:(time,date,master)=>window.__rdOrderAvailability?.checkTime(time,date,master)})??[];
+    wrap.append(head,node("p","la-muted","Уточните вариант с клиентом. Доступность проверяется повторно при записи заказа."));
+    for(const {date,time,master,tight} of slots)out.append(btn(humanDate(date)+" · "+time+" · "+master+(tight?" · Плотная запись":""),"la-slot",()=>{
+      notice="Вариант визита добавлен в заметку.";
+      draft.notes=cap(draft.notes+"\nЖелаемый визит: "+date+" "+time+"; мастер: "+master,4000);render();
+    }));
+    if(!slots.length)out.append(node("small","la-muted","Нет подтверждённых вариантов на ближайшие три дня. Проверьте расписание в разделе «Заказы»."));
     wrap.append(out);return wrap;
   }
   function convertToOrder(lead){
-    const agreed=lead.priceAgreed===true&&lead.material!=="Чугунные"&&
-      text(lead.radiators)!==""&&text(lead.loops)!=="";
-    window.__rdLeadOpenOrder?.({...lead,price:agreed?calc(lead.radiators,lead.loops):null});
+    window.__rdLeadOpenOrder?.({...lead,price:lead.pricingAgreement?.amount??null});
+  }
+  function communicationHistory(lead){
+    const history=node("details","la-extra");
+    history.append(node("summary","","История общения"));
+    const list=node("ol","la-history");
+    const records=lead.history.filter(item=>item&&typeof item.event==="string").slice().reverse();
+    for(const item of records){
+      const when=new Date(item.at);
+      const row=node("li","la-history-entry");
+      row.append(node("strong","",item.event));
+      const details=[statuses[item.status],Number.isFinite(when.getTime())?humanDate(today(when))+" · "+nowClock(when)+" МСК":""].filter(Boolean);
+      if(details.length)row.append(node("small","",details.join(" · ")));
+      if(typeof item.note==="string"&&item.note)row.append(node("p","",item.note));
+      list.append(row);
+    }
+    history.append(records.length?list:node("p","la-extra-body la-muted","Событий пока нет."));
+    return history;
   }
   function editor(){
     const wrap=node("section","la-box la-editor");
@@ -487,14 +570,16 @@
       field("Контуров тёплого пола","loops","number","1"),
       field("Причина переноса","reason","select","",reasons));
     extraBody.append(grid);
-    const amount=group("la-price",
-      node("span","","Предварительная стоимость · минимум 10 000 ₽"),
-      node("strong","",draft.material==="Чугунные"?"Нужна консультация мастера":
-        calc(draft.radiators,draft.loops)===null?"Укажите радиаторы или контуры":priceLabel(draft.radiators,draft.loops)),
-      node("small","","Предварительный расчёт: минимум 10 000 ₽, радиатор — 2 000 ₽, контур — 1 000 ₽. При неизвестном количестве показана нижняя оценка. Окончательную цену согласуйте с клиентом."));
+    const priceCaption=node("span","",draft.pricingAgreement?"Согласованная стоимость":"Предварительная стоимость");
+    priceCaption.id="laPriceCaption";
+    const priceDetails=node("small","",pricingDescription());priceDetails.id="laPriceDetails";
+    const amount=group("la-price",priceCaption,
+      node("strong","",draft.material==="Чугунные"?"Нужна консультация мастера":priceLabel(draft)||"Укажите радиаторы или контуры"),
+      priceDetails);
     amount.querySelector("strong").id="laPrice";
-    extraBody.append(amount,tick("Клиент сам обещал позвонить","clientWillCall"),
-      tick("Стоимость согласована","priceAgreed"));
+    const agreement=tick("Стоимость согласована","priceAgreed");
+    agreement.querySelector("input").disabled=!draft.priceAgreed&&!quote(draft);
+    extraBody.append(amount,tick("Клиент сам обещал позвонить","clientWillCall"),agreement);
     const adviser=node("details","la-extra");
     adviser.append(node("summary","","Подсказка для разговора"));
     const advice=node("div","la-advisor");advice.id="laAdvisor";fillAdvisor(advice);adviser.append(advice);
@@ -503,6 +588,7 @@
       extraBody.append(previewSlots());
     }
     extras.append(extraBody);wrap.append(extras);
+    if(openId)wrap.append(communicationHistory(draft));
     const action=btn(write?"Сохраняем…":openId?"Сохранить изменения":"Сохранить лид",
       "la-primary la-wide",save);action.disabled=Boolean(write)||!cloudReady;wrap.append(action);
     if(!cloudReady)appendLoadStatus(wrap);
@@ -526,8 +612,8 @@
     const brief=[];
     if(lead.radiators!==""&&lead.radiators!=null)brief.push(lead.radiators+" радиаторов");
     if(lead.loops!==""&&lead.loops!=null&&Number(lead.loops)>0)brief.push(lead.loops+" контур(ов)");
-    const price=calc(lead.radiators,lead.loops);
-    if(price!==null&&lead.material!=="Чугунные")brief.push(priceLabel(lead.radiators,lead.loops));
+    const price=priceLabel(lead);
+    if(price&&lead.material!=="Чугунные")brief.push(price);
     if(brief.length)card.append(node("p","la-lead-meta",brief.join(" · ")));
     if(lead.followUpDate)card.append(node("p","la-follow"+(overdue?" la-alert":""),
       (overdue?"Связаться: ":"Контроль: ")+humanDate(lead.followUpDate)+", "+(lead.followUpTime||"18:00")));
@@ -549,19 +635,35 @@
     const digits=/^[\d+()\s-]+$/.test(query)?phoneKey(query)||query.replace(/\D/g,""):"";
     const due=new Set(dueLeads().map(lead=>lead.id));
     const items=load().filter(lead=>{
-      const matchesFilter=activeFilter==="due"?due.has(lead.id):
-        activeFilter==="waiting"?["waiting","callback"].includes(lead.status):
-        activeFilter==="ready"?lead.status==="ready":true;
+      const matchesFilter=activeView==="leads"?activeFilter==="all"||lead.status===activeFilter:
+        hasReminder(lead)&&(activeFilter==="all"||due.has(lead.id)===(activeFilter==="due"));
       const searchText=(lead.name+" "+lead.phone+" "+lead.address).toLocaleLowerCase("ru");
       return matchesFilter&&(searchText.includes(query)||digits&&phoneKey(lead.phone).includes(digits));
     }).sort((a,b)=>Number(due.has(b.id))-Number(due.has(a.id))||
       (a.followUpDate||"9999").localeCompare(b.followUpDate||"9999")||
+      (a.followUpTime||"18:00").localeCompare(b.followUpTime||"18:00")||
       String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
-    container.replaceChildren(...items.slice(0,100).map(lead=>leadCard(lead,due.has(lead.id))));
+    const pages=Math.max(1,Math.ceil(items.length/PAGE_SIZE));
+    page=Math.min(page,pages-1);
+    const offset=page*PAGE_SIZE;
+    container.replaceChildren(...items.slice(offset,offset+PAGE_SIZE).map(lead=>leadCard(lead,due.has(lead.id))));
     if(!items.length&&cloudReady)container.append(node("div","la-empty",query?"По этому запросу лиды не найдены.":activeFilter==="all"?
-      "Пока нет лидов. Нажмите «+ Новый лид», чтобы сохранить клиента, который ещё не записался.":"В этой категории пока нет клиентов."));
+      activeView==="leads"?"Пока нет лидов. Нажмите «+ Новый лид», чтобы сохранить обращение.":"Нет согласованных напоминаний.":"В этой категории пока нет записей."));
+    if(pages>1){
+      const changePage=step=>{
+        page+=step;filterVisible();
+        window.__rdViewportScroll?.restore(0);
+        $("laLeadList")?.focus?.({preventScroll:true});
+      };
+      const previous=btn("Предыдущая","la-neutral",()=>changePage(-1));previous.disabled=page===0;
+      const next=btn("Следующая","la-neutral",()=>changePage(1));next.disabled=page===pages-1;
+      const pager=group("la-pager",previous,node("span","la-muted","Страница "+(page+1)+" из "+pages),next);
+      pager.setAttribute("role","group");pager.setAttribute("aria-label","Страницы списка");
+      container.append(pager);
+    }
     const count=$("laListCount");
-    if(count)count.textContent=items.length>100?"Показаны первые 100 из "+items.length+" лидов.":
+    if(count)count.textContent=pages>1?(page===0?"Показаны первые "+PAGE_SIZE:
+      "Показаны "+(offset+1)+"–"+Math.min(offset+PAGE_SIZE,items.length))+" из "+items.length+" лидов.":
       query?"Найдено: "+items.length:"";
   }
   function appendLoadStatus(wrap){
@@ -576,33 +678,45 @@
   }
   function leadsList(){
     const wrap=node("section","la-box la-list");
-    const heading=group("la-title la-compact-heading",
-      btn("+ Новый лид","la-primary",()=>selectLead(null)));
-    wrap.append(heading);
+    if(activeView==="leads")wrap.append(group("la-title la-compact-heading",btn("+ Новый лид","la-primary",()=>selectLead(null))));
     if(notice){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message)}
     appendLoadStatus(wrap);
     const all=load(),due=dueLeads(all);
     lastDueKey=due.map(lead=>lead.id).join("|");
-    const summary=node("div","la-summary");
-    for(const [num,label] of [[due.length,"Перезвонить"],
-      [all.filter(l=>["waiting","callback"].includes(l.status)).length,"Ожидают"],
-      [all.filter(l=>l.status==="ready").length,"Согласились"]])
-      summary.append(group("la-summary-item",node("strong","",num),node("span","",label)));
-    wrap.append(summary);
+    const views=node("div","la-views");views.setAttribute("role","group");views.setAttribute("aria-label","Разделы продаж");
+    for(const [key,label] of [["leads","Лиды"],["reminders","Напоминания"+(due.length?" · "+due.length:"")]]){
+      const b=btn(label,"la-chip"+(activeView===key?" is-active":""),()=>{
+        activeView=key;activeFilter="all";page=0;render();
+        $("rdLeadsMount")?.querySelector(".la-views .is-active")?.focus?.({preventScroll:true});
+      });
+      b.setAttribute("aria-pressed",String(activeView===key));
+      views.append(b);
+    }
+    wrap.append(views);
     // Global search above filters is the only lead search.
     const tabs=node("div","la-filters");
-    for(const [key,label] of [["all","Все"],["due","Перезвонить"],["waiting","Ожидают"],["ready","Согласились"]]){
-      const b=btn(label,"la-chip"+(activeFilter===key?" is-active":""),()=>{activeFilter=key;render()});
+    tabs.setAttribute("role","group");tabs.setAttribute("aria-label",activeView==="leads"?"Статус лида":"Срок напоминания");
+    for(const [key,label] of Object.entries(activeView==="leads"?leadFilters:reminderFilters)){
+      const b=btn(label,"la-chip"+(activeFilter===key?" is-active":""),()=>{
+        activeFilter=key;page=0;
+        for(const control of tabs.children){
+          const active=control===b;control.setAttribute("aria-pressed",String(active));
+          control.classList?.toggle("is-active",active);
+        }
+        filterVisible();
+      });
       b.setAttribute("aria-pressed",String(activeFilter===key));tabs.append(b);
     }
     wrap.append(tabs);
     const list=node("div","la-lead-list");list.id="laLeadList";
+    list.tabIndex=-1;
     wrap.append(list);
     const count=node("small","la-muted");count.id="laListCount";wrap.append(count);
     const phones=new Set(all.map(lead=>phoneKey(lead.phone)));
     const old=localPreviews().filter(x=>phoneKey(x.phone)&&!phones.has(phoneKey(x.phone)));
-    if(old.length)wrap.append(btn("Перенести старые лиды с этого устройства ("+old.length+")","la-neutral la-import",importLocal));
-    wrap.append(btn("Напоминания при открытой CRM","la-notify",enableReminders));
+    if(activeView==="leads"&&old.length)wrap.append(btn("Перенести старые лиды с этого устройства ("+old.length+")","la-neutral la-import",importLocal));
+    if(activeView==="reminders")wrap.append(btn(remindersEnabled()?"Выключить уведомления CRM":"Включить уведомления при открытой CRM",
+      "la-notify",enableReminders));
     return wrap;
   }
   function render(){
@@ -612,7 +726,7 @@
       const search=$("rdLeadSearch");
       if(search)search.hidden=editing;
       if(editing)window.__rdSetScreenHeader(editorTitle(),listView,"Назад к списку лидов");
-      else window.__rdSetScreenHeader("Лиды");
+      else window.__rdSetScreenHeader("Продажи");
     }
     root.replaceChildren();
     root.append(editing?editor():leadsList());
@@ -628,7 +742,29 @@
     if(!$("rdLeads")?.hidden)render();
     return refresh(true);
   };
-  window.__rdLeadsSearch=value=>{searchTerm=String(value||"");filterVisible()};
+  window.__rdLeadsSearch=value=>{
+    const next=String(value||"");if(searchTerm!==next)page=0;
+    searchTerm=next;filterVisible();
+  };
+  window.__rdLeadsRefreshPricing=()=>{
+    resetForAccount();
+    if(!cachedUserId||$("rdLeads")?.hidden||$("appScreen")?.hidden)return;
+    if(editing&&!write)updatePreview();
+    else if(!editing)filterVisible();
+  };
+  window.__rdOpenNewLead=()=>{
+    resetForAccount();
+    if(!cachedUserId||write||!window.__rdGoToLeads?.())return false;
+    activeView="leads";activeFilter="all";page=0;return selectLead(null);
+  };
+  window.__rdOpenLinkedLead=async id=>{
+    resetForAccount();
+    if(!id||!cachedUserId||write)return false;
+    const account=accountVersion,from=window.__rdCurrentPage;
+    if(!load().some(lead=>lead.id===id))await refresh(true);
+    if(!ownsAccount(account)||write||window.__rdCurrentPage!==from||!load().some(lead=>lead.id===id))return false;
+    return window.__rdGoToLeads?.()===true&&selectLead(id);
+  };
   window.__rdLeadsSyncNav=syncNav;
   window.__rdLeadDueCount=()=>{resetForAccount();return countDue()};
   window.__rdResetLeads=()=>resetForAccount(true);

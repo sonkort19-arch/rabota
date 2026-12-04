@@ -30,7 +30,8 @@ class Node {
 }
 const traverse=node=>[node,...node.children.flatMap(traverse)];
 const hasClass=(node,cls)=>node.className.split(" ").includes(cls);
-function renderDashboard({masters=[],checkTime=()=>"available",orders=[],role="owner",openAssignOrder=()=>false}={}){
+function renderDashboard({masters=[],checkTime=()=>"available",orders=[],role="owner",openAssignOrder=()=>false,
+ isOrdersLoaded=()=>true,canOpenOrders=()=>true,canOpenLeads=()=>true,overdueOrders=()=>[]}={}){
  const calls=[];
  const stats=[];
  const home=new Node("section");
@@ -43,7 +44,8 @@ function renderDashboard({masters=[],checkTime=()=>"available",orders=[],role="o
   getSlotSnapshot:()=>({masters}),findSlots:params=>candidateSlots({...params,checkTime}),
   openSlots:()=>calls.push({type:"all"}),async bookSlot(slot){calls.push({type:"book",slot});return true},
   openDashboardOrders:filter=>calls.push({type:"orders",filter}),openAssignOrder,
-  createOrder(){},openOrders(){},openCalendar(){},openAiChat(){}
+  isOrdersLoaded,canOpenOrders,canOpenLeads,overdueOrders,
+  createOrder:()=>calls.push({type:"create-order"}),createLead:()=>calls.push({type:"create-lead"})
  });
  view.draw();
  return {picker:home.querySelector(".rd-home-slot-picker"),calls,home,view,stats};
@@ -77,20 +79,22 @@ test("no fictitious availability when no master exists",()=>{
  assert.ok(traverse(picker).some(n=>n.className==="rd-home-slots-empty"));
 });
 
-test("action hierarchy puts paid-order summary below booking and action blocks",()=>{
+test("owner dashboard shows operations and provides working shortcuts without duplicating reports",()=>{
  const assigned=[];
  const {home,calls}=renderDashboard({orders:[{id:"needs-master",name:"Синтетический заказ",date:"2026-11-25",status:"Записан"}],
   openAssignOrder:id=>{assigned.push(id);return false;}});
- const childIndex=cls=>home.children.findIndex(child=>hasClass(child,cls));
- assert.equal(childIndex("rd-home-slot-picker"),0);
- assert.ok(childIndex("rd-home-metrics")>0);
- assert.ok(childIndex("rd-home-upcoming")<childIndex("rd-home-paid-summary"));
- assert.ok(childIndex("rd-home-actions")<childIndex("rd-home-paid-summary"));
+ assert.ok(home.children[0].querySelector(".rd-home-metrics"));
+ assert.ok(home.children[0].querySelector(".rd-home-upcoming"));
+ assert.equal(home.querySelector(".rd-home-paid-summary"),undefined);
+ assert.equal(home.querySelector(".rd-home-analytics"),undefined);
  const attention=home.querySelector(".rd-home-attention");
  assert.ok(traverse(attention).some(node=>node.textContent.startsWith("2026-11-25")));
  attention.querySelector(".rd-row").handlers.click();
  assert.deepEqual(assigned,["needs-master"]);
  assert.deepEqual(calls,[{type:"orders",filter:{filter:"unassigned"}}]);
+ for(const button of home.querySelector(".rd-home-actions").children)button.handlers.click();
+ home.querySelector(".rd-home-slots-all").handlers.click();
+ assert.deepEqual(calls.slice(1).map(call=>call.type),["create-order","create-lead","all"]);
  assert.ok(index.includes("window.__rdQuickSlotsSnapshot="));
  assert.ok(index.includes("window.__rdQuickSlotFill="));
  assert.ok(styles.includes("rd-home-slot-picker"));
@@ -100,14 +104,14 @@ test("action hierarchy puts paid-order summary below booking and action blocks",
 test("background recalculation leaves the homepage mounted and changes only affected slots",()=>{
  let state="available";
  const {home,picker,view}=renderDashboard({masters:["Рауль"],checkTime:()=>state});
- const metrics=home.children[1];
+ const metrics=home.querySelector(".rd-home-metrics");
  view.refreshSlots();
- assert.equal(home.children[0],picker);
+ assert.equal(home.querySelector(".rd-home-slot-picker"),picker);
  state="busy";
  view.refreshSlots();
- assert.equal(home.children[1],metrics);
- assert.notEqual(home.children[0],picker);
- assert.ok(home.children[0].querySelector(".rd-home-slots-empty"));
+ assert.equal(home.querySelector(".rd-home-metrics"),metrics);
+ assert.notEqual(home.querySelector(".rd-home-slot-picker"),picker);
+ assert.ok(home.querySelector(".rd-home-slots-empty"));
 });
 
 test("closed analytics reads no history; opening renders the chart once for the current snapshot",()=>{
@@ -116,7 +120,7 @@ test("closed analytics reads no history; opening renders the chart once for the 
   {id:"first",date:"2026-11-24",status:"Выполнен",paid:true,price:1234.56,phone:"123",get createdAt(){historyReads++;return "2026-11-24";}},
   {id:"next",date:"2026-11-25",status:"Записан",master:"Рауль",phone:"123",createdAt:"2026-11-25"}
  ];
- const {home,view,stats}=renderDashboard({orders});
+ const {home,view,stats}=renderDashboard({orders,role:"manager"});
  const first=home.querySelector(".rd-home-analytics");
  assert.equal(first.open,false);
  assert.equal(first.children.length,1);
@@ -148,7 +152,7 @@ test("history keeps only the five latest orders and preserves the input order of
  let historyReads=0;
  const orders=dates.map((date,index)=>({id:String(index),name:"Заказ "+index,status:"Выполнен",
   get createdAt(){historyReads++;return date;}}));
- const {home}=renderDashboard({orders});
+ const {home}=renderDashboard({orders,role:"manager"});
  const details=home.querySelector(".rd-home-analytics");
  details.open=true;
  details.handlers.toggle();
@@ -157,6 +161,22 @@ test("history keeps only the five latest orders and preserves the input order of
  assert.deepEqual(history.children.filter(child=>hasClass(child,"rd-row")).map(row=>row.children[0].children[0].textContent),
   ["Заказ 2","Заказ 4","Заказ 6","Заказ 5","Заказ 1"]);
  assert.equal(historyReads,dates.length);
+});
+
+test("dashboard links overdue work to the matching order view and respects hidden modules",()=>{
+ const order={id:"overdue",date:"2026-11-23",status:"Записан",master:"Рауль"};
+ const {home,calls}=renderDashboard({orders:[order],overdueOrders:rows=>rows});
+ const attention=home.querySelector(".rd-home-attention");
+ attention.querySelector(".rd-row").handlers.click();
+ assert.deepEqual(calls,[{type:"orders",filter:{filter:"overdue"}}]);
+
+ const restricted=renderDashboard({role:"manager",canOpenOrders:()=>false,canOpenLeads:()=>false});
+ assert.equal(restricted.home.querySelector(".rd-home-actions"),undefined);
+ assert.ok(restricted.home.querySelector(".rd-home-metrics").children.every(metric=>metric.tag==="div"));
+
+ const loading=renderDashboard({isOrdersLoaded:()=>false});
+ assert.ok(loading.home.querySelector(".rd-home-metrics").children.every(metric=>metric.children[0].textContent==="—"));
+ assert.equal(loading.home.querySelector(".rd-home-all-clear"),undefined);
 });
 
 test("fixed mobile navigation exposes additional sections through the More menu",()=>{

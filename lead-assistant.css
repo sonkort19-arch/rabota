@@ -206,3 +206,15 @@ body.rd #rdLeadsMount .la-empty {
   body.rd #rdLeadsMount .la-filters .la-chip{min-height:35px}
   body.rd #rdLeadsMount .la-empty{padding:18px 10px}
 }
+
+body.rd #rdLeadsMount .la-views{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 16px}
+body.rd #rdLeadsMount .la-views .la-chip{font-size:14px;border-radius:10px;padding-inline:14px}
+body.rd #rdLeadsMount .la-views .la-chip,
+body.rd #rdLeadsMount .la-filters .la-chip,
+body.rd #rdLeadsMount .la-pager button,
+body.rd #rdLeadsMount .la-notify{min-height:44px}
+body.rd #rdLeadsMount .la-history{list-style:none;padding:0 14px;margin:0}
+body.rd #rdLeadsMount .la-history-entry{padding:10px 0;border-top:1px solid var(--ui-border);overflow-wrap:anywhere}
+body.rd #rdLeadsMount .la-history-entry small{display:block;color:var(--ui-muted);margin-top:4px}
+body.rd #rdLeadsMount .la-history-entry p{white-space:pre-wrap;margin:8px 0 0}
+body.rd #rdLeadsMount .la-pager{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin:16px 0 8px}

@@ -381,12 +381,13 @@ async function checkHostReportRecovery(browserType){
         "Report retry refreshes the profit snapshot once");
 
       await headerBack(page).click();
-      await page.locator("#rdReports .rd-salary-entry").click();
+      await page.evaluate(()=>window.__rdNavigate("payroll"));
       const salary=page.locator("#rdSalaryReport");
       await salary.locator(".fp-balance-hero").waitFor();
       await page.evaluate(()=>window.__rdResetOwnerModules());
       assert.equal(await salary.isVisible(),false,"Account reset closes the neighboring salary report");
       assert.equal(await salary.locator(":scope > *").count(),0,"Account reset removes old salary DOM");
+      await page.evaluate(()=>window.__rdNavigate("reports"));
       assert.equal(await page.locator("#rdReports .pr-menu").isVisible(),true);
       assert.deepEqual(f.writes,[]);
     }finally{await f.close();}

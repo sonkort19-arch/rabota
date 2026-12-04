@@ -42,7 +42,8 @@ const payrollWithAccounting={
  ]
 };
 
-function fixture(t,{authorized=true,payroll=payrollWithAccounting,payrollError=null,orderData=orders,proposal,override}={}){
+function fixture(t,{authorized=true,payroll=payrollWithAccounting,payrollError=null,orderData=orders,proposal,override,
+ settings={revision:0,instructions:"",allow_create:true,allow_move:true}}={}){
  const oldKey=process.env.OPENAI_API_KEY;
  process.env.OPENAI_API_KEY="isolated-fixture";
  t.after(()=>{
@@ -64,6 +65,7 @@ function fixture(t,{authorized=true,payroll=payrollWithAccounting,payrollError=n
   const authMembership=table==="rabota_members"&&url.searchParams.has("role");
   if(table==="user")return Response.json({id:"fixture-owner"});
   if(authMembership)return Response.json(authorized?[{user_id:"fixture-owner"}]:[]);
+  if(table==="rabota_ai_settings_snapshot")return Response.json(settings);
   if(table==="rabota_orders")return Response.json(orderData);
   if(table==="rabota_finance_operations")return Response.json([...operations,operations[0]]);
   if(table==="rabota_cashbook_entries")return Response.json(manualEntries);
@@ -202,6 +204,41 @@ test("AI order proposals keep explicit travel separate and reject invalid or mov
    assert.match(f.response.payload.error,/дорогу/);
   });
  }
+ for(const price of [-1,1000.001,"1000"])await t.test("invalid service price "+typeof price+" "+price,async subtest=>{
+  const f=fixture(subtest,{proposal:{...proposal,price,travel_amount:null}});
+  await f.run();
+  assert.equal(f.response.code,502);
+  assert.match(f.response.payload.error,/стоимость услуги/);
+ });
+});
+
+test("AI uses owner instructions and accepts only proposals for configured actions",async t=>{
+ const settings={revision:2,instructions:"Пиши короткими абзацами.",allow_create:false,allow_move:true};
+ const proposal={action:"create",client_name:"Тест",date:"2026-12-18",time:"17:30",master:"Рауль",
+  phone:"79000000000"};
+ const f=fixture(t,{settings,proposal});
+ await f.run();
+ assert.equal(f.response.code,200);
+ assert.equal(f.response.payload.proposal,undefined);
+ assert.match(f.response.payload.reply,/отключено/);
+ const {request}=aiContext(f);
+ assert.match(request.instructions,/Пиши короткими абзацами/);
+ assert.deepEqual(request.tools[0].parameters.properties.action.enum,["move"]);
+});
+
+test("AI analysis still works when order proposals are disabled",async t=>{
+ const f=fixture(t,{settings:{revision:1,instructions:"",allow_create:false,allow_move:false}});
+ await f.run();
+ assert.equal(f.response.code,200);
+ const {request}=aiContext(f);
+ assert.equal(request.tools,undefined);
+});
+
+test("AI settings failures stop before retrieving CRM data or contacting the provider",async t=>{
+ const f=fixture(t,{settings:{revision:0,allow_create:"true"}});
+ await f.run();
+ assert.equal(f.response.code,502);
+ assert.deepEqual(f.calls.map(call=>call.table),["user","rabota_members","rabota_ai_settings_snapshot"]);
 });
 
 test("AI counts a single fully refunded order as zero paid orders globally and for its assigned master",async t=>{

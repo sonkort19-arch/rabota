@@ -1,0 +1,78 @@
+body.rd .rf-navigation {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:4px;
+  padding:4px;
+  margin-bottom:12px;
+  border:1px solid var(--rd-line);
+  border-radius:var(--rd-control-radius);
+  background:var(--rd-soft);
+}
+body.rd .rf-navigation button {
+  min-width:0;
+  min-height:var(--rd-touch-target);
+  padding:6px 4px;
+  color:var(--rd-secondary);
+  background:transparent;
+  border:1px solid transparent;
+  border-radius:var(--rd-control-radius);
+  font:inherit;
+  font-size:14px;
+  font-weight:650;
+}
+body.rd .rf-navigation button[aria-current="page"] {
+  color:var(--rd-brand);
+  background:var(--rd-paper);
+  border-color:var(--rd-line);
+}
+body.rd #rdOrderAnalytics {
+  display:grid;
+  gap:12px;
+}
+body.rd #rdOrderAnalytics[hidden] {display:none}
+body.rd .ra-controls,
+body.rd .ra-summary {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px;
+  margin:0;
+}
+body.rd .ra-controls {align-items:end}
+body.rd .ra-filter {display:grid;gap:4px;font-size:13px;font-weight:650}
+body.rd .ra-filter select {min-width:0;min-height:var(--rd-touch-target);margin:0}
+body.rd .ra-summary dt {color:var(--rd-secondary);font-size:13px}
+body.rd .ra-summary dd {margin:4px 0 0;font-size:22px;font-weight:750}
+body.rd :is(.ra-trend,.ra-recent) h2 {margin:0 0 10px;font-size:16px}
+body.rd .ra-trend-table {width:100%;border-collapse:collapse;font-size:13px;text-align:right}
+body.rd .ra-trend-table th:first-child {text-align:left}
+body.rd .ra-trend-table :is(th,td) {padding:8px 4px;border-bottom:1px solid var(--rd-line)}
+body.rd .ra-trend-table tbody th {font-weight:550}
+body.rd .ra-trend-bar {
+  display:block;
+  width:var(--ra-bar-width);
+  height:3px;
+  margin:2px 0 0 auto;
+  background:var(--rd-brand);
+  border-radius:3px;
+}
+body.rd .ra-order {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:4px 12px;
+  width:100%;
+  min-height:var(--rd-touch-target);
+  padding:8px 4px;
+  color:inherit;
+  background:transparent;
+  border:0;
+  border-top:1px solid var(--rd-line);
+  text-align:left;
+  font:inherit;
+}
+body.rd .ra-order span {color:var(--rd-secondary);font-size:13px}
+@media(max-width:600px) {
+  body.rd .ra-controls,body.rd .ra-summary {grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.rd .ra-controls button {grid-column:1/-1}
+}
