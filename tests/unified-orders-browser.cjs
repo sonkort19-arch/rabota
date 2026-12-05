@@ -427,21 +427,8 @@ async function checkInteraction(s) {
   const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
   const attribute = role === "master" ? "data-mw-page" : "data-page";
   await namesInclude(page, ["Клиент Сегодня", "Работа Сегодня", "Готовый Сегодня"]);
-  const slots = page.locator("#owFindSlots");
-  assert.equal(await slots.isVisible(), role !== "master");
-  if (role !== "master") {
-    await page.locator("#owWorkload summary").click();
-    const workload = page.locator("#owWorkloadRows");
-    await workload.getByText("Рауль", {exact:true}).waitFor();
-    await workload.getByText("Другой мастер", {exact:true}).waitFor();
-    await page.locator("#owWorkload summary").click();
-    await slots.click();
-    const picker = page.locator("#rdQuickSlots");
-    await picker.waitFor({state:"visible"});
-    assert.match(await picker.getByRole("button",{name:"Сегодня",exact:true}).getAttribute("class"),/is-active/);
-    await page.keyboard.press("Escape");
-    await picker.waitFor({state:"hidden"});
-  }
+  assert.equal(await page.locator("#owCalendarActions, #owFindSlots, #owWorkload").count(), 0, "removed calendar controls are not mounted for any role");
+  assert.equal(await page.locator("#masterTodaySummary").isVisible(), false, "nearest-order banner is hidden");
   assert.equal(await cards(page).filter({ hasText: "Чужой Мастер" }).count(), role === "master" ? 0 : 1);
   const cancelled = page.locator(".ow-cancelled-toggle");
   assert.equal(await cancelled.getAttribute("aria-expanded"), "false");
@@ -537,12 +524,15 @@ async function checkInteraction(s) {
 
   await chooseDay(page, EMPTY_DAY);
   assert.equal(await cards(page).count(), 0, "empty day stays empty");
-  const nearest = page.locator("#masterTodaySummary .master-next-jump");
-  await nearest.waitFor({ state: "visible" });
-  assert.match(await nearest.innerText(), /Клиент Сегодня/);
-  await nearest.click();
+  assert.equal(await page.locator("#masterTodaySummary").isVisible(), false, "empty day does not bring back the nearest banner");
+  const nearestDay = page.locator(".ow-empty-next");
+  await nearestDay.waitFor({ state: "visible" });
+  await nearestDay.click();
+  assert.equal(await selectedDay(page), TODAY, "empty-day shortcut navigates to the next booked day");
+  await namesInclude(page, ["Клиент Сегодня"]);
+  await cards(page).filter({ hasText: "Клиент Сегодня" }).locator("button").first().click();
   await existingDialog.waitFor({ state: "visible" });
-  assert.match(await existingDialog.innerText(), /Клиент Сегодня/, "nearest outside the selected day opens original order dialog");
+  assert.match(await existingDialog.innerText(), /Клиент Сегодня/, "original order dialog remains accessible");
   if (role === "master") assert.equal(await existingDialog.locator(".action.edit").count(), 0, "master gains no edit control");
   else assert.equal(await existingDialog.locator(".action.edit").count(), 1, "owner/manager original edit action is retained");
   await existingDialog.getByRole("button", { name: "Закрыть заказ", exact: true }).click();
