@@ -336,3 +336,134 @@ body.rd .fp-manager-form label{display:flex;flex-direction:column;gap:5px;font-s
 body.rd .fp-manager-form input{width:100%;min-width:0;box-sizing:border-box;min-height:44px}
 body.rd .fp-manager-form .fp-hint,body.rd .fp-manager-form>button{grid-column:1/-1}
 @media(max-width:400px){body.rd .fp-manager-form:not([hidden]){grid-template-columns:1fr}}
+
+
+/* Shared employee payroll: a single, compact balance card, distinct forecast and ledger.
+   Payout amounts, role guards and server accounting remain unchanged. */
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll{gap:10px;min-width:0}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-period-header{
+  display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;align-items:center;
+  padding:0;border:0;background:transparent;
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-summary-period{
+  width:100%;max-width:none;min-height:44px;text-align:center;text-align-last:center;
+  font-size:14px;font-weight:700;border-radius:10px;background:#fff;color:#253b5d;
+}
+body.rd .fp-period-arrow{
+  display:grid;place-items:center;min-height:44px;width:44px;margin:0;padding:0;
+  border:1px solid #dce4f1;border-radius:10px;background:#fff;color:#314f98;
+  font-size:26px;line-height:1;cursor:pointer;touch-action:manipulation;
+}
+body.rd .fp-period-arrow:disabled{opacity:.42;cursor:default}
+body.rd .fp-period-arrow:focus-visible,body.rd .fp-terms-card summary:focus-visible{
+  outline:2px solid #4b6de0;outline-offset:2px;
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-balance-hero{
+  flex-direction:column;align-items:stretch;justify-content:flex-start;gap:12px;
+  padding:16px;border:1px solid #2444ad;border-radius:16px;
+  background:linear-gradient(125deg,#294bbf,#203e9c);color:#fff;
+  box-shadow:0 3px 10px #2546ac18;
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-balance-headline{gap:4px}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll h2.fp-balance-label{
+  color:#e4ebff;font-size:13px;font-weight:650;
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-balance-eyebrow,
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-balance-scope{color:#e4ebff;opacity:1}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-balance-value{
+  color:#fff;font-size:clamp(28px,6.8vw,38px);letter-spacing:-.7px;line-height:1.13;
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-person-summary{
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;
+  border-top:1px solid #ffffff50;margin:0;padding-top:12px;
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-person-summary-item{
+  border:0;background:transparent;padding:0;gap:4px;box-shadow:none;
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-person-summary-item>span{
+  color:#e4ebff;font-size:12px;line-height:1.4;
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-person-summary-item>strong{
+  color:#fff;font-size:clamp(15px,4.4vw,20px);
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-balance-hero .fp-hint{color:#fff}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-v3-actions{order:2}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-v3-actions > button:not(:disabled){
+  background:#fff;border-color:#fff;color:#2547b4;
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-v3-actions > button:disabled{
+  background:#e2e8fa;color:#556684;border-color:#e2e8fa;
+}
+body.rd .fp-v3-payroll .fp-guarantee,
+body.rd .fp-v3-payroll .fp-payday-card,
+body.rd .fp-v3-payroll .fp-terms-card{
+  min-width:0;display:flex;flex-direction:column;gap:9px;padding:13px 14px;
+  border:1px solid #dce4f1;border-radius:14px;background:#fff;color:#25334d;
+}
+body.rd .fp-v3-payroll :is(.fp-guarantee,.fp-payday-card) h3{
+  margin:0;font-size:14px;line-height:1.4;font-weight:720;color:#263957;
+}
+body.rd .fp-v3-payroll .fp-forecast-value{
+  display:block;font-size:clamp(25px,6vw,32px);font-weight:820;line-height:1.15;
+  color:#263957;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+body.rd .fp-v3-payroll .fp-forecast-month{font-size:12px;color:#586b87}
+body.rd .fp-v3-payroll .fp-guarantee-line{
+  gap:10px;align-items:flex-start;font-size:13px;line-height:1.4;
+}
+body.rd .fp-v3-payroll .fp-guarantee-line>span{min-width:0;overflow-wrap:anywhere}
+body.rd .fp-v3-payroll .fp-guarantee-line>strong{
+  flex:0 1 auto;min-width:0;text-align:right;white-space:normal;overflow-wrap:anywhere;
+}
+body.rd .fp-v3-payroll .fp-guarantee-progress{
+  appearance:none;-webkit-appearance:none;display:block;width:100%;height:8px;
+  background:#e2e8f4;border:0;border-radius:8px;overflow:hidden;
+}
+body.rd .fp-v3-payroll .fp-guarantee-progress::-webkit-progress-bar{background:#e2e8f4;border-radius:8px}
+body.rd .fp-v3-payroll .fp-guarantee-progress::-webkit-progress-value{background:#4367d8;border-radius:8px}
+body.rd .fp-v3-payroll .fp-guarantee-progress::-moz-progress-bar{background:#4367d8;border-radius:8px}
+body.rd .fp-v3-payroll :is(.fp-guarantee,.fp-payday-card,.fp-terms-card,.fp-empty-history) .fp-hint{
+  margin:0;font-size:12px;line-height:1.45;color:#596b85;
+}
+body.rd .fp-payday-row{display:flex;align-items:center;gap:10px;min-width:0}
+body.rd .fp-payday-row+.fp-payday-row{border-top:1px solid #e8edf5;padding-top:9px}
+body.rd .fp-payday-date{
+  display:grid;place-items:center;flex:0 0 64px;min-height:44px;padding:4px;
+  border-radius:9px;background:#eef2fb;color:#314f98;font-weight:750;font-size:13px;text-align:center;
+}
+body.rd .fp-payday-copy{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+body.rd .fp-payday-copy strong{font-size:13px;color:#263957}
+body.rd .fp-payday-copy small{font-size:12px;color:#596b85}
+body.rd .fp-v3-payroll .fp-terms-card{display:block;padding:0 14px}
+body.rd .fp-v3-payroll .fp-terms-card summary{
+  min-height:44px;align-content:center;cursor:pointer;font-size:14px;font-weight:720;
+}
+body.rd .fp-v3-payroll .fp-terms-card[open]{padding-bottom:13px}
+body.rd .fp-v3-payroll .fp-terms-card[open]>*+*{margin-top:9px}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-subtabs{
+  width:100%;box-sizing:border-box;gap:4px;padding:4px;margin:0;
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-subtab{
+  flex:1;min-width:0;min-height:44px;padding:7px 5px;font-size:13px;
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-title-row{margin:0}
+body.rd .fp-v3-payroll .fp-history-title{padding-top:4px}
+body.rd .fp-empty-history{
+  display:grid;gap:5px;text-align:center;padding:16px 10px;border:1px dashed #dce4f1;
+  background:#fff;border-radius:12px;color:#41536f;min-width:0;
+}
+body.rd .fp-empty-history>strong{font-size:13px}
+body.rd .fp-data-status.fp-manager-refresh.fp-refresh-success{
+  padding:0 2px;margin:0 0 4px;border:0;background:transparent;
+  font-size:11px;color:#596b85;gap:4px;
+}
+body.rd .fp-manager-refresh.fp-refresh-success .fp-retry{
+  min-height:44px;padding:0 8px;border:0;background:transparent;box-shadow:none;
+  font-size:12px;color:#3154c5;font-weight:700;
+}
+body.rd .fp-manager-refresh.fp-refresh-success .fp-retry::before{content:"↻ ";font-size:16px}
+@media(max-width:350px){
+  body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-balance-hero{padding:13px}
+  body.rd .fp-v3-payroll :is(.fp-guarantee,.fp-payday-card){padding:11px}
+  body.rd .fp-v3-payroll .fp-guarantee-line{font-size:12px}
+}
