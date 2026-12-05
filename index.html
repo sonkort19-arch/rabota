@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#fbfcff">
   <meta name="referrer" content="no-referrer">
-  <script src="/staff-invite.js?v=20261204-staff-confirm"></script>
+  <script src="/staff-invite.js?v=20261205-helper-role"></script>
   <link rel="preconnect" href="https://yedzfmibceboncrytbqz.supabase.co" crossorigin>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/rabota-soft-blue-192.png">
@@ -318,7 +318,8 @@
   <link rel="stylesheet" href="/order-payment.css?v=20261125-travel">
   <link rel="stylesheet" href="/master-notifications.css?v=20261203-settings-hub">
   <link rel="stylesheet" href="/orders-list.css?v=20261125-travel">
-  <link rel="stylesheet" href="/finance-payroll.css?v=20261205-owner-payroll">
+  <link rel="stylesheet" href="/finance-payroll.css?v=20261205-helper-role">
+  <link rel="stylesheet" href="/helper.css?v=20261205-helper-role">
   <link rel="stylesheet" href="/lead-assistant.css?v=20261205-sales-priority">
   <link rel="stylesheet" href="/ui-alignment.css?v=20261124-stability">
   <link rel="stylesheet" href="/ui-alignment-orders.css?v=20261113-stage8">
@@ -535,6 +536,7 @@
       <div class="auth-message" id="accessMessage" role="status"></div>
     </div>
   </section>
+  <section id="helperScreen" hidden aria-label="Кабинет помощника"></section>
   <header id="rdScreenHeader" hidden>
     <div class="rd-header-heading">
       <button id="rdScreenBack" type="button" aria-label="Назад" hidden>
@@ -935,7 +937,7 @@
   <script src="/lead-ai-bridge.js?v=20261125-agreed-price"></script>
   <script src="/app-services.js?v=20261128-contacts"></script>
   <script src="/order-reschedule.js?v=20261125-reschedule"></script>
-  <script src="/modules/staff.js?v=20261205-manager-payroll"></script>
+  <script src="/modules/staff.js?v=20261205-helper-role"></script>
   <script>
 
     "use strict";
@@ -983,12 +985,14 @@
     let currentUser = null;
     let currentRole = null;
     let currentMasterName = "";
+    let helperWorkspace=null;
     const employeeModuleLabels={home:"Главная",leads:"Лиды",orders:"Заказы и календарь",
       clients:"Клиенты",expenses:"Расходы",payments:"Платежи",reports:"Отчёты",
       growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-чат"};
     const defaultEmployeeModuleKeys={manager:["home","leads","orders","clients","settings"],
       master:["orders","payments","reports","settings"]};
     window.__rdModuleVisibility={optionsFor(role){
+      if(role==="helper")return [["home","Главная"],["orders","Заказы"],["salary","Зарплата"],["settings","Настройки"]].map(([key,label])=>({key,label,defaultVisible:true}));
       const defaults=defaultEmployeeModuleKeys[role];
       return defaults?Object.entries(employeeModuleLabels)
         .map(([key,label])=>({key,label,defaultVisible:defaults.includes(key)})):[];
@@ -1086,10 +1090,10 @@
     };
     function showScreen(which) {
       if(which!=="appScreen")document.getElementById("loginPassword").value="";
-      ["startupScreen","loginScreen","accessScreen","appScreen"].forEach(id => {
+      ["startupScreen","loginScreen","accessScreen","appScreen","helperScreen"].forEach(id => {
         document.getElementById(id).hidden = (id !== which);
       });
-      const appOpen=which==="appScreen";
+      const appOpen=which==="appScreen"||which==="helperScreen";
       document.getElementById("rdScreenHeader").hidden=!appOpen;
       document.documentElement.classList.toggle("rd-app-open",appOpen);
       if(appOpen)document.body.dataset.rdRole=currentRole;
@@ -1127,6 +1131,7 @@
     }
     function resetAccountData() {
       accessGeneration++;
+      helperWorkspace?.dispose();helperWorkspace=null;
       accessVerifiedAt=0;
       accessRetry=false;
       startupOrderRetry=false;
@@ -1954,6 +1959,9 @@
       const parts=buildMasterSheetParts(order);
       const history=window.__rdOrderReschedule?.createHistory(order,{opened:historyOpened});
       if(history)parts.details.append(history);
+      const previousHelper=body.querySelector(".rd-helper-assignment");
+      const helper=previousHelper?.dataset.orderId===order.id&&previousHelper.dataset.orderPaid===String(Boolean(order.paid))?previousHelper:window.__rdHelperOrderPanel?.(order);
+      if(helper)parts.details.append(helper);
       body.replaceChildren(parts.details);
       footer.replaceChildren(parts.footer);
       body.scrollTop=scrollTop;
@@ -1995,6 +2003,8 @@
       document.body.classList.add("mw-order-modal-open");
       refreshMasterOrderDialog();close.focus({preventScroll:true});
     }
+    window.__rdHelperOrderPanel=order=>["owner","manager","master"].includes(currentRole)&&canShowModule("orders")?
+      window.__rdCreateHelperOrderPanel?.(order,{request:dbRequest,getScope:()=>accessGeneration}):null;
     window.__rdOpenMasterOrder=id=>{
       if(currentRole!=="master"||!canShowModule("orders"))return;
       const order=getOrders().find(o=>String(o.id)===String(id));
@@ -2869,6 +2879,11 @@
       retryStartupSchedule.textContent=retryLabel;
     }
     async function readHiddenEmployeeModules(member,signal){
+      if(member?.role==="helper"){
+        const data=await dbRequest("rpc/rabota_helper_access_v1","GET",undefined,{signal});
+        if(data?.employee_id!==member.user_id||!Array.isArray(data.hidden_modules)||data.hidden_modules.some(k=>!["home","orders","salary","settings"].includes(k)))throw Error("Не удалось проверить права помощника.");
+        return data.hidden_modules;
+      }
       const defaults=defaultEmployeeModuleKeys[member?.role];
       if(!defaults)return [];
       const path="rabota_module_visibility?user_id=eq."+encodeURIComponent(member.user_id)+"&limit=1&select=";
@@ -2917,7 +2932,7 @@
           if(generation!==accessGeneration||signal.aborted)return null;
           if(!Array.isArray(rows))throw Error("Не удалось проверить права доступа.");
           const verifiedMember=row=>row?.user_id===user.id&&row.active===true&&
-            ["owner","manager","master"].includes(row.role)?row:null;
+            ["owner","manager","master","helper"].includes(row.role)?row:null;
           let row=rows[0],member=verifiedMember(row);
           const inviteRevision=staffInvitation.revision();
           const isCurrent=()=>generation===accessGeneration&&!signal.aborted&&staffInvitation.revision()===inviteRevision;
@@ -3052,11 +3067,26 @@
       const preferredName=[member.full_name,member.master_name,metadata.full_name,metadata.name,metadata.display_name]
         .find(value=>typeof value==="string"&&value.trim());
       const profileName=preferredName?.trim()||
-        (member.role==="owner"?"Владелец":member.role==="manager"?"Менеджер":"Мастер");
+        (member.role==="owner"?"Владелец":member.role==="manager"?"Менеджер":member.role==="helper"?"Помощник":"Мастер");
       document.getElementById("rdProfileName").textContent=profileName;
       document.getElementById("rdProfileInitial").textContent=profileName.charAt(0).toLocaleUpperCase("ru-RU");
       const visibilityChanged=hiddenModules.join()!==hiddenEmployeeModules.join();
       hiddenEmployeeModules=hiddenModules;
+      if(member.role==="helper"){
+        currentRole="helper";currentMasterName="";
+        document.getElementById("rdProfileRole").textContent="Помощник";
+        document.querySelector("#rdProfileTrigger .rd-profile-photo").hidden=true;
+        document.getElementById("masterPushPanel").hidden=true;
+        document.getElementById("newOrderBtn").hidden=true;
+        document.getElementById("newExpenseBtn").hidden=true;
+        if(!helperWorkspace&&!window.__rdCreateHelperWorkspace)throw Error("Не удалось загрузить кабинет помощника.");
+        if(document.getElementById("helperScreen").hidden)showScreen("helperScreen");
+        if(!helperWorkspace)helperWorkspace=window.__rdCreateHelperWorkspace(document.getElementById("helperScreen"),{
+          request:dbRequest,getScope:()=>accessGeneration,employeeId:user.id,name:profileName,email:user.email,
+          hidden:hiddenModules,setTitle:title=>window.__rdSetScreenHeader(title),logout});
+        else if(visibilityChanged)helperWorkspace.setPermissions(hiddenModules);
+        return true;
+      }
       if(same&&!document.getElementById("appScreen").hidden){
         if(visibilityChanged){
           document.getElementById("newOrderBtn").hidden=!canCreateOrder();
@@ -3475,7 +3505,7 @@
     const SCHEDULE_REFRESH_MS=30000,OWNER_ACCESS_REFRESH_MS=5*60*1000;
     function syncInBackground({foreground=false,immediate=false}={}){
       if(!startupReady||document.hidden||syncStoredSession()||!session||navigator.onLine===false)return;
-      if(document.getElementById("appScreen").hidden){
+      if(document.getElementById("appScreen").hidden&&document.getElementById("helperScreen").hidden){
         if(immediate&&(accessRetry||startupOrderRetry)&&!authFormRequest)retryStartup();
         return;
       }
@@ -3491,6 +3521,7 @@
       const pending=(async()=>{
         if(verify&&!await checkAccess({foreground:true}))return;
         if(generation!==accessGeneration)return;
+        if(currentRole==="helper"){helperWorkspace?.refresh();return;}
         void window.__rdBusinessSettings.load().catch(()=>{});
         if(foreground)window.dispatchEvent(new Event("rd:resume"));
         if(!ordersLoaded){startInitialOrders();return;}
@@ -3514,7 +3545,7 @@
     });
     window.addEventListener("online",()=>syncInBackground({foreground:true,immediate:true}));
     window.addEventListener("offline",()=>{
-      if(!session||document.getElementById("appScreen").hidden)return;
+      if(!session||(document.getElementById("appScreen").hidden&&document.getElementById("helperScreen").hidden))return;
       reportSync({code:"OFFLINE"},ordersLoaded?"orders":"initial-orders");
       markFinancialConnectionStale();
     });
@@ -3546,14 +3577,15 @@
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261204-crm" defer></script>
   <script src="/modules/dashboard.js?v=20261205-shared-home" defer></script>
-  <script src="/redesign.js?v=20261205-owner-payroll" defer></script>
+  <script src="/redesign.js?v=20261205-helper-role" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
-  <script src="/orders-list.js?v=20261203-module-visibility" defer></script>
+  <script src="/orders-list.js?v=20261205-helper-role" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
   <script src="/lead-assistant.js?v=20261205-sales-priority" defer></script>
   <script src="/orders-workspace.js?v=20261205-shared-date-scroll" defer></script>
+  <script src="/modules/helper.js?v=20261205-helper-role" defer></script>
   <script src="/app-start.js?v=20261203-settings-hub" defer></script>
-  <script src="/finance-payroll.js?v=20261205-owner-payroll" defer></script>
+  <script src="/finance-payroll.js?v=20261205-helper-role" defer></script>
   <script src="/money-workspace.js?v=20261205-manager-payroll-access" defer></script>
 </body>
 </html>
