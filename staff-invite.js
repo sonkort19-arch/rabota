@@ -97,7 +97,7 @@
       try{
         const receipt=await claim(entry.proof);
         if(!isCurrent()||active!==entry)return null;
-        if(receipt?.user_id===user.id&&receipt.active&&["manager","master"].includes(receipt.role))
+        if(receipt?.user_id===user.id&&receipt.active&&["manager","master","helper"].includes(receipt.role))
           return {accepted:true};
         return retry;
       }catch(error){
