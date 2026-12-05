@@ -138,7 +138,7 @@
        if(valid()){state=null;body.replaceChildren(el("p","rd-helper-muted","Изменение не подтверждено. Обновите назначение."),button("Обновить",load));}
      }finally{loading=false;if(state)render();}
    }
-   node.addEventListener("toggle",()=>{if(node.open&&!state)void load();});
+   node.addEventListener("toggle",()=>{if(node.open)void load();});
    Promise.resolve().then(load);
    return node;
  }
