@@ -207,3 +207,25 @@ test("reports retain navigation and block salary when access is absent",()=>{
  assert.match(denied.salaryRoot.textContent,/только владельцу/);
  assert.equal(select(denied.salaryRoot,"fp-v3-payroll").length,0);
 });
+
+test("one Moscow-month selector filters both totals and histories without changing payable balance",()=>{
+ const f=fixture({activePayroll:{...defaultPayroll,earned:11000,paid:8000,due:3000,
+   baseEarned:10000,travelEarned:1000,accruals:[
+    {earned:6000,actualPaid:9000,earnedAt:"2026-11-30T21:15:00Z",title:"Декабрьский заказ"},
+    {earned:4000,actualPaid:5000,earnedAt:"2026-11-30T20:45:00Z",title:"Ноябрьский заказ"}],
+   travelHistory:[{delta:1000,occurredAt:"2026-12-01T12:00:00Z",reference:"№00042"}],
+   payouts:[{amount:5000,occurredAt:"2026-12-20T12:00:00Z",note:"Декабрьская выплата"},
+            {amount:3000,occurredAt:"2026-11-20T12:00:00Z",note:"Ноябрьская выплата"}]}});
+ const selectDecember=select(f.salaryRoot,"fp-summary-period")[0];
+ selectDecember.value="2026-12";selectDecember.events.change[0]();
+ const values=()=>select(f.salaryRoot,"fp-person-summary-item").map(row=>row.children[1].textContent.replace(/\s/g,""));
+ assert.deepEqual(values(),["7000,00₽","5000,00₽","6000,00₽","1000,00₽"]);
+ assert.equal(select(f.salaryRoot,"fp-balance-value")[0].textContent.replace(/\s/g,""),"3000,00₽");
+ assert.match(f.salaryRoot.textContent,/Декабрьский заказ/);
+ assert.doesNotMatch(f.salaryRoot.textContent,/Ноябрьский заказ/);
+ select(f.salaryRoot,"fp-subtab")[1].click();
+ assert.equal(select(f.salaryRoot,"fp-summary-period")[0].value,"2026-12");
+ assert.match(f.salaryRoot.textContent,/Декабрьская выплата/);
+ assert.doesNotMatch(f.salaryRoot.textContent,/Ноябрьская выплата/);
+ assert.deepEqual(values(),["7000,00₽","5000,00₽","6000,00₽","1000,00₽"]);
+});

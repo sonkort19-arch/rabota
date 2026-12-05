@@ -63,7 +63,7 @@
   }
   function createStaffModule({elements,make,dbRequest,getRole,getScope,getPage,getActiveElement,
     reloadOrders,friendlyError,confirm,alert,onMastersChange,onError,moduleVisibility,withRequestDeadline,
-    navigateToMember,navigateToPayroll,navigateToOrder,refreshMemberHeader,payroll=root?.__rdStaffPayroll,
+    navigateToMember,navigateToPayroll,navigateToOrder,navigateToPayrollSettings,refreshMemberHeader,payroll=root?.__rdStaffPayroll,
     browser=root,digestInvite=root?.__rdStaffInviteDigest}){
     let teamSnapshot=null,teamRead=null,teamUpdatedAt=0,activeMasterNames=null,legacy=false;
     let selectedMember=null,detailEntry=null,controls=null,addEntry=null;
@@ -684,16 +684,20 @@
       }
       if(navigateToPayroll)target.append(button("Открыть начисления и выплаты",()=>navigateToPayroll(member.user_id)));
       const retry=button("Повторить",load);retry.hidden=true;target.append(retry);
+      const edit=button("Изменить условия оплаты",()=>navigateToPayrollSettings?.());
+      edit.hidden=true;target.append(edit);
       async function load(){
         const scope=getScope();
-        retry.hidden=true;
+        retry.hidden=true;edit.hidden=true;
         if(!payroll){showNotice(status,"Условия начисления доступны в разделе «Финансы».");return;}
         showNotice(status,"Загружаем условия начисления…");
         try{
           const result=await withRequestDeadline(signal=>payroll.read(dbRequest,member.user_id,{signal}),
             8000,"Сервер не ответил.");
-          if(stillOpen(scope,entry)&&status.isConnected)
+          if(stillOpen(scope,entry)&&status.isConnected){
             showNotice(status,result?.terms?payroll.formatTerms(result.terms):"Условия начисления в CRM не настроены.");
+            edit.hidden=!(member.role==="master"&&result?.activeMaster&&result?.terms&&navigateToPayrollSettings);
+          }
         }catch{
           if(stillOpen(scope,entry)&&status.isConnected){
             showNotice(status,"Не удалось загрузить условия начисления.");retry.hidden=false;

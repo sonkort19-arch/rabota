@@ -310,3 +310,15 @@ body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-subtabs{margi
 .fp-cutover-list{display:grid;gap:8px;margin:8px 0 0;padding:0;list-style:none}
 .fp-cutover-list li{display:grid;gap:3px;padding:8px 0 0;border-top:1px solid #dbe3ef;font-size:12px;overflow-wrap:anywhere}
 .fp-cutover-list small{color:#456195;font-size:11px;line-height:1.4}
+
+/* One period controls the summary and both history tabs; the payable balance remains global. */
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-period-header{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ border:1px solid #dce4f1;border-radius:12px;padding:8px 11px;background:#fff;color:#33445f;font-size:13px;font-weight:650
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-summary-period{
+ min-width:0;max-width:60%;min-height:44px;font-size:14px
+}
+body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-balance-scope{
+ display:block;font-size:11px;font-weight:500;opacity:.85;line-height:1.4
+}

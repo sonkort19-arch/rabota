@@ -209,6 +209,36 @@
  }
  const historyMonth=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit"});
  const monthLabel=new Intl.DateTimeFormat("ru-RU",{year:"numeric",month:"long",timeZone:"UTC"});
+ function payrollMonth(stamp){
+   if(!stamp)return "";
+   const time=new Date(String(stamp).length===10?stamp+"T12:00:00Z":stamp);
+   return Number.isFinite(+time)?historyMonth.format(time):"";
+ }
+ // A period filters the existing ledger, never the canonical amount payable.
+ // Refunded orders are already excluded by the server's accrual projection.
+ function payrollPeriod(m,period){
+   if(period==="all")return {earned:m.earned,paid:m.paid,base:m.baseEarned??m.earned,travel:m.travelEarned??0};
+   const sum=(rows,dateKey,amountKey)=>(rows??[]).reduce((total,row)=>
+     payrollMonth(row[dateKey])===period?total+Math.round(row[amountKey]*100):total,0);
+   const base=sum(m.accruals,"earnedAt","earned"),travel=sum(m.travelHistory,"occurredAt","delta");
+   return {earned:(base+travel)/100,paid:sum(m.payouts,"occurredAt","amount")/100,base:base/100,travel:travel/100};
+ }
+ function periodSelect(m,state,redraw){
+   const current=payrollMonth(new Date().toISOString());
+   const months=[...new Set([current,...(m.accruals??[]).map(row=>payrollMonth(row.earnedAt)),
+     ...(m.travelHistory??[]).map(row=>payrollMonth(row.occurredAt)),
+     ...(m.refunds??[]).map(row=>payrollMonth(row.occurredAt)),
+     ...(m.payouts??[]).map(row=>payrollMonth(row.occurredAt))].filter(Boolean))].sort().reverse();
+   if(state.month!=="all"&&!months.includes(state.month))state.month="all";
+   const period=el("select","fp-period fp-summary-period");period.setAttribute("aria-label","Расчётный период");
+   for(const value of ["all",...months]){
+     const label=value==="all"?"Все периоды":monthLabel.format(new Date(value+"-01T12:00:00Z"));
+     const option=el("option","",label);option.value=value;period.append(option);
+   }
+   period.value=state.month;
+   period.addEventListener("change",()=>{state.month=period.value;redraw();});
+   return div("fp-period-header",el("span","","Расчётный период"),period);
+ }
  function cutoverReview(holds){
    const review=el("details","fp-cutover-review");
    review.append(el("summary","","Архив сверки · "+holds.length+" заказов"),
@@ -229,11 +259,14 @@
  function v3Payroll(m,owner,state,redraw,getPayroll){
    const wrap=el("section","fp-screen fp-v3-payroll");
    const name=m.employeeName||"Рауль";
+   const periodControl=periodSelect(m,state,redraw);
+   const periodTotals=payrollPeriod(m,state.month);
    const hero=el("section","fp-balance-hero fp-v3-balance");
    hero.append(div("fp-balance-headline",
      el("h2","fp-balance-label",owner?name:"Моя зарплата"),
      el("span","fp-balance-eyebrow",owner?"Осталось выплатить":"Осталось получить"),
-     el("strong","fp-balance-value",money(m.due))));
+     el("strong","fp-balance-value",money(m.due)),
+     el("small","fp-balance-scope","Текущий баланс за всё время")));
    if(m.overpaid>0){
      const overpayment=el("p","fp-hint fp-travel-overpayment","Переплата "+money(m.overpaid)+
        ". Учтём в следующих начислениях.");
@@ -254,14 +287,14 @@
      hero.append(actions);
    }
    const summary=div("fp-person-summary",
-     div("fp-person-summary-item",el("span","","Начислено"),el("strong","",money(m.earned))),
-     div("fp-person-summary-item",el("span","","Выплачено"),el("strong","",money(m.paid))));
+     div("fp-person-summary-item",el("span","","Начислено"),el("strong","",money(periodTotals.earned))),
+     div("fp-person-summary-item",el("span","","Выплачено"),el("strong","",money(periodTotals.paid))));
    if(m.travelHistory?.length){
      summary.append(
-       div("fp-person-summary-item",el("span","","Начислено за промывку"),el("strong","",money(m.baseEarned))),
-       div("fp-person-summary-item",el("span","","Начислено за дорогу"),el("strong","",money(m.travelEarned))));
+       div("fp-person-summary-item",el("span","","Начислено за промывку"),el("strong","",money(periodTotals.base))),
+       div("fp-person-summary-item",el("span","","Начислено за дорогу"),el("strong","",money(periodTotals.travel))));
    }
-   wrap.append(hero,summary);
+   wrap.append(periodControl,hero,summary);
    if(owner&&m.holds?.length)wrap.append(cutoverReview(m.holds));
    const tabs=el("div","fp-subtabs");
    const views=[["accruals","Начисления"],["payments","Выплаты"]];
@@ -271,7 +304,7 @@
      const active=state.view===key;
      const tab=button(label,"fp-subtab"+(active?" active":""),()=>{
        if(state.view===key)return;
-       state.view=key;state.month="all";redraw();
+       state.view=key;redraw();
      });
      tab.setAttribute("aria-pressed",String(active));tabs.append(tab);
    }
@@ -299,21 +332,9 @@
      return {stamp:item.occurredAt,title:item.note||"Выплата зарплаты",
        detail:details.join(" · ")||"Способ не указан",amount:item.amount};
    });
-   const rows=items.map(item=>{
-     const time=new Date(item.stamp??"");
-     return {...item,month:Number.isFinite(+time)?historyMonth.format(time):""};
-   });
-   const months=[...new Set(rows.map(row=>row.month).filter(Boolean))].sort().reverse();
-   if(state.month!=="all"&&!months.includes(state.month))state.month="all";
-   const period=el("select","fp-period");period.setAttribute("aria-label","Период");
-   for(const value of ["all",...months]){
-     const label=value==="all"?"Все периоды":monthLabel.format(new Date(value+"-01T12:00:00Z"));
-     const option=el("option","",label);option.value=value;period.append(option);
-   }
-   period.value=state.month;
-   period.addEventListener("change",()=>{state.month=period.value;redraw();});
+   const rows=items.map(item=>({...item,month:payrollMonth(item.stamp)}));
    const heading=accruals?"Начисления по заказам":refunds?"Возвраты и вычет начислений":"История выплат";
-   wrap.append(div("fp-title-row",el("h3","",heading),period));
+   wrap.append(div("fp-title-row",el("h3","",heading)));
    const selected=rows.filter(row=>state.month==="all"||row.month===state.month)
      .sort((a,b)=>String(b.stamp??"").localeCompare(String(a.stamp??"")));
    if(!selected.length)wrap.append(el("p","fp-hint","Записей за выбранный период нет."));
