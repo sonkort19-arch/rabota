@@ -244,7 +244,7 @@ async function resetFilters(page) {
 
 // Both date strips use one palette. Test real computed styles, not just CSS class names.
 async function assertWorkloadPalette(page,selector,prefix,selected,context){
-  const palette={free:"rgb(36, 179, 107)",light:"rgb(246, 202, 57)",busy:"rgb(238, 138, 43)",full:"rgb(221, 77, 77)",completed:"rgb(214, 220, 229)"};
+  const palette={free:"rgb(36, 179, 107)",light:"rgb(196, 181, 253)",busy:"rgb(238, 138, 43)",full:"rgb(221, 77, 77)",completed:"rgb(214, 220, 229)"};
   const result=await page.locator(selector).evaluateAll((buttons,{prefix,selected,levels})=>{
     const read=button=>({
       level:levels.find(level=>button.classList.contains(prefix+level)),

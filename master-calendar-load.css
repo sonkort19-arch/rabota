@@ -4,7 +4,7 @@
   --rd-day-fill:#24b36b;--rd-day-edge:#15965a;--rd-day-ink:#fff;
 }
 :where(#weekDays>.day.workload-light,#weekDays>.day.workload-yellow,#orderForm .oa-week-day.oa-week-light){
-  --rd-day-fill:#f6ca39;--rd-day-edge:#d9a819;--rd-day-ink:#302b18;
+  --rd-day-fill:#c4b5fd;--rd-day-edge:#8b5cf6;--rd-day-ink:#3b1a72;
 }
 :where(#weekDays>.day.workload-busy,#weekDays>.day.workload-orange,#orderForm .oa-week-day.oa-week-busy){
   --rd-day-fill:#ee8a2b;--rd-day-edge:#d16d12;--rd-day-ink:#fff;
