@@ -72,7 +72,7 @@ DO $$ DECLARE h constant uuid:='a5000000-0000-4000-8000-000000000001'; p jsonb; 
  ASSERT (q->>'due')::numeric=500;
  BEGIN PERFORM public.rabota_helper_payout_v1(h,501,'card','Too much',gen_random_uuid()); RAISE EXCEPTION 'Excessive payout'; EXCEPTION WHEN check_violation THEN NULL; END;
  ASSERT EXISTS(SELECT FROM jsonb_array_elements(public.rabota_payroll_snapshot_v3()->'accounting_payouts') x WHERE x->>'id'=p->>'id');
- SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+ PERFORM set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
  PERFORM public.rabota_payroll_refund_v3('a5000000-0000-4000-8000-000000000021',21000,'Fixture refund',gen_random_uuid(),false);
  ASSERT (public.rabota_helper_payroll_v1(h)->>'overpaid')::numeric=1000;
 END $$;
