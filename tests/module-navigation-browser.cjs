@@ -1505,7 +1505,8 @@ async function salesAndGrowthStatus(browser) {
     try {
       await page.goto(origin + "/?view=leads");
       await page.getByText(leads[0].name, {exact:true}).waitFor();
-      await page.getByRole("button", {name:"Горячие",exact:true}).click();
+      await page.getByRole("button", {name:"Фильтры",exact:true}).click();
+      await page.getByRole("combobox",{name:"Статус лида",exact:true}).selectOption("hot");
       await page.getByText("В этой категории пока нет записей.").waitFor();
       await page.getByRole("button", {name:"Напоминания",exact:true}).click();
       await page.getByText("Нет согласованных напоминаний.").waitFor();
