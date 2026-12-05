@@ -56,7 +56,8 @@ function deferred() {
 }
 
 async function fixture(browser, source, width, role, {safeArea = null, standalone = false, height = 760, touch = true,
-  hiddenModules = [], masterName = fixtureMaster.master_name, clientLedger = false, ownerPayroll = false} = {}) {
+  hiddenModules = [], masterName = fixtureMaster.master_name, clientLedger = false, ownerPayroll = false, masterId = fixtureMaster.user_id} = {}) {
+  const masterFixture={...fixtureMaster,user_id:masterId};
   const context = await browser.newContext({
     ...(touch ? devices["iPhone 13"] : {}), viewport: { width, height }, screen: { width, height },
     timezoneId: "Europe/Moscow", reducedMotion: "reduce", serviceWorkers: "block",
@@ -66,7 +67,7 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
     staleGrowthRead: null, failGrowthRead: false, assignableMasters: null, managerPayouts: [] };
   const expenseReceipts = new Map();
   const orders = Array.from({ length: 18 }, (_, i) => ({
-    id: "fixture-order-" + i, name: "Тестовый заказ " + i, assigned_user_id: fixtureMaster.user_id,
+    id: "fixture-order-" + i, name: "Тестовый заказ " + i, assigned_user_id: masterFixture.user_id,
     master: fixtureMaster.master_name, status: "Записан", price: 1000, appointment_date: today,
     appointment_time: "12:00:00", created_at: stamp, updated_at: stamp,
   }));
@@ -74,7 +75,7 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
   orders[1].phone = "89001234567";
   if(clientLedger)Object.assign(orders[0],{lead_id:leads[0].id,order_number:123,status:"Выполнен",
     paid:true,travel_amount:250,address:"Клиентская улица, 9"});
-  const member = role === "master" ? {...fixtureMaster, master_name:masterName} :
+  const member = role === "master" ? {...masterFixture, master_name:masterName} :
     {user_id:"fixture-"+role,role,active:true};
   const requests = [], documents = [], writes = [], errors = [];
   await context.addInitScript(standalone => {
@@ -236,7 +237,7 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
     } else {
       if (endpoint === "user") json = { id: member.user_id, email: member.user_id + "@test.invalid" };
       if (bucket === "membership") json = url.searchParams.has("role") && role !== "owner" ? [] : [member];
-      if (bucket === "staff") json = [member, fixtureMaster,...(ownerPayroll?[fixturePayrollManager]:[])];
+      if (bucket === "staff") json = [member, masterFixture,...(ownerPayroll?[fixturePayrollManager]:[])];
       if (endpoint === "rabota_module_visibility" && hiddenModules.length)
         json = [{user_id: member.user_id, hidden_modules: hiddenModules, shown_modules: [], revision: 1}];
       if (bucket === "orders") json = orders;
@@ -254,7 +255,7 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       if (bucket === "payroll") {
         json = {version: 3, accounting_version: 1, activated_at: stamp,
           state: role === "manager" ? "not_applicable" : "active"};
-        if (role !== "manager") Object.assign(json, {master_id: fixtureMaster.user_id,
+        if (role !== "manager") Object.assign(json, {master_id: masterFixture.user_id,
           earned: 0, paid: 0, due: 0, orders: [], payouts: [], accounting_receipts: []});
         if (role === "owner") json.accounting_payouts = [];
       }
