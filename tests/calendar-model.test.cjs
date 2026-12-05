@@ -18,7 +18,7 @@ class Node {
   get firstElementChild(){return this.children[0];}
   get lastElementChild(){return this.children.at(-1);}
   remove(){if(this.parent){this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null;}}
-  get offsetLeft(){return this.parent?this.parent.children.indexOf(this)*50:0;}
+  get offsetLeft(){return this.parent?Math.round(this.parent.children.indexOf(this)*(this.parent.tilePitch||50)):0;}
   get offsetWidth(){return 47;}
   get scrollWidth(){return this.children.length*50;}
   setAttribute(k,v){this.attrs[k]=v;}
@@ -469,3 +469,14 @@ for(const role of ["owner","manager","master"]){
     assert.ok(bar.children.some(x=>x.dataset.date==="2026-11-14"));
   });
 }
+
+
+test("fractional CSS tile widths do not leave the visible month one day behind",()=>{
+  const app=build({role:"owner",unified:true,date:"2026-12-01"}),bar=app.elements.weekDays;
+  bar.clientWidth=350;bar.tilePitch=50.6;
+  app.module.bindNavigation();app.module.renderCalendar();
+  const first=bar.children[0],jan=bar.children.find(x=>x.dataset.date==="2027-01-01");
+  bar.scrollLeft=jan.offsetLeft-first.offsetLeft;bar.fire("scroll");
+  assert.equal(app.buttons.masterCalendarDateText.textContent,"Январь 2027");
+  assert.equal(app.getSelected(),"2026-12-01");
+});

@@ -137,10 +137,20 @@
     function rememberViewport(){
       const step=tileStep();
       if(!stripReady||!step||!stripStart)return;
-      const dayOffset=Math.max(0,(Number(weekDays.scrollLeft)||0)/step);
-      const whole=Math.floor(dayOffset);
-      stripViewportDate=addDays(stripStart,whole);
-      stripViewportFraction=dayOffset-whole;
+      // Individual CSS tile widths can be fractional. A rounded first step
+      // multiplied by dozens of days drifts into the previous month.
+      const tiles=weekDays.children,base=tiles[0].offsetLeft;
+      const left=Math.max(0,Number(weekDays.scrollLeft)||0);
+      let low=0,high=tiles.length-1;
+      while(low<high){
+        const mid=Math.ceil((low+high)/2);
+        if(tiles[mid].offsetLeft-base<=left+1)low=mid;
+        else high=mid-1;
+      }
+      const start=tiles[low].offsetLeft-base;
+      const width=low+1<tiles.length?tiles[low+1].offsetLeft-tiles[low].offsetLeft:step;
+      stripViewportDate=tiles[low].dataset.date||addDays(stripStart,low);
+      stripViewportFraction=Math.max(0,Math.min(1,(left-start)/(width||step)));
       showVisibleMonth();
       // Size changes are reconciled by ResizeObserver, not by scroll events.
     }
