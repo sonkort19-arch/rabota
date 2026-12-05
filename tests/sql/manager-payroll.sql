@@ -104,7 +104,7 @@ END $$;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 SELECT public.rabota_payroll_refund_v3('90000000-0000-4000-8000-000000000001',14999.99,'Synthetic refund','91000000-0000-4000-8000-000000000004',NULL::boolean);
 SELECT public.rabota_payroll_refund_v3('90000000-0000-4000-8000-000000000001',14999.99,'Synthetic refund','91000000-0000-4000-8000-000000000004',NULL::boolean);
-DO $ DECLARE r jsonb; p uuid; BEGIN
+DO $$ DECLARE r jsonb; p uuid; BEGIN
   r:=public.rabota_manager_payroll_v1('00000000-0000-4000-8000-000000000002');
   ASSERT (r->>'earned')::numeric=15050;
   ASSERT (r->>'due')::numeric=14550;
@@ -115,10 +115,10 @@ DO $ DECLARE r jsonb; p uuid; BEGIN
     PERFORM public.rabota_finance_void(p);
     RAISE EXCEPTION 'Generic void accepted for manager salary';
   EXCEPTION WHEN check_violation THEN NULL; END;
-END $;
+END $$;
 RESET ROLE;
-DO $ BEGIN
+DO $$ BEGIN
   ASSERT (SELECT amount FROM private.rabota_manager_months WHERE member_id='00000000-0000-4000-8000-000000000002')=13050;
-END $;
+END $$;
 ROLLBACK;
 \echo 'PASS: manager payroll scope, tier boundaries, immutable rules, retry-safe payment and month close'
