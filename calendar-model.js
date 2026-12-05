@@ -51,7 +51,9 @@
     let stripViewportDate=null,stripViewportFraction=0,extending=false;
     let stripOrdersRef=null,stripRevision=null,stripScheduleRevision=null,stripOrdersByDate=new Map();
     let stripDayData=new Map(),stripTiles=new Map(),stripRenderedSelection=null;
-    const activeMaster=()=>getCurrentRole()==="master"&&getCurrentTab()==="calendar";
+    // The existing Orders day strip is shared by all three roles. Legacy non-Orders views retain their layout.
+    const usesScrollableStrip=()=>getCurrentRole()==="master"||Boolean(deps.isUnified?.());
+    const activeStrip=()=>usesScrollableStrip()&&getCurrentTab()==="calendar";
     function updateSource(orders){
       const revision=deps.getOrdersRevision?.()??null;
       const scheduleRevision=deps.getScheduleRevision?.()??null;
@@ -79,7 +81,7 @@
       stripDayData.set(date,info);
       return info;
     }
-    function paintMasterTile(button,date,selectedDate){
+    function paintStripTile(button,date,selectedDate){
       const {hasOrders,load}=dayData(date);
       const isSelected=date===selectedDate;
       const cls="day"+(isSelected?" active":"")+
@@ -92,13 +94,13 @@
       else button.removeAttribute?.("title");
       button.setAttribute("aria-pressed",String(isSelected));
     }
-    function createMasterTile(date,selectedDate){
+    function createStripTile(date,selectedDate){
       const day=parseDate(date),button=make("button","day");
       button.type="button";button.dataset.date=date;
       button.append(make("span","weekday",day.toLocaleDateString("ru-RU",{weekday:"short"})),
         make("strong","",day.getDate()));
       button.addEventListener("click",()=>selectDay(date,true));
-      paintMasterTile(button,date,selectedDate);
+      paintStripTile(button,date,selectedDate);
       stripTiles.set(date,button);
       return button;
     }
@@ -119,14 +121,18 @@
       return month.charAt(0).toLocaleUpperCase("ru-RU")+month.slice(1)+" "+day.getFullYear();
     }
     function showVisibleMonth(){
-      if(getCurrentRole()!=="master"||!stripReady||!stripViewportDate)return;
+      if(!usesScrollableStrip()||!stripReady||!stripViewportDate)return;
       const label=deps.getElement?.("masterCalendarDateText");
       const value=visibleMonthLabel(stripViewportDate);
       if(label&&label.textContent!==value)label.textContent=value;
       // The native date picker opens in the viewed month; the appointment
       // selection remains unchanged until the user actually chooses a date.
-      if(calendarDate.value.slice(0,7)!==stripViewportDate.slice(0,7))
+      const selected=getSelectedDate();
+      if(selected>=stripViewportDate&&selected<=addDays(stripViewportDate,6)){
+        if(calendarDate.value!==selected)calendarDate.value=selected;
+      }else if(calendarDate.value.slice(0,7)!==stripViewportDate.slice(0,7)){
         calendarDate.value=stripViewportDate;
+      }
     }
     function rememberViewport(){
       const step=tileStep();
@@ -139,11 +145,11 @@
       // Size changes are reconciled by ResizeObserver, not by scroll events.
     }
     function requestStripDate(date){
-      if(getCurrentRole()!=="master")return;
+      if(!usesScrollableStrip())return;
       stripTarget=date;stripTargetAction=true;
     }
     function alignStrip(){
-      if(getCurrentRole()!=="master"||!weekDays.clientWidth||
+      if(!usesScrollableStrip()||!weekDays.clientWidth||
          (stripReady&&!stripTarget))return;
       const date=stripTarget||weekDates(getSelectedDate()).monday;
       const left=pixelForDate(date);
@@ -157,7 +163,7 @@
       rememberViewport();
     }
     function observeStripResize(){
-      if(getCurrentRole()!=="master"||!weekDays.clientWidth)return;
+      if(!usesScrollableStrip()||!weekDays.clientWidth)return;
       if(stripTarget||!stripReady){alignStrip();return;}
       const step=tileStep(),width=weekDays.clientWidth;
       if(stripWidth&&Math.abs(stripWidth-width)>1&&step&&stripUnit){
@@ -173,22 +179,26 @@
       stripEnd=addDays(monday,70);
       stripTiles.clear();weekDays.replaceChildren();
       for(let day=stripStart;day<=stripEnd;day=addDays(day,1))
-        weekDays.append(createMasterTile(day,selectedDate));
+        weekDays.append(createStripTile(day,selectedDate));
       stripReady=false;stripWidth=0;stripUnit=0;
       stripTarget=monday;stripTargetAction=false;
       stripRenderedSelection=selectedDate;
     }
-    function renderMasterStrip(selectedDate,orders){
+    function renderScrollableStrip(selectedDate,orders){
       const dataChanged=updateSource(orders);
-      if(!stripStart||selectedDate<stripStart||selectedDate>stripEnd)
-        resetStrip(selectedDate,selectedDate);
+      const selectionChanged=selectedDate!==stripRenderedSelection;
+      const outside=date=>date<stripStart||date>stripEnd;
+      // A distant unselected browsing position survives background refreshes even
+      // after the selected date is no longer in the bounded DOM buffer.
+      if(!stripStart||(stripTarget&&outside(stripTarget))||(selectionChanged&&outside(selectedDate)))
+        resetStrip(stripTarget||selectedDate,selectedDate);
       else if(dataChanged){
         // Repaint only: a background order refresh never destroys the scroll DOM.
-        for(const [date,tile] of stripTiles)paintMasterTile(tile,date,selectedDate);
+        for(const [date,tile] of stripTiles)paintStripTile(tile,date,selectedDate);
       }else if(selectedDate!==stripRenderedSelection){
         for(const date of [stripRenderedSelection,selectedDate]){
           const tile=stripTiles.get(date);
-          if(tile)paintMasterTile(tile,date,selectedDate);
+          if(tile)paintStripTile(tile,date,selectedDate);
         }
       }
       stripRenderedSelection=selectedDate;
@@ -196,7 +206,7 @@
       else showVisibleMonth();
     }
     function extendStrip(){
-      if(extending||!activeMaster()||!stripReady||!weekDays.clientWidth)return;
+      if(extending||!activeStrip()||!stripReady||!weekDays.clientWidth)return;
       const step=tileStep();
       if(!step)return;
       const edge=step*11;
@@ -207,7 +217,7 @@
           const original=weekDays.firstElementChild,oldLeft=original.offsetLeft;
           const start=stripStart,added=[];
           for(let i=EXTEND_DAYS;i>=1;i--)
-            added.push(createMasterTile(addDays(start,-i),date));
+            added.push(createStripTile(addDays(start,-i),date));
           weekDays.prepend(...added);stripStart=addDays(start,-EXTEND_DAYS);
           weekDays.scrollLeft+=original.offsetLeft-oldLeft;
           if(stripTiles.size>MAX_STRIP_DAYS){
@@ -221,7 +231,7 @@
         }else if(weekDays.scrollLeft+weekDays.clientWidth>weekDays.scrollWidth-edge){
           const end=stripEnd,added=[];
           for(let i=1;i<=EXTEND_DAYS;i++)
-            added.push(createMasterTile(addDays(end,i),date));
+            added.push(createStripTile(addDays(end,i),date));
           weekDays.append(...added);stripEnd=addDays(end,EXTEND_DAYS);
           if(stripTiles.size>MAX_STRIP_DAYS){
             const anchor=weekDays.children[EXTEND_DAYS],oldLeft=anchor.offsetLeft;
@@ -276,9 +286,8 @@
       ordersDayDateLabel.textContent=parseDate(monday).getDate()+"–"+
         parseDate(sunday).toLocaleDateString("ru-RU",{day:"numeric",month:"short"});
       const orders=getOrders();
-      const isMaster=getCurrentRole()==="master";
-      const estimateLoad=!isMaster&&deps.isUnified?.()&&typeof deps.estimateDayLoad==="function";
-      if(isMaster)renderMasterStrip(selectedDate,orders);
+      const scrollable=usesScrollableStrip();
+      if(scrollable)renderScrollableStrip(selectedDate,orders);
       else{
         clearStrip();
         updateSource(orders);
@@ -288,14 +297,10 @@
         const day=parseDate(date);
         const dayOrders=stripOrdersByDate.get(date)||[];
         const hasOrders=dayOrders.some(order=>order.status!=="Отменён");
-        if(!isMaster){
+        if(!scrollable){
           const btn=make("button","day"+(date===selectedDate?" active":"")+
             (hasOrders?" has-orders":""));
           btn.type="button";btn.dataset.date=date;
-          if(estimateLoad){
-            const load=deps.estimateDayLoad(dayOrders,date);
-            if(load)btn.classList.add("workload-"+load.level);
-          }
           btn.setAttribute("aria-label",day.toLocaleDateString("ru-RU"));
           btn.setAttribute("aria-pressed",String(date===selectedDate));
           btn.append(make("span","weekday",day.toLocaleDateString("ru-RU",{weekday:"short"})));
@@ -340,7 +345,7 @@
       onClick("rdOrdersPrevWeek",()=>shift(-7));
       onClick("rdOrdersNextWeek",()=>shift(7));
       onClick("rdOrdersToday",today);
-      // iOS supplies scrolling and inertia; no custom touch handlers or week jumps.
+      // All roles use native horizontal scrolling and inertia, without custom touch handlers or week jumps.
       weekDays.addEventListener("scroll",()=>{
         if(extending)return;
         rememberViewport();

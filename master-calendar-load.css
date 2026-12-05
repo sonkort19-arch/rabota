@@ -44,9 +44,9 @@ body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact 
   }
 }
 
-/* Native iOS horizontal day carousel: seven tiles visible, individual-day snapping.
+/* Shared native horizontal day carousel: seven tiles visible, individual-day snapping.
    The platform handles touch movement and momentum; vertical scrolling remains native. */
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact #weekDays{
+body.rd #appScreen:is(.rd-master.master-mode,.rd-unified-orders) #calendarPanel.master-calendar-compact #weekDays{
   display:flex!important;
   gap:3px!important;
   overflow-x:auto;
@@ -58,10 +58,10 @@ body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact 
   touch-action:auto;
   overflow-anchor:none;
 }
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact #weekDays::-webkit-scrollbar{
+body.rd #appScreen:is(.rd-master.master-mode,.rd-unified-orders) #calendarPanel.master-calendar-compact #weekDays::-webkit-scrollbar{
   display:none;
 }
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact #weekDays>.day{
+body.rd #appScreen:is(.rd-master.master-mode,.rd-unified-orders) #calendarPanel.master-calendar-compact #weekDays>.day{
   box-sizing:border-box;
   flex:0 0 calc((100% - 18px)/7);
   min-width:0;
