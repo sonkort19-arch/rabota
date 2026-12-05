@@ -35,16 +35,16 @@ const sectionRoots = {
   home: "#rdHome", orders: "#ordersArea", expenses: "#exMain", growth: "#gwMain",
   leads: "#rdLeads", clients: "#rdClients", settings: "#rdSettings", reports: "#rdReports",
   finance: "#financePanel", masterSettings: "#mwMasterSettings", masterReports: "#mwMasterReports",
-  masterPayments: "#mwMasterPayments",
+  masterPayments: "#mwMasterPayments", salary:"#rdManagerSalary",masterSalary:"#mwMasterSalary",
 };
 const sectionsByRole = {
   owner: ["home", "expenses", "growth", "finance", "reports", "leads", "clients", "settings", "orders"],
-  manager: ["leads", "clients", "settings", "home", "orders"],
-  master: ["payments", "reports", "settings", "orders"],
+  manager: ["leads", "clients", "settings", "home", "salary","orders"],
+  master: ["payments", "reports", "salary","settings", "orders"],
 };
 const sectionTitles = {
   home: "Главная", orders: "Заказы", calendar: "Заказы", expenses: "Финансы", growth: "Развитие MOBA",
-  finance: "Финансы", payments: "Платежи", reports: "Аналитика и отчёты", leads: "Продажи", clients: "Клиенты", settings: "Настройки",
+  finance: "Финансы", payments: "Платежи", reports: "Аналитика и отчёты", leads: "Продажи", clients: "Клиенты", settings: "Настройки",salary:"Зарплата",
 };
 const slowReads = { owner: ["operations", "growth"], manager: ["rabota_leads"], master: ["payroll"] };
 
@@ -159,6 +159,15 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       assert.ok(["owner","manager"].includes(role));
       assert.equal(request.method(),"GET");
       return route.fulfill({json:state.assignableMasters.map(master_name=>({master_name}))});
+    }
+    if(endpoint==="rabota_manager_payroll_v1"){
+      assert.equal(role,"manager");
+      assert.deepEqual(request.postDataJSON(),{p_member:null});
+      return route.fulfill({json:{employee_id:member.user_id,employee_name:"Тестовый менеджер",configured:true,today,
+        terms:{revision:1,threshold1:15000,threshold2:25000,fee1:250,fee2:500,fee3:700,minimum:15000,first_day:20},
+        earned:250,paid:0,due:250,overpaid:0,
+        accruals:[{id:"fixture-salary-order",order_id:"fixture-order",order_number:1,kind:"order",gross:12000,amount:250,occurred_at:stamp}],
+        payouts:[],months:[{month:today.slice(0,7),minimum:15000,earned:250,topup:14750,closed:false,first_day:20}]}});
     }
     if (request.method() !== "GET") {
       assert.equal(role, "owner", "fixture owner-only mutation");
@@ -345,7 +354,7 @@ async function assertDock(page, role, view) {
     return { bottom, top, buttons, parent:node.parentElement?.tagName, position:getComputedStyle(node).position,
       viewport: innerHeight, width: innerWidth, documentWidth: document.documentElement.scrollWidth };
   });
-  assert.equal(state.buttons.length, role === "master" ? 4 : 5);
+  assert.equal(state.buttons.length, role === "manager" ? 6 : 5);
   assert.equal(state.parent, "BODY", "fixed navigation is outside the scroll container");
   assert.equal(state.position, "fixed");
   assert.ok(Math.abs(state.bottom - state.viewport) <= 3, JSON.stringify(state));
@@ -639,6 +648,14 @@ async function roleLayout(browser, width, role) {
       const dock = await assertDock(page, role, view);
       const header = await assertHeaderLayout(page, view, initialHeader);
       initialHeader ??= header;
+      if(role==="manager"&&view==="salary"){
+        const salary=page.locator("#rdManagerSalary");
+        await salary.getByText("Ожидаемая доплата",{exact:true}).waitFor();
+        assert.match((await salary.innerText()).replace(/\s/g," "),/14 750,00 ₽/);
+        assert.equal(await salary.locator(".fp-v3-actions").count(),0);
+        await salary.getByRole("button",{name:"Выплаты",exact:true}).click();
+        await salary.getByText("История выплат",{exact:true}).waitFor();
+      }
       assert.equal(await page.evaluate(() => window.fixtureHeader === document.getElementById("rdScreenHeader")),
         true, "navigation retains the same header element");
       if (role !== "master") {

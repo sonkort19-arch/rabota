@@ -157,7 +157,7 @@ async function businessSnapshot(client, question) {
     newly_created:"Заказы по created_at, время Москвы. Отменённые исключены из сравнений.",
     unique_clients:"Уникальные номера телефона, а при отсутствии телефона — нормализованные имена; оценка, не гарантированное число реальных людей.",
     money:"Суммы в рублях. Стоимость промывки и доплата за дорогу складываются в итог для клиента. Показатели оплаченных заказов по датам визита или создания показывают отметки и итоговые суммы заказов. Подтверждённое поступление включает дорогу один раз. Возврат отражается отдельной записью и уменьшает чистые поступления.",
-    accounting:"Учтённые операции показывают поступления и расходы по журналу. Сумм фактического наличия денег в кассе и банковского баланса в снимке нет. Дорога начисляется Раулю при сохранении заказа, основная зарплата после выполнения и полной оплаты считается только от промывки. Дорожные поступления уже входят в общие поступления. Общая выплата сотруднику не разбита на промывку и дорогу. Прибыль берётся из company_profit_after_expenses: учтены подтверждённая доля компании, расходы и непокрытая дорога. Повторно их и выплаченную зарплату не вычитай. Если orders_without_verified_company_share больше нуля, называй результат учтённой прибылью и указывай количество заказов, доля которых ещё не подтверждена. Если accounting_rub отсутствует, подтверждённые учётные итоги недоступны."
+    accounting:"Учтённые операции показывают поступления и расходы по журналу. Сумм фактического наличия денег в кассе и банковского баланса в снимке нет. Дорога начисляется Раулю при сохранении заказа, основная зарплата после выполнения и полной оплаты считается только от промывки. Дорожные поступления уже входят в общие поступления. Общая выплата сотруднику не разбита на промывку и дорогу. Прибыль берётся из company_profit_after_expenses: учтены подтверждённая доля компании, начисления менеджерам, расходы и непокрытая дорога. Повторно их и выплаченную зарплату не вычитай. Если orders_without_verified_company_share больше нуля, называй результат учтённой прибылью и указывай количество заказов, доля которых ещё не подтверждена. Если accounting_rub отсутствует, подтверждённые учётные итоги недоступны."
   },
   all_time:{orders:orders.length,unique_clients:new Set(orders.map(clientKey)).size,status_counts:statusCounts,
     marked_paid_orders:markedPaidOrders.length,marked_paid_rub:sum(markedPaidOrders,o=>o.customerTotal),
@@ -180,6 +180,7 @@ async function businessSnapshot(client, question) {
     net_travel_receipts:accounting.netTravelReceiptTotal??0,uncovered_travel:accounting.uncoveredTravel??0,
     net_order_receipts_by_method:accounting.netReceiptByMethod,
     payroll_payouts_recorded:accounting.payoutTotal,expenses_recorded:accounting.expenseTotal,
+    ...(accounting.managerPayrollCost!==undefined?{manager_payroll_accrued:accounting.managerPayrollCost}:{}),
     manual_income_recorded:accounting.manualIncome,manual_expense_recorded:accounting.manualExpense,
     net_recorded_movements:accounting.recordedNet,
     company_share_before_expenses:accounting.companyShare,company_profit_after_expenses:accounting.companyProfit,

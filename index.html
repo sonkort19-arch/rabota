@@ -318,7 +318,7 @@
   <link rel="stylesheet" href="/order-payment.css?v=20261125-travel">
   <link rel="stylesheet" href="/master-notifications.css?v=20261203-settings-hub">
   <link rel="stylesheet" href="/orders-list.css?v=20261125-travel">
-  <link rel="stylesheet" href="/finance-payroll.css?v=20261205-payroll-summary">
+  <link rel="stylesheet" href="/finance-payroll.css?v=20261205-manager-payroll">
   <link rel="stylesheet" href="/lead-assistant.css?v=20261205-sales-priority">
   <link rel="stylesheet" href="/ui-alignment.css?v=20261124-stability">
   <link rel="stylesheet" href="/ui-alignment-orders.css?v=20261113-stage8">
@@ -455,7 +455,7 @@
   <link rel="stylesheet" href="/expenses.css?v=20261204-crm">
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261205-home-control">
-  <link rel="stylesheet" href="/app-shell.css?v=20261204-crm">
+  <link rel="stylesheet" href="/app-shell.css?v=20261205-payroll-nav">
   <script src="/app-viewport.js?v=20261126-ios" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -930,12 +930,12 @@
   <script src="/modules/business-settings.js?v=20261204"></script>
   <script src="/calendar-load.js?v=20261204-crm"></script>
    <script src="/calendar-model.js?v=20261205-booking-date-scroll"></script>
-  <script src="/finance-model.js?v=20261204-staff"></script>
+  <script src="/finance-model.js?v=20261205-manager-payroll"></script>
   <script src="/master-ui.js?v=20261125-travel"></script>
   <script src="/lead-ai-bridge.js?v=20261125-agreed-price"></script>
   <script src="/app-services.js?v=20261128-contacts"></script>
   <script src="/order-reschedule.js?v=20261125-reschedule"></script>
-  <script src="/modules/staff.js?v=20261205-payroll-summary"></script>
+  <script src="/modules/staff.js?v=20261205-manager-payroll"></script>
   <script>
 
     "use strict";
@@ -998,6 +998,7 @@
     const employeeModuleAliases={calendar:"orders",day:"orders",finance:"payments"};
     const canShowModule=key=>!hiddenEmployeeModules.includes(employeeModuleAliases[key]||key);
     window.__rdCanShowModule=canShowModule;
+    window.__rdManagerPayrollActor=()=>currentUser?.id??null;
     // Raul may register new bookings for himself, but may not edit existing jobs.
     function raulCanCreateOrder() {
       return currentRole==="master" && String(currentMasterName||"").trim().toLocaleLowerCase("ru")==="рауль";
@@ -3535,7 +3536,7 @@
   <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
   <script src="/modules/system-settings.js?v=20261204" defer></script>
   <script src="/settings-hub.js?v=20261205-home-control" defer></script>
-  <script src="/profit-report.js?v=20261204-crm" defer></script>
+  <script src="/profit-report.js?v=20261205-manager-payroll" defer></script>
   <script src="/order-field-report-model.js?v=20261126-sources" defer></script>
   <script src="/order-field-report.js?v=20261126-sources" defer></script>
   <script src="/modules/order-analytics.js?v=20261204-order-analytics" defer></script>
@@ -3545,14 +3546,14 @@
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261204-crm" defer></script>
   <script src="/modules/dashboard.js?v=20261205-shared-home" defer></script>
-  <script src="/redesign.js?v=20261205-payroll-summary" defer></script>
+  <script src="/redesign.js?v=20261205-manager-payroll-access" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261203-module-visibility" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
   <script src="/lead-assistant.js?v=20261205-sales-priority" defer></script>
   <script src="/orders-workspace.js?v=20261205-shared-date-scroll" defer></script>
   <script src="/app-start.js?v=20261203-settings-hub" defer></script>
-  <script src="/finance-payroll.js?v=20261205-payroll-summary" defer></script>
-  <script src="/money-workspace.js?v=20261205-shared-home" defer></script>
+  <script src="/finance-payroll.js?v=20261205-manager-payroll" defer></script>
+  <script src="/money-workspace.js?v=20261205-manager-payroll-access" defer></script>
 </body>
 </html>

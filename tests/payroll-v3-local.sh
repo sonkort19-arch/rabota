@@ -267,3 +267,5 @@ echo 'PASS: quick move rechecks a conflicting ordinary write after it commits'
 
 db -f tests/sql/business-settings.sql
 db -f tests/sql/staff-payroll.sql
+
+db -f tests/sql/manager-payroll.sql

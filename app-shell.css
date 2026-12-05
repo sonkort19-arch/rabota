@@ -179,6 +179,11 @@ body.rd > #mwMasterNav {
 
 body.rd > #rdMobileNav {--rd-dock-columns:5;display:none}
 
+/* Six manager tabs still need a 44px touch target inside narrow safe areas. */
+@media (max-width:360px) {
+  body.rd[data-rd-role="manager"] > #rdMobileNav {column-gap:0}
+}
+
 body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) {
   display:flex;
   flex-direction:column;

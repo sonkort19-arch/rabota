@@ -92,7 +92,7 @@
  function canStartV3Payout(snapshot){
    return allowV3Payout(snapshot)&&canPayout(snapshot)&&snapshot.due>0;
  }
- function payoutV3(snapshot,full,onClose,getPayroll){
+ function payoutV3(snapshot,full,onClose,getPayroll,writePayout,reload){
    const initial=savedIntent(snapshot);
    if(!allowV3Payout(snapshot)||!initial&&(!canPayout(snapshot)||!(snapshot.due>0)))return;
    const dialog=payoutDialog(onClose),{modal,close}=dialog;
@@ -152,7 +152,7 @@
          return;
        }
        if(cents===null||cents<=0||cents>limit)return;
-       if(typeof window.__rdMoneyUi?.payrollPayout!=="function")return;
+       if(typeof writePayout!=="function")return;
        if(typeof window.crypto?.randomUUID!=="function"){
          error.textContent="Не удалось создать безопасный номер выплаты.";
          return;
@@ -165,7 +165,7 @@
      confirmButton.textContent="Сохраняем…";
      error.textContent="";
      try{
-       const result=await window.__rdMoneyUi.payrollPayout(intent);
+       const result=await writePayout(intent);
        const receipt=result?.receipt??result;
        if(!receipt?.id||!Number.isFinite(Number(receipt.due)))throw Error("Нет подтверждения финансовой базы.");
        clearIntent(snapshot,intent);
@@ -188,7 +188,7 @@
        if(failure?.code==="23514"){
          clearIntent(snapshot,intent);intent=null;syncInputs();
          error.textContent=failure.message||"База отклонила выплату. Обновите остаток и проверьте сумму.";
-         void window.__rdMoneyUi.reloadPayroll?.();
+         void reload?.();
        }else{
          syncInputs();
          error.textContent="Подтверждение не получено. Повторная отправка проверит тот же запрос.";
@@ -224,8 +224,8 @@
    return {earned:(base+travel)/100,paid:sum(m.payouts,"occurredAt","amount")/100,base:base/100,travel:travel/100};
  }
  function periodSelect(m,state,redraw){
-   const current=payrollMonth(new Date().toISOString());
-   const months=[...new Set([current,...(m.accruals??[]).map(row=>payrollMonth(row.earnedAt)),
+   const current=m.today?.slice(0,7)??payrollMonth(new Date().toISOString());
+   const months=[...new Set([current,...(m.managerMonths??[]).map(row=>row.month),...(m.accruals??[]).map(row=>payrollMonth(row.earnedAt)),
      ...(m.travelHistory??[]).map(row=>payrollMonth(row.occurredAt)),
      ...(m.refunds??[]).map(row=>payrollMonth(row.occurredAt)),
      ...(m.payouts??[]).map(row=>payrollMonth(row.occurredAt))].filter(Boolean))].sort().reverse();
@@ -256,7 +256,26 @@
    }
    review.append(list);return review;
  }
- function v3Payroll(m,owner,state,redraw,getPayroll){
+ function managerPeriodCard(m,period){
+   const month=period==="all"?m.today?.slice(0,7):period;
+   const value=m.managerMonths?.find(row=>row.month===month);
+   if(!value)return null;
+   const progress=el("progress","fp-guarantee-progress");
+   progress.max=Math.max(1,value.minimum);progress.value=Math.max(0,Math.min(value.minimum,value.earned));
+   progress.setAttribute("aria-label","Начислено относительно гарантированного минимума");
+   const last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate();
+   const firstDate=month+"-"+String(value.firstDay).padStart(2,"0"),lastDate=month+"-"+last;
+   const section=el("section","fp-guarantee");
+   section.append(el("h3","","Гарантированный минимум · "+monthLabel.format(new Date(month+"-01T12:00:00Z"))),
+     div("fp-guarantee-line",el("span","","Начислено за заказы с корректировками"),el("strong","",money(value.earned))),
+     progress,div("fp-guarantee-line",el("span","","Минимум"),el("strong","",money(value.minimum))),
+     div("fp-guarantee-line",el("span","",value.closed?"Начислена доплата":"Ожидаемая доплата"),el("strong","",money(value.topup))),
+     div("fp-guarantee-line",el("span","",value.closed?"Итого за месяц":"Прогноз за месяц"),el("strong","",money(value.earned+value.topup))),
+     el("p","fp-hint","Плановые даты выплат: "+localDate(firstDate)+" и "+localDate(lastDate)+". "+
+       (value.closed?"Месяц закрыт.":"Доплата предварительная до закрытия месяца. Выплату подтверждает владелец.")));
+   return section;
+ }
+ function v3Payroll(m,owner,state,redraw,getPayroll,writePayout,reload){
    const wrap=el("section","fp-screen fp-v3-payroll");
    const name=m.employeeName||"Рауль";
    const periodControl=periodSelect(m,state,redraw);
@@ -276,11 +295,11 @@
      const pending=savedIntent(m);
      const actions=el("div","fp-v3-actions");
      if(pending){
-       const resume=button("Продолжить выплату","fp-balance-payout",()=>payoutV3(getPayroll(),false,redraw,getPayroll));
+       const resume=button("Продолжить выплату","fp-balance-payout",()=>payoutV3(getPayroll(),false,redraw,getPayroll,writePayout,reload));
        resume.disabled=!allowV3Payout(m);actions.append(resume);
      }else{
-       const full=button("Выплатить всё","fp-balance-payout",()=>payoutV3(getPayroll(),true,redraw,getPayroll));
-       const partial=button("Частичная выплата","secondary fp-v3-partial",()=>payoutV3(getPayroll(),false,redraw,getPayroll));
+       const full=button("Выплатить всё","fp-balance-payout",()=>payoutV3(getPayroll(),true,redraw,getPayroll,writePayout,reload));
+       const partial=button("Частичная выплата","secondary fp-v3-partial",()=>payoutV3(getPayroll(),false,redraw,getPayroll,writePayout,reload));
        full.disabled=partial.disabled=!canStartV3Payout(m);
        actions.append(full,partial);
      }
@@ -295,6 +314,9 @@
        div("fp-person-summary-item",el("span","","Начислено за дорогу"),el("strong","",money(periodTotals.travel))));
    }
    wrap.append(periodControl,hero,summary);
+   if(m.managerPayroll){
+     const card=managerPeriodCard(m,state.month);if(card)wrap.append(card);
+   }
    if(owner&&m.holds?.length)wrap.append(cutoverReview(m.holds));
    const tabs=el("div","fp-subtabs");
    const views=[["accruals","Начисления"],["payments","Выплаты"]];
@@ -313,8 +335,10 @@
    const orderTitle=item=>[item.reference,item.title].filter(Boolean).join(" · ")||"Заказ";
    const travelOrders=new Set((m.travelHistory??[]).map(item=>item.orderId));
    const items=accruals?(m.accruals??[]).map(item=>({
-     stamp:item.earnedAt,title:orderTitle(item),
-     detail:(travelOrders.has(item.orderId)?"Промывка оплачена клиентом ":"Оплачено клиентом ")+money(item.actualPaid),
+     stamp:item.earnedAt,title:item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Возврат · "+orderTitle(item):orderTitle(item),
+     detail:item.kind==="minimum"?"Автоматическое закрытие месяца":
+       item.kind==="refund"?"Корректировка начисления при возврате":
+       (travelOrders.has(item.orderId)?"Промывка оплачена клиентом ":"Оплачено клиентом ")+money(item.actualPaid),
      amount:item.earned
    })).concat((m.travelHistory??[]).map(item=>({
      stamp:item.occurredAt,title:"Дорога · "+(item.reference||window.__rdOrderReference?.code(item.orderNumber)||
@@ -351,10 +375,11 @@
    }
    return wrap;
  }
- function mount(root,{onBack,master=false,embedded=false,getPayroll=payroll}){
-     const v3State={view:"accruals",month:"all"};
+ function mount(root,{onBack,master=false,embedded=false,getPayroll=payroll,initialMonth="all",
+   writePayout=intent=>window.__rdMoneyUi?.payrollPayout?.(intent),reload=()=>window.__rdMoneyUi?.reloadPayroll?.()}){
+     const v3State={view:"accruals",month:initialMonth};
      const status=el("p","fp-status-text"),content=el("div","");
-     const retry=button("Повторить","secondary fp-retry",()=>void window.__rdMoneyUi?.reloadPayroll?.());
+     const retry=button("Повторить","secondary fp-retry",()=>void reload?.());
      const state=div("fp-data-status",status,retry);
      const children=[state,content];
      if(!embedded){
@@ -395,12 +420,108 @@
          return;
        }
        rendered=key;
-       content.replaceChildren(v3Payroll(m,!master,v3State,redraw,getPayroll));
+       content.replaceChildren(v3Payroll(m,!master,v3State,redraw,getPayroll,writePayout,reload));
      };
      redraw();
      return {render:redraw};
  }
- function mountStaff(root,{employeeId,load}){
+ function mountManager(root,{employeeId,owner=false,load,writePayout,onPayout,getScope=()=>null}){
+   const status=el("p","fp-status-text","Загружаем зарплату…");status.setAttribute("role","status");
+   const retry=button("Обновить","secondary fp-retry",refresh);
+   const reportRoot=div("fp-master-payroll");
+   root.replaceChildren(div("fp-data-status",status,retry),reportRoot);
+   const scope=getScope();let disposed=false,controller=null,model=null,report=null;
+   const valid=()=>!disposed&&scope===getScope();
+   async function refresh(){
+     if(!valid()||controller)return;
+     const c=new AbortController();controller=c;retry.disabled=true;
+     const timer=setTimeout(()=>c.abort(),8000);
+     if(model){model={...model,stale:true};report?.render();}
+     status.textContent="Загружаем зарплату…";
+     try{
+       const result=await load(employeeId,c.signal);
+       if(!valid()||controller!==c)return;
+       model=result;
+       if(!model.configured){
+         report=null;reportRoot.replaceChildren(el("p","fp-hint","Условия оплаты ещё не настроены владельцем."));
+       }else{
+         if(!report)report=mount(reportRoot,{master:!owner,embedded:true,initialMonth:model.today.slice(0,7),
+           getPayroll:()=>model,writePayout:async intent=>{
+             if(!valid()||!owner)throw Error("Сеанс изменился.");
+             const receipt=await writePayout(intent);
+             if(valid()){await refresh();onPayout?.();}
+             return receipt;
+           },reload:refresh});
+         else report.render();
+       }
+       status.textContent="Данные обновлены";
+     }catch(error){
+       if(!valid()||controller!==c)return;
+       if(model?.configured){model={...model,stale:true,refreshError:"Не удалось обновить зарплату."};report?.render();}
+       else reportRoot.replaceChildren();
+       status.textContent="Не удалось загрузить зарплату. Повторите запрос.";
+     }finally{clearTimeout(timer);if(controller===c){controller=null;retry.disabled=false;}}
+   }
+   void refresh();
+   return {render:()=>report?.render(),refresh,dispose(){disposed=true;controller?.abort();model=null;report=null;root.replaceChildren();}};
+ }
+ function mountManagerSettings(root,{employeeId,load,save,valid=()=>true}){
+   const card=div("fp-manager-settings");
+   const status=el("p","fp-status-text","Загружаем условия оплаты…");status.setAttribute("role","status");
+   const form=el("form","fp-manager-form");form.hidden=true;
+   const fields=[["threshold1","Первый порог заказа, ₽"],["threshold2","Второй порог заказа, ₽"],
+     ["fee1","Вознаграждение ниже первого порога, ₽"],["fee2","Вознаграждение между порогами, ₽"],
+     ["fee3","Вознаграждение от второго порога, ₽"],["minimum","Гарантированный минимум, ₽"],["first_day","Первый день выплаты"]];
+   const inputs=new Map();
+   for(const [key,label] of fields){
+     const row=el("label","fp-label",label),input=el("input","fp-input");
+     input.type="number";input.min=key.startsWith("threshold")||key==="first_day"?"1":"0";
+     input.max=key==="first_day"?"28":"10000000";input.step=key==="first_day"?"1":"0.01";input.required=true;
+     input.setAttribute("aria-label",label);row.append(input);form.append(row);inputs.set(key,input);
+   }
+   form.append(el("p","fp-hint","Вторая выплата — последний день месяца. Новые ставки действуют на будущие оплаты; минимум и дата первой выплаты — со следующего месяца, кроме первого подключения."));
+   const submit=el("button","fp-primary","Сохранить условия");submit.type="submit";form.append(submit);
+   const retry=button("Повторить загрузку","secondary",read);retry.hidden=true;
+   card.append(status,form,retry);root.append(card);
+   let revision=0,intent=null,busy=false;
+   const active=()=>valid()&&card.isConnected;
+   function apply(model){
+     revision=model.managerTerms.revision;
+     for(const [key,input] of inputs)input.value=String(model.managerTerms[key]);
+     form.hidden=false;status.textContent=model.configured?"Условия оплаты менеджера":"Настройте условия оплаты менеджера";
+   }
+   async function read(){
+     if(busy||!active())return;busy=true;retry.hidden=true;
+     try{const model=await load(employeeId);if(active())apply(model);}
+     catch{if(active()){status.textContent="Не удалось загрузить условия.";retry.hidden=false;}}
+     finally{busy=false;}
+   }
+   form.addEventListener("submit",async event=>{
+     event.preventDefault();if(busy||!active())return;
+     if(!intent){
+       const values=Object.fromEntries([...inputs].map(([key,input])=>[key,Number(input.value)]));
+       if(values.threshold2<=values.threshold1){status.textContent="Второй порог должен быть больше первого.";return;}
+       if(!window.confirm("Сохранить новые условия оплаты? Уже начисленные суммы не изменятся."))return;
+       intent={revision,values,requestId:window.crypto.randomUUID()};
+     }
+     busy=true;submit.disabled=true;for(const input of inputs.values())input.disabled=true;
+     status.textContent="Сохраняем условия…";
+     try{
+       const model=await save(employeeId,intent);
+       if(active()){intent=null;apply(model);status.textContent="Условия сохранены.";}
+     }catch(error){
+       if(active()){
+         if(["22023","23514","40001","42501"].includes(error?.code)){
+           intent=null;status.textContent="Настройки отклонены. Проверьте значения или откройте карточку заново.";
+         }else status.textContent="Ответ не получен. Повторите тот же запрос.";
+       }
+     }finally{busy=false;submit.disabled=false;submit.textContent=intent?"Повторить сохранение":"Сохранить условия";
+       for(const input of inputs.values())input.disabled=Boolean(intent);}
+   });
+   // The staff panel may be constructed before it is attached.
+   Promise.resolve().then(read);
+ }
+ function mountStaff(root,{employeeId,load,mountManager:mountManagerReport}){
    const status=el("p","fp-status-text");
    status.setAttribute("role","status");
    const retry=button("Повторить","secondary fp-retry",start);
@@ -418,7 +539,9 @@
      void Promise.resolve().then(()=>load(employeeId,controller.signal)).then(info=>{
        if(disposed||request!==controller)return;
        indicator.hidden=true;
-       if(info.terms){
+       if(info.employeeRole==="manager"&&mountManagerReport){
+         report=mountManagerReport(content,employeeId);
+       }else if(info.terms){
          report=mount(content,{embedded:true,getPayroll(){
            const current=payroll();
            if(!current?.employeeId&&current&&(current.loading||current.error||!isReady(current)))
@@ -454,9 +577,9 @@
      });
    }
    start();
-   return {render:()=>report?.render(),dispose(){disposed=true;request?.abort();}};
+   return {render:()=>report?.render(),dispose(){disposed=true;request?.abort();report?.dispose?.();}};
  }
- window.__rdPayrollReport={mount,mountStaff};
+ window.__rdPayrollReport={mount,mountStaff,mountManager,mountManagerSettings};
  window.__rdClosePayrollDialog=()=>resetPayoutDialog?.();
  window.__rdResetPayrollUi=()=>{
    resetPayoutDialog?.();

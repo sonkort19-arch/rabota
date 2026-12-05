@@ -8,8 +8,8 @@ body.classList.add("rd");
 const $=id=>document.getElementById(id);
 const makeNode=(tag,className,text)=>{const n=document.createElement(tag);if(className)n.className=className;if(text!=null)n.textContent=String(text);return n};
 const sections=["home","leads","orders","expenses","calendar","clients","finance","reports","growth","settings","ai"];
-const managerSections=sections.map(key=>key==="finance"?"payments":key);
-const titles={home:"Главная",leads:"Продажи",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-помощник"};
+const managerSections=sections.map(key=>key==="finance"?"payments":key).concat("salary");
+const titles={home:"Главная",leads:"Продажи",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-помощник",salary:"Зарплата"};
 const managerRestrictedSections=new Set(["expenses","payments","reports","growth","ai"]);
 const moduleRoots={expenses:"exMain",growth:"gwMain"};
 const ownerModules=new Map();
@@ -21,6 +21,8 @@ function pageKey(key){
 function canOpen(key){
  if(currentRole==="owner")return key==="payroll"||sections.includes(key);
  if(currentRole!=="manager"||!managerSections.includes(key))return false;
+ // Personal payroll needs no company finance permission, but respect a fully disabled account menu.
+ if(key==="salary")return managerSections.some(section=>section!=="salary"&&canOpen(section));
  const allowed=window.__rdCanShowModule?.(key);
  return managerRestrictedSections.has(key)?allowed===true:allowed!==false;
 }
@@ -82,7 +84,17 @@ function uiIcon(name,extra=""){
  svg.innerHTML=iconPaths[name]||iconPaths.orders;return svg;
 }
 let activePage="home",ready=false,lastOrderKey="",rdSearchTerm="",builtRole=null,calendarMode="week",calendarMaster="",calendarStatus="",calendarHideDone=false,calendarOpened=false;
-let clientsView=null,dashboardView=null,settingsHub=null,financeWorkspace=null,analyticsWorkspace=null;
+let clientsView=null,dashboardView=null,settingsHub=null,financeWorkspace=null,analyticsWorkspace=null,managerSalaryReport=null;
+function mountManagerSalary(root,employeeId,owner=false){
+ const scope=()=>currentRole+":"+String(currentUser?.id??"");
+ const actor=currentUser?.id;
+ return window.__rdPayrollReport?.mountManager(root,{employeeId,owner,getScope:scope,
+   load:(id,signal)=>window.__rdManagerPayroll.read(dbRequest,id,actor,{owner,signal}),
+   writePayout:intent=>dbRequest("rpc/rabota_manager_payroll_payout_v1","POST",{
+     p_member:intent.employeeId,p_amount:intent.amount,p_method:intent.method,p_note:intent.note,p_request:intent.requestId}),
+   onPayout:()=>{if(currentRole==="owner"&&currentUser?.id===actor)void refreshFinance(true);}
+ });
+}
 window.__rdResetClientView=()=>clientsView?.reset();
 let leadsSearchTerm="";
 let calendarWeekCache="",calendarDetailCache="",calendarMastersCache="";
@@ -177,7 +189,7 @@ function stats(node,items){
  node.append(wrap);
 }
 function navButton(key){const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
- const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key==="payments"?"finance":key));
+ const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key==="payments"?"finance":key==="salary"?"wallet":key));
  btn.append(emblem,boxText("span",titles[key]));btn.addEventListener("click",()=>navigate(key));return btn}
 const optionalManagerButtons=[];
 function appendNavButton(nav,key){
@@ -234,7 +246,7 @@ function build(){
  const mobile=makeNode("nav","rd-mobilebar");mobile.id="rdMobileNav";
  mobile.setAttribute("aria-label","Основные разделы приложения");
  const primaryMobileSections=currentRole==="owner"?
-  ["home","orders","leads","finance"]:["orders","leads","home","clients"];
+  ["home","orders","leads","finance"]:["orders","leads","home","clients","salary"];
  for(const key of primaryMobileSections)appendNavButton(mobile,key);
  const navMore=makeNode("button","rd-nav-btn rd-mobile-more-trigger");
  navMore.type="button";navMore.id="rdMobileMoreBtn";
@@ -650,6 +662,10 @@ function build(){
  app.insertBefore(home,$("ordersArea"));
  app.insertBefore(clients,$("ordersArea"));
  app.insertBefore(leads,$("ordersArea"));
+ if(currentRole==="manager"){
+   const salary=sectionView("rdManagerSalary","Моя зарплата");salary.classList.add("fp-master-payroll");salary.hidden=true;
+   app.insertBefore(salary,$("ordersArea"));
+ }
  $("ordersArea").prepend(search,ordersTitle,orderStats,orderTools,orderToolbarHome,calendar,calendarNav,board);
  const listHead=$("ordersArea").querySelector(".list-head");
  const listActions=makeNode("div","rd-orders-list-actions");
@@ -673,7 +689,8 @@ function build(){
    openExpenses:actor=>ownerModules.get("expenses").open(actor),closeExpenses:()=>ownerModules.get("expenses").close(),
    mountPayroll:(panel,employeeId)=>employeeId
     ?window.__rdPayrollReport?.mountStaff(panel,{employeeId,
-      load:(id,signal)=>window.__rdStaffPayroll.read(dbRequest,id,{history:true,signal})})
+      load:(id,signal)=>window.__rdStaffPayroll.read(dbRequest,id,{history:true,signal}),
+      mountManager:(root,id)=>mountManagerSalary(root,id,true)})
     :window.__rdPayrollReport?.mount(panel,{embedded:true}),
    reloadPayroll:()=>window.__rdOwnerPayrollReload?.(),closePayroll:()=>window.__rdClosePayrollDialog?.()
   });
@@ -725,6 +742,7 @@ function navigate(key,updateHistory=true,employeeId=null){
  const changed=activePage!==key;
  const financeSectionChanged=Boolean(financeSection&&financeWorkspace?.activeSection()!==financeSection);
  if(changed&&activePage==="settings")settingsHub?.deactivate();
+ if(changed&&activePage==="salary"){managerSalaryReport?.dispose();managerSalaryReport=null;}
  if(!changed&&ownerModules.has(key))return true;
  if(changed||financeSectionChanged){
   sectionScroll.set(financeWorkspace?.activeSection()||activePage,verticalScrollPosition());
@@ -753,6 +771,7 @@ function navigate(key,updateHistory=true,employeeId=null){
  $("rdClients").hidden=key!=="clients";
  $("rdLeads").hidden=key!=="leads";
  $("rdSettings").hidden=key!=="settings";
+ if($("rdManagerSalary"))$("rdManagerSalary").hidden=key!=="salary";
  $("rdReports").hidden=restricted||key!=="reports";
  for(const [section,id] of Object.entries(moduleRoots))
   if(section!=="expenses"||!financeWorkspace)$(id).hidden=restricted||key!==section;
@@ -785,6 +804,10 @@ function navigate(key,updateHistory=true,employeeId=null){
  else if(key==="clients")clientsView?.draw();
  else if(key==="leads"){window.__rdLeadsRender?.();window.__rdLeadsSearch?.(leadsSearchTerm);}
  else if(key==="reports")analyticsWorkspace?.activate(new URLSearchParams(window.location.search).get("section"));
+ else if(key==="salary"&&currentRole==="manager"){
+   const root=$("rdManagerSalary");
+   if(!managerSalaryReport&&root)managerSalaryReport=mountManagerSalary(root,currentUser.id);
+ }
  else if(!restricted)ownerModules.get(key)?.open(currentUser.id);
  if(!isOrders&&!isCalendar)window.__rdOrdersWorkspace?.refresh();
  restoreVerticalScroll(changed||financeSectionChanged?sectionScroll.get(financeSection||key)||0:0);
@@ -806,6 +829,7 @@ window.addEventListener("popstate",()=>{
  if(next!=="settings"||activePage!=="settings")navigate(next,false);
 });
 function refreshVisibleModule(){
+ if(!document.hidden&&!app.hidden&&currentRole==="manager"&&activePage==="salary")void managerSalaryReport?.refresh();
  if(!document.hidden&&!app.hidden&&currentRole==="owner"){
   ownerModules.get(financeWorkspace?.activeSection()||activePage)?.refresh();
   analyticsWorkspace?.render();
@@ -824,6 +848,8 @@ window.__rdResetOwnerModules=()=>{
  dashboardView?.reset();
  analyticsWorkspace?.reset();
  financeWorkspace?.reset();
+ managerSalaryReport?.dispose();managerSalaryReport=null;
+ if($("rdManagerSalary"))$("rdManagerSalary").hidden=true;
 };
 function openDashboardOrders({filter="",orderId=null,date="",onDismiss}={}){
  if(!ready||!canOpen("orders"))return;

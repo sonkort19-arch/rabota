@@ -257,9 +257,11 @@
     }
     const cashbook=activeExpenses(cashbookEntries).filter(inPeriod).reduce((sum,row)=>sum+cents(row.amount),0);
     const orderProfit=financialSummary(rows).profit;
+    const managerPayroll=(payroll?.accounting?.managerCosts??[]).filter(inPeriod).reduce((sum,row)=>sum+cents(row.amount),0);
     return {orderProfit,crmExpenses:crm/100,cashbookExpenses:cashbook/100,
-      commonExpenses:(crm+cashbook)/100,unallocatedExpenses:unallocated/100,
-      netProfit:(cents(orderProfit)-crm-cashbook-unallocated)/100};
+      commonExpenses:(crm+cashbook+managerPayroll)/100,unallocatedExpenses:unallocated/100,
+      ...(payroll?.accounting?.managerCosts?{managerPayrollCost:managerPayroll/100}:{}),
+      netProfit:(cents(orderProfit)-crm-cashbook-unallocated-managerPayroll)/100};
   }
   const DAY_MS=86400000;
   const utcDay=calendarDay=>Date.parse(calendarDay+"T00:00:00Z");
@@ -1077,7 +1079,8 @@
         heading.append(node("p","","По подтверждённым данным. Часть заказов на сверке."));
       const parts=[];
       if(summary){
-        const rows=[["Прибыль по заказам",summary.orderProfit],["Общие расходы",-summary.commonExpenses]];
+        const rows=[["Прибыль по заказам",summary.orderProfit],["Общие расходы",-(summary.commonExpenses-(summary.managerPayrollCost??0))]];
+        if(summary.managerPayrollCost!==undefined)rows.push(["Начислено менеджерам",-summary.managerPayrollCost]);
         if(summary.unallocatedExpenses)rows.push(["Расходы без сопоставленного заказа",-summary.unallocatedExpenses]);
         parts.push(append(node("section","pr-detail-card"),node("div","pr-detail-head","Как рассчитано"),
           append(node("dl"),...rows.map(([label,amount])=>reportMoneyRow(label,amount)))));
@@ -1090,7 +1093,7 @@
         parts.push(node("p","pr-empty","Загружаем общие расходы…"));
       }
       netView.replaceChildren(heading,...parts,node("p","pr-footnote",
-        "В общих расходах — расходы CRM и кассы за даты периода. Связанные с заказами расходы уже учтены в прибыли по заказам."));
+        "В общих расходах — расходы CRM и кассы за даты периода. Зарплата менеджеров учитывается по начислениям, без повторного вычитания выплаты. Связанные с заказами расходы уже учтены в прибыли по заказам."));
     }
     function render(){
       if(!active)return;
