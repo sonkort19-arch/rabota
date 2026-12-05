@@ -269,3 +269,11 @@ db -f tests/sql/business-settings.sql
 db -f tests/sql/staff-payroll.sql
 
 db -f tests/sql/manager-payroll.sql
+
+# Extend the disposable legacy payroll fixture with the real staff migrations.
+# full_name was already introduced by the isolated staff-payroll test.
+db -f tests/sql/helper-staff-baseline.sql
+sed 's/ADD COLUMN full_name text/ADD COLUMN IF NOT EXISTS full_name text/' \
+ sql/20261204110000_rabota_staff_lifecycle.sql | db
+db -f sql/20261204110100_rabota_staff_access.sql
+db -f tests/sql/helper-role.sql
