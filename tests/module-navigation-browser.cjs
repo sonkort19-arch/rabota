@@ -19,6 +19,7 @@ const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).fo
 const stamp = today + "T08:00:00Z";
 const safeAreaInsets = { top: 47, right: 29, bottom: 34, left: 21 };
 const fixtureMaster = { user_id: "fixture-master", role: "master", active: true, master_name: "Рауль" };
+const fixturePayrollManager = { user_id:"00000000-0000-4000-8000-000000000033", role:"manager", active:true, full_name:"Тестовый менеджер" };
 const expense = { id: "fixture-expense", kind: "expense", amount: 1200, note: "[Запчасти] Тестовый расход",
   created_at: stamp, voided_at: null, order_id: null };
 const task = { id: "fixture-task", owner_id: "fixture-owner", kind: "day", title: "Тестовая задача",
@@ -55,17 +56,18 @@ function deferred() {
 }
 
 async function fixture(browser, source, width, role, {safeArea = null, standalone = false, height = 760, touch = true,
-  hiddenModules = [], masterName = fixtureMaster.master_name, clientLedger = false} = {}) {
+  hiddenModules = [], masterName = fixtureMaster.master_name, clientLedger = false, ownerPayroll = false, masterId = fixtureMaster.user_id} = {}) {
+  const masterFixture={...fixtureMaster,user_id:masterId};
   const context = await browser.newContext({
     ...(touch ? devices["iPhone 13"] : {}), viewport: { width, height }, screen: { width, height },
     timezoneId: "Europe/Moscow", reducedMotion: "reduce", serviceWorkers: "block",
   });
   const state = { expenses: [{ ...expense }], tasks: [{ ...task }], fail: new Set(),
     loseResponse: new Set(), loseBeforeWrite: new Set(), invalidReceipt: new Set(), gates: new Map(),
-    staleGrowthRead: null, failGrowthRead: false, assignableMasters: null };
+    staleGrowthRead: null, failGrowthRead: false, assignableMasters: null, managerPayouts: [] };
   const expenseReceipts = new Map();
   const orders = Array.from({ length: 18 }, (_, i) => ({
-    id: "fixture-order-" + i, name: "Тестовый заказ " + i, assigned_user_id: fixtureMaster.user_id,
+    id: "fixture-order-" + i, name: "Тестовый заказ " + i, assigned_user_id: masterFixture.user_id,
     master: fixtureMaster.master_name, status: "Записан", price: 1000, appointment_date: today,
     appointment_time: "12:00:00", created_at: stamp, updated_at: stamp,
   }));
@@ -73,7 +75,7 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
   orders[1].phone = "89001234567";
   if(clientLedger)Object.assign(orders[0],{lead_id:leads[0].id,order_number:123,status:"Выполнен",
     paid:true,travel_amount:250,address:"Клиентская улица, 9"});
-  const member = role === "master" ? {...fixtureMaster, master_name:masterName} :
+  const member = role === "master" ? {...masterFixture, master_name:masterName} :
     {user_id:"fixture-"+role,role,active:true};
   const requests = [], documents = [], writes = [], errors = [];
   await context.addInitScript(standalone => {
@@ -161,13 +163,39 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       return route.fulfill({json:state.assignableMasters.map(master_name=>({master_name}))});
     }
     if(endpoint==="rabota_manager_payroll_v1"){
-      assert.equal(role,"manager");
-      assert.deepEqual(request.postDataJSON(),{p_member:null});
-      return route.fulfill({json:{employee_id:member.user_id,employee_name:"Тестовый менеджер",configured:true,today,
+      assert.ok(role==="manager"||role==="owner"&&ownerPayroll);
+      const employee=role==="owner"?fixturePayrollManager:member;
+      assert.deepEqual(request.postDataJSON(),{p_member:role==="owner"?employee.user_id:null});
+      const paid=state.managerPayouts.reduce((sum,row)=>sum+row.amount,0);
+      return route.fulfill({json:{employee_id:employee.user_id,employee_name:"Тестовый менеджер",configured:true,today,
         terms:{revision:1,threshold1:15000,threshold2:25000,fee1:250,fee2:500,fee3:700,minimum:15000,first_day:20},
-        earned:250,paid:0,due:250,overpaid:0,
+        earned:250,paid,due:250-paid,overpaid:0,
         accruals:[{id:"fixture-salary-order",order_id:"fixture-order",order_number:1,kind:"order",gross:12000,amount:250,occurred_at:stamp}],
-        payouts:[],months:[{month:today.slice(0,7),minimum:15000,earned:250,topup:14750,closed:false,first_day:20}]}});
+        payouts:state.managerPayouts,months:[{month:today.slice(0,7),minimum:15000,earned:250,topup:14750,closed:false,first_day:20}]}});
+    }
+    if(ownerPayroll&&endpoint==="rabota_staff_payroll_v1"){
+      assert.equal(role,"owner");
+      assert.deepEqual(request.postDataJSON(),{p_member_id:fixturePayrollManager.user_id,p_history:true});
+      return route.fulfill({json:{employee_id:fixturePayrollManager.user_id,employee_name:"Тестовый менеджер",
+        employee_role:"manager",active_master:false,terms:null,payouts:[]}});
+    }
+    if(ownerPayroll&&endpoint==="rabota_manager_payroll_payout_v1"){
+      assert.equal(role,"owner");
+      const payload=request.postDataJSON();
+      writes.push({endpoint,method:request.method(),payload});
+      assert.equal(payload.p_member,fixturePayrollManager.user_id);
+      assert.ok(["cash","card"].includes(payload.p_method));
+      assert.ok(payload.p_amount>0&&payload.p_note);
+      assert.match(payload.p_request,/^[\da-f-]{36}$/i);
+      let receipt=state.managerPayouts.find(row=>row.id===payload.p_request);
+      const paid=state.managerPayouts.reduce((sum,row)=>sum+row.amount,0);
+      if(!receipt){
+        assert.ok(payload.p_amount<=250-paid);
+        receipt={id:payload.p_request,amount:payload.p_amount,method:payload.p_method,note:payload.p_note,occurred_at:stamp};
+        state.managerPayouts.push(receipt);
+      }
+      return route.fulfill({json:{id:receipt.id,amount:receipt.amount,
+        due:250-state.managerPayouts.reduce((sum,row)=>sum+row.amount,0),overpaid:0}});
     }
     if (request.method() !== "GET") {
       assert.equal(role, "owner", "fixture owner-only mutation");
@@ -209,7 +237,7 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
     } else {
       if (endpoint === "user") json = { id: member.user_id, email: member.user_id + "@test.invalid" };
       if (bucket === "membership") json = url.searchParams.has("role") && role !== "owner" ? [] : [member];
-      if (bucket === "staff") json = [member, fixtureMaster];
+      if (bucket === "staff") json = [member, masterFixture,...(ownerPayroll?[fixturePayrollManager]:[])];
       if (endpoint === "rabota_module_visibility" && hiddenModules.length)
         json = [{user_id: member.user_id, hidden_modules: hiddenModules, shown_modules: [], revision: 1}];
       if (bucket === "orders") json = orders;
@@ -227,7 +255,7 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       if (bucket === "payroll") {
         json = {version: 3, accounting_version: 1, activated_at: stamp,
           state: role === "manager" ? "not_applicable" : "active"};
-        if (role !== "manager") Object.assign(json, {master_id: fixtureMaster.user_id,
+        if (role !== "manager") Object.assign(json, {master_id: masterFixture.user_id,
           earned: 0, paid: 0, due: 0, orders: [], payouts: [], accounting_receipts: []});
         if (role === "owner") json.accounting_payouts = [];
       }
@@ -1621,7 +1649,61 @@ async function assignableStaff(browser) {
     } finally {await f.close();}
   }
 }
-module.exports = { fixture, go, assertHeaderLayout, modalFocus, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff };
+
+async function ownerPayrollOverview(browser){
+  for(const width of [320,390,1100]){
+    const f=await fixture(browser,root,width,"owner",{touch:width<700,ownerPayroll:true});
+    const {page}=f;
+    try{
+      await page.goto(origin+"/?view=finance&section=payroll");
+      const salary=page.locator("#rdSalaryReport");
+      await salary.getByText("Зарплата сотрудников",{exact:true}).waitFor();
+      const manager=salary.locator(".fp-owner-employee").filter({hasText:"Тестовый менеджер"});
+      const master=salary.locator(".fp-owner-employee").filter({hasText:"Рауль"});
+      await manager.locator(".fp-owner-due").getByText("250,00 ₽",{exact:true}).waitFor();
+      await master.locator(".fp-owner-due").getByText("0,00 ₽",{exact:true}).waitFor();
+      assert.equal(await master.getByRole("button",{name:"Выплатить",exact:true}).isEnabled(),false);
+      assert.equal(await salary.locator(".fp-owner-total .fp-balance-value").innerText().then(x=>x.replace(/\s/g," ")),"250,00 ₽");
+      assert.equal(await salary.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+      await manager.getByRole("button",{name:"Выплатить",exact:true}).click();
+      const modal=page.locator(".fp-modal");
+      await modal.getByText("Выплата — Тестовый менеджер",{exact:true}).waitFor();
+      const input=modal.getByRole("textbox",{name:"Сумма выплаты в рублях"});
+      assert.equal(await input.inputValue(),"250,00");
+      await input.fill("100");
+      await modal.getByRole("button",{name:"Подтвердить выплату",exact:true}).click();
+      await modal.getByText("Выплата проведена",{exact:true}).waitFor();
+      await modal.getByRole("button",{name:"Закрыть",exact:true}).click();
+      await manager.locator(".fp-owner-due").getByText("150,00 ₽",{exact:true}).waitFor();
+      await salary.locator(".fp-owner-history .fp-ledger-row").filter({hasText:"Тестовый менеджер"}).waitFor();
+      assert.equal(f.writes.filter(row=>row.endpoint==="rabota_manager_payroll_payout_v1").length,1);
+      const employees=salary.getByRole("combobox",{name:"Сотрудник",exact:true});
+      await employees.selectOption(fixturePayrollManager.user_id);
+      assert.equal(await salary.locator(".fp-owner-employee").count(),1);
+      await salary.getByRole("combobox",{name:"Расчётный период",exact:true}).selectOption("all");
+      await manager.locator(".fp-owner-due").getByText("150,00 ₽",{exact:true}).waitFor();
+      f.state.fail.add("rabota_manager_payroll_v1");
+      await salary.getByRole("button",{name:"Обновить",exact:true}).click();
+      await salary.getByText("Не все расчёты доступны. Неизвестные суммы не включены в итог.",{exact:true}).waitFor();
+      assert.equal(await manager.getByRole("button",{name:"Выплатить",exact:true}).isEnabled(),false);
+      await salary.getByRole("button",{name:"Обновить",exact:true}).click();
+      await manager.locator(".fp-owner-due").getByText("150,00 ₽",{exact:true}).waitFor();
+      await manager.getByRole("button",{name:"Подробнее",exact:true}).click();
+      await salary.getByText("Ожидаемая зарплата за месяц",{exact:true}).waitFor();
+      await salary.getByRole("button",{name:"‹ Все сотрудники",exact:true}).click();
+      await salary.getByText("Зарплата сотрудников",{exact:true}).waitFor();
+      await manager.locator(".fp-owner-due").getByText("150,00 ₽",{exact:true}).waitFor();
+      await manager.getByRole("button",{name:"Выплатить",exact:true}).click();
+      await modal.getByRole("button",{name:"Подтвердить выплату",exact:true}).click();
+      await modal.getByText("Выплата проведена",{exact:true}).waitFor();
+      await modal.getByRole("button",{name:"Закрыть",exact:true}).click();
+      await manager.locator(".fp-owner-due").getByText("0,00 ₽",{exact:true}).waitFor();
+      assert.equal(await manager.getByRole("button",{name:"Выплатить",exact:true}).isEnabled(),false);
+      assert.equal(f.writes.filter(row=>row.endpoint==="rabota_manager_payroll_payout_v1").length,2);
+    }finally{await f.close();}
+  }
+}
+module.exports = { fixture, go, assertHeaderLayout, modalFocus, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,
@@ -1653,7 +1735,8 @@ if (require.main === module) (async () => {
     console.log("PASS", browserName, "safe areas, standalone portrait and landscape, the shared header, expenses and scrolling");
     await clientsAndStaff(browser);
     await assignableStaff(browser);
-    console.log("PASS", browserName, "client search, history and staff by role");
+    await ownerPayrollOverview(browser);
+    console.log("PASS", browserName, "client search, history, staff by role and owner payroll overview");
     await settingsHubLayout(browser);
     console.log("PASS", browserName, "settings hub, role visibility and subpage navigation across mobile and desktop widths");
     await dataFlow(browser);

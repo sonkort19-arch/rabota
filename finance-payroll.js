@@ -563,13 +563,188 @@
    // The staff panel may be constructed before it is attached.
    Promise.resolve().then(read);
  }
- function mountStaff(root,{employeeId,load,mountManager:mountManagerReport}){
+
+ // Owner overview uses the same server-backed ledgers and payout dialog as employee detail.
+ // A selected month filters movements, never the canonical, all-time payable balance.
+ function mountOwnerOverview(root,{loadTeam,loadManager,writeManager,openEmployee,getScope,getActor,
+   getMaster=payroll,writeMaster=intent=>window.__rdMoneyUi?.payrollPayout?.(intent),
+   refreshMaster=()=>window.__rdMoneyUi?.reloadPayroll?.()}){
+   const scope=getScope(), valid=()=>!disposed&&scope===getScope();
+   let disposed=false,controller=null,roster=null,managerModels=new Map(),failed=new Set(),
+     rosterError=false,busy=false,employeeFilter="all",month=payrollMonth(new Date().toISOString()),
+     rendered=null;
+   const content=div("fp-owner-content fp-v3-payroll"), status=el("p","fp-status-text");
+   status.setAttribute("role","status");
+   const retry=button("Обновить","fp-owner-refresh secondary",()=>void refresh(true));
+   const header=div("fp-owner-heading",el("h2","","Зарплата сотрудников"),retry);
+   const indicator=div("fp-data-status",status);
+   indicator.hidden=true;
+   root.replaceChildren(header,indicator,content);
+   const cents=n=>Math.round(Number(n)*100);
+   const sum=(rows,get)=>rows.reduce((total,row)=>total+cents(get(row)),0)/100;
+   const nameOf=member=>member.full_name?.trim()||member.master_name?.trim()||
+     (member.role==="master"?"Мастер":"Менеджер");
+   const members=()=>roster??[];
+   function modelFor(member){
+     if(!valid())return null;
+     if(member.role==="manager"){
+       const m=managerModels.get(member.user_id);
+       return m?.employeeId===member.user_id?m:null;
+     }
+     const m=getMaster();
+     return m?.active&&m.employeeId===member.user_id&&m.actorId===getActor()
+       ?{...m,employeeName:nameOf(member),canPay:m.canPay&&member.active===true}:null;
+   }
+   function nextDate(m){
+     const day=m?.today;
+     const row=m?.managerMonths?.find(x=>x.month===day?.slice(0,7));
+     if(!day||!row)return "";
+     const prefix=day.slice(0,7),last=new Date(Date.UTC(+prefix.slice(0,4),+prefix.slice(5,7),0)).getUTCDate();
+     const first=prefix+"-"+String(row.firstDay).padStart(2,"0");
+     return day<=first?first:prefix+"-"+last;
+   }
+   const ready=m=>Boolean(m?.active&&isReady(m)&&!isStale(m)&&[m.earned,m.paid,m.due].every(Number.isFinite));
+   function picker(label,options,value,change){
+     const input=el("select","fp-owner-filter");
+     input.setAttribute("aria-label",label);
+     for(const [key,title] of options){const option=el("option","",title);option.value=key;input.append(option);}
+     input.value=value;
+     input.addEventListener("change",()=>{change(input.value);draw(true);content.querySelectorAll("select").forEach(control=>{if(control.getAttribute("aria-label")===label)control.focus({preventScroll:true});});});
+     return input;
+   }
+   function draw(force=false){
+     if(!valid())return;
+     const all=members().map(member=>({member,model:modelFor(member)}));
+     const key=JSON.stringify([busy,rosterError,employeeFilter,month,all,[...failed]]);
+     if(!force&&rendered===key)return;
+     rendered=key;retry.disabled=busy;
+     const warning=rosterError?"Не удалось обновить список сотрудников. Повторите запрос.":
+       busy?"Обновляем начисления и выплаты…":failed.size?"Не все расчёты доступны. Неизвестные суммы не включены в итог.":"";
+     indicator.hidden=!warning;status.textContent=warning;
+     if(roster===null){content.replaceChildren();return;}
+     const months=[...new Set([payrollMonth(new Date().toISOString()),...all.flatMap(({model:m})=>[
+       ...(m?.managerMonths??[]).map(row=>row.month),...(m?.accruals??[]).map(row=>payrollMonth(row.earnedAt)),
+       ...(m?.travelHistory??[]).map(row=>payrollMonth(row.occurredAt)),...(m?.payouts??[]).map(row=>payrollMonth(row.occurredAt))
+     ])].filter(Boolean))].sort().reverse();
+     if(!months.includes(month)&&month!=="all")month=months[0];
+     if(employeeFilter!=="all"&&!all.some(({member})=>member.user_id===employeeFilter))employeeFilter="all";
+     const selected=all.filter(({member})=>employeeFilter==="all"||member.user_id===employeeFilter);
+     const verified=selected.filter(({model})=>ready(model));
+     const complete=!busy&&!rosterError&&selected.every(({model:m})=>ready(m));
+     const totals=verified.map(({model})=>payrollPeriod(model,month));
+     const showTotal=!busy&&!rosterError&&(verified.length>0||complete);
+     const total=get=>showTotal?money(get()):"—";
+     const filters=div("fp-owner-filters",
+       picker("Сотрудник",[["all","Все сотрудники"],...all.map(({member})=>[member.user_id,nameOf(member)])],employeeFilter,v=>employeeFilter=v),
+       picker("Расчётный период",[["all","Все периоды"],...months.map(value=>[value,monthLabel.format(new Date(value+"-01T12:00:00Z"))])],month,v=>month=v));
+     const hero=el("section","fp-balance-hero fp-v3-balance fp-owner-total");
+     hero.append(div("fp-balance-headline",el("span","fp-balance-eyebrow",
+       complete?"Общая задолженность по зарплате":"Задолженность по доступным расчётам"),
+       el("strong","fp-balance-value",total(()=>sum(verified,({model})=>model.due))),
+       el("small","fp-balance-scope","За всё время · без ожидаемых доплат")),
+       div("fp-person-summary",div("fp-person-summary-item",el("span","","Начислено за период"),
+         el("strong","",total(()=>sum(totals,row=>row.earned)))),
+       div("fp-person-summary-item",el("span","","Выплачено за период"),el("strong","",total(()=>sum(totals,row=>row.paid))))));
+     if(!complete&&!busy)hero.append(el("p","fp-hint","Итог неполный: расчёт доступен не для всех выбранных сотрудников."));
+     const cards=el("section","fp-owner-cards");
+     cards.append(el("h3","","Сотрудники"));
+     for(const {member,model:m} of selected){
+       const name=nameOf(member), confirmed=ready(m)&&!busy&&!rosterError, pending=m&&savedIntent(m);
+       const balance=confirmed?money(m.due):m?.configured===false?"Не настроено":"—";
+       const card=el("article","fp-owner-employee");
+       const role=(member.role==="master"?"Мастер":"Менеджер")+(member.active===false?" · Неактивен":"");
+       card.append(div("fp-owner-person",el("span","fp-owner-avatar",name.charAt(0).toUpperCase()),
+         div("fp-owner-name",el("strong","",name),el("small","",role)),
+         div("fp-owner-due",el("small","","К выплате"),el("strong","",balance))));
+       if(confirmed){
+         const t=payrollPeriod(m,month);
+         card.append(div("fp-owner-period",div("",el("small","","Начислено за период"),el("strong","",money(t.earned))),
+           div("",el("small","","Выплачено за период"),el("strong","",money(t.paid)))));
+       }
+       if(m?.configured===false)card.append(el("p","fp-hint","Настройте условия оплаты в карточке сотрудника."));
+       else if(!confirmed)card.append(el("p","fp-hint",busy?"Обновляем расчёт…":"Расчёт недоступен. Откройте подробности или обновите данные."));
+       if(member.role==="manager"&&member.active&&confirmed){
+         const date=nextDate(m);
+         if(date)card.append(el("p","fp-payday-note",date===m.today?"Сегодня плановая выплата · "+localDate(date):
+           "Ближайшая плановая выплата — "+localDate(date)));
+       }
+       const details=button("Подробнее","secondary",()=>{if(valid())openEmployee(member.user_id);});
+       details.disabled=!window.__rdStaffPayroll?.isEmployeeId(member.user_id);
+       const pay=button(pending?"Продолжить выплату":"Выплатить","fp-balance-payout",()=>{
+         const current=modelFor(member);
+         if(!valid()||busy||rosterError||!current)return;
+         if(!(savedIntent(current)?allowV3Payout(current):canStartV3Payout(current)))return;
+         const getCurrent=()=>valid()&&!busy&&!rosterError?modelFor(member):null;
+         const write=async intent=>{
+           if(!valid()||intent.employeeId!==member.user_id)throw Error("Сеанс изменился.");
+           const receipt=await (member.role==="manager"?writeManager(intent):writeMaster(intent));
+           if(valid())void refresh(true);
+           return receipt;
+         };
+         payoutV3(current,true,()=>draw(true),getCurrent,write,()=>refresh(true));
+       });
+       pay.disabled=busy||rosterError||!m||(pending?!allowV3Payout(m):!canStartV3Payout(m));
+       card.append(div("fp-owner-actions",details,pay));cards.append(card);
+     }
+     if(!selected.length)cards.append(el("p","fp-hint","Нет подключённых сотрудников."));
+     const history=el("section","fp-owner-history");
+     history.append(el("h3","","Общая история выплат"));
+     const entries=verified.flatMap(({member,model})=>(model.payouts??[]).filter(row=>month==="all"||payrollMonth(row.occurredAt)===month)
+       .map(row=>({...row,employee:nameOf(member)}))).sort((a,b)=>String(b.occurredAt).localeCompare(String(a.occurredAt)));
+     if(entries.length){
+       const ledger=el("div","fp-ledger");
+       for(const entry of entries){
+         const method=entry.method==="cash"?"Наличные":entry.method==="card"?"Карта":"Способ не указан";
+         ledger.append(div("fp-ledger-row",el("span","fp-date",localDate(entry.occurredAt)),
+           div("fp-ledger-description",el("strong","",entry.employee),el("small","",method+" · "+(entry.note||"Выплата зарплаты"))),
+           el("strong","fp-negative","−"+money(entry.amount))));
+       }
+       history.append(ledger);
+     }else history.append(el("p","fp-hint",complete?"Выплат за выбранный период нет.":"Нет подтверждённых записей за выбранный период."));
+     if(!complete)history.append(el("p","fp-hint","Показаны только доступные подтверждённые записи."));
+     content.replaceChildren(filters,hero,cards,history);
+   }
+   async function refresh(withMaster=false){
+     if(!valid()||controller)return;
+     const c=new AbortController();controller=c;busy=true;rosterError=false;draw();
+     const timer=setTimeout(()=>c.abort(),12000);
+     const masterTask=withMaster?Promise.resolve().then(refreshMaster).catch(()=>{}):Promise.resolve();
+     try{
+       const rows=await loadTeam();
+       if(!valid()||controller!==c)return;
+       if(c.signal.aborted||!Array.isArray(rows))throw Error("Нет списка сотрудников.");
+       const ids=new Set();
+       roster=rows.filter(row=>row.kind!=="invitation"&&["manager","master"].includes(row.role)&&
+         typeof row.user_id==="string"&&(row.active===true||row.activated_at||["blocked","archived"].includes(row.status))&&
+         !ids.has(row.user_id)&&ids.add(row.user_id));
+       const managers=roster.filter(row=>row.role==="manager");
+       const result=await Promise.allSettled(managers.map(async row=>
+         [row.user_id,await loadManager(row.user_id,c.signal)]));
+       if(!valid()||controller!==c)return;
+       managerModels=new Map();failed=new Set();
+       result.forEach((value,i)=>{if(value.status==="fulfilled")managerModels.set(...value.value);else failed.add(managers[i].user_id);});
+       await masterTask;
+     }catch{
+       if(valid()&&controller===c){rosterError=true;managerModels=new Map();}
+     }finally{
+       clearTimeout(timer);
+       if(controller===c){controller=null;busy=false;draw(true);}
+     }
+   }
+   const interval=setInterval(()=>{if(valid()&&!document.hidden)void refresh(true);},60000);
+   void refresh();
+   return {render:draw,refresh:()=>refresh(true),dispose(){
+     disposed=true;controller?.abort();clearInterval(interval);roster=null;managerModels.clear();root.replaceChildren();
+   }};
+ }
+ function mountStaff(root,{employeeId,load,mountManager:mountManagerReport,onBack}){
    const status=el("p","fp-status-text");
    status.setAttribute("role","status");
    const retry=button("Повторить","secondary fp-retry",start);
    const indicator=div("fp-data-status",status,retry);
    const content=div("");
-   root.replaceChildren(indicator,content);
+   const back=onBack?button("‹ Все сотрудники","fp-link fp-payroll-back",onBack):null;
+   root.replaceChildren(...(back?[back]:[]),indicator,content);
    let report=null,request=null,disposed=false;
    function start(){
      if(request||disposed)return;
@@ -621,7 +796,7 @@
    start();
    return {render:()=>report?.render(),dispose(){disposed=true;request?.abort();report?.dispose?.();}};
  }
- window.__rdPayrollReport={mount,mountStaff,mountManager,mountManagerSettings};
+ window.__rdPayrollReport={mount,mountStaff,mountManager,mountManagerSettings,mountOwnerOverview};
  window.__rdClosePayrollDialog=()=>resetPayoutDialog?.();
  window.__rdResetPayrollUi=()=>{
    resetPayoutDialog?.();

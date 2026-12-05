@@ -72,7 +72,7 @@ function gate(){
   return {promise,release};
 }
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function fixture(browser,{source=root,latency=0,role="owner",width=390,payrollV3=false}={}){
+async function fixture(browser,{source=root,latency=0,role="owner",width=390,payrollV3=false,staffName="Рауль"}={}){
   const device=devices["iPhone 13"];
   const context=await browser.newContext({
     ...device,viewport:{...device.viewport,width},screen:{...device.screen,width},
@@ -135,7 +135,7 @@ async function fixture(browser,{source=root,latency=0,role="owner",width=390,pay
       assert.equal(request.method(),"POST");
       const {p_member_id:id,p_history:history}=request.postDataJSON();
       assert.equal(history,true);
-      if(id===master.user_id) return route.fulfill({json:{employee_id:id,employee_name:"Мастер из карточки",
+      if(id===master.user_id) return route.fulfill({json:{employee_id:id,employee_name:staffName,employee_role:"master",
         active_master:true,terms:{rate_percent:50,bonus:1500,activated_at:stamp},payouts:null}});
       assert.equal(id,archivedEmployee);
       return route.fulfill({json:{employee_id:id,employee_name:"Сотрудник из архива",active_master:false,terms:null,
@@ -221,6 +221,7 @@ async function fixture(browser,{source=root,latency=0,role="owner",width=390,pay
     let json=[];
     if(resource==="user")json={id:member.user_id};
     if(resource==="rabota_members")json=url.searchParams.has("user_id")?[member]:[owner,master];
+    if(resource==="rabota_staff_list"&&role==="owner")json=[{...master,kind:"member",status:"active",activated_at:stamp}];
     if(resource==="rabota_orders")json=payrollV3 ? state.orders : orders;
     if(resource==="rabota_finance_operations")json=ops;
     if(resource==="rabota_cash_collections")json=[{
@@ -727,7 +728,7 @@ async function ownerReports(browser){
     await page.getByText(/Показаны последние расчёты зарплаты/).waitFor();
     await salaryValues(salary,priorPayout,amountDue);
     assert.equal(await salary.getByRole("button",{name:"Выплатить всё"}).isDisabled(),true);
-    await page.locator("#rdSalaryReport .fp-retry").click();
+    await page.locator("#rdSalaryReport .fp-retry:visible").click();
     await page.waitForFunction(()=>document.querySelector("#rdSalaryReport .fp-balance-payout:enabled"));
     await financeTab(page,"finance").click();
     assert.equal(await salary.isVisible(),false);
@@ -784,6 +785,7 @@ async function assertPhoneFit(node){
 async function openOwnerPayroll(page){
   if(!(await page.locator("#financePanel").isVisible()))await dock(page,"finance").click();
   await financeTab(page,"payroll").click();
+  await page.locator("#rdSalaryReport .fp-owner-employee").filter({hasText:"Рауль"}).getByRole("button",{name:"Подробнее",exact:true}).click();
   await v3Report(page).waitFor();
   return v3Report(page);
 }
@@ -822,7 +824,7 @@ async function v3Revalidation(f,report){
     await page.getByText(/Показаны последние расчёты зарплаты/).waitFor();
     assert.equal(await report.getByRole("button",{name:"Выплатить всё"}).isDisabled(),true);
     assert.equal(await page.locator(".fp-person-row").count(),0,"503 must not switch to old payroll");
-    await page.locator("#rdSalaryReport .fp-retry").click();
+    await page.locator("#rdSalaryReport .fp-retry:visible").click();
     await page.waitForFunction(()=>document.querySelector(".fp-v3-balance .fp-balance-payout:enabled"));
     await salaryValues(report,priorPayout,amountDue);
   }finally{read.release();await panel.dispose();}
@@ -1049,7 +1051,7 @@ async function unavailableAccounting(browser){
 }
 
 async function scopedStaffPayroll(browser){
-  const f=await fixture(browser,{payrollV3:true,width:320});
+  const f=await fixture(browser,{payrollV3:true,width:320,staffName:"Мастер из карточки"});
   const {page,state,writes}=f;
   const salary=page.locator("#rdSalaryReport");
   try{
@@ -1072,7 +1074,7 @@ async function scopedStaffPayroll(browser){
     await page.goBack();
     await salary.getByText("Архивная выплата").waitFor();
     await financeTab(page,"payroll").click();
-    await salary.getByRole("heading",{name:"Рауль"}).waitFor();
+    await salary.locator(".fp-owner-employee").filter({hasText:"Рауль"}).waitFor();
     assert.deepEqual(writes,[]);
   }finally{await f.close();}
 }

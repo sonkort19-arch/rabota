@@ -467,3 +467,74 @@ body.rd .fp-manager-refresh.fp-refresh-success .fp-retry::before{content:"↻ ";
   body.rd .fp-v3-payroll :is(.fp-guarantee,.fp-payday-card){padding:11px}
   body.rd .fp-v3-payroll .fp-guarantee-line{font-size:12px}
 }
+
+
+/* Owner payroll register: shared salary cards, clear totals and quick payout. */
+body.rd #rdSalaryReport .fp-owner-heading{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:0 0 10px
+}
+body.rd #rdSalaryReport .fp-owner-heading h2{margin:0;font-size:18px;font-weight:780;line-height:1.3}
+body.rd #rdSalaryReport .fp-owner-refresh{
+ min-height:44px;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:700;white-space:nowrap
+}
+body.rd #rdSalaryReport .fp-owner-content{display:flex;flex-direction:column;gap:12px;min-width:0}
+body.rd #rdSalaryReport .fp-owner-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body.rd #rdSalaryReport .fp-owner-filter{
+ width:100%;min-width:0;min-height:44px;padding:8px 10px;border:1px solid #dce4f1;
+ border-radius:10px;background:#fff;color:#253b5d;font-size:14px;font-weight:650;
+}
+body.rd #rdSalaryReport .fp-owner-filter:focus-visible,body.rd #rdSalaryReport .fp-owner-actions button:focus-visible,
+body.rd #rdSalaryReport .fp-payroll-back:focus-visible{outline:2px solid #4b6de0;outline-offset:2px}
+body.rd #rdSalaryReport .fp-owner-total{flex-direction:column;align-items:stretch}
+body.rd #rdSalaryReport .fp-owner-total .fp-hint{margin:0;color:#e4ebff}
+body.rd #rdSalaryReport .fp-owner-cards{display:grid;gap:9px;min-width:0}
+body.rd #rdSalaryReport :is(.fp-owner-cards,.fp-owner-history)>h3{margin:3px 0;font-size:16px;font-weight:750;color:#25334d}
+body.rd #rdSalaryReport .fp-owner-employee{
+ display:flex;flex-direction:column;gap:10px;border:1px solid #dce4f1;border-radius:14px;
+ background:#fff;padding:13px;min-width:0;color:#25334d;
+}
+body.rd #rdSalaryReport .fp-owner-person{display:flex;align-items:center;gap:9px;min-width:0}
+body.rd #rdSalaryReport .fp-owner-avatar{
+ display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:50%;
+ background:#e9eefc;color:#3155ce;font-size:17px;font-weight:780;
+}
+body.rd #rdSalaryReport .fp-owner-name,body.rd #rdSalaryReport .fp-owner-due{
+ display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere
+}
+body.rd #rdSalaryReport .fp-owner-name{flex:1}
+body.rd #rdSalaryReport .fp-owner-name strong{font-size:15px;line-height:1.3}
+body.rd #rdSalaryReport .fp-owner-due{text-align:right;max-width:48%}
+body.rd #rdSalaryReport .fp-owner-due strong{font-size:16px;font-weight:780;line-height:1.2;font-variant-numeric:tabular-nums}
+body.rd #rdSalaryReport .fp-owner-employee small{font-size:12px;color:#596b85;line-height:1.35}
+body.rd #rdSalaryReport .fp-owner-period{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border-top:1px solid #e8edf5;padding-top:9px
+}
+body.rd #rdSalaryReport .fp-owner-period>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+body.rd #rdSalaryReport .fp-owner-period strong{font-size:14px;font-variant-numeric:tabular-nums}
+body.rd #rdSalaryReport .fp-payday-note{
+ margin:0;padding:8px 10px;border-radius:8px;background:#eef2fb;color:#314f98;
+ font-size:12px;font-weight:650;line-height:1.4
+}
+body.rd #rdSalaryReport .fp-owner-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body.rd #rdSalaryReport .fp-owner-actions button{
+ min-width:0;width:100%;min-height:44px;padding:8px 6px;border-radius:10px;font-size:13px;white-space:normal
+}
+body.rd #rdSalaryReport .fp-owner-actions button:disabled{opacity:.62;cursor:not-allowed}
+body.rd #rdSalaryReport .fp-owner-employee .fp-hint,
+body.rd #rdSalaryReport .fp-owner-history .fp-hint{font-size:12px;line-height:1.45;margin:0;color:#596b85}
+body.rd #rdSalaryReport .fp-owner-history{
+ display:flex;flex-direction:column;gap:7px;min-width:0;border:1px solid #dce4f1;
+ background:#fff;border-radius:14px;padding:13px;
+}
+body.rd #rdSalaryReport .fp-owner-history .fp-ledger{margin:0}
+body.rd #rdSalaryReport .fp-payroll-back{min-height:44px;margin:0 0 10px;font-size:13px}
+@media(min-width:850px){
+ body.rd #rdSalaryReport .fp-owner-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.rd #rdSalaryReport .fp-owner-cards>h3{grid-column:1/-1}
+}
+@media(max-width:350px){
+ body.rd #rdSalaryReport .fp-owner-employee{padding:10px}
+ body.rd #rdSalaryReport .fp-owner-avatar{flex-basis:34px;height:34px}
+ body.rd #rdSalaryReport .fp-owner-due strong{font-size:14px}
+ body.rd #rdSalaryReport .fp-owner-filters{grid-template-columns:1fr}
+}

@@ -85,14 +85,29 @@ function uiIcon(name,extra=""){
 }
 let activePage="home",ready=false,lastOrderKey="",rdSearchTerm="",builtRole=null,calendarMode="week",calendarMaster="",calendarStatus="",calendarHideDone=false,calendarOpened=false;
 let clientsView=null,dashboardView=null,settingsHub=null,financeWorkspace=null,analyticsWorkspace=null,managerSalaryReport=null;
+const payrollScope=()=>currentRole+":"+String(currentUser?.id??"");
+function writeManagerSalary(intent){
+ if(currentRole!=="owner")return Promise.reject(Error("Выплата доступна владельцу."));
+ return dbRequest("rpc/rabota_manager_payroll_payout_v1","POST",{
+   p_member:intent.employeeId,p_amount:intent.amount,p_method:intent.method,p_note:intent.note,p_request:intent.requestId});
+}
 function mountManagerSalary(root,employeeId,owner=false){
- const scope=()=>currentRole+":"+String(currentUser?.id??"");
  const actor=currentUser?.id;
- return window.__rdPayrollReport?.mountManager(root,{employeeId,owner,getScope:scope,
+ return window.__rdPayrollReport?.mountManager(root,{employeeId,owner,getScope:payrollScope,
    load:(id,signal)=>window.__rdManagerPayroll.read(dbRequest,id,actor,{owner,signal}),
-   writePayout:intent=>dbRequest("rpc/rabota_manager_payroll_payout_v1","POST",{
-     p_member:intent.employeeId,p_amount:intent.amount,p_method:intent.method,p_note:intent.note,p_request:intent.requestId}),
+   writePayout:writeManagerSalary,
    onPayout:()=>{if(currentRole==="owner"&&currentUser?.id===actor)void refreshFinance(true);}
+ });
+}
+function mountOwnerPayroll(root){
+ if(currentRole!=="owner"||!currentUser?.id)return null;
+ const actor=currentUser.id,scope=payrollScope();
+ return window.__rdPayrollReport?.mountOwnerOverview(root,{
+   getScope:payrollScope,getActor:()=>currentUser?.id,
+   loadTeam:()=>window.__rdLoadTeam({force:true}),
+   loadManager:(id,signal)=>window.__rdManagerPayroll.read(dbRequest,id,actor,{owner:true,signal}),
+   writeManager:intent=>scope===payrollScope()?writeManagerSalary(intent):Promise.reject(Error("Сеанс изменился.")),
+   openEmployee:id=>{if(scope===payrollScope())window.__rdOpenStaffPayroll(id);}
  });
 }
 window.__rdResetClientView=()=>clientsView?.reset();
@@ -688,10 +703,10 @@ function build(){
    openCash:()=>window.__rdOpenFinanceView?.(),closeCash:()=>window.__rdCloseCashbookDialog?.(),
    openExpenses:actor=>ownerModules.get("expenses").open(actor),closeExpenses:()=>ownerModules.get("expenses").close(),
    mountPayroll:(panel,employeeId)=>employeeId
-    ?window.__rdPayrollReport?.mountStaff(panel,{employeeId,
+    ?window.__rdPayrollReport?.mountStaff(panel,{employeeId,onBack:()=>navigate("payroll"),
       load:(id,signal)=>window.__rdStaffPayroll.read(dbRequest,id,{history:true,signal}),
       mountManager:(root,id)=>mountManagerSalary(root,id,true)})
-    :window.__rdPayrollReport?.mount(panel,{embedded:true}),
+    :mountOwnerPayroll(panel),
    reloadPayroll:()=>window.__rdOwnerPayrollReload?.(),closePayroll:()=>window.__rdClosePayrollDialog?.()
   });
   ownerModules.set("growth",window.__rdCreateGrowth({
@@ -832,6 +847,7 @@ function refreshVisibleModule(){
  if(!document.hidden&&!app.hidden&&currentRole==="manager"&&activePage==="salary")void managerSalaryReport?.refresh();
  if(!document.hidden&&!app.hidden&&currentRole==="owner"){
   ownerModules.get(financeWorkspace?.activeSection()||activePage)?.refresh();
+  financeWorkspace?.refreshPayroll();
   analyticsWorkspace?.render();
  }
 }

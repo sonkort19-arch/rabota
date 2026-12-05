@@ -10,7 +10,7 @@ const source = path.resolve(__dirname, "..");
 const origin = "https://crm.test";
 const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
 const earlier = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
-const memberId = "fixture-master";
+const memberId = "00000000-0000-4000-8000-000000000034";
 const routeFor = endpoint => new RegExp("/rest/v1/" + endpoint + "(?:\\?|$)");
 const travelField = page => page.getByLabel("Дорога, ₽", { exact: true });
 const orderOverlay = page => page.locator("#orderOverlay");
@@ -22,7 +22,7 @@ const travelCounted = row => row && (row.status !== "Отменён" || row.trav
   ? Number(row.travel_amount || 0) : 0;
 
 async function setup(browser, role, width, options) {
-  const f = await fixture(browser, source, width, role, options);
+  const f = await fixture(browser, source, width, role, {...options,masterId:memberId});
   const { page } = f;
   f.state.expenses.length = 0;
   const rows = [{
@@ -117,6 +117,12 @@ async function setup(browser, role, width, options) {
   await databaseRoute("rpc/rabota_payroll_snapshot_v3", route => route.fulfill({
     json: role === "manager" ? { version: 3, accounting_version: 1, activated_at: earlier + "T08:00:00Z", state: "not_applicable" } : payrollSnapshot(),
   }));
+  await databaseRoute("rpc/rabota_staff_payroll_v1", route => {
+    assert.equal(role,"owner");
+    assert.deepEqual(route.request().postDataJSON(),{p_member_id:memberId,p_history:true});
+    return route.fulfill({json:{employee_id:memberId,employee_role:"master",employee_name:"Рауль",
+      active_master:true,terms:{rate_percent:50,bonus:1500,activated_at:earlier+"T08:00:00Z"}}});
+  });
   await databaseRoute("rpc/rabota_record_order_payment", route => {
     const payment = route.request().postDataJSON();
     state.writes.push({ endpoint: "payment", method: "POST", data: payment });
@@ -181,7 +187,9 @@ async function changeStatus(page, status) {
 async function salary(page, expectedDue) {
   await go(page, "finance");
   await page.locator('#financePanel [data-finance-section="payroll"]').click();
-  const report = page.locator("#rdSalaryReport .fp-v3-payroll");
+  await page.locator("#rdSalaryReport .fp-owner-employee").filter({hasText:"Рауль"})
+    .getByRole("button",{name:"Подробнее",exact:true}).click();
+  const report = page.locator("#rdSalaryReport .fp-v3-payroll:not(.fp-owner-content)");
   await report.waitFor();
   try {
     await page.waitForFunction(expected =>
