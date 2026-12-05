@@ -24,5 +24,4 @@ DO $$ DECLARE t record; BEGIN
   EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',t.relname);
  END LOOP;
 END $$;
-\ir ../../sql/20261203225100_rabota_module_visibility.sql
-\ir ../../sql/20261203231548_rabota_optional_module_visibility.sql
+-- Module visibility was installed by the preceding order-reschedule fixture.
