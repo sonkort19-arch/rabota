@@ -232,6 +232,34 @@ async function resetFilters(page) {
   await page.locator("#owFilterApply").click();
 }
 
+// Both date strips use one palette. Test real computed styles, not just CSS class names.
+async function assertWorkloadPalette(page,selector,prefix,selected,context){
+  const palette={free:"rgb(36, 179, 107)",light:"rgb(246, 202, 57)",busy:"rgb(238, 138, 43)",full:"rgb(221, 77, 77)",completed:"rgb(214, 220, 229)"};
+  const result=await page.locator(selector).evaluateAll((buttons,{prefix,selected,levels})=>{
+    const read=button=>({
+      level:levels.find(level=>button.classList.contains(prefix+level)),
+      fill:getComputedStyle(button).backgroundColor,
+      ink:getComputedStyle(button).color,
+      weekday:getComputedStyle(button.firstElementChild).color,
+      border:getComputedStyle(button).borderTopColor,
+      dot:getComputedStyle(button,"::after").display,
+    });
+    const samples=levels.map(level=>buttons.find(button=>button.classList.contains(prefix+level))).filter(Boolean).map(read);
+    const active=buttons.find(button=>button.classList.contains(selected));
+    return {samples,active:active?read(active):null};
+  },{prefix,selected,levels:Object.keys(palette)});
+  for(const level of ["free","light","busy","completed"]){
+    assert.ok(result.samples.some(sample=>sample.level===level),context+": workload fixture "+level);
+  }
+  for(const sample of [...result.samples,result.active].filter(Boolean)){
+    assert.equal(sample.fill,palette[sample.level],context+": full date background "+sample.level);
+    assert.equal(sample.ink,sample.weekday,context+": weekday uses the same readable ink");
+    if(prefix==="workload-")assert.equal(sample.dot,"none",context+": obsolete dot is hidden");
+  }
+  assert.ok(result.active?.level,context+": selected date retains its workload state");
+  if(prefix==="workload-")assert.equal(result.active.border,"rgb(41, 78, 214)",context+": selected date retains blue border");
+}
+
 async function checkGeometry(s) {
   const { page, role, width } = s;
   assert.equal(await selectedDay(page), TODAY, role + ": Moscow date, not UTC date");
@@ -294,6 +322,7 @@ async function checkGeometry(s) {
   assert.match(await cancelledDay.getAttribute("class"), /\bworkload-free\b/, "cancelled-only day stays free");
   assert.match(await page.locator('#weekDays .day[data-date="' + COMPLETED_DAY + '"]').getAttribute("class"),
     /\bworkload-completed\b/, "completed-only date has the completed visual state");
+  await assertWorkloadPalette(page,"#weekDays .day","workload-","active",role+" orders");
   if (width <= 790) {
     const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
     const expected = role === "master" ? ["orders", "payments", "reports", "settings"] :
@@ -453,6 +482,8 @@ async function checkInteraction(s) {
   await page.locator("#orderOverlay").waitFor({ state: "visible" });
   assert.equal(await page.locator("#orderDate").inputValue(), TOMORROW, "create form uses the selected date");
   const bookingStrip=page.locator("#oaWeekStrip");
+  if(role!=="master")await page.locator("#master").fill("Рауль");
+  await assertWorkloadPalette(page,"#oaWeekStrip .oa-week-day","oa-week-","is-selected",role+" booking");
   await bookingStrip.scrollIntoViewIfNeeded();
   const timeInput=page.locator("#orderTime");
   await timeInput.fill("15:00");

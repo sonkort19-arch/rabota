@@ -380,10 +380,10 @@
 }
 #orderForm .oa-week-name{font-size:12px;line-height:1.1;font-weight:650;color:inherit}
 #orderForm .oa-week-number{font-size:19px;line-height:1.15;font-weight:820;color:inherit;font-variant-numeric:tabular-nums}
-#orderForm .oa-week-day.oa-week-free{background:#24b36b;border-color:#15965a;color:#fff}
-#orderForm .oa-week-day.oa-week-light{background:#f6ca39;border-color:#d9a819;color:#302b18}
-#orderForm .oa-week-day.oa-week-busy{background:#ee8a2b;border-color:#d16d12;color:#fff}
-#orderForm .oa-week-day.oa-week-full{background:#dd4d4d;border-color:#bd3737;color:#fff}
+/* The shared date palette is defined in master-calendar-load.css. */
+#orderForm .oa-week-day:is(.oa-week-free,.oa-week-light,.oa-week-busy,.oa-week-full,.oa-week-completed){
+  background:var(--rd-day-fill,#eff2f8);border-color:var(--rd-day-edge,transparent);color:var(--rd-day-ink,#546780);
+}
 #orderForm .oa-week-day.is-selected{box-shadow:inset 0 0 0 2px #fff,0 0 0 2px #294ed6}
 #orderForm .oa-week-day:focus-visible{outline:3px solid #1d3ca6;outline-offset:2px}
 @media(max-width:370px){
@@ -393,8 +393,6 @@
   #orderForm .oa-week-number{font-size:17px}
 }
 
-/* Finished calendar days match Raul's grey workload state. */
-#orderForm .oa-week-day.oa-week-completed{background:#D6DCE5;border-color:#BAC3D1;color:#475569}
 
 
 /* The always-visible date strip replaces the old month arrows on touch devices.
