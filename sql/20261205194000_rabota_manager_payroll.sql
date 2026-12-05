@@ -60,7 +60,7 @@ SELECT user_id,1,15000,25000,250,500,700,15000,20,gen_random_uuid()
 FROM public.rabota_members WHERE role='manager' AND active;
 
 CREATE FUNCTION private.rabota_manager_creator_guard() RETURNS trigger
-LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
   IF auth.uid() IS NOT NULL AND private.rabota_my_role() IN ('owner','manager','master') THEN
     IF TG_OP='INSERT' THEN

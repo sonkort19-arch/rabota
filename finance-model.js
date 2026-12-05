@@ -64,6 +64,17 @@
       return {id,orderId:orderId??null,amount,method:method??null,occurredAt:occurredAt??null,note:note??""};
     })??null;
     const accounting={version:1,receipts,payouts};
+    if(Object.hasOwn(snapshot,"manager_payroll_costs")){
+      if(!Array.isArray(snapshot.manager_payroll_costs))throw Error("Не удалось проверить начисления менеджеров.");
+      const ids=new Set();
+      accounting.managerCosts=snapshot.manager_payroll_costs.map(row=>{
+        const amount=monetaryValue(row?.amount);
+        if(typeof row?.id!=="string"||!row.id||ids.has(row.id)||amount===null||!payrollDate(row.occurred_at))
+          throw Error("Сервер вернул неверное начисление менеджера.");
+        ids.add(row.id);
+        return {id:row.id,amount,occurredAt:row.occurred_at};
+      });
+    }
     if(hasRefunds){
       if(!Array.isArray(snapshot.accounting_refunds))
         throw Error("Сервер вернул неверный список учтённых возвратов.");
@@ -242,12 +253,71 @@
         return {id,amount,occurredAt,method,note,voidedAt};
       });
     }
-    return {employeeId:id,employeeName:data.employee_name,activeMaster:data.active_master,terms,payouts};
+    return {employeeId:id,employeeName:data.employee_name,activeMaster:data.active_master,terms,payouts,
+      ...(data.employee_role?{employeeRole:data.employee_role}:{})};
   }
   function formatStaffPayrollTerms(terms){
     if(!terms)return "Условия начисления в CRM не настроены.";
     const rate=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(terms.ratePercent);
     return rate+"% от подтверждённой оплаты работ и "+money(terms.bonus)+" за заказ. Дорога учитывается отдельно.";
+  }
+  const managerDefaults=Object.freeze({revision:0,threshold1:15000,threshold2:25000,fee1:250,fee2:500,fee3:700,minimum:15000,first_day:20});
+  function normalizeManagerPayroll(data,expectedId,actorId,owner=false){
+    if(!data||typeof data.employee_id!=="string"||data.employee_id!==expectedId||
+       typeof data.employee_name!=="string"||!data.employee_name.trim()||typeof data.configured!=="boolean")
+      throw Error("Не удалось проверить сотрудника.");
+    const base={managerPayroll:true,employeeId:expectedId,actorId,employeeName:data.employee_name,configured:data.configured};
+    if(!data.configured)return {...base,active:false,ready:true,canPay:false,managerTerms:{...managerDefaults}};
+    const t=data.terms??{};
+    if(!Number.isSafeInteger(t.revision)||t.revision<1||!Number.isInteger(t.first_day)||t.first_day<1||t.first_day>28||
+       ["threshold1","threshold2","fee1","fee2","fee3","minimum"].some(k=>monetaryValue(t[k])===null||t[k]<0)||
+       !(t.threshold1>0&&t.threshold2>t.threshold1)||!/^\d{4}-\d{2}-\d{2}$/.test(data.today??"")||
+       !Array.isArray(data.accruals)||!Array.isArray(data.payouts)||!Array.isArray(data.months))
+      throw Error("Сервер вернул неверные условия оплаты.");
+    const ids=new Set(),paidIds=new Set(),months=new Set();
+    const accruals=data.accruals.map(row=>{
+      const amount=monetaryValue(row?.amount),gross=monetaryValue(row?.gross);
+      if(typeof row?.id!=="string"||!row.id||ids.has(row.id)||amount===null||
+        !["order","refund","minimum"].includes(row.kind)||!payrollDate(row.occurred_at)||
+        (row.kind==="refund"?amount>0:amount<0)||
+        (row.kind!=="minimum"&&(!(gross>0)||!Number.isInteger(row.order_number)||row.order_number<=0)))
+        throw Error("Сервер вернул неверное начисление менеджера.");
+      ids.add(row.id);
+      return {orderId:row.order_id??null,reference:row.order_number==null?"":"№"+String(row.order_number).padStart(5,"0"),
+        kind:row.kind,earned:amount,actualPaid:gross,earnedAt:row.occurred_at};
+    });
+    const payouts=data.payouts.map(row=>{
+      const amount=monetaryValue(row?.amount);
+      if(typeof row?.id!=="string"||!row.id||paidIds.has(row.id)||!(amount>0)||
+        !payrollDate(row.occurred_at)||!["cash","card"].includes(row.method)||typeof row.note!=="string")
+        throw Error("Сервер вернул неверную выплату менеджера.");
+      paidIds.add(row.id);
+      return {id:row.id,amount,method:row.method,occurredAt:row.occurred_at,note:row.note};
+    });
+    const managerMonths=data.months.map(row=>{
+      const minimum=monetaryValue(row?.minimum),earned=monetaryValue(row?.earned),topup=monetaryValue(row?.topup);
+      if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(row?.month??"")||months.has(row.month)||
+        minimum===null||minimum<0||earned===null||topup===null||topup!==Math.max(0,roundMoney(minimum-earned))||
+        typeof row.closed!=="boolean"||!Number.isInteger(row.first_day)||row.first_day<1||row.first_day>28)
+        throw Error("Сервер вернул неверный расчёт месяца.");
+      months.add(row.month);
+      return {month:row.month,minimum,earned,topup,closed:row.closed,firstDay:row.first_day};
+    });
+    const earned=monetaryValue(data.earned),paid=monetaryValue(data.paid),due=monetaryValue(data.due),overpaid=monetaryValue(data.overpaid);
+    if(earned===null||paid===null||due===null||overpaid===null||earned!==roundMoney(sumBy(accruals,row=>row.earned))||
+       paid!==roundMoney(sumBy(payouts,row=>row.amount))||due!==Math.max(0,roundMoney(earned-paid))||
+       overpaid!==Math.max(0,roundMoney(paid-earned)))throw Error("Баланс зарплаты менеджера не сходится.");
+    return {...base,active:true,ready:true,canPay:owner,earned,paid,due,overpaid,accruals,payouts,
+      managerTerms:{...t},managerMonths,today:data.today};
+  }
+  async function readManagerPayroll(request,employeeId,actorId,{owner=false,signal}={}){
+    const data=await request("rpc/rabota_manager_payroll_v1","POST",{p_member:owner?employeeId:null},{signal});
+    return normalizeManagerPayroll(data,employeeId,actorId,owner);
+  }
+  async function saveManagerPayroll(request,employeeId,actorId,{revision,values,requestId,signal}){
+    const data=await request("rpc/rabota_manager_payroll_save_v1","POST",
+      {p_member:employeeId,p_revision:revision,p_values:values,p_request:requestId},{signal});
+    return normalizeManagerPayroll(data,employeeId,actorId,true);
   }
   function calculateRecordedCashFlow({payroll,operations=[],manualEntries=[]}){
     const account=payroll?.accounting;
@@ -306,6 +376,7 @@
     const payoutTotal=roundMoney(sumBy(payouts,row=>row.amount));
     const expenseTotal=roundMoney(sumBy(expenses,row=>row.voidedAt?0:row.amount));
     const companyShare=roundMoney(sumBy(orderShares,row=>row.companyShare));
+    const managerPayrollCost=roundMoney(sumBy(account.managerCosts??[],row=>row.amount));
     const unverifiedMarginCount=orderShares.filter(row=>row.companyShare===null).length;
     const travelReceiptTotal=roundMoney(sumBy(receipts,row=>row.travelAmount));
     const travelRefundTotal=roundMoney(sumBy(refunds,row=>row.travelAmount));
@@ -317,7 +388,8 @@
       receiptTotal,refundTotal,netReceiptTotal,receiptByMethod,netReceiptByMethod,payoutTotal,expenseTotal,
       manualIncome,manualExpense,recordedNet:roundMoney(netReceiptTotal+manualIncome-payoutTotal-expenseTotal-manualExpense),
       travelReceiptTotal,travelRefundTotal,netTravelReceiptTotal,travelAccrual,uncoveredTravel,
-      companyShare,companyProfit:roundMoney(companyShare-expenseTotal-manualExpense-uncoveredTravel),
+      companyShare,companyProfit:roundMoney(companyShare-expenseTotal-manualExpense-uncoveredTravel-managerPayrollCost),
+      ...(account.managerCosts?{managerPayrollCost}:{}),
       unverifiedMarginCount
     };
   }
@@ -470,8 +542,10 @@
     root.__rdCreateFinanceModel=createFinanceModel;
     root.__rdCreateFinanceReader=createFinanceReader;
     root.__rdStaffPayroll={read:readStaffPayroll,formatTerms:formatStaffPayrollTerms,isEmployeeId};
+    root.__rdManagerPayroll={read:readManagerPayroll,save:saveManagerPayroll,defaults:managerDefaults};
   }
   if(typeof module!=="undefined"&&module.exports)
     module.exports={createFinanceModel,createFinanceReader,money,sumBy,roundMoney,payrollSplitV3,fullyPaidAmount,
-      normalizePayrollSnapshot,readPayrollSnapshot,readStaffPayroll,formatStaffPayrollTerms,calculateRecordedCashFlow};
+      normalizePayrollSnapshot,readPayrollSnapshot,readStaffPayroll,formatStaffPayrollTerms,calculateRecordedCashFlow,
+      normalizeManagerPayroll,readManagerPayroll,saveManagerPayroll};
 })(typeof window!=="undefined"?window:null);

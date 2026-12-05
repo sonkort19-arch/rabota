@@ -257,9 +257,11 @@
     }
     const cashbook=activeExpenses(cashbookEntries).filter(inPeriod).reduce((sum,row)=>sum+cents(row.amount),0);
     const orderProfit=financialSummary(rows).profit;
+    const managerPayroll=(payroll?.accounting?.managerCosts??[]).filter(inPeriod).reduce((sum,row)=>sum+cents(row.amount),0);
     return {orderProfit,crmExpenses:crm/100,cashbookExpenses:cashbook/100,
-      commonExpenses:(crm+cashbook)/100,unallocatedExpenses:unallocated/100,
-      netProfit:(cents(orderProfit)-crm-cashbook-unallocated)/100};
+      commonExpenses:(crm+cashbook+managerPayroll)/100,unallocatedExpenses:unallocated/100,
+      ...(payroll?.accounting?.managerCosts?{managerPayrollCost:managerPayroll/100}:{}),
+      netProfit:(cents(orderProfit)-crm-cashbook-unallocated-managerPayroll)/100};
   }
   const DAY_MS=86400000;
   const utcDay=calendarDay=>Date.parse(calendarDay+"T00:00:00Z");
