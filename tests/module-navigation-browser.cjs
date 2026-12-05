@@ -896,6 +896,9 @@ async function dataFlow(browser) {
   state.fail.add("growth");
   try {
     await page.goto(origin + "/?view=growth");
+    await page.locator("#startupScheduleStatus").getByText(/загружаем/i).waitFor();
+    assert.equal(await page.locator("#appScreen").isVisible(),false,"the cold splash waits for the authoritative schedule");
+    state.gates.get("orders").release();
     await page.locator("#gwMain").waitFor();
     await page.locator("#rdMobileNav").waitFor();
     assert.equal(await page.locator("#gwContent .gw-task").count(), 0);
@@ -905,7 +908,6 @@ async function dataFlow(browser) {
     await page.getByRole("checkbox", { name: task.title }).waitFor();
     await page.getByRole("checkbox", { name: task.title }).check();
     await page.waitForFunction(() => document.querySelector("#gwContent .gw-task.is-complete"));
-    state.gates.get("orders").release();
     await go(page, "expenses");
     assert.equal(requests.filter(value => value === "operations").length, 1, "startup and Expenses share the running ledger read");
     assert.equal(await page.locator("#exList .ex-item").count(), 0);
@@ -1129,7 +1131,7 @@ async function legacyLinks(browser) {
         ["/expenses.html", "expenses", "#exList .ex-item"], ["/growth.html", "growth", "#gwContent .gw-task"],
       ]) {
         const destination = origin + "/?view=" + view;
-        // Owners see integrated modules before order/team startup has finished.
+        // Owners see integrated modules after the initial schedule, without waiting for the team read.
         // Observe this redirected document's team read before replacing it.
         const staffRead = role === "owner" ? s.page.waitForResponse(response => {
           const url = new URL(response.url());

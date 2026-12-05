@@ -178,9 +178,10 @@ async function session(browser, {role = "master", active = true, delayModule = "
     if (endpoint === "rabota_orders") {
       firstOrdersRequested.release();
       if (hangFirstOrders) {
+        const delayedRows=hangFirstOrders==="success"?[order,paid]:[{...order,name:"Устаревший выезд"},paid];
         hangFirstOrders = false;
         await ordersGate.promise;
-        return route.fulfill({json: [{...order, name: "Устаревший выезд"}, paid]}).catch(() => {});
+        return route.fulfill({json: delayedRows}).catch(() => {});
       }
       if (nextOrderRead) {
         const pending = nextOrderRead;
@@ -411,16 +412,20 @@ async function slowScheduleHasBoundedRetry(browser, role) {
     fixture.finance.release();
     fixture.notices.release();
     await fixture.firstOrdersRequested.promise;
-    const status = page.locator("#syncStatus");
-    await page.locator("#appScreen").waitFor({timeout: 1800});
-    await page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav").waitFor();
+    const status = page.locator("#startupScheduleStatus");
+    await page.locator("#startupScreen").waitFor();
     await status.getByText(/загружаем/i).waitFor();
-    assert.equal(await page.locator("#startupScreen").isVisible(), false);
-    const retry = page.locator("#retryOrderSync");
+    assert.equal(await page.locator("#appScreen").isVisible(),false);
+    assert.equal(await page.locator("#rdScreenHeader").isVisible(),false);
+    assert.equal(await page.locator("#rdMobileNav:visible, #mwMasterNav:visible").count(),0);
+    const retry = page.locator("#retryStartupSchedule");
     await retry.waitFor({timeout:8500});
     assert.match(await status.innerText(), /загруз|обнов/i);
+    assert.equal(await page.locator("#appScreen").isVisible(),false,"timed out initial read never reveals a false empty schedule");
     await retry.click();
-    await page.waitForFunction(() => window.__rdOrdersRevision >= 1);
+    await page.locator("#appScreen").waitFor();
+    await page.getByText("Тестовый выезд",{exact:true}).first().waitFor();
+    assert.equal(await page.locator("#startupScreen").isVisible(),false);
     assert.equal(await retry.isVisible(), false);
     assert.deepEqual(accessRequests, ["session", "role"], "schedule retry does not repeat auth or role checks");
     assert.equal(requests.filter(endpoint => endpoint === "rabota_orders").length, 2);
@@ -428,6 +433,43 @@ async function slowScheduleHasBoundedRetry(browser, role) {
     await page.waitForLoadState("networkidle");
     assert.equal(await page.getByText("Устаревший выезд", {exact: true}).count(), 0,
       "the abandoned first read does not overwrite the result of the retry");
+  }finally{await fixture.close();}
+}
+
+async function delayedScheduleOpensOnlyWhenReady(browser,role){
+  const fixture=await session(browser,{role,hangFirstOrders:"success"});
+  try{
+    const {page}=fixture;
+    await fixture.firstOrdersRequested.promise;
+    await page.locator("#startupScheduleStatus").getByText(/загружаем/i).waitFor();
+    assert.equal(await page.locator("#startupScreen").isVisible(),true);
+    assert.equal(await page.locator("#appScreen").isVisible(),false);
+    assert.equal(await page.locator("#rdScreenHeader").isVisible(),false);
+    assert.equal(await page.locator("#rdMobileNav:visible, #mwMasterNav:visible").count(),0);
+    // Capture the first revealed workspace synchronously, before any subsequent render.
+    await page.evaluate(()=>{
+      const app=document.getElementById("appScreen");
+      window.fixtureFirstVisible=null;
+      const observer=new MutationObserver(()=>{
+        if(app.hidden)return;
+        window.fixtureFirstVisible={
+          loaded:ordersLoaded,count:document.getElementById("orderCount").textContent,
+          selectedClass:document.querySelector("#weekDays .day.active")?.className,
+          hasOrder:document.getElementById("orders").textContent.includes("Тестовый выезд")
+        };
+        observer.disconnect();
+      });
+      observer.observe(app,{attributes:true,attributeFilter:["hidden"]});
+    });
+    fixture.ordersGate.release();
+    await page.locator("#appScreen").waitFor();
+    await page.getByText("Тестовый выезд",{exact:true}).first().waitFor();
+    const first=await page.evaluate(()=>window.fixtureFirstVisible);
+    assert.ok(first?.loaded&&first.hasOrder&&first.count!=="—","first visible frame has confirmed orders: "+JSON.stringify(first));
+    assert.match(first.selectedClass,/workload-(light|busy|full)/,"today uses actual order workload");
+    assert.equal(await page.locator("#startupScreen").isVisible(),false);
+    assert.deepEqual(fixture.accessRequests,["session","role"]);
+    // The payroll and notification gates are still held: they cannot delay opening.
   }finally{await fixture.close();}
 }
 
@@ -811,6 +853,7 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
     await accessBoundaries(browser);
     await reconnectAndSignOutAcrossTabs(browser);
     await logoutHidesBothTabsBeforeServerResponse(browser);
+    await Promise.all(["master", "manager", "owner"].map(role => delayedScheduleOpensOnlyWhenReady(browser,role)));
     await Promise.all(["master", "manager", "owner"].map(role => slowScheduleHasBoundedRetry(browser, role)));
     await Promise.all(["session","role","refresh"].map(stage=>slowAccessHasBoundedRetry(browser,stage)));
     await Promise.all([true, false].map(matching => jwtSubjectIsOnlyAHint(browser, matching)));

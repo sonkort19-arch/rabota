@@ -1019,6 +1019,7 @@
     let accessGeneration = 0;
     let accessVerifiedAt=0,accessCheck=null,authFormRequest=null,accessRetry=false,startupReady=false;
     let initialOrderRead=null,backgroundSync=null,backgroundSyncAt=0;
+    let startupOrderRetry=false;
     function storedSession(){
       let value;
       try{value=localStorage.getItem(AUTH_KEY);}
@@ -1047,8 +1048,8 @@
          if(currentRole==="master")masterFollowsToday=(date===masterClock().date);
        },
       getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,
-      estimateDayLoad:(orders,day)=>window.__rdCalendarLoad.estimateDay(
-        currentRole==="master"?orders.filter(order=>currentUser?.id&&order.assignedUserId===currentUser.id):orders,day),
+      estimateDayLoad:(orders,day)=>ordersLoaded?window.__rdCalendarLoad.estimateDay(
+        currentRole==="master"?orders.filter(order=>currentUser?.id&&order.assignedUserId===currentUser.id):orders,day):null,
       setCurrentTab:tab=>{currentTab=tab;},render:()=>render(),
       verticalScrollPosition:()=>verticalScrollPosition(),
       restoreVerticalScroll:value=>restoreVerticalScroll(value),
@@ -1127,6 +1128,7 @@
       accessGeneration++;
       accessVerifiedAt=0;
       accessRetry=false;
+      startupOrderRetry=false;
       initialOrderRead=null;
       window.__rdOrderReschedule?.reset();
       orderFormDraft=null;
@@ -1362,7 +1364,8 @@
           ?document.activeElement:null;
         const focusedMasterOrderId=activeToggle?.closest(".master-schedule-card")?.dataset.orderId;
         window.__rdOrdersRevision=(window.__rdOrdersRevision||0)+1;
-        render();
+        // On cold startup build the role's visible workspace only after the full snapshot.
+        if(!document.getElementById("appScreen").hidden)render();
         if(focusedMasterOrderId){
           const replacement=[...ordersNode.querySelectorAll(".master-schedule-card")]
             .find(row=>row.dataset.orderId===focusedMasterOrderId);
@@ -2952,13 +2955,44 @@
         }
       },6000,"Проверка доступа заняла слишком много времени. Повторите попытку.");
     }
+    function openLoadedWorkspace(generation){
+      if(generation!==accessGeneration||!session||!currentUser||!currentRole||!ordersLoaded||
+        document.getElementById("startupScreen").hidden)return;
+      startupOrderRetry=false;
+      showStartupSchedule();
+      reportSync(null);
+      // The snapshot is authoritative (including a genuine empty list). The first
+      // visible paint includes the role-specific navigation and populated calendar.
+      showScreen("appScreen");
+      window.__rdAccess?.();
+      window.__rdInitMasterPush?.();
+      window.__rdMoneyAccess?.();
+      if(currentRole==="owner")void window.__rdLoadTeam();
+      render();
+    }
     function startInitialOrders(){
       if(initialOrderRead)return;
+      const generation=accessGeneration;
+      const cold=document.getElementById("appScreen").hidden&&!document.getElementById("startupScreen").hidden;
+      if(cold){
+        startupOrderRetry=false;
+        showStartupSchedule();
+      }
+      const fail=error=>{
+        if(generation!==accessGeneration)return;
+        reportSync(error,"initial-orders");
+        if(cold&&!document.getElementById("startupScreen").hidden){
+          startupOrderRetry=true;
+          if([401,403].includes(error.status))accessRetry=true;
+          showStartupSchedule(error.code==="OFFLINE"?
+            "Нет интернета. Подключитесь снова и повторите попытку.":
+            "Не удалось загрузить расписание. Повторите попытку.",true);
+        }
+      };
       if(navigator.onLine===false){
-        reportSync({code:"OFFLINE"},"initial-orders");
+        fail({code:"OFFLINE"});
         return;
       }
-      const generation=accessGeneration;
       const startupOrders=loadOrderData();
       initialOrderRead=startupOrders;
       financeStartupOrders=startupOrders;
@@ -2967,13 +3001,17 @@
       const retryButton=document.getElementById("retryOrderSync");
       retryButton.disabled=true;
       const notice=setTimeout(()=>{
-        if(generation===accessGeneration&&initialOrderRead===startupOrders)reportSync(null,"orders-loading");
+        if(generation!==accessGeneration||initialOrderRead!==startupOrders)return;
+        if(cold&&!document.getElementById("startupScreen").hidden)
+          showStartupSchedule("Загружаем расписание…");
+        else reportSync(null,"orders-loading");
       },400);
       void startupOrders.then(()=>{
-        if(generation===accessGeneration)reportSync(null);
-      },error=>{
-        if(generation===accessGeneration)reportSync(error,"initial-orders");
-      }).finally(()=>{
+        if(generation!==accessGeneration)return;
+        if(!ordersLoaded){fail(Error("Расписание не подтверждено."));return;}
+        reportSync(null);
+        if(cold)openLoadedWorkspace(generation);
+      }).catch(fail).finally(()=>{
         clearTimeout(notice);
         if(initialOrderRead===startupOrders){
           initialOrderRead=null;
@@ -2982,7 +3020,17 @@
         }
         if(financeStartupOrders===startupOrders)financeStartupOrders=null;
       });
+      // Finance is independent of the splash; a slow ledger must not block orders.
       if(currentRole==="owner"||currentRole==="master")void refreshFinance();
+    }
+    function retryStartup(){
+      if(syncStoredSession())return;
+      if(initialOrderRead||accessCheck)return;
+      const verifiedRecently=Date.now()-accessVerifiedAt<(currentRole==="owner"?5*60*1000:30000);
+      if(startupOrderRetry&&!accessRetry&&session&&currentUser&&currentRole&&verifiedRecently&&
+        Number(session.expires_at||0)>Math.floor(Date.now()/1000)){
+        startInitialOrders();
+      }else void initialize();
     }
     function applyVerifiedAccess({user,member,hiddenModules,invitation,membershipStatus}){
       const name=member?.master_name||"";
@@ -3054,13 +3102,10 @@
       document.getElementById("financePanel").hidden=true;
       showStartupSchedule();
       reportSync(null);
-      showScreen("appScreen");
-      // Start the shared order read before module hooks can request finance.
-      startInitialOrders();
-      window.__rdAccess?.();
-      window.__rdInitMasterPush?.();
-      window.__rdMoneyAccess?.();
-      if(currentRole==="owner")void window.__rdLoadTeam();
+      // Keep the existing animated startup screen until the full order read succeeds.
+      // No artificial delay, and no wait for finance, notifications or other modules.
+      if(ordersLoaded)openLoadedWorkspace(accessGeneration);
+      else startInitialOrders();
       return true;
     }
 
@@ -3306,7 +3351,7 @@
       }
     }
     resumeSessionButton.addEventListener("click",initialize);
-    retryStartupSchedule.addEventListener("click",initialize);
+    retryStartupSchedule.addEventListener("click",retryStartup);
     document.getElementById("loginForm").addEventListener("submit",event=>{
       event.preventDefault();loginMessage.textContent="";
       const inputLogin=document.getElementById("loginEmail").value.trim().toLowerCase();
@@ -3429,7 +3474,7 @@
     function syncInBackground({foreground=false,immediate=false}={}){
       if(!startupReady||document.hidden||syncStoredSession()||!session||navigator.onLine===false)return;
       if(document.getElementById("appScreen").hidden){
-        if(immediate&&accessRetry&&!authFormRequest)void initialize();
+        if(immediate&&(accessRetry||startupOrderRetry)&&!authFormRequest)retryStartup();
         return;
       }
       syncMasterToday();
