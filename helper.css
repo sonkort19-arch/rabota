@@ -1,6 +1,7 @@
 /* Helper role uses the existing CRM palette, common header and shared salary cards. */
+body.rd[data-rd-role="helper"]{--rd-sidebar-width:0px;--rd-content-bottom:var(--rd-dock-height);--rd-content-max:760px}
 body.rd #helperScreen{
- box-sizing:border-box;position:fixed;inset:var(--rd-header-height,72px) 0 var(--rd-dock-height,64px);
+ box-sizing:border-box;position:fixed;inset:var(--rd-header-edge,72px) 0 var(--rd-bottom-edge,64px);
  padding:12px max(14px,env(safe-area-inset-right)) 12px max(14px,env(safe-area-inset-left));
  overflow:auto;background:var(--rd-paper,#f5f7fb);color:var(--rd-ink,#25334d)
 }
