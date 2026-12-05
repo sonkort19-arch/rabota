@@ -101,6 +101,10 @@
     return [...new Set([...names,...rows.map(order=>String(order.master||"").trim()).filter(Boolean)])]
       .sort((a,b)=>a.localeCompare(b,"ru"));
   }
+  function capacityMasters(){
+    const names=window.__rdQuickSlotsSnapshot?.().masters||[];
+    return names.filter(name=>!state.master||String(name).trim().toLocaleLowerCase("ru-RU")===state.master.trim().toLocaleLowerCase("ru-RU"));
+  }
   function refreshWorkload(){
     const details=$("owWorkload"),content=$("owWorkloadRows");
     if(!details?.open||details.parentElement.hidden)return;
@@ -109,16 +113,16 @@
       content.append(node("p","rd-muted","Расписание пока недоступно"));
       return;
     }
-    const dayOrders=calendarOrders(getOrders()).filter(order=>order.date===selectedDate);
-    const names=scheduleMasters(dayOrders).filter(name=>!state.master||name===state.master);
+    const rows=calendarOrders(getOrders());
+    const names=capacityMasters();
     if(!names.length){
       content.append(node("p","rd-muted","Нет данных о мастерах на этот день"));
       return;
     }
-    const bookings=new Map(names.map(name=>[name,[]]));
-    for(const order of dayOrders)bookings.get(String(order.master||"").trim())?.push(order);
-    for(const [name,rows] of bookings){
-      const load=window.__rdCalendarLoad.estimateDay(rows,selectedDate);
+    const now=masterClock();
+    const ready=navigator.onLine!==false&&!$("syncStatus")?.classList.contains("sync-error");
+    for(const name of names){
+      const load=window.__rdCalendarLoad.createCapacityPlanner(rows,{masters:[name],now,ready})(selectedDate);
       const row=node("div","ow-workload-row");
       row.append(node("strong","",name),node("span","",load.label));
       content.append(row);
@@ -438,7 +442,7 @@
     }
     return Boolean(window.__rdOpenOrderDetail?.(String(orderId),onDismiss));
   }
-  window.__rdOrdersWorkspace={isActive,currentMode,beforeRender,filterOrders,calendarOrders,
+  window.__rdOrdersWorkspace={isActive,currentMode,beforeRender,filterOrders,calendarOrders,capacityMasters,refreshCapacity:refreshWorkload,
     pageList,listPosition,revealOrder,renderListPages,dayCounts:()=>listDayCounts,
     selectMode,show,refresh,refreshOverview:refreshNext,renderCancelled,closeFilters,resetForAccount,
     overdueOrders,status:()=>state.status};

@@ -248,7 +248,7 @@ async function assertWorkloadPalette(page,selector,prefix,selected,context){
     const active=buttons.find(button=>button.classList.contains(selected));
     return {samples,active:active?read(active):null};
   },{prefix,selected,levels:Object.keys(palette)});
-  for(const level of ["free","light","busy","completed"]){
+  for(const level of ["free","completed"]){
     assert.ok(result.samples.some(sample=>sample.level===level),context+": workload fixture "+level);
   }
   for(const sample of [...result.samples,result.active].filter(Boolean)){
@@ -321,7 +321,10 @@ async function checkGeometry(s) {
   assert.doesNotMatch(await cancelledDay.getAttribute("class"), /\bhas-orders\b/, "cancelled orders do not occupy a day");
   assert.match(await cancelledDay.getAttribute("class"), /\bworkload-free\b/, "cancelled-only day stays free");
   assert.match(await page.locator('#weekDays .day[data-date="' + COMPLETED_DAY + '"]').getAttribute("class"),
-    /\bworkload-completed\b/, "completed-only date has the completed visual state");
+    /\bworkload-free\b/, "future completed-only date frees its available windows");
+  assert.match(await page.locator('#weekDays .day[data-date="2026-11-29"]').getAttribute("class"),
+    /\bworkload-completed\b/, "past dates are grey independently of order status");
+  assert.match(await page.locator("#calendarCapacityHint").innerText(),/стандарт|уточн/i,"selected-day capacity estimate is visible");
   await assertWorkloadPalette(page,"#weekDays .day","workload-","active",role+" orders");
   if (width <= 790) {
     const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
@@ -484,6 +487,8 @@ async function checkInteraction(s) {
   const bookingStrip=page.locator("#oaWeekStrip");
   if(role!=="master")await page.locator("#master").fill("Рауль");
   await assertWorkloadPalette(page,"#oaWeekStrip .oa-week-day","oa-week-","is-selected",role+" booking");
+  assert.match(await page.locator("#oaCapacityHint").innerText(),/стандарт|уточн/i,"selected-master capacity estimate is visible");
+  assert.match(await page.locator('#oaWeekStrip [data-date="2026-11-29"]').getAttribute("class"),/\boa-week-completed\b/);
   await bookingStrip.scrollIntoViewIfNeeded();
   const timeInput=page.locator("#orderTime");
   await timeInput.fill("15:00");

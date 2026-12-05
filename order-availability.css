@@ -400,3 +400,6 @@
 @media (pointer:coarse) and (hover:none){
   #orderForm .oa-month-nav :is(#oaPrevMonth,#oaNextMonth){display:none}
 }
+
+#orderForm .oa-day:is(.oa-capacity-free,.oa-capacity-light,.oa-capacity-busy,.oa-capacity-full,.oa-capacity-completed){background:var(--rd-day-fill,#f2f5fa);border-color:var(--rd-day-edge,#dce5f7);color:var(--rd-day-ink,#546780)}
+#orderForm .oa-day.is-selected{border-color:#294ed6}

@@ -85,3 +85,68 @@ test("an unfinished order keeps the day in the workload palette; completed jobs 
   assert.equal(estimateDay([finished,order({status:"Новый",radiators:5})],date).level,"light");
   assert.equal(estimateDay([finished,order({status:"Записан",radiators:25})],date).level,"full");
 });
+
+
+// The experimental colours count complete 150-minute windows, not work percentages.
+const {createCapacityPlanner,planningClock,freeWindows}=require("../calendar-load.js");
+const capacityDate="2026-12-10";
+const clock={date:"2026-12-09",minutes:600};
+const booking=(time,more={})=>({id:time,date:capacityDate,master:"Рауль",status:"Записан",
+  time,radiators:5,floorLoops:0,address:"Владикавказ",...more});
+const plan=(rows,options={})=>createCapacityPlanner(rows,{masters:["Рауль"],now:clock,...options})(capacityDate);
+test("three, two, one and zero complete windows correspond to the four capacity colours",()=>{
+  assert.equal(plan([]).standardMinutes,150);
+  assert.deepEqual([plan([]).capacity,plan([]).level],[3,"free"]);
+  assert.deepEqual([plan([booking("10:00")]).capacity,plan([booking("10:00")]).level],[2,"light"]);
+  const two=[booking("10:00"),booking("13:00")];
+  assert.deepEqual([plan(two).capacity,plan(two).level],[1,"busy"]);
+  const three=[...two,booking("16:00")];
+  assert.deepEqual([plan(three).capacity,plan(three).level],[0,"full"]);
+});
+test("fragmentation does not combine unusable gaps",()=>{
+  assert.deepEqual(freeWindows([[670,800],[900,1030]],600,1080),[[600,670],[800,900],[1030,1080]]);
+  const rows=[booking("11:30"),booking("15:30")];
+  assert.equal(plan(rows).capacity,0);
+  assert.equal(plan(rows).level,"full");
+});
+test("today excludes elapsed time, completed and cancelled bookings free their windows",()=>{
+  const now={date:capacityDate,minutes:16*60};
+  assert.equal(plan([],{now}).capacity,0);
+  assert.equal(plan([],{now}).level,"full");
+  assert.equal(plan([booking("10:00",{status:"Выполнен"}),booking("13:00",{status:"Отменён"})]).capacity,3);
+  assert.equal(plan([],{now:{date:"2026-12-11",minutes:600}}).level,"completed");
+  assert.equal(plan([],{isWorkingDay:()=>false}).level,"completed");
+});
+test("multiple masters have independent windows and their remaining capacity is added",()=>{
+  const rows=[booking("10:00"),booking("13:00"),booking("16:00")];
+  assert.equal(plan(rows,{masters:["Рауль","Алан","рауль"]}).capacity,3);
+  assert.equal(plan(rows,{masters:["Рауль"]}).capacity,0);
+});
+test("unknown time, work, overlapping bookings, and unassigned orders do not masquerade as available",()=>{
+  for(const rows of [[booking("")],[booking("10:00",{radiators:null,floorLoops:null})],
+    [booking("10:00"),booking("10:30")],[booking("10:00",{master:""})]]){
+    assert.equal(plan(rows).capacity,null);
+    assert.equal(plan(rows).level,"full");
+  }
+  assert.equal(plan([],{ready:false}).capacity,null);
+  assert.equal(plan([],{masters:[]}).capacity,null);
+});
+test("a late job spills into the next day's working interval",()=>{
+  const rows=[booking("23:00",{date:"2026-12-09",radiators:40})];
+  assert.equal(plan(rows).capacity,2);
+});
+test("an overdue active job makes today's remaining availability uncertain",()=>{
+  const now={date:capacityDate,minutes:15*60};
+  assert.equal(plan([booking("10:00",{status:"В работе"})],{now}).capacity,null);
+});
+test("editing excludes the current order without cancelling it",()=>{
+  const row=booking("10:00",{id:"edit"});
+  assert.equal(plan([row],{excludeId:"edit"}).capacity,3);
+  assert.equal(row.status,"Записан");
+});
+test("reserve and travel respect settings; Moscow date does not depend on device timezone",()=>{
+  assert.deepEqual(planningClock(new Date("2026-12-09T22:30:00Z")),{date:capacityDate,minutes:90});
+  const schedule={...require("../modules/business-settings.js").defaults.schedule,bookingTravelMinutes:40};
+  assert.equal(plan([],{schedule}).standardMinutes,170);
+  assert.equal(plan([],{schedule}).capacity,2);
+});

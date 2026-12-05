@@ -93,7 +93,7 @@ test("new order has a scrollable date strip using existing master workload colou
   assert.match(html,/id="oaWeekStrip" class="oa-week-strip"/);
   assert.match(html,/id="oaCalendarBody" class="oa-calendar-body" hidden/);
   assert.match(availability,/window\.__rdCalendarUtils\.createNativeDateStrip\(/);
-  assert.match(availability,/window\.__rdCalendarLoad\?\.estimateDay\(stats\.all,date\)/);
+  assert.match(availability,/api\.createCapacityPlanner\(orders,/);
   assert.match(availability,/button\.addEventListener\("click",\(\)=>selectDate\(date,true\)\)/);
   assert.match(availability,/renderMonth\(\);\s*renderWeek\(\);\s*renderDay\(\)/);
 });
