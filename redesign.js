@@ -99,6 +99,19 @@ function mountManagerSalary(root,employeeId,owner=false){
    onPayout:()=>{if(currentRole==="owner"&&currentUser?.id===actor)void refreshFinance(true);}
  });
 }
+function writeHelperSalary(intent){
+ if(currentRole!=="owner")return Promise.reject(Error("Выплата доступна владельцу."));
+ return dbRequest("rpc/rabota_helper_payout_v1","POST",{
+   p_member:intent.employeeId,p_amount:intent.amount,p_method:intent.method,p_note:intent.note,p_request:intent.requestId});
+}
+function mountHelperSalary(root,employeeId){
+ const actor=currentUser?.id,scope=payrollScope();
+ return window.__rdPayrollReport?.mountManager(root,{employeeId,owner:true,getScope:payrollScope,
+   load:(id,signal)=>window.__rdHelperModel.read(dbRequest,id,actor,{owner:true,signal}),
+   writePayout:intent=>scope===payrollScope()?writeHelperSalary(intent):Promise.reject(Error("Сеанс изменился.")),
+   onPayout:()=>{if(currentRole==="owner"&&currentUser?.id===actor)void refreshFinance(true);}
+ });
+}
 function mountOwnerPayroll(root){
  if(currentRole!=="owner"||!currentUser?.id)return null;
  const actor=currentUser.id,scope=payrollScope();
@@ -106,6 +119,8 @@ function mountOwnerPayroll(root){
    getScope:payrollScope,getActor:()=>currentUser?.id,
    loadTeam:()=>window.__rdLoadTeam({force:true}),
    loadManager:(id,signal)=>window.__rdManagerPayroll.read(dbRequest,id,actor,{owner:true,signal}),
+   loadHelper:(id,signal)=>window.__rdHelperModel.read(dbRequest,id,actor,{owner:true,signal}),
+   writeHelper:intent=>scope===payrollScope()?writeHelperSalary(intent):Promise.reject(Error("Сеанс изменился.")),
    writeManager:intent=>scope===payrollScope()?writeManagerSalary(intent):Promise.reject(Error("Сеанс изменился.")),
    openEmployee:id=>{if(scope===payrollScope())window.__rdOpenStaffPayroll(id);}
  });
@@ -705,7 +720,7 @@ function build(){
    mountPayroll:(panel,employeeId)=>employeeId
     ?window.__rdPayrollReport?.mountStaff(panel,{employeeId,onBack:()=>navigate("payroll"),
       load:(id,signal)=>window.__rdStaffPayroll.read(dbRequest,id,{history:true,signal}),
-      mountManager:(root,id)=>mountManagerSalary(root,id,true)})
+      mountManager:(root,id)=>mountManagerSalary(root,id,true),mountHelper:mountHelperSalary})
     :mountOwnerPayroll(panel),
    reloadPayroll:()=>window.__rdOwnerPayrollReload?.(),closePayroll:()=>window.__rdClosePayrollDialog?.()
   });
