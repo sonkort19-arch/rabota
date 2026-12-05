@@ -163,7 +163,7 @@ test("same in-flight lead read is shared and cannot overwrite a saved lead",asyn
 test("editing keeps the exact version shown to the user even after background refresh",async()=>{
   const f=setup({initialRows:[row("initial","Видимая версия")]});
   await f.window.__rdLeadsRender();
-  await f.button("Открыть").click();
+  await f.root.querySelector(".la-lead-open").click();
   await f.type("Имя клиента","Локальное изменение");
   f.setRows([row("initial","Изменение другого менеджера","79000000000","2026-11-21T11:00:00+00:00")]);
   f.online();
@@ -225,7 +225,7 @@ test("both conversion actions pass only an agreed full lead price",async()=>{
     f.window.__rdLeadOpenOrder=lead=>emitted.push(lead);
     await f.window.__rdLeadsRender();
     await f.button("В заказ").click();
-    await f.button("Открыть").click();
+    await f.root.querySelector(".la-lead-open").click();
     await f.button("Перевести в заказ").click();
     assert.deepEqual(emitted.map(lead=>lead.price),[expected,expected]);
     assert.deepEqual(emitted.map(lead=>lead.loops),Array(2).fill(loops??""));
@@ -240,7 +240,7 @@ test("changing lead pricing inputs invalidates the earlier agreement until confi
   await f.window.__rdLeadsRender();
   await f.button("В заказ").click();
   assert.equal(emitted.at(-1).price,16000);
-  await f.button("Открыть").click();
+  await f.root.querySelector(".la-lead-open").click();
 
   const checkbox=()=>f.root.querySelector("#laPriceAgreed");
   assert.equal(checkbox().checked,true);
@@ -257,7 +257,7 @@ test("changing lead pricing inputs invalidates the earlier agreement until confi
   await f.button("В заказ").click();
   assert.equal(emitted.at(-1).price,null);
 
-  await f.button("Открыть").click();
+  await f.root.querySelector(".la-lead-open").click();
   checkbox().checked=true;
   await checkbox().fire("change");
   await f.button("Перевести в заказ").click();
@@ -277,7 +277,7 @@ test("filling absent price inputs from lead notes needs a fresh agreement",async
   const emitted=[];
   f.window.__rdLeadOpenOrder=lead=>emitted.push(lead);
   await f.window.__rdLeadsRender();
-  await f.button("Открыть").click();
+  await f.root.querySelector(".la-lead-open").click();
   await f.button("Разобрать заметку").click();
   assert.equal(f.root.querySelector("#laPriceAgreed").checked,false);
   await f.button("Перевести в заказ").click();
@@ -310,16 +310,26 @@ test("Sales separates lead status from reminders and requires callback consent",
     {...row("no-consent","Нет согласия"),status:"waiting",consent:false,follow_up_date:"2000-01-01"}
   ]});
   await f.window.__rdLeadsRender();
-  await f.button("Горячие").click();
+  const names=f.root.querySelectorAll(".la-lead-copy").map(node=>node.querySelector("strong").textContent);
+  assert.deepEqual(names.slice(0,3),["Позвонить сегодня","Горячий контакт","Новый контакт"]);
+  assert.match(f.root.textContent,/Просрочено/);
+  assert.equal(f.root.querySelectorAll(".la-overdue").length,1,"only consented due reminders are urgent");
+  assert.equal(f.root.querySelector("#laFilterPanel").hidden,true);
+  await f.root.querySelector(".la-filter-toggle").click();
+  assert.equal(f.root.querySelector("#laFilterPanel").hidden,false);
+  {const select=f.root.querySelector("#laStatusFilter");select.value="due";await select.fire("change");}
+  assert.equal(f.root.querySelectorAll(".la-lead").length,1);
+  assert.equal(f.root.querySelector("#laFilterPanel").hidden,true);
+  {const select=f.root.querySelector("#laStatusFilter");select.value="hot";await select.fire("change");}
   assert.match(f.root.textContent,/Горячий контакт/);
   assert.doesNotMatch(f.root.textContent,/Новый контакт|Закрытый контакт/);
-  await f.button("Отказались").click();
+  {const select=f.root.querySelector("#laStatusFilter");select.value="lost";await select.fire("change");}
   assert.match(f.root.textContent,/Закрытый контакт/);
   await f.button("Напоминания · 1").click();
   assert.match(f.root.textContent,/Позвонить сегодня/);
   assert.match(f.root.textContent,/Позвонить в будущем/);
   assert.doesNotMatch(f.root.textContent,/Позвонит сам|Нет согласия/);
-  await f.button("Предстоящие").click();
+  {const select=f.root.querySelector("#laStatusFilter");select.value="scheduled";await select.fire("change");}
   assert.doesNotMatch(f.root.textContent,/Позвонить сегодня/);
   assert.match(f.root.textContent,/Позвонить в будущем/);
   assert.equal(f.calls.filter(call=>call.method!=="GET").length,0);
@@ -361,7 +371,7 @@ test("stored lead quote survives tariff revision and history retains original no
   await f.window.__rdLeadsRender();
   await f.button("В заказ").click();
   assert.equal(quotes.at(-1),16000,"historical agreement still uses the original rates");
-  await f.button("Открыть").click();
+  await f.root.querySelector(".la-lead-open").click();
   assert.match(f.root.textContent,/История общения.*Первый звонок.*Первая заметка/);
   const agreement=f.root.querySelector("#laPriceAgreed");
   agreement.checked=false;

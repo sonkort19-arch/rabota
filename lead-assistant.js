@@ -55,7 +55,7 @@
       ", контур — "+money(prices.loopPrice)+". Если известно только одно количество, показана нижняя оценка.";
   }
   const statuses={new:"Новый",hot:"Горячий",waiting:"Думает / ждём",callback:"Перезвонить",ready:"Согласился",booked:"Записан",lost:"Отказался"};
-  const leadFilters={all:"Все лиды",new:"Новые",hot:"Горячие",waiting:"Ожидают решения",callback:"Перезвонить",
+  const leadFilters={all:"Все лиды",due:"Требуют внимания",new:"Новые",hot:"Горячие",waiting:"Ожидают решения",callback:"Перезвонить",
     ready:"Согласились",booked:"Записаны",lost:"Отказались"};
   const reminderFilters={all:"Все",due:"Пора связаться",scheduled:"Предстоящие"};
   const reasons={none:"Не выбрано",salary:"После зарплаты",price:"Дорого",time:"Нет времени",family:"Посоветуется",other:"Другая причина"};
@@ -105,7 +105,7 @@
   }
   const PAGE_SIZE=100;
   let draft=blank(),activeFilter="all",activeView="leads",page=0,openId=null,notice="",leadCache=[];
-  let editing=false,cloudReady=false,read=null,write=null,loadError="",lastFetch=0,searchTerm="";
+  let editing=false,cloudReady=false,read=null,write=null,loadError="",lastFetch=0,searchTerm="",filtersOpen=false;
   let cachedUserId=null,accountVersion=0,cacheVersion=0,lastDueKey="",listScroll=0;
   const usesScreenHeader=()=>typeof window.__rdSetScreenHeader==="function";
   const editorTitle=()=>openId?"Карточка лида":"Новый лид";
@@ -127,12 +127,19 @@
     const key=storeKey();if(!key)return [];
     try{const value=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(value)?value.filter(x=>x&&typeof x==="object"):[]}catch{return []}
   }
+  // Reuse the existing search control across renders and account changes.
+  function parkSearch(){
+    const search=$("rdLeadSearch"),mount=$("rdLeadsMount");
+    if(search&&mount?.contains(search))mount.parentNode.insertBefore(search,mount);
+    return search;
+  }
   function resetForAccount(force=false){
     const id=force?null:accountId();
     if(!force&&id===cachedUserId)return;
     accountVersion++;cacheVersion++;cachedUserId=id;leadCache=[];cloudReady=false;read=null;write=null;loadError="";
     lastFetch=0;searchTerm="";activeFilter="all";activeView="leads";page=0;lastDueKey="";listScroll=0;
-    editing=false;openId=null;notice="";draft=blank();notified.clear();
+    editing=false;openId=null;notice="";draft=blank();notified.clear();filtersOpen=false;
+    const search=parkSearch();if(search)search.value="";
     $("rdLeadsMount")?.replaceChildren();
   }
   const load=()=>leadCache;
@@ -606,28 +613,38 @@
   const link=(label,cls,href)=>{const a=node("a",cls,label);a.href=href;return a};
   function leadCard(lead,overdue){
     const card=node("article","la-lead"+(overdue?" la-overdue":""));
-    const header=group("la-lead-head",node("strong","",lead.name||"Без имени"),
-      node("span","la-status"+(overdue?" la-status-due":""),overdue?"Перезвонить":statuses[lead.status]||"Лид"));
-    card.append(header);
+    card.dataset.leadStatus=lead.status;
+    const name=lead.name||"Без имени",status=statuses[lead.status]||"Лид";
+    const open=btn("","la-lead-open",()=>selectLead(lead.id));
+    open.setAttribute("aria-label","Открыть лид: "+name+", "+status);
+    const header=node("span","la-lead-head"),avatar=node("span","la-avatar",Array.from(name)[0]?.toLocaleUpperCase("ru")||"?");
+    avatar.setAttribute("aria-hidden","true");
+    const copy=node("span","la-lead-copy"),badge=node("span","la-status",status);
+    badge.dataset.leadStatus=lead.status;copy.append(node("strong","",name),badge);
+    const arrow=node("span","la-lead-chevron","›");arrow.setAttribute("aria-hidden","true");
+    header.append(avatar,copy,arrow);open.append(header);
     const brief=[];
     if(lead.radiators!==""&&lead.radiators!=null)brief.push(lead.radiators+" радиаторов");
     if(lead.loops!==""&&lead.loops!=null&&Number(lead.loops)>0)brief.push(lead.loops+" контур(ов)");
     const price=priceLabel(lead);
     if(price&&lead.material!=="Чугунные")brief.push(price);
-    if(brief.length)card.append(node("p","la-lead-meta",brief.join(" · ")));
-    if(lead.followUpDate)card.append(node("p","la-follow"+(overdue?" la-alert":""),
-      (overdue?"Связаться: ":"Контроль: ")+humanDate(lead.followUpDate)+", "+(lead.followUpTime||"18:00")));
-    if(lead.reason&&lead.reason!=="none")card.append(node("p","la-reason",reasons[lead.reason]||lead.reason));
+    if(brief.length)open.append(node("span","la-lead-meta",brief.join(" · ")));
+    if(lead.followUpDate){
+      const late=overdue&&(lead.followUpDate<today()||lead.followUpTime<nowClock());
+      const prefix=late?"Просрочено · ":overdue?"Пора связаться · ":hasReminder(lead)?"Перезвон · ":"Контроль · ";
+      open.append(node("span","la-follow"+(overdue?" la-alert":""),prefix+humanDate(lead.followUpDate)+", "+(lead.followUpTime||"18:00")));
+    }
+    if(lead.reason&&lead.reason!=="none")open.append(node("span","la-reason",reasons[lead.reason]||lead.reason));
+    card.append(open);
     const actions=node("div","la-actions");
     const phone=phoneKey(lead.phone);
     if(phone){
       actions.append(link("Позвонить","la-link-call","tel:+"+phone));
       const wa=link("WhatsApp","la-link-wa","https://wa.me/"+phone);wa.target="_blank";wa.rel="noopener noreferrer";actions.append(wa);
     }
-    actions.append(btn("Открыть","la-neutral",()=>selectLead(lead.id)));
-    if(overdue)actions.append(btn("Связались","la-chip",()=>contacted(lead)));
+     if(overdue)actions.append(btn("Связались","la-chip",()=>contacted(lead)));
     if(lead.status==="ready"&&canOpenOrders())actions.append(btn("В заказ","la-chip",()=>convertToOrder(lead)));
-    card.append(actions);return card;
+    if(actions.children.length)card.append(actions);return card;
   }
   function filterVisible(){
     const container=$("laLeadList");if(!container)return;
@@ -635,18 +652,34 @@
     const digits=/^[\d+()\s-]+$/.test(query)?phoneKey(query)||query.replace(/\D/g,""):"";
     const due=new Set(dueLeads().map(lead=>lead.id));
     const items=load().filter(lead=>{
-      const matchesFilter=activeView==="leads"?activeFilter==="all"||lead.status===activeFilter:
+      const matchesFilter=activeView==="leads"?activeFilter==="all"||(activeFilter==="due"?due.has(lead.id):lead.status===activeFilter):
         hasReminder(lead)&&(activeFilter==="all"||due.has(lead.id)===(activeFilter==="due"));
       const searchText=(lead.name+" "+lead.phone+" "+lead.address).toLocaleLowerCase("ru");
       return matchesFilter&&(searchText.includes(query)||digits&&phoneKey(lead.phone).includes(digits));
-    }).sort((a,b)=>Number(due.has(b.id))-Number(due.has(a.id))||
-      (a.followUpDate||"9999").localeCompare(b.followUpDate||"9999")||
-      (a.followUpTime||"18:00").localeCompare(b.followUpTime||"18:00")||
-      String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
+    }).sort((a,b)=>{
+      const dueOrder=Number(due.has(b.id))-Number(due.has(a.id));if(dueOrder)return dueOrder;
+      if(activeView==="leads"&&!due.has(a.id)){
+        const rank={hot:0,ready:1,new:2,callback:3,waiting:4,booked:5,lost:6};
+        const priority=(rank[a.status]??7)-(rank[b.status]??7);if(priority)return priority;
+      }
+      return (a.followUpDate||"9999").localeCompare(b.followUpDate||"9999")||
+        (a.followUpTime||"18:00").localeCompare(b.followUpTime||"18:00")||
+        String(b.updatedAt||"").localeCompare(String(a.updatedAt||""));
+    });
     const pages=Math.max(1,Math.ceil(items.length/PAGE_SIZE));
     page=Math.min(page,pages-1);
     const offset=page*PAGE_SIZE;
-    container.replaceChildren(...items.slice(offset,offset+PAGE_SIZE).map(lead=>leadCard(lead,due.has(lead.id))));
+    const cards=[],anyDue=items.some(item=>due.has(item.id));
+    let lastGroup=null;
+    for(const lead of items.slice(offset,offset+PAGE_SIZE)){
+      const urgent=due.has(lead.id);
+      if(urgent!==lastGroup){
+        if(urgent||anyDue)cards.push(node("h3","la-priority-heading"+(urgent?" la-priority-due":""),urgent?"Требуют внимания":"Остальные "+(activeView==="leads"?"лиды":"напоминания")));
+        lastGroup=urgent;
+      }
+      cards.push(leadCard(lead,urgent));
+    }
+    container.replaceChildren(...cards);
     if(!items.length&&cloudReady)container.append(node("div","la-empty",query?"По этому запросу лиды не найдены.":activeFilter==="all"?
       activeView==="leads"?"Пока нет лидов. Нажмите «+ Новый лид», чтобы сохранить обращение.":"Нет согласованных напоминаний.":"В этой категории пока нет записей."));
     if(pages>1){
@@ -664,7 +697,7 @@
     const count=$("laListCount");
     if(count)count.textContent=pages>1?(page===0?"Показаны первые "+PAGE_SIZE:
       "Показаны "+(offset+1)+"–"+Math.min(offset+PAGE_SIZE,items.length))+" из "+items.length+" лидов.":
-      query?"Найдено: "+items.length:"";
+      query?"Найдено: "+items.length:cloudReady?(activeView==="leads"?leadFilters[activeFilter]:reminderFilters[activeFilter])+" · "+items.length:"";
   }
   function appendLoadStatus(wrap){
     if(loadError){
@@ -686,32 +719,45 @@
     const views=node("div","la-views");views.setAttribute("role","group");views.setAttribute("aria-label","Разделы продаж");
     for(const [key,label] of [["leads","Лиды"],["reminders","Напоминания"+(due.length?" · "+due.length:"")]]){
       const b=btn(label,"la-chip"+(activeView===key?" is-active":""),()=>{
-        activeView=key;activeFilter="all";page=0;render();
+        activeView=key;activeFilter="all";page=0;filtersOpen=false;render();
         $("rdLeadsMount")?.querySelector(".la-views .is-active")?.focus?.({preventScroll:true});
       });
       b.setAttribute("aria-pressed",String(activeView===key));
       views.append(b);
     }
     wrap.append(views);
-    // Global search above filters is the only lead search.
-    const tabs=node("div","la-filters");
-    tabs.setAttribute("role","group");tabs.setAttribute("aria-label",activeView==="leads"?"Статус лида":"Срок напоминания");
-    for(const [key,label] of Object.entries(activeView==="leads"?leadFilters:reminderFilters)){
-      const b=btn(label,"la-chip"+(activeFilter===key?" is-active":""),()=>{
-        activeFilter=key;page=0;
-        for(const control of tabs.children){
-          const active=control===b;control.setAttribute("aria-pressed",String(active));
-          control.classList?.toggle("is-active",active);
-        }
-        filterVisible();
-      });
-      b.setAttribute("aria-pressed",String(activeFilter===key));tabs.append(b);
+    const searchRow=node("div","la-search-row"),search=$("rdLeadSearch");
+    if(search)searchRow.append(search);else searchRow.className+=" la-search-row-no-input";
+    const filters=node("div","la-filter-panel");filters.id="laFilterPanel";filters.hidden=!filtersOpen;
+    const label=node("label","la-filter-label",activeView==="leads"?"Статус лида":"Срок напоминания");
+    const select=node("select","la-input");select.id="laStatusFilter";
+    select.setAttribute("aria-label",activeView==="leads"?"Статус лида":"Срок напоминания");
+    for(const [key,title] of Object.entries(activeView==="leads"?leadFilters:reminderFilters)){
+      const option=node("option","",title);option.value=key;select.append(option);
     }
-    wrap.append(tabs);
+    select.value=activeFilter;label.append(select);filters.append(label);
+    const toggle=btn("","la-filter-toggle",()=>setFilterOpen(!filtersOpen));
+    toggle.setAttribute("aria-label","Фильтры");toggle.setAttribute("aria-controls",filters.id);
+    const symbol=node("span","la-filter-symbol");symbol.setAttribute("aria-hidden","true");
+    symbol.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" focusable="false"><path d="M4 6h7m4 0h5M4 12h3m4 0h9M4 18h11m4 0h1M11 3v6M7 9v6M15 15v6"/></svg>';
+    toggle.append(symbol);
+    function setFilterOpen(open){
+      filtersOpen=open;filters.hidden=!open;toggle.setAttribute("aria-expanded",String(open));
+      toggle.className="la-filter-toggle"+(activeFilter!=="all"?" is-active":"");
+      toggle.title="Фильтры · "+(activeView==="leads"?leadFilters[activeFilter]:reminderFilters[activeFilter]);
+    }
+    function applyFilter(value){
+      activeFilter=value;page=0;select.value=value;setFilterOpen(false);
+      filterVisible();toggle.focus?.({preventScroll:true});
+    }
+    select.addEventListener("change",()=>applyFilter(select.value));
+    filters.append(btn("Сбросить фильтр","la-neutral",()=>applyFilter("all")));
+    filters.addEventListener("keydown",event=>{if(event.key==="Escape"){setFilterOpen(false);toggle.focus?.();event.preventDefault();}});
+    toggle.addEventListener("keydown",event=>{if(event.key==="Escape"&&filtersOpen){setFilterOpen(false);event.preventDefault();}});
+    setFilterOpen(filtersOpen);searchRow.append(toggle);wrap.append(searchRow,filters);
     const list=node("div","la-lead-list");list.id="laLeadList";
     list.tabIndex=-1;
-    wrap.append(list);
-    const count=node("small","la-muted");count.id="laListCount";wrap.append(count);
+    const count=node("small","la-muted la-list-count");count.id="laListCount";wrap.append(count,list);
     const phones=new Set(all.map(lead=>phoneKey(lead.phone)));
     const old=localPreviews().filter(x=>phoneKey(x.phone)&&!phones.has(phoneKey(x.phone)));
     if(activeView==="leads"&&old.length)wrap.append(btn("Перенести старые лиды с этого устройства ("+old.length+")","la-neutral la-import",importLocal));
@@ -722,9 +768,8 @@
   function render(){
     resetForAccount();
     const root=$("rdLeadsMount");if(!root||!cachedUserId)return;
+    const search=parkSearch();if(search)search.hidden=editing;
     if(usesScreenHeader()&&window.__rdCurrentPage==="leads"&&!$("appScreen")?.hidden){
-      const search=$("rdLeadSearch");
-      if(search)search.hidden=editing;
       if(editing)window.__rdSetScreenHeader(editorTitle(),listView,"Назад к списку лидов");
       else window.__rdSetScreenHeader("Продажи");
     }
