@@ -653,6 +653,17 @@ async function roleLayout(browser, width, role) {
         await salary.getByText("Ожидаемая доплата",{exact:true}).waitFor();
         assert.match((await salary.innerText()).replace(/\s/g," "),/14 750,00 ₽/);
         assert.equal(await salary.locator(".fp-v3-actions").count(),0);
+        assert.equal(await salary.locator(".fp-v3-balance .fp-person-summary").count(),1);
+        await salary.getByText("Ожидаемая зарплата за месяц",{exact:true}).waitFor();
+        assert.match((await salary.locator(".fp-forecast-value").innerText()).replace(/\s/g," "),/15 000,00 ₽/);
+        assert.match((await salary.locator(".fp-balance-value").innerText()).replace(/\s/g," "),/250,00 ₽/);
+        await salary.getByText("График выплат",{exact:true}).waitFor();
+        assert.equal(await salary.locator(".fp-payday-row").count(),2);
+        await salary.getByText("Как формируется зарплата",{exact:true}).click();
+        await salary.getByText("Начисление после выполнения и полной оплаты заказа.",{exact:true}).waitFor();
+        assert.equal(await salary.locator(".fp-terms-card").getAttribute("open"),"");
+        await salary.getByText("Как формируется зарплата",{exact:true}).click();
+        assert.equal(await salary.locator(".fp-terms-card").getAttribute("open"),null);
         await salary.getByRole("button",{name:"Выплаты",exact:true}).click();
         await salary.getByText("История выплат",{exact:true}).waitFor();
       }
