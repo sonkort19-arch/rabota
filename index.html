@@ -451,7 +451,7 @@
   <link rel="stylesheet" href="/order-field-report.css?v=20261126-sources">
   <link rel="stylesheet" href="/contextual-search.css?v=20261125-shell">
   <link rel="stylesheet" href="/settings-hub.css?v=20261204-crm">
-  <link rel="stylesheet" href="/staff.css?v=20261205-staff-minimal">
+  <link rel="stylesheet" href="/staff.css?v=20261205-staff-card-menu">
   <link rel="stylesheet" href="/expenses.css?v=20261204-crm">
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261205-shared-date-colors">
@@ -936,7 +936,7 @@
   <script src="/lead-ai-bridge.js?v=20261125-agreed-price"></script>
   <script src="/app-services.js?v=20261128-contacts"></script>
   <script src="/order-reschedule.js?v=20261125-reschedule"></script>
-  <script src="/modules/staff.js?v=20261205-staff-minimal"></script>
+  <script src="/modules/staff.js?v=20261205-staff-card-menu"></script>
   <script>
 
     "use strict";
@@ -2735,7 +2735,7 @@
         status:document.getElementById("teamStatus"),refresh:document.getElementById("refreshTeam")},
       make,dbRequest,getRole:()=>currentRole,getScope:()=>accessGeneration,getPage:()=>window.__rdCurrentPage,
       moduleVisibility:window.__rdModuleVisibility,withRequestDeadline:sharedServices.withRequestDeadline,
-      navigateToMember:(id,keyboard)=>window.__rdSettingsStaffNavigate?.(id,keyboard),
+      navigateToMember:(id,keyboard,section)=>window.__rdSettingsStaffNavigate?.(id,keyboard,section),
       refreshMemberHeader:()=>window.__rdRefreshSettingsStaffHeader?.(),
       navigateToPayroll:id=>window.__rdOpenStaffPayroll?.(id),
       navigateToOrder:id=>window.__rdOpenStaffOrder?.(id),
@@ -3491,7 +3491,7 @@
   <script src="/modules/business-settings-view.js?v=20261204-settings-back" defer></script>
   <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
   <script src="/modules/system-settings.js?v=20261204" defer></script>
-  <script src="/settings-hub.js?v=20261204-crm" defer></script>
+  <script src="/settings-hub.js?v=20261205-staff-card-menu" defer></script>
   <script src="/profit-report.js?v=20261204-crm" defer></script>
   <script src="/order-field-report-model.js?v=20261126-sources" defer></script>
   <script src="/order-field-report.js?v=20261126-sources" defer></script>
@@ -3502,7 +3502,7 @@
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261204-crm" defer></script>
   <script src="/modules/dashboard.js?v=20261204-crm" defer></script>
-  <script src="/redesign.js?v=20261204-staff" defer></script>
+  <script src="/redesign.js?v=20261205-staff-card-menu" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261203-module-visibility" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
