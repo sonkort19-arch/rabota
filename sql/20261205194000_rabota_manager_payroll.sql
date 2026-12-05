@@ -53,6 +53,20 @@ ALTER TABLE public.rabota_finance_operations DROP CONSTRAINT IF EXISTS rabota_fi
 ALTER TABLE public.rabota_finance_operations ADD CONSTRAINT rabota_finance_operations_kind_check
   CHECK(kind IN ('raul_payout','timur_payout','expense','manager_payout'));
 
+-- A generic expense-void RPC must never bypass the immutable salary ledger.
+CREATE FUNCTION private.rabota_manager_payout_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path='' AS $
+BEGIN
+  IF OLD.kind='manager_payout' OR (TG_OP='UPDATE' AND NEW.kind='manager_payout') THEN
+    RAISE EXCEPTION 'Проведённая зарплата защищена от отмены без сверки' USING ERRCODE='23514';
+  END IF;
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END $;
+CREATE TRIGGER rabota_manager_payout_guard BEFORE UPDATE OR DELETE ON public.rabota_finance_operations
+FOR EACH ROW EXECUTE FUNCTION private.rabota_manager_payout_guard();
+REVOKE ALL ON FUNCTION private.rabota_manager_payout_guard() FROM PUBLIC,anon,authenticated,service_role;
+
 -- Existing configured active manager(s) receive the agreed rule prospectively.
 -- No retroactive accruals are generated. New employees require owner configuration.
 INSERT INTO private.rabota_manager_rules(member_id,revision,threshold1,threshold2,fee1,fee2,fee3,minimum,first_day,request_id)
