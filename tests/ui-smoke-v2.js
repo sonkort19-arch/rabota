@@ -40,7 +40,12 @@ async function check(browser,role){
     await go(page,"orders");
     const calendar = page.locator("#calendarPanel");
     await calendar.waitFor();
-    assert.equal(await calendar.locator("#weekDays .day").count(),7);
+    assert.equal(await calendar.locator("#weekDays").evaluate(strip=>{
+      const rect=strip.getBoundingClientRect();return [...strip.children].filter(day=>{
+        const box=day.getBoundingClientRect(),center=box.left+box.width/2;
+        return center>=rect.left&&center<rect.right;
+      }).length;
+    }),7,"seven visible dates in the scrollable calendar");
     assert.equal(await page.locator('#rdMobileNav [data-page="orders"]').getAttribute("aria-current"),"page");
     assert.equal(await page.locator("#orders .rd-list-row").count(),18);
     const view = page.locator("#owViewSwitch");

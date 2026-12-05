@@ -94,7 +94,7 @@ async function checkCalendar(browser,label,device,width){
     return {left:rect.left,right:rect.right,width:rect.width,
       cells:[...strip.children].map(cell=>{
         const r=cell.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,top:r.top};
-      })};
+      }).filter(cell=>(cell.left+cell.right)/2>=rect.left&&(cell.left+cell.right)/2<rect.right)};
   });
   assert.equal(geometry.cells.length,7,label+": one compact week shows seven dates");
   assert.ok(geometry.cells[0].left>=geometry.left-1&&geometry.cells[6].right<=geometry.right+1,

@@ -266,6 +266,24 @@ async function checkGeometry(s) {
   assert.ok(geometry.minDayWidth >= 30, role + ": dates remain tappable");
   assert.ok(geometry.overflow <= 2, role + ": no horizontal document overflow");
   assert.ok(geometry.workspaceOverflow <= 2, role + ": no horizontal workspace overflow");
+  // The actual Orders screen uses one native strip for every role. Browse to
+  // January without selecting anything, tap a date, then return to today.
+  const strip=page.locator("#weekDays");
+  await strip.evaluate(node=>{
+    const first=node.firstElementChild,target=node.querySelector('[data-date="2027-01-01"]');
+    if(!target||node.scrollWidth<=node.clientWidth)throw Error("native date strip is not scrollable");
+    node.scrollLeft=target.offsetLeft-first.offsetLeft;
+  });
+  await page.waitForFunction(()=>document.getElementById("masterCalendarDateText").textContent==="Январь 2027");
+  assert.equal(await selectedDay(page), TODAY, role+": scrolling does not select a date");
+  await chooseDay(page,"2027-01-02");
+  await page.locator("#goToday").click();
+  await page.waitForFunction(today=>{
+    const strip=document.getElementById("weekDays"),active=strip.querySelector(".day.active");
+    if(active?.dataset.date!==today)return false;
+    const r=active.getBoundingClientRect(),box=strip.getBoundingClientRect();
+    return r.left>=box.left-1&&r.right<=box.right+1;
+  },TODAY);
   const cancelledDay = page.locator('#weekDays .day[data-date="' + CANCELLED_DAY + '"]');
   assert.doesNotMatch(await cancelledDay.getAttribute("class"), /\bhas-orders\b/, "cancelled orders do not occupy a day");
   assert.match(await cancelledDay.getAttribute("class"), /\bworkload-free\b/, "cancelled-only day stays free");
@@ -429,6 +447,23 @@ async function checkInteraction(s) {
   await page.locator("#newOrderBtn").click();
   await page.locator("#orderOverlay").waitFor({ state: "visible" });
   assert.equal(await page.locator("#orderDate").inputValue(), TOMORROW, "create form uses the selected date");
+  const bookingStrip=page.locator("#oaWeekStrip");
+  await bookingStrip.scrollIntoViewIfNeeded();
+  const timeInput=page.locator("#orderTime");
+  await timeInput.fill("15:00");
+  await bookingStrip.evaluate(strip=>{
+    const target=strip.querySelector('[data-date="2027-01-01"]');
+    if(!target||strip.scrollWidth<=strip.clientWidth)throw Error("booking date strip is not scrollable");
+    strip.scrollLeft=target.offsetLeft-strip.firstElementChild.offsetLeft;
+  });
+  await page.waitForFunction(()=>document.getElementById("oaWeekMonthLabel").textContent==="Январь 2027");
+  assert.equal(await page.locator("#orderDate").inputValue(),TOMORROW,"browsing does not modify draft date");
+  assert.equal(await timeInput.inputValue(),"15:00","browsing does not clear draft time");
+  await bookingStrip.locator('[data-date="2027-01-02"]').click();
+  assert.equal(await page.locator("#orderDate").inputValue(),"2027-01-02","tap selects a date in next month");
+  assert.equal(await timeInput.inputValue(),"","changing date clears the old time");
+  assert.equal(await bookingStrip.locator('[data-date="2027-01-02"]').getAttribute("aria-pressed"),"true");
+  assert.equal(await page.locator("#orderOverlay").isVisible(),true,"form stays open");
   if (role === "master") {
     assert.equal(await page.locator("#master").inputValue(), "Рауль");
     assert.equal(await page.locator("#master").evaluate(input => input.readOnly), true);

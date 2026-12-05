@@ -335,15 +335,31 @@
 /* A selected tight slot must not look like a guaranteed free green slot. */
 #orderForm .oa-slot.oa-slot-tight.is-selected{background:#fff2d7;border-color:#d6a656;color:#895717;outline:2px solid #ce9a3f;outline-offset:-2px}
 
-/* Seven-day booking strip: same four workload colours as Raul's master calendar.
-   Visible without opening the full month picker; no extra form fields. */
+/* Native horizontal date browsing; seven tiles visible, same booking colours. */
+#orderForm .oa-week-month{font-size:12px;font-weight:650;color:#617493;margin:7px 2px 0}
 #orderForm .oa-week-strip{
-  display:grid;
-  grid-template-columns:repeat(7,minmax(0,1fr));
-  gap:5px;
+  --oa-week-gap:5px;
+  display:flex;
+  gap:var(--oa-week-gap);
   width:100%;
   min-width:0;
-  margin:10px 0 6px;
+  box-sizing:border-box;
+  padding:3px 2px;
+  margin:4px 0 6px;
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;
+  scroll-snap-type:x proximity;
+  scroll-padding-inline:2px;
+  overscroll-behavior-x:contain;
+  overflow-anchor:none;
+  touch-action:auto;
+}
+#orderForm .oa-week-strip::-webkit-scrollbar{display:none}
+#orderForm .oa-week-strip>.oa-week-day{
+  flex:0 0 calc((100% - 6 * var(--oa-week-gap))/7);
+  scroll-snap-align:start;
 }
 #orderForm .oa-week-day{
   display:flex;
@@ -371,7 +387,7 @@
 #orderForm .oa-week-day.is-selected{box-shadow:inset 0 0 0 2px #fff,0 0 0 2px #294ed6}
 #orderForm .oa-week-day:focus-visible{outline:3px solid #1d3ca6;outline-offset:2px}
 @media(max-width:370px){
-  #orderForm .oa-week-strip{gap:4px}
+  #orderForm .oa-week-strip{--oa-week-gap:4px}
   #orderForm .oa-week-day{min-height:60px;border-radius:9px}
   #orderForm .oa-week-name{font-size:11px}
   #orderForm .oa-week-number{font-size:17px}
