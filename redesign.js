@@ -640,6 +640,9 @@ function build(){
    }
   }
  });
+ window.__rdOpenPayrollSettings=()=>{
+   if(currentRole==="owner"&&activePage==="settings")settingsHub.openSection("payrollRules");
+ };
  window.__rdSettingsStaffNavigate=(id,keyboard,section)=>settingsHub.showMember(id,keyboard,section);
  window.__rdRefreshSettingsStaffHeader=()=>settingsHub.activate();
  app.insertBefore(settings,$("ordersArea"));
