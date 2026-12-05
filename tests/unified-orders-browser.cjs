@@ -266,6 +266,11 @@ async function checkGeometry(s) {
   assert.ok(geometry.minDayWidth >= 30, role + ": dates remain tappable");
   assert.ok(geometry.overflow <= 2, role + ": no horizontal document overflow");
   assert.ok(geometry.workspaceOverflow <= 2, role + ": no horizontal workspace overflow");
+  const touch=await page.evaluate(()=>matchMedia("(pointer:coarse) and (hover:none)").matches);
+  assert.equal(await page.locator("#prevWeek").isVisible(),!touch,role+": previous week arrow is desktop-only");
+  assert.equal(await page.locator("#nextWeek").isVisible(),!touch,role+": next week arrow is desktop-only");
+  assert.equal(await page.locator("#calendarDate").isVisible(),true,role+": native date picker remains available");
+  assert.equal(await page.locator("#goToday").isVisible(),true,role+": Today remains available");
   // The actual Orders screen uses one native strip for every role. Browse to
   // January without selecting anything, tap a date, then return to today.
   const strip=page.locator("#weekDays");
@@ -451,12 +456,20 @@ async function checkInteraction(s) {
   await bookingStrip.scrollIntoViewIfNeeded();
   const timeInput=page.locator("#orderTime");
   await timeInput.fill("15:00");
+  await page.locator("#oaToggle").click();
+  assert.equal(await page.locator("#oaCalendarBody").isVisible(),true,"full month picker still opens");
+  const touch=await page.evaluate(()=>matchMedia("(pointer:coarse) and (hover:none)").matches);
+  assert.equal(await page.locator("#oaPrevMonth").isVisible(),!touch,"previous month arrow is desktop-only");
+  assert.equal(await page.locator("#oaNextMonth").isVisible(),!touch,"next month arrow is desktop-only");
+  assert.equal(await page.locator("#oaToday").isVisible(),true,"form Today action remains available");
   await bookingStrip.evaluate(strip=>{
     const target=strip.querySelector('[data-date="2027-01-01"]');
     if(!target||strip.scrollWidth<=strip.clientWidth)throw Error("booking date strip is not scrollable");
     strip.scrollLeft=target.offsetLeft-strip.firstElementChild.offsetLeft;
   });
   await page.waitForFunction(()=>document.getElementById("oaWeekMonthLabel").textContent==="Январь 2027");
+  assert.match(await page.locator("#oaMonthTitle").innerText(),/Январь\s+2027/i,"expanded grid follows the scrolled month");
+  assert.equal(await page.locator('#oaMonthGrid [data-date="2027-01-02"]').count(),1,"January is selectable without arrows");
   assert.equal(await page.locator("#orderDate").inputValue(),TOMORROW,"browsing does not modify draft date");
   assert.equal(await timeInput.inputValue(),"15:00","browsing does not clear draft time");
   await bookingStrip.locator('[data-date="2027-01-02"]').click();

@@ -152,7 +152,14 @@
     getSelectedDate:()=>dayInput.value,isEnabled:()=>visible,isActive:()=>visible,
     onViewport(date){
       if(!date)return;
+      const monthChanged=weekViewport?.slice(0,7)!==date.slice(0,7);
       weekViewport=date;
+      // The expanded month grid follows a swipe across months without selecting
+      // any date or clearing the draft time. Desktop month buttons still work.
+      if(monthChanged&&!calendarBody.hidden){
+        setMonthFromDate(date);
+        renderMonth();
+      }
       if(weekMonth){
         const label=parseDay(date).toLocaleDateString("ru-RU",{month:"long",year:"numeric"}).replace(/\s*г\.?$/i,"").trim();
         const value=label.charAt(0).toUpperCase()+label.slice(1);

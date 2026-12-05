@@ -297,3 +297,17 @@ body.rd #appScreen.rd-unified-orders #owFilterForm #owFilterApply{border-color:t
 /* Existing appointment utilities keep their own handlers in Settings. */
 body.rd #appScreen.rd-unified-orders :is(button,input,select):focus-visible{outline:3px solid #92aff4;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){body.rd #appScreen.rd-unified-orders *{animation:none!important;scroll-behavior:auto!important}}
+
+
+/* Touch devices browse dates with the existing native strip. Desktop users retain
+   explicit week navigation; the month picker and Today action remain available. */
+@media (pointer:coarse) and (hover:none){
+  body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .panel-top{
+    grid-template-columns:minmax(0,1fr) auto;gap:8px;
+  }
+  body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .panel-top h2{grid-column:2}
+  body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .nav>:is(#prevWeek,#nextWeek){display:none}
+  body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .master-calendar-date-trigger{
+    grid-column:1;justify-content:flex-start;padding-inline:4px;
+  }
+}
