@@ -81,6 +81,7 @@ CREATE TABLE private.rabota_helper_assignments(
  master_id uuid NOT NULL REFERENCES public.rabota_members(user_id),
  revision integer NOT NULL CHECK(revision>0),
  confirmed boolean NOT NULL DEFAULT false,
+ reported_at timestamptz,
  confirmed_by uuid,
  confirmed_at timestamptz,
  changed_by uuid NOT NULL,
@@ -131,7 +132,7 @@ BEGIN
 END $$;
 CREATE FUNCTION private.rabota_helper_ready() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
- SELECT coalesce(private.rabota_my_role()='owner',false)
+ SELECT coalesce(private.rabota_my_role() IN ('owner','manager','master'),false)
 $$;
 
 -- The management API authorizes the actual assigned master, and respects hidden Orders.
@@ -152,7 +153,7 @@ BEGIN
  SELECT master_user_id INTO canonical FROM private.rabota_payroll_policy_v3;
  RETURN jsonb_build_object('order_id',o.id,'revision',coalesce(a.revision,0),'helper_id',a.helper_id,
   'helper_name',(SELECT coalesce(full_name,'Помощник') FROM public.rabota_members WHERE user_id=a.helper_id),
-  'confirmed',coalesce(a.confirmed,false),
+  'confirmed',coalesce(a.confirmed,false),'reported',a.reported_at IS NOT NULL,
   'can_assign',r IN ('owner','manager') AND NOT o.paid AND o.status<>'Отменён' AND o.assigned_user_id=canonical,
   'can_confirm',r IN ('owner','master') AND NOT o.paid AND o.status<>'Отменён' AND a.helper_id IS NOT NULL
     AND o.assigned_user_id=canonical AND a.master_id=o.assigned_user_id,
@@ -184,7 +185,7 @@ BEGIN
   INSERT INTO private.rabota_helper_assignments(order_id,helper_id,master_id,revision,changed_by)
    VALUES(p_order,p_helper,canonical,1,auth.uid())
    ON CONFLICT(order_id) DO UPDATE SET helper_id=excluded.helper_id,master_id=excluded.master_id,
-    revision=rabota_helper_assignments.revision+1,confirmed=false,confirmed_by=NULL,confirmed_at=NULL,
+    revision=rabota_helper_assignments.revision+1,confirmed=false,reported_at=NULL,confirmed_by=NULL,confirmed_at=NULL,
     changed_by=auth.uid(),changed_at=clock_timestamp();
  ELSIF p_action='confirm' THEN
   IF r NOT IN ('owner','master') OR a.helper_id IS NULL OR o.status='Отменён'
@@ -195,7 +196,7 @@ BEGIN
    revision=revision+1,changed_by=auth.uid(),changed_at=clock_timestamp() WHERE order_id=p_order;
  ELSIF p_action='remove' THEN
   IF a.helper_id IS NULL THEN RAISE EXCEPTION 'Нет назначенного помощника' USING ERRCODE='23514'; END IF;
-  UPDATE private.rabota_helper_assignments SET helper_id=NULL,confirmed=false,confirmed_by=NULL,confirmed_at=NULL,
+  UPDATE private.rabota_helper_assignments SET helper_id=NULL,confirmed=false,reported_at=NULL,confirmed_by=NULL,confirmed_at=NULL,
    revision=revision+1,changed_by=auth.uid(),changed_at=clock_timestamp() WHERE order_id=p_order;
  ELSE RAISE EXCEPTION 'Неизвестное действие' USING ERRCODE='22023'; END IF;
  RETURN private.rabota_helper_order_controls(p_order);
@@ -209,7 +210,7 @@ BEGIN
  RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('id',o.id,'number',o.order_number,
   'date',o.appointment_date,'time',o.appointment_time,'status',o.status,'address',o.address,
   'radiators',o.radiators,'floor_loops',o.floor_loops,'radiator_type',o.radiator_type,
-  'master',o.master,'confirmed',a.confirmed,'changed_at',greatest(a.changed_at,o.updated_at))
+  'master',o.master,'confirmed',a.confirmed,'reported',a.reported_at IS NOT NULL,'paid',o.paid,'changed_at',greatest(a.changed_at,o.updated_at))
   ORDER BY o.appointment_date,o.appointment_time,o.id)
   FROM private.rabota_helper_assignments a JOIN public.rabota_orders o ON o.id=a.order_id
   WHERE a.helper_id=auth.uid() AND a.master_id=o.assigned_user_id),'[]'::jsonb);
@@ -371,7 +372,7 @@ BEGIN
   RETURN jsonb_build_object(
     'employee_id',employee.user_id,'employee_role',employee.role,
     'employee_name',coalesce(nullif(btrim(employee.full_name),''),nullif(btrim(employee.master_name),''),
-      CASE employee.role WHEN 'master' THEN 'Мастер' WHEN 'owner' THEN 'Владелец' ELSE 'Менеджер' END),
+      CASE employee.role WHEN 'master' THEN 'Мастер' WHEN 'owner' THEN 'Владелец' WHEN 'helper' THEN 'Помощник' ELSE 'Менеджер' END),
     'active_master',employee.active AND employee.role = 'master','terms',terms,'payouts',history
   );
 END;$payroll$;
@@ -408,5 +409,96 @@ REVOKE ALL ON FUNCTION public.rabota_helper_ready_v1(),public.rabota_helper_acce
 GRANT EXECUTE ON FUNCTION public.rabota_helper_ready_v1(),public.rabota_helper_access_v1(),public.rabota_helper_order_v1(uuid),
  public.rabota_helper_assign_v1(uuid,integer,text,uuid),public.rabota_helper_orders_v1(),
  public.rabota_helper_payroll_v1(uuid),public.rabota_helper_payout_v1(uuid,numeric,text,text,uuid) TO authenticated;
+
+-- Helper reports participation; only the assigned master/owner may approve it.
+CREATE FUNCTION private.rabota_helper_report(p_order uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+DECLARE o public.rabota_orders%rowtype;
+BEGIN
+ IF NOT private.rabota_helper_can_use('orders') THEN RAISE EXCEPTION 'Нет доступа' USING ERRCODE='42501'; END IF;
+ SELECT * INTO o FROM public.rabota_orders WHERE id=p_order FOR UPDATE;
+ IF NOT FOUND OR o.paid OR o.status NOT IN ('В работе','Выполнен') THEN
+   RAISE EXCEPTION 'Участие можно отметить во время работы или после выполнения до оплаты' USING ERRCODE='23514';
+ END IF;
+ UPDATE private.rabota_helper_assignments SET reported_at=coalesce(reported_at,clock_timestamp()),
+   revision=revision+CASE WHEN reported_at IS NULL THEN 1 ELSE 0 END
+ WHERE order_id=p_order AND helper_id=auth.uid() AND master_id=o.assigned_user_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Нет доступа к заказу' USING ERRCODE='42501'; END IF;
+ RETURN true;
+END $;
+
+-- Minimal in-app notices. No names, addresses, prices or phone numbers in notice payloads.
+CREATE TABLE private.rabota_helper_notices(
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ helper_id uuid NOT NULL REFERENCES public.rabota_members(user_id),
+ order_number integer,
+ kind text NOT NULL CHECK(kind IN ('assigned','removed','confirmed','changed','payout')),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX rabota_helper_notices_employee ON private.rabota_helper_notices(helper_id,created_at DESC);
+ALTER TABLE private.rabota_helper_notices ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON private.rabota_helper_notices FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION private.rabota_helper_notice_assignment() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+DECLARE n integer;
+BEGIN
+ SELECT order_number INTO n FROM public.rabota_orders WHERE id=NEW.order_id;
+ IF TG_OP='UPDATE' AND OLD.helper_id IS NOT NULL AND OLD.helper_id IS DISTINCT FROM NEW.helper_id THEN
+  INSERT INTO private.rabota_helper_notices(helper_id,order_number,kind) VALUES(OLD.helper_id,n,'removed');
+ END IF;
+ IF NEW.helper_id IS NOT NULL THEN
+  IF TG_OP='INSERT' OR OLD.helper_id IS DISTINCT FROM NEW.helper_id THEN
+   INSERT INTO private.rabota_helper_notices(helper_id,order_number,kind) VALUES(NEW.helper_id,n,'assigned');
+  ELSIF NEW.confirmed AND NOT OLD.confirmed THEN
+   INSERT INTO private.rabota_helper_notices(helper_id,order_number,kind) VALUES(NEW.helper_id,n,'confirmed');
+  END IF;
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER rabota_helper_notice_assignment AFTER INSERT OR UPDATE ON private.rabota_helper_assignments
+ FOR EACH ROW EXECUTE FUNCTION private.rabota_helper_notice_assignment();
+CREATE FUNCTION private.rabota_helper_notice_order() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+BEGIN
+ IF ROW(OLD.appointment_date,OLD.appointment_time,OLD.address,OLD.status,OLD.assigned_user_id)
+   IS DISTINCT FROM ROW(NEW.appointment_date,NEW.appointment_time,NEW.address,NEW.status,NEW.assigned_user_id) THEN
+  INSERT INTO private.rabota_helper_notices(helper_id,order_number,kind)
+   SELECT helper_id,NEW.order_number,'changed' FROM private.rabota_helper_assignments WHERE order_id=NEW.id AND helper_id IS NOT NULL;
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER rabota_helper_notice_order AFTER UPDATE OF appointment_date,appointment_time,address,status,assigned_user_id
+ ON public.rabota_orders FOR EACH ROW EXECUTE FUNCTION private.rabota_helper_notice_order();
+CREATE FUNCTION private.rabota_helper_notice_payout() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+BEGIN
+ IF NEW.kind='helper_payout' THEN
+  INSERT INTO private.rabota_helper_notices(helper_id,kind) VALUES(NEW.master_user_id,'payout');
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER rabota_helper_notice_payout AFTER INSERT ON public.rabota_finance_operations
+ FOR EACH ROW EXECUTE FUNCTION private.rabota_helper_notice_payout();
+CREATE FUNCTION private.rabota_helper_notices() RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $
+BEGIN
+ IF private.rabota_helper_actor() IS NULL THEN RAISE EXCEPTION 'Нет доступа' USING ERRCODE='42501'; END IF;
+ RETURN coalesce((SELECT jsonb_agg(to_jsonb(n) ORDER BY n.created_at DESC,n.id)
+ FROM (SELECT id,order_number,kind,created_at FROM private.rabota_helper_notices
+   WHERE helper_id=auth.uid() AND ((kind='payout' AND private.rabota_helper_can_use('salary')) OR
+   (kind<>'payout' AND (private.rabota_helper_can_use('home') OR private.rabota_helper_can_use('orders'))))
+   ORDER BY created_at DESC,id LIMIT 100) n),'[]'::jsonb);
+END $;
+REVOKE ALL ON FUNCTION private.rabota_helper_report(uuid),private.rabota_helper_notices(),
+ private.rabota_helper_notice_assignment(),private.rabota_helper_notice_order(),private.rabota_helper_notice_payout()
+ FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION private.rabota_helper_report(uuid),private.rabota_helper_notices() TO authenticated;
+CREATE FUNCTION public.rabota_helper_report_v1(p_order uuid) RETURNS boolean
+ LANGUAGE sql SECURITY INVOKER SET search_path='' RETURN private.rabota_helper_report(p_order);
+CREATE FUNCTION public.rabota_helper_notices_v1() RETURNS jsonb
+ LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' RETURN private.rabota_helper_notices();
+REVOKE ALL ON FUNCTION public.rabota_helper_report_v1(uuid),public.rabota_helper_notices_v1() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.rabota_helper_report_v1(uuid),public.rabota_helper_notices_v1() TO authenticated;
+
 NOTIFY pgrst,'reload schema';
 COMMIT;
