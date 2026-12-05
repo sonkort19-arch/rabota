@@ -389,8 +389,8 @@
     refreshWorkload();
     $("rdOrdersDayPicker").hidden=true;
     if(currentTab==="calendar"){
-      const date=parseDate(selectedDate);const month=date.toLocaleDateString("ru-RU",{month:"long",year:"numeric"}).replace(/\s*г\.?$/i,"").trim();
-      if(currentRole!=="master")$("masterCalendarDateText").textContent=month.charAt(0).toUpperCase()+month.slice(1);
+      // The shared calendar model owns the month label; refreshing the orders list
+      // must not replace the month currently being browsed with the selected month.
       $("listTitle").textContent=masterDayLabel(selectedDate);
     }else $("listTitle").textContent=state.searchOpen?"Результаты поиска":"Все заказы";
     const shortcutSelected=showStatuses&&orderWorkspaceStatuses.some(([status])=>status===state.status);

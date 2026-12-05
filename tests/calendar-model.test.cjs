@@ -18,7 +18,7 @@ class Node {
   get firstElementChild(){return this.children[0];}
   get lastElementChild(){return this.children.at(-1);}
   remove(){if(this.parent){this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null;}}
-  get offsetLeft(){return this.parent?this.parent.children.indexOf(this)*50:0;}
+  get offsetLeft(){return this.parent?Math.round(this.parent.children.indexOf(this)*(this.parent.tilePitch||50)):0;}
   get offsetWidth(){return 47;}
   get scrollWidth(){return this.children.length*50;}
   setAttribute(k,v){this.attrs[k]=v;}
@@ -27,7 +27,7 @@ class Node {
   addEventListener(k,fn){this.listeners[k]=fn;}
   fire(k){assert.equal(typeof this.listeners[k],"function");this.listeners[k]();}
 }
-function build({date="2026-11-13",role="owner",orders=[]}={}){
+function build({date="2026-11-13",role="owner",orders=[],unified=false}={}){
   const elements={
     calendarDate:new Node(),
     weekDays:new Node(),
@@ -49,7 +49,7 @@ function build({date="2026-11-13",role="owner",orders=[]}={}){
     getScheduleRevision:()=>scheduleRevision,
     getSelectedDate:()=>selectedDate,
     setSelectedDate:date=>{selectedDate=date;},
-    getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,
+    getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,isUnified:()=>unified,
     estimateDayLoad:(rows,day)=>require("../calendar-load.js").estimateDay(rows,day,schedule),
     setCurrentTab:tab=>{currentTab=tab;},
     render:()=>{renderCount++;},
@@ -422,4 +422,61 @@ test("Raul's weekly color strip renders finished days grey, without changing own
   assert.equal(tile.attrs["aria-pressed"],"false");
   assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname,"..","master-calendar-load.css"),"utf8"),/\.day\.workload-completed/);
   assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname,"..","order-availability.css"),"utf8"),/\.oa-week-completed/);
+});
+
+
+for(const role of ["owner","manager","master"]){
+  test(role+" Orders uses the same native strip across months and years",()=>{
+    const app=build({role,unified:true,date:"2026-12-01",orders:[
+      {date:"2027-01-02",radiators:5,time:"10:00",status:"Записан"}
+    ]});
+    const bar=app.elements.weekDays;bar.clientWidth=350;
+    app.module.bindNavigation();app.module.renderCalendar();
+    assert.equal(bar.scrollLeft,28*50);
+    assert.equal(app.elements.calendarDate.value,"2026-12-01","initial week may start in previous month");
+    assert.ok(bar.children.length>7);
+    const target=bar.children.find(x=>x.dataset.date==="2027-01-01");
+    bar.scrollLeft=target.offsetLeft-bar.firstElementChild.offsetLeft;bar.fire("scroll");
+    assert.equal(app.buttons.masterCalendarDateText.textContent,"Январь 2027");
+    assert.equal(app.getSelected(),"2026-12-01");
+    assert.equal(app.getRenders(),0,"browsing does not rerender or select");
+    const tile=bar.children.find(x=>x.dataset.date==="2027-01-02");
+    assert.match(tile.className,/workload-light/);
+    tile.fire("click");app.module.renderCalendar();
+    assert.equal(app.getSelected(),"2027-01-02");
+    assert.equal(tile.attrs["aria-pressed"],"true");
+    app.buttons.goToday.fire("click");app.module.renderCalendar();
+    assert.equal(app.getSelected(),"2026-11-14");
+    assert.equal(bar.children.find(x=>x.dataset.date==="2026-11-14").attrs["aria-pressed"],"true");
+  });
+  test(role+" distant browsing survives background data refresh and returns with Today",()=>{
+    const app=build({role,unified:true,date:"2026-12-01"}),bar=app.elements.weekDays;
+    bar.clientWidth=350;app.module.bindNavigation();app.module.renderCalendar();
+    for(let i=0;i<8;i++){
+      bar.scrollLeft=bar.scrollWidth-bar.clientWidth-5;bar.fire("scroll");
+      assert.ok(bar.children.length<=140);
+    }
+    assert.ok(!bar.children.some(x=>x.dataset.date==="2026-12-01"),"original date may leave bounded buffer");
+    const left=bar.scrollLeft,first=bar.children[0],month=app.buttons.masterCalendarDateText.textContent;
+    app.setOrders([{date:first.dataset.date,radiators:5,time:"10:00",status:"Записан"}]);
+    app.module.renderCalendar();
+    assert.equal(bar.children[0],first);
+    assert.equal(bar.scrollLeft,left);
+    assert.equal(app.buttons.masterCalendarDateText.textContent,month);
+    assert.equal(app.getSelected(),"2026-12-01");
+    app.buttons.goToday.fire("click");app.module.renderCalendar();
+    assert.equal(app.getSelected(),"2026-11-14");
+    assert.ok(bar.children.some(x=>x.dataset.date==="2026-11-14"));
+  });
+}
+
+
+test("fractional CSS tile widths do not leave the visible month one day behind",()=>{
+  const app=build({role:"owner",unified:true,date:"2026-12-01"}),bar=app.elements.weekDays;
+  bar.clientWidth=350;bar.tilePitch=50.6;
+  app.module.bindNavigation();app.module.renderCalendar();
+  const first=bar.children[0],jan=bar.children.find(x=>x.dataset.date==="2027-01-01");
+  bar.scrollLeft=jan.offsetLeft-first.offsetLeft;bar.fire("scroll");
+  assert.equal(app.buttons.masterCalendarDateText.textContent,"Январь 2027");
+  assert.equal(app.getSelected(),"2026-12-01");
 });

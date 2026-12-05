@@ -74,11 +74,18 @@ async function checkCalendar(browser,label,device,width){
     label+": native date hit area covers its visible field");
   const before=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
   assert.ok(before<=2,label+": no horizontal overflow before selecting date: "+before);
-  const prevRect=await prev.boundingBox(),nextRect=await next.boundingBox();
-  assert.ok(prevRect.x+prevRect.width<=rect.x+2,label+": left arrow does not overlap date");
-  assert.ok(rect.x+rect.width<=nextRect.x+2,label+": right arrow does not overlap date");
+  const touch=await page.evaluate(()=>matchMedia("(pointer:coarse) and (hover:none)").matches);
+  assert.equal(await prev.isVisible(),!touch,label+": previous week arrow only for pointer devices");
+  assert.equal(await next.isVisible(),!touch,label+": next week arrow only for pointer devices");
   const todayRect=await todayButton.boundingBox();
-  assert.ok(nextRect.x+nextRect.width<=todayRect.x+2,label+": Today does not overlap the arrows");
+  if(touch){
+    assert.ok(rect.x+rect.width<=todayRect.x+2,label+": date and Today do not overlap");
+  }else{
+    const prevRect=await prev.boundingBox(),nextRect=await next.boundingBox();
+    assert.ok(prevRect.x+prevRect.width<=rect.x+2,label+": left arrow does not overlap date");
+    assert.ok(rect.x+rect.width<=nextRect.x+2,label+": right arrow does not overlap date");
+    assert.ok(nextRect.x+nextRect.width<=todayRect.x+2,label+": Today does not overlap the arrows");
+  }
   assert.ok(Math.abs(todayRect.y+todayRect.height/2-rect.y-rect.height/2)<=3,
     label+": compact calendar controls share one row");
   // September is a longer Russian month name and catches clipped month/year labels.
@@ -94,7 +101,7 @@ async function checkCalendar(browser,label,device,width){
     return {left:rect.left,right:rect.right,width:rect.width,
       cells:[...strip.children].map(cell=>{
         const r=cell.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,top:r.top};
-      })};
+      }).filter(cell=>(cell.left+cell.right)/2>=rect.left&&(cell.left+cell.right)/2<rect.right)};
   });
   assert.equal(geometry.cells.length,7,label+": one compact week shows seven dates");
   assert.ok(geometry.cells[0].left>=geometry.left-1&&geometry.cells[6].right<=geometry.right+1,
@@ -106,10 +113,20 @@ async function checkCalendar(browser,label,device,width){
     if(i)assert.ok(geometry.cells[i-1].right<=cell.left+1,label+": date cells do not overlap");
   }
   assert.equal(await page.locator('#weekDays .day.active').getAttribute("data-date"),"2026-09-19",label+": selected date is highlighted");
-  await prev.click();
-  assert.equal(await date.inputValue(),"2026-09-12",label+": previous-week control works");
-  await next.click();
-  assert.equal(await date.inputValue(),"2026-09-19",label+": next-week control restores date");
+  if(touch){
+    const strip=page.locator("#weekDays");
+    await strip.evaluate(node=>{
+      const target=node.querySelector('[data-date="2026-09-21"]');
+      node.scrollLeft=target.offsetLeft-node.firstElementChild.offsetLeft;
+    });
+    await strip.locator('[data-date="2026-09-26"]').click();
+    assert.equal(await date.inputValue(),"2026-09-26",label+": scrolling and tapping selects a new week");
+  }else{
+    await prev.click();
+    assert.equal(await date.inputValue(),"2026-09-12",label+": previous-week control works");
+    await next.click();
+    assert.equal(await date.inputValue(),"2026-09-19",label+": next-week control restores date");
+  }
   await todayButton.click();
   assert.equal(await date.inputValue(),today,label+": Today returns to the Moscow date");
   const after=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);

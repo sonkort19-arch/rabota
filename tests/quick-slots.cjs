@@ -6,6 +6,7 @@ const path=require("node:path");
 const vm=require("node:vm");
 const core=require("../quick-slots.js");
 const source=fs.readFileSync(path.join(__dirname,"../order-availability.js"),"utf8");
+const calendarSource=fs.readFileSync(path.join(__dirname,"../calendar-model.js"),"utf8");
 
 function availability(rows) {
   const window={};
@@ -16,6 +17,8 @@ function availability(rows) {
       return elements.get(id);
     }
   };
+  // Load the shared calendar dependency just as the browser does before the editor.
+  vm.runInNewContext(calendarSource,{window,Date,Intl,console});
   vm.runInNewContext(source,{window,document,Date,Intl,console});
   const api=window.__rdOrderAvailability;
   assert.ok(api,"Existing editor availability module is available");

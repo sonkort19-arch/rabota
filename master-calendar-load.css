@@ -1,36 +1,29 @@
-/* Raul only: paint the same seven visible date tiles, without dots or legends.
-   The blue inset ring keeps the selected date visible in every load state. */
-/* Grey means every non-cancelled booking for the day is completed. */
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day.workload-completed{
-  background:#D6DCE5;border-color:#BAC3D1;color:#475569;
+/* One workload palette for both native date strips, independent of selection.
+   Existing calendar-load.js remains the source of each day's workload level. */
+:where(#weekDays>.day.workload-free,#orderForm .oa-week-day.oa-week-free){
+  --rd-day-fill:#24b36b;--rd-day-edge:#15965a;--rd-day-ink:#fff;
 }
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day.workload-completed .weekday{
-  color:#475569;
+:where(#weekDays>.day.workload-light,#weekDays>.day.workload-yellow,#orderForm .oa-week-day.oa-week-light){
+  --rd-day-fill:#f6ca39;--rd-day-edge:#d9a819;--rd-day-ink:#302b18;
 }
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day.workload-free{
-  background:#24b36b;border-color:#15965a;color:#fff;
+:where(#weekDays>.day.workload-busy,#weekDays>.day.workload-orange,#orderForm .oa-week-day.oa-week-busy){
+  --rd-day-fill:#ee8a2b;--rd-day-edge:#d16d12;--rd-day-ink:#fff;
 }
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day.workload-light{
-  background:#f6ca39;border-color:#d9a819;color:#302b18;
+:where(#weekDays>.day.workload-full,#weekDays>.day.workload-red,#orderForm .oa-week-day.oa-week-full){
+  --rd-day-fill:#dd4d4d;--rd-day-edge:#bd3737;--rd-day-ink:#fff;
 }
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day.workload-busy{
-  background:#ee8a2b;border-color:#d16d12;color:#fff;
+/* Grey: completed-only dates; cancelled bookings do not occupy a day. */
+:where(#weekDays>.day.workload-completed,#weekDays>.day.workload-gray,#orderForm .oa-week-day.oa-week-completed){
+  --rd-day-fill:#D6DCE5;--rd-day-edge:#BAC3D1;--rd-day-ink:#475569;
 }
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day.workload-full{
-  background:#dd4d4d;border-color:#bd3737;color:#fff;
+body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day[class*="workload-"]{
+  background:var(--rd-day-fill,#fff);border-color:var(--rd-day-edge,#dce5f7);color:var(--rd-day-ink,#273857);
 }
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day.workload-free .weekday,
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day.workload-busy .weekday,
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day.workload-full .weekday{
-  color:#fff;
-}
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day.workload-light .weekday{
-  color:#4b401d;
+body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day[class*="workload-"] .weekday{
+  color:inherit;
 }
 body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day.active[class*="workload-"]{
-  /* One clean blue selection stroke; keep each day's workload fill unchanged. */
-  border:2px solid #3154d4;
-  box-shadow:none;
+  border:2px solid #3154d4;box-shadow:none;
 }
 body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day.has-orders::after{
   display:none!important;content:none!important;
@@ -39,14 +32,12 @@ body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact 
   outline:3px solid #1d3ca6;outline-offset:1px;
 }
 @media(prefers-reduced-motion:reduce){
-  body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day{
-    transition:none;
-  }
+  body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day{transition:none;}
 }
 
-/* Native iOS horizontal day carousel: seven tiles visible, individual-day snapping.
+/* Shared native horizontal day carousel: seven tiles visible, individual-day snapping.
    The platform handles touch movement and momentum; vertical scrolling remains native. */
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact #weekDays{
+body.rd #appScreen:is(.rd-master.master-mode,.rd-unified-orders) #calendarPanel.master-calendar-compact #weekDays{
   display:flex!important;
   gap:3px!important;
   overflow-x:auto;
@@ -58,10 +49,10 @@ body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact 
   touch-action:auto;
   overflow-anchor:none;
 }
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact #weekDays::-webkit-scrollbar{
+body.rd #appScreen:is(.rd-master.master-mode,.rd-unified-orders) #calendarPanel.master-calendar-compact #weekDays::-webkit-scrollbar{
   display:none;
 }
-body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact #weekDays>.day{
+body.rd #appScreen:is(.rd-master.master-mode,.rd-unified-orders) #calendarPanel.master-calendar-compact #weekDays>.day{
   box-sizing:border-box;
   flex:0 0 calc((100% - 18px)/7);
   min-width:0;

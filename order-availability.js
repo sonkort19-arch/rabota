@@ -11,7 +11,7 @@
 
   const rules=()=>window.__rdBusinessSettings?.value("schedule");
   let orders=[],editingId=null,visible=false,viewYear=null,viewMonth=null;
-  let bookingsByDate=new Map(),renderedDate=null;
+  let bookingsByDate=new Map(),renderedDate=null,weekViewport=null,weekSource=null;
 
   const masterKey=value=>String(value||"").trim().toLocaleLowerCase("ru");
   const moscowDateFormatter=new Intl.DateTimeFormat("en-GB",{
@@ -73,6 +73,7 @@
   }
   function updateHeader(){
     const stats=availability(dayInput.value,masterInput.value);
+    $("oaSelectedDate").textContent=dateText(dayInput.value);
     const count=stats?stats.count:null;
     const state=count===null?"unknown":count>0?"partial":"free";
     dayLoad.className="oa-load oa-load-"+state;
@@ -112,46 +113,69 @@
     viewYear=d.getFullYear();viewMonth=d.getMonth();
     renderMonth();
   }
-  function selectDate(date){
+  function selectDate(date,fromStrip=false){
     if(dayInput.value!==date){
       dayInput.value=date;
       timeInput.value=""; // A time from a different date must never carry over.
       setMonthFromDate(date); // Week selection can cross into another month.
     }
+    if(!fromStrip)nativeWeek?.requestDate(window.__rdCalendarUtils.weekDates(date).monday);
     render();
     setExpanded(false);
     if(document.activeElement && calendarBody.contains(document.activeElement))
       toggle.focus({preventScroll:true});
   }
-  // Mirror the master's existing week colours instead of inventing a second workload model.
-  // The date picker stays collapsible; this compact seven-day row is always visible.
-  function renderWeek(){
-    if(!weekStrip)return;
-    const selected=parseDay(dayInput.value);
-    if(!selected){weekStrip.replaceChildren();return;}
-    const monday=new Date(selected.getFullYear(),selected.getMonth(),
-      selected.getDate()-((selected.getDay()+6)%7),12);
-    const names=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
-    const fragment=document.createDocumentFragment();
-    for(let i=0;i<7;i++){
-      const day=new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+i,12);
-      const date=iso(day.getFullYear(),day.getMonth()+1,day.getDate());
-      const stats=availability(date,masterInput.value);
-      const load=stats&&window.__rdCalendarLoad?.estimateDay(stats.all,date);
-      const level=load?.level||"unknown";
-      const button=el("button","oa-week-day oa-week-"+level+
-        (date===dayInput.value?" is-selected":""));
-      button.type="button";
-      button.dataset.date=date;
-      button.setAttribute("aria-pressed",String(date===dayInput.value));
-      button.setAttribute("aria-label",dateText(date)+": "+
-        (load?.label||"Выберите мастера для оценки загруженности"));
-      button.append(el("span","oa-week-name",names[i]),
-        el("strong","oa-week-number",day.getDate()));
-      button.addEventListener("click",()=>selectDate(date));
-      fragment.append(button);
+  // Reuse the same native scrolling controller as the Orders calendar.
+  // Browsing changes only the visible month label, never the draft's date or time.
+  const weekMonth=$("oaWeekMonthLabel");
+  function paintWeekTile(button,date,selectedDate){
+    const stats=availability(date,masterInput.value);
+    const load=stats&&window.__rdCalendarLoad?.estimateDay(stats.all,date);
+    const level=load?.level||"unknown";
+    button.className="oa-week-day oa-week-"+level+(date===selectedDate?" is-selected":"");
+    button.setAttribute("aria-pressed",String(date===selectedDate));
+    button.setAttribute("aria-label",dateText(date)+": "+
+      (load?.label||"Выберите мастера для оценки загруженности"));
+  }
+  function createWeekTile(date,selectedDate){
+    const day=parseDay(date),names=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
+    const button=el("button","oa-week-day");
+    button.type="button";button.dataset.date=date;
+    button.append(el("span","oa-week-name",names[(day.getDay()+6)%7]),
+      el("strong","oa-week-number",day.getDate()));
+    button.addEventListener("click",()=>selectDate(date,true));
+    paintWeekTile(button,date,selectedDate);
+    return button;
+  }
+  const nativeWeek=weekStrip&&window.__rdCalendarUtils.createNativeDateStrip({
+    element:weekStrip,createTile:createWeekTile,paintTile:paintWeekTile,
+    getSelectedDate:()=>dayInput.value,isEnabled:()=>visible,isActive:()=>visible,
+    onViewport(date){
+      if(!date)return;
+      const monthChanged=weekViewport?.slice(0,7)!==date.slice(0,7);
+      weekViewport=date;
+      // The expanded month grid follows a swipe across months without selecting
+      // any date or clearing the draft time. Desktop month buttons still work.
+      if(monthChanged&&!calendarBody.hidden){
+        setMonthFromDate(date);
+        renderMonth();
+      }
+      if(weekMonth){
+        const label=parseDay(date).toLocaleDateString("ru-RU",{month:"long",year:"numeric"}).replace(/\s*г\.?$/i,"").trim();
+        const value=label.charAt(0).toUpperCase()+label.slice(1);
+        if(weekMonth.textContent!==value)weekMonth.textContent=value;
+      }
     }
-    weekStrip.replaceChildren(fragment);
+  });
+  nativeWeek?.bind();
+  function renderWeek(){
+    if(!nativeWeek)return;
+    const selected=dayInput.value;
+    if(!parseDay(selected)){nativeWeek.reset();weekViewport=null;weekSource=null;if(weekMonth)weekMonth.textContent="";return;}
+    const source=[orders,masterKey(masterInput.value),rules()];
+    const dataChanged=!weekSource||source.some((value,i)=>value!==weekSource[i]);
+    weekSource=source;
+    nativeWeek.render(selected,dataChanged);
   }
   function renderMonth(){
     const first=new Date(viewYear,viewMonth,1,12);
@@ -305,7 +329,7 @@
   }
   toggle.addEventListener("click",()=>{
     if(calendarBody.hidden){
-      setMonthFromDate(dayInput.value);
+      setMonthFromDate(weekViewport||dayInput.value);
       setExpanded(true);
       renderMonth();
     }else setExpanded(false);
@@ -325,6 +349,7 @@
     open(rows,id){
       setOrders(Array.isArray(rows)?rows:[]);
       editingId=id==null?null:String(id);
+      nativeWeek?.reset();weekViewport=null;weekSource=null;
       visible=true;
       setMonthFromDate(dayInput.value);
       setExpanded(false);
@@ -333,11 +358,16 @@
     refresh(rows){
       if(Array.isArray(rows))setOrders(rows);
       if(!visible)return;
-      if(renderedDate!==dayInput.value)setMonthFromDate(dayInput.value);
+      if(renderedDate!==dayInput.value){
+        setMonthFromDate(dayInput.value);
+        if(parseDay(dayInput.value))nativeWeek?.requestDate(window.__rdCalendarUtils.weekDates(dayInput.value).monday);
+      }
       render();
     },
     close(){
       visible=false;
+      nativeWeek?.reset();weekViewport=null;weekSource=null;
+      if(weekMonth)weekMonth.textContent="";
       editingId=null;
       setExpanded(false);
     },

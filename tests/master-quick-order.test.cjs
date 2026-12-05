@@ -89,12 +89,12 @@ test("saving, conflicts, confirmation, finance guard and role restrictions remai
   assert.match(html,/controls\.master\.readOnly=raulCreating/);
 });
 
-test("new order has a clickable seven-day strip using existing master workload colours",()=>{
+test("new order has a scrollable date strip using existing master workload colours",()=>{
   assert.match(html,/id="oaWeekStrip" class="oa-week-strip"/);
   assert.match(html,/id="oaCalendarBody" class="oa-calendar-body" hidden/);
-  assert.match(availability,/const monday=new Date\(selected\.getFullYear\(\)/);
+  assert.match(availability,/window\.__rdCalendarUtils\.createNativeDateStrip\(/);
   assert.match(availability,/window\.__rdCalendarLoad\?\.estimateDay\(stats\.all,date\)/);
-  assert.match(availability,/button\.addEventListener\("click",\(\)=>selectDate\(date\)\)/);
+  assert.match(availability,/button\.addEventListener\("click",\(\)=>selectDate\(date,true\)\)/);
   assert.match(availability,/renderMonth\(\);\s*renderWeek\(\);\s*renderDay\(\)/);
 });
 
