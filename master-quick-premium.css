@@ -97,7 +97,7 @@ body.rd #orderOverlay.master-quick #orderForm #oaToggle{
 }
 body.rd #orderOverlay.master-quick #orderForm #oaToggle .oa-date-label strong{font-size:14px}
 body.rd #orderOverlay.master-quick #orderForm .oa-week-strip{
-  gap:3px;margin:6px 0 2px;
+  --oa-week-gap:3px;margin:6px 0 2px;
 }
 body.rd #orderOverlay.master-quick #orderForm .oa-week-day{
   min-height:48px;gap:2px;padding:4px 1px;border-radius:9px;

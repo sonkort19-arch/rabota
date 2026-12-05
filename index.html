@@ -309,8 +309,8 @@
   <link rel="stylesheet" href="/polished-v2.css?v=20261128-ui-tokens">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
-  <link rel="stylesheet" href="/mobile-order-form.css?v=20261125-travel">
-  <link rel="stylesheet" href="/order-availability.css?v=20261117-completed-v1">
+  <link rel="stylesheet" href="/mobile-order-form.css?v=20261205-booking-date-scroll">
+  <link rel="stylesheet" href="/order-availability.css?v=20261205-booking-date-scroll">
   <link rel="stylesheet" href="/quick-slots.css?v=20261126-pwa">
   <link rel="stylesheet" href="/order-reschedule.css?v=20261125-reschedule">
   <link rel="stylesheet" href="/order-payment.css?v=20261125-travel">
@@ -328,8 +328,8 @@
   <link rel="stylesheet" href="/master-completed-day.css?v=20261117-v1">
   <link rel="stylesheet" href="/money-workspace.css?v=20261203-all-employee-modules">
   <link rel="stylesheet" href="/master-order-sheet.css?v=20261125-travel">
-  <link rel="stylesheet" href="/master-quick-order.css?v=20261125-travel">
-  <link rel="stylesheet" href="/master-quick-premium.css?v=20261125-travel">
+  <link rel="stylesheet" href="/master-quick-order.css?v=20261205-booking-date-scroll">
+  <link rel="stylesheet" href="/master-quick-premium.css?v=20261205-booking-date-scroll">
   <!-- Compact calendar for Raul: preserve native date picker and existing navigation IDs. -->
   <style id="master-calendar-compact-20261114">
     body.rd #calendarPanel.master-calendar-compact .panel-top h2{
@@ -841,7 +841,8 @@
                 <span class="oa-toggle-chevron" aria-hidden="true"></span>
               </button>
             </div>
-            <div id="oaWeekStrip" class="oa-week-strip" role="group" aria-label="Загруженность мастера по дням недели"></div>
+            <div id="oaWeekMonthLabel" class="oa-week-month" aria-hidden="true"></div>
+            <div id="oaWeekStrip" class="oa-week-strip" role="group" aria-label="Загруженность мастера по датам"></div>
             <div id="oaCalendarBody" class="oa-calendar-body" hidden>
               <div class="oa-expanded-actions">
                 <button id="oaToday" class="oa-today" type="button">Сегодня</button>
@@ -922,7 +923,7 @@
   <script src="/order-model.js?v=20261204-crm"></script>
   <script src="/modules/business-settings.js?v=20261204"></script>
   <script src="/calendar-load.js?v=20261204-crm"></script>
-   <script src="/calendar-model.js?v=20261205-shared-date-scroll"></script>
+   <script src="/calendar-model.js?v=20261205-booking-date-scroll"></script>
   <script src="/finance-model.js?v=20261128-paging"></script>
   <script src="/master-ui.js?v=20261125-travel"></script>
   <script src="/lead-ai-bridge.js?v=20261125-agreed-price"></script>
@@ -3338,7 +3339,7 @@
   </script>
   <script src="/order-payment.js?v=20261204-crm" defer></script>
   <script src="/booking-timeline.js?v=20261204-crm" defer></script>
-  <script src="/order-availability.js?v=20261204-crm" defer></script>
+  <script src="/order-availability.js?v=20261205-booking-date-scroll" defer></script>
   <script src="/master-quick-order.js?v=20261117-mock-v1" defer></script>
   <script src="/quick-slots.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-order.js?v=20261204-crm" defer></script>

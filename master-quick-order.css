@@ -333,7 +333,7 @@ body.rd #orderOverlay.master-quick #orderForm .order-form-scroll .mq-price-wrap 
 body.rd #orderOverlay.master-quick #orderForm .mq-price-ruble{right:14px;bottom:8px;font-size:19px}
 body.rd #orderOverlay.master-quick #orderForm #oaToggle{min-height:52px;padding:7px 10px;border-radius:12px}
 body.rd #orderOverlay.master-quick #orderForm .oa-day-summary{padding-top:5px}
-body.rd #orderOverlay.master-quick #orderForm .oa-week-strip{gap:4px;margin:7px 0 4px}
+body.rd #orderOverlay.master-quick #orderForm .oa-week-strip{--oa-week-gap:4px;margin:7px 0 4px}
 body.rd #orderOverlay.master-quick #orderForm .oa-week-day{min-height:56px;padding:6px 1px;border-radius:10px;gap:3px}
 body.rd #orderOverlay.master-quick #orderForm .oa-week-name{font-size:11px}
 body.rd #orderOverlay.master-quick #orderForm .oa-week-number{font-size:17px}
@@ -356,7 +356,7 @@ body.rd #orderOverlay.master-quick #orderForm .order-form-scroll{padding-inline:
 body.rd #orderOverlay.master-quick #orderForm .mq-quantity-field{padding-inline:4px}
 body.rd #orderOverlay.master-quick #orderForm .mq-number-controls{grid-template-columns:40px minmax(0,1fr) 40px}
 body.rd #orderOverlay.master-quick #orderForm .mq-number-controls .mq-step{width:40px;height:44px;min-height:44px}
-body.rd #orderOverlay.master-quick #orderForm .oa-week-strip{gap:3px}
+body.rd #orderOverlay.master-quick #orderForm .oa-week-strip{--oa-week-gap:3px}
 body.rd #orderOverlay.master-quick #orderForm .order-time-field{grid-template-columns:minmax(0,1fr) 112px}
 }
 

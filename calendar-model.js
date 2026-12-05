@@ -31,6 +31,170 @@
        !String(master||"").trim())return false;
     return ["available","tight"].includes(checkTime?.(time,date,master));
   }
+  // Shared native date-strip controller: only navigation and bounded DOM buffering.
+  // Selection, booking validation and tile appearance belong to the calling view.
+  function createNativeDateStrip(options){
+    const {element:weekDays,createTile,paintTile,getSelectedDate,isEnabled=()=>true,
+      isActive=()=>true,onViewport=()=>{}}=options;
+    const EXTEND_DAYS=28,MAX_STRIP_DAYS=140;
+    let stripStart=null,stripEnd=null,stripReady=false,stripTarget=null;
+    let stripTargetAction=false,stripWidth=0,stripUnit=0;
+    let stripViewportDate=null,stripViewportFraction=0,extending=false;
+    const stripTiles=new Map();let stripRenderedSelection=null;
+    function createStripTile(date,selectedDate){
+      const tile=createTile(date,selectedDate);stripTiles.set(date,tile);return tile;
+    }
+    function tileStep(){
+      const first=weekDays.firstElementChild,second=weekDays.children?.[1];
+      if(!first)return 0;
+      const distance=second?.offsetLeft-first.offsetLeft;
+      return distance>0?distance:(first.offsetWidth?first.offsetWidth+3:0);
+    }
+    function pixelForDate(date){
+      const first=weekDays.firstElementChild,tile=stripTiles.get(date);
+      return first&&tile&&Number.isFinite(first.offsetLeft)&&Number.isFinite(tile.offsetLeft)
+        ?tile.offsetLeft-first.offsetLeft:null;
+    }
+    function rememberViewport(){
+      const step=tileStep();
+      if(!stripReady||!step||!stripStart)return;
+      // Individual CSS tile widths can be fractional. A rounded first step
+      // multiplied by dozens of days drifts into the previous month.
+      const tiles=weekDays.children,base=tiles[0].offsetLeft;
+      const left=Math.max(0,Number(weekDays.scrollLeft)||0);
+      let low=0,high=tiles.length-1;
+      while(low<high){
+        const mid=Math.ceil((low+high)/2);
+        if(tiles[mid].offsetLeft-base<=left+1)low=mid;
+        else high=mid-1;
+      }
+      const start=tiles[low].offsetLeft-base;
+      const width=low+1<tiles.length?tiles[low+1].offsetLeft-tiles[low].offsetLeft:step;
+      stripViewportDate=tiles[low].dataset.date||addDays(stripStart,low);
+      stripViewportFraction=Math.max(0,Math.min(1,(left-start)/(width||step)));
+      onViewport(stripViewportDate);
+      // Size changes are reconciled by ResizeObserver, not by scroll events.
+    }
+    function requestStripDate(date){
+      if(!isEnabled())return;
+      stripTarget=date;stripTargetAction=true;
+    }
+    function alignStrip(){
+      if(!isEnabled()||!weekDays.clientWidth||
+         (stripReady&&!stripTarget))return;
+      const date=stripTarget||weekDates(getSelectedDate()).monday;
+      const left=pixelForDate(date);
+      if(left===null)return;
+      const animate=stripReady&&stripTargetAction&&typeof weekDays.scrollTo==="function"&&
+        !root?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      if(animate)weekDays.scrollTo({left,behavior:"smooth"});
+      else weekDays.scrollLeft=left;
+      stripTarget=null;stripTargetAction=false;stripReady=true;
+      stripWidth=weekDays.clientWidth;stripUnit=tileStep();
+      rememberViewport();
+    }
+    function observeStripResize(){
+      if(!isEnabled()||!weekDays.clientWidth)return;
+      if(stripTarget||!stripReady){alignStrip();return;}
+      const step=tileStep(),width=weekDays.clientWidth;
+      if(stripWidth&&Math.abs(stripWidth-width)>1&&step&&stripUnit){
+        // Keep the same leftmost day when rotating the iPhone.
+        const anchor=pixelForDate(stripViewportDate);
+        if(anchor!==null)weekDays.scrollLeft=anchor+stripViewportFraction*step;
+      }
+      stripWidth=width;stripUnit=step;
+    }
+    function resetStrip(date,selectedDate){
+      const monday=weekDates(date).monday;
+      stripStart=addDays(monday,-EXTEND_DAYS);
+      stripEnd=addDays(monday,70);
+      stripTiles.clear();weekDays.replaceChildren();
+      for(let day=stripStart;day<=stripEnd;day=addDays(day,1))
+        weekDays.append(createStripTile(day,selectedDate));
+      stripReady=false;stripWidth=0;stripUnit=0;
+      stripTarget=monday;stripTargetAction=false;
+      stripRenderedSelection=selectedDate;
+    }
+    function renderStrip(selectedDate,dataChanged=false){
+      const selectionChanged=selectedDate!==stripRenderedSelection;
+      const outside=date=>date<stripStart||date>stripEnd;
+      // A distant unselected browsing position survives background refreshes even
+      // after the selected date is no longer in the bounded DOM buffer.
+      if(!stripStart||(stripTarget&&outside(stripTarget))||(selectionChanged&&outside(selectedDate)))
+        resetStrip(stripTarget||selectedDate,selectedDate);
+      else if(dataChanged){
+        // Repaint only: a background order refresh never destroys the scroll DOM.
+        for(const [date,tile] of stripTiles)paintTile(tile,date,selectedDate);
+      }else if(selectedDate!==stripRenderedSelection){
+        for(const date of [stripRenderedSelection,selectedDate]){
+          const tile=stripTiles.get(date);
+          if(tile)paintTile(tile,date,selectedDate);
+        }
+      }
+      stripRenderedSelection=selectedDate;
+      if(stripTarget||!stripReady)alignStrip();
+      else onViewport(stripViewportDate);
+    }
+    function extendStrip(){
+      if(extending||!isActive()||!stripReady||!weekDays.clientWidth)return;
+      const step=tileStep();
+      if(!step)return;
+      const edge=step*11;
+      extending=true;
+      try{
+        const date=getSelectedDate();
+        if(weekDays.scrollLeft<edge){
+          const original=weekDays.firstElementChild,oldLeft=original.offsetLeft;
+          const start=stripStart,added=[];
+          for(let i=EXTEND_DAYS;i>=1;i--)
+            added.push(createStripTile(addDays(start,-i),date));
+          weekDays.prepend(...added);stripStart=addDays(start,-EXTEND_DAYS);
+          weekDays.scrollLeft+=original.offsetLeft-oldLeft;
+          if(stripTiles.size>MAX_STRIP_DAYS){
+            for(let i=0;i<EXTEND_DAYS;i++){
+              const last=weekDays.lastElementChild;
+              if(!last)break;
+              stripTiles.delete(last.dataset.date);last.remove();
+            }
+            stripEnd=addDays(stripEnd,-EXTEND_DAYS);
+          }
+        }else if(weekDays.scrollLeft+weekDays.clientWidth>weekDays.scrollWidth-edge){
+          const end=stripEnd,added=[];
+          for(let i=1;i<=EXTEND_DAYS;i++)
+            added.push(createStripTile(addDays(end,i),date));
+          weekDays.append(...added);stripEnd=addDays(end,EXTEND_DAYS);
+          if(stripTiles.size>MAX_STRIP_DAYS){
+            const anchor=weekDays.children[EXTEND_DAYS],oldLeft=anchor.offsetLeft;
+            for(let i=0;i<EXTEND_DAYS;i++){
+              const first=weekDays.firstElementChild;
+              stripTiles.delete(first.dataset.date);first.remove();
+            }
+            stripStart=addDays(stripStart,EXTEND_DAYS);
+            weekDays.scrollLeft+=anchor.offsetLeft-oldLeft;
+          }
+        }
+        rememberViewport();
+      }finally{extending=false;}
+    }
+    function reset(){
+      stripStart=null;stripEnd=null;stripReady=false;stripTarget=null;
+      stripRenderedSelection=null;stripTiles.clear();weekDays.replaceChildren();
+      stripViewportDate=null;stripViewportFraction=0;stripWidth=0;stripUnit=0;
+      stripTargetAction=false;extending=false;
+    }
+    let bound=false;
+    function bind(){
+      if(bound)return;bound=true;
+      weekDays.addEventListener("scroll",()=>{
+        if(extending||!isActive())return;
+        rememberViewport();extendStrip();
+      },{passive:true});
+      const Resize=options.ResizeObserver||root?.ResizeObserver;
+      if(Resize){const observer=new Resize(observeStripResize);observer.observe(weekDays);}
+      else if(typeof options.requestAnimationFrame==="function")options.requestAnimationFrame(observeStripResize);
+    }
+    return {render:renderStrip,requestDate:requestStripDate,reset,bind};
+  }
   function createCalendarModule(deps){
     if(!deps||typeof deps.make!=="function"||typeof deps.getOrders!=="function"||
        typeof deps.getSelectedDate!=="function"||typeof deps.setSelectedDate!=="function"||
@@ -45,12 +209,8 @@
       getCurrentTab,setCurrentTab,render}=deps;
     // The highlighted appointment date, today's Moscow date and visible days
     // are independent. Native scrolling must never change the appointment date.
-    const EXTEND_DAYS=28,MAX_STRIP_DAYS=140;
-    let stripStart=null,stripEnd=null,stripReady=false,stripTarget=null;
-    let stripTargetAction=false,stripWidth=0,stripUnit=0;
-    let stripViewportDate=null,stripViewportFraction=0,extending=false;
     let stripOrdersRef=null,stripRevision=null,stripScheduleRevision=null,stripOrdersByDate=new Map();
-    let stripDayData=new Map(),stripTiles=new Map(),stripRenderedSelection=null;
+    let stripDayData=new Map();
     // The existing Orders day strip is shared by all three roles. Legacy non-Orders views retain their layout.
     const usesScrollableStrip=()=>getCurrentRole()==="master"||Boolean(deps.isUnified?.());
     const activeStrip=()=>usesScrollableStrip()&&getCurrentTab()==="calendar";
@@ -101,27 +261,15 @@
         make("strong","",day.getDate()));
       button.addEventListener("click",()=>selectDay(date,true));
       paintStripTile(button,date,selectedDate);
-      stripTiles.set(date,button);
       return button;
-    }
-    function tileStep(){
-      const first=weekDays.firstElementChild,second=weekDays.children?.[1];
-      if(!first)return 0;
-      const distance=second?.offsetLeft-first.offsetLeft;
-      return distance>0?distance:(first.offsetWidth?first.offsetWidth+3:0);
-    }
-    function pixelForDate(date){
-      const first=weekDays.firstElementChild,tile=stripTiles.get(date);
-      return first&&tile&&Number.isFinite(first.offsetLeft)&&Number.isFinite(tile.offsetLeft)
-        ?tile.offsetLeft-first.offsetLeft:null;
     }
     function visibleMonthLabel(date){
       const day=parseDate(date);
       const month=day.toLocaleDateString("ru-RU",{month:"long"});
       return month.charAt(0).toLocaleUpperCase("ru-RU")+month.slice(1)+" "+day.getFullYear();
     }
-    function showVisibleMonth(){
-      if(!usesScrollableStrip()||!stripReady||!stripViewportDate)return;
+    function showVisibleMonth(stripViewportDate){
+      if(!usesScrollableStrip()||!stripViewportDate)return;
       const label=deps.getElement?.("masterCalendarDateText");
       const value=visibleMonthLabel(stripViewportDate);
       if(label&&label.textContent!==value)label.textContent=value;
@@ -134,127 +282,11 @@
         calendarDate.value=stripViewportDate;
       }
     }
-    function rememberViewport(){
-      const step=tileStep();
-      if(!stripReady||!step||!stripStart)return;
-      // Individual CSS tile widths can be fractional. A rounded first step
-      // multiplied by dozens of days drifts into the previous month.
-      const tiles=weekDays.children,base=tiles[0].offsetLeft;
-      const left=Math.max(0,Number(weekDays.scrollLeft)||0);
-      let low=0,high=tiles.length-1;
-      while(low<high){
-        const mid=Math.ceil((low+high)/2);
-        if(tiles[mid].offsetLeft-base<=left+1)low=mid;
-        else high=mid-1;
-      }
-      const start=tiles[low].offsetLeft-base;
-      const width=low+1<tiles.length?tiles[low+1].offsetLeft-tiles[low].offsetLeft:step;
-      stripViewportDate=tiles[low].dataset.date||addDays(stripStart,low);
-      stripViewportFraction=Math.max(0,Math.min(1,(left-start)/(width||step)));
-      showVisibleMonth();
-      // Size changes are reconciled by ResizeObserver, not by scroll events.
-    }
-    function requestStripDate(date){
-      if(!usesScrollableStrip())return;
-      stripTarget=date;stripTargetAction=true;
-    }
-    function alignStrip(){
-      if(!usesScrollableStrip()||!weekDays.clientWidth||
-         (stripReady&&!stripTarget))return;
-      const date=stripTarget||weekDates(getSelectedDate()).monday;
-      const left=pixelForDate(date);
-      if(left===null)return;
-      const animate=stripReady&&stripTargetAction&&typeof weekDays.scrollTo==="function"&&
-        !root?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-      if(animate)weekDays.scrollTo({left,behavior:"smooth"});
-      else weekDays.scrollLeft=left;
-      stripTarget=null;stripTargetAction=false;stripReady=true;
-      stripWidth=weekDays.clientWidth;stripUnit=tileStep();
-      rememberViewport();
-    }
-    function observeStripResize(){
-      if(!usesScrollableStrip()||!weekDays.clientWidth)return;
-      if(stripTarget||!stripReady){alignStrip();return;}
-      const step=tileStep(),width=weekDays.clientWidth;
-      if(stripWidth&&Math.abs(stripWidth-width)>1&&step&&stripUnit){
-        // Keep the same leftmost day when rotating the iPhone.
-        const anchor=pixelForDate(stripViewportDate);
-        if(anchor!==null)weekDays.scrollLeft=anchor+stripViewportFraction*step;
-      }
-      stripWidth=width;stripUnit=step;
-    }
-    function resetStrip(date,selectedDate){
-      const monday=weekDates(date).monday;
-      stripStart=addDays(monday,-EXTEND_DAYS);
-      stripEnd=addDays(monday,70);
-      stripTiles.clear();weekDays.replaceChildren();
-      for(let day=stripStart;day<=stripEnd;day=addDays(day,1))
-        weekDays.append(createStripTile(day,selectedDate));
-      stripReady=false;stripWidth=0;stripUnit=0;
-      stripTarget=monday;stripTargetAction=false;
-      stripRenderedSelection=selectedDate;
-    }
+    const nativeStrip=createNativeDateStrip({element:weekDays,createTile:createStripTile,
+      paintTile:paintStripTile,getSelectedDate,isEnabled:usesScrollableStrip,isActive:activeStrip,
+      onViewport:showVisibleMonth,ResizeObserver:deps.ResizeObserver,requestAnimationFrame:deps.requestAnimationFrame});
     function renderScrollableStrip(selectedDate,orders){
-      const dataChanged=updateSource(orders);
-      const selectionChanged=selectedDate!==stripRenderedSelection;
-      const outside=date=>date<stripStart||date>stripEnd;
-      // A distant unselected browsing position survives background refreshes even
-      // after the selected date is no longer in the bounded DOM buffer.
-      if(!stripStart||(stripTarget&&outside(stripTarget))||(selectionChanged&&outside(selectedDate)))
-        resetStrip(stripTarget||selectedDate,selectedDate);
-      else if(dataChanged){
-        // Repaint only: a background order refresh never destroys the scroll DOM.
-        for(const [date,tile] of stripTiles)paintStripTile(tile,date,selectedDate);
-      }else if(selectedDate!==stripRenderedSelection){
-        for(const date of [stripRenderedSelection,selectedDate]){
-          const tile=stripTiles.get(date);
-          if(tile)paintStripTile(tile,date,selectedDate);
-        }
-      }
-      stripRenderedSelection=selectedDate;
-      if(stripTarget||!stripReady)alignStrip();
-      else showVisibleMonth();
-    }
-    function extendStrip(){
-      if(extending||!activeStrip()||!stripReady||!weekDays.clientWidth)return;
-      const step=tileStep();
-      if(!step)return;
-      const edge=step*11;
-      extending=true;
-      try{
-        const date=getSelectedDate();
-        if(weekDays.scrollLeft<edge){
-          const original=weekDays.firstElementChild,oldLeft=original.offsetLeft;
-          const start=stripStart,added=[];
-          for(let i=EXTEND_DAYS;i>=1;i--)
-            added.push(createStripTile(addDays(start,-i),date));
-          weekDays.prepend(...added);stripStart=addDays(start,-EXTEND_DAYS);
-          weekDays.scrollLeft+=original.offsetLeft-oldLeft;
-          if(stripTiles.size>MAX_STRIP_DAYS){
-            for(let i=0;i<EXTEND_DAYS;i++){
-              const last=weekDays.lastElementChild;
-              if(!last)break;
-              stripTiles.delete(last.dataset.date);last.remove();
-            }
-            stripEnd=addDays(stripEnd,-EXTEND_DAYS);
-          }
-        }else if(weekDays.scrollLeft+weekDays.clientWidth>weekDays.scrollWidth-edge){
-          const end=stripEnd,added=[];
-          for(let i=1;i<=EXTEND_DAYS;i++)
-            added.push(createStripTile(addDays(end,i),date));
-          weekDays.append(...added);stripEnd=addDays(end,EXTEND_DAYS);
-          if(stripTiles.size>MAX_STRIP_DAYS){
-            const anchor=weekDays.children[EXTEND_DAYS],oldLeft=anchor.offsetLeft;
-            for(let i=0;i<EXTEND_DAYS;i++){
-              const first=weekDays.firstElementChild;
-              stripTiles.delete(first.dataset.date);first.remove();
-            }
-            stripStart=addDays(stripStart,EXTEND_DAYS);
-            weekDays.scrollLeft+=anchor.offsetLeft-oldLeft;
-          }
-        }
-        rememberViewport();
-      }finally{extending=false;}
+      nativeStrip.render(selectedDate,updateSource(orders));
     }
     function selectDay(date,preserveMasterScroll){
       if(!preserveMasterScroll||getCurrentRole()!=="master"){
@@ -268,18 +300,11 @@
           deps.restoreVerticalScroll(scrollY);
       });
     }
-    function clearStrip(){
-      stripStart=null;stripEnd=null;stripReady=false;stripTarget=null;
-      stripRenderedSelection=null;stripTiles.clear();
-      weekDays.replaceChildren();
-    }
+    function clearStrip(){nativeStrip.reset();}
     function reset(){
       clearStrip();
       stripOrdersRef=null;stripRevision=null;stripScheduleRevision=null;
-      stripOrdersByDate.clear();stripDayData.clear();
-      stripViewportDate=null;stripViewportFraction=0;
-      stripWidth=0;stripUnit=0;stripTargetAction=false;
-      ordersWeekDays.replaceChildren();
+      stripOrdersByDate.clear();stripDayData.clear();ordersWeekDays.replaceChildren();
     }
     function renderCalendar(){
       const selectedDate=getSelectedDate();
@@ -338,43 +363,32 @@
       };
       const shift=days=>{
         const date=addDays(getSelectedDate(),days);
-        requestStripDate(weekDates(date).monday);
+        nativeStrip.requestDate(weekDates(date).monday);
         setSelectedDate(date);setCurrentTab("calendar");render();
       };
       const today=()=>{
         const date=getCurrentRole()==="master"||deps.isUnified?.()?deps.masterClock().date:localDate(new Date());
-        requestStripDate(weekDates(date).monday);
+        nativeStrip.requestDate(weekDates(date).monday);
         setSelectedDate(date);setCurrentTab("calendar");render();
       };
       onClick("prevWeek",()=>shift(-7));
       onClick("nextWeek",()=>shift(7));
       onClick("goToday",today);
       calendarDate.addEventListener("change",()=>{
-        if(calendarDate.value){requestStripDate(weekDates(calendarDate.value).monday);setSelectedDate(calendarDate.value);render();}
+        if(calendarDate.value){nativeStrip.requestDate(weekDates(calendarDate.value).monday);setSelectedDate(calendarDate.value);render();}
       });
       onClick("rdOrdersPrevWeek",()=>shift(-7));
       onClick("rdOrdersNextWeek",()=>shift(7));
       onClick("rdOrdersToday",today);
-      // All roles use native horizontal scrolling and inertia, without custom touch handlers or week jumps.
-      weekDays.addEventListener("scroll",()=>{
-        if(extending)return;
-        rememberViewport();
-        extendStrip();
-      },{passive:true});
-      const Resize=deps.ResizeObserver||root?.ResizeObserver;
-      if(Resize){
-        const observer=new Resize(()=>observeStripResize());
-        observer.observe(weekDays);
-      }else if(typeof deps.requestAnimationFrame==="function")
-        deps.requestAnimationFrame(observeStripResize);
+      nativeStrip.bind();
 
     }
     return {renderCalendar,bindNavigation,reset};
   }
   if(root){
-    root.__rdCalendarUtils={localDate,parseDate,addDays,formatDate,weekDates,canPrefillSlot};
+    root.__rdCalendarUtils={localDate,parseDate,addDays,formatDate,weekDates,canPrefillSlot,createNativeDateStrip};
     root.__rdCreateCalendarModule=createCalendarModule;
   }
   if(typeof module!=="undefined"&&module.exports)
-    module.exports={localDate,parseDate,addDays,formatDate,weekDates,canPrefillSlot,createCalendarModule};
+    module.exports={localDate,parseDate,addDays,formatDate,weekDates,canPrefillSlot,createCalendarModule,createNativeDateStrip};
 })(typeof window!=="undefined"?window:null);

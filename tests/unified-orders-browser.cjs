@@ -447,6 +447,23 @@ async function checkInteraction(s) {
   await page.locator("#newOrderBtn").click();
   await page.locator("#orderOverlay").waitFor({ state: "visible" });
   assert.equal(await page.locator("#orderDate").inputValue(), TOMORROW, "create form uses the selected date");
+  const bookingStrip=page.locator("#oaWeekStrip");
+  await bookingStrip.scrollIntoViewIfNeeded();
+  const timeInput=page.locator("#orderTime");
+  await timeInput.fill("15:00");
+  await bookingStrip.evaluate(strip=>{
+    const target=strip.querySelector('[data-date="2027-01-01"]');
+    if(!target||strip.scrollWidth<=strip.clientWidth)throw Error("booking date strip is not scrollable");
+    strip.scrollLeft=target.offsetLeft-strip.firstElementChild.offsetLeft;
+  });
+  await page.waitForFunction(()=>document.getElementById("oaWeekMonthLabel").textContent==="Январь 2027");
+  assert.equal(await page.locator("#orderDate").inputValue(),TOMORROW,"browsing does not modify draft date");
+  assert.equal(await timeInput.inputValue(),"15:00","browsing does not clear draft time");
+  await bookingStrip.locator('[data-date="2027-01-02"]').click();
+  assert.equal(await page.locator("#orderDate").inputValue(),"2027-01-02","tap selects a date in next month");
+  assert.equal(await timeInput.inputValue(),"","changing date clears the old time");
+  assert.equal(await bookingStrip.locator('[data-date="2027-01-02"]').getAttribute("aria-pressed"),"true");
+  assert.equal(await page.locator("#orderOverlay").isVisible(),true,"form stays open");
   if (role === "master") {
     assert.equal(await page.locator("#master").inputValue(), "Рауль");
     assert.equal(await page.locator("#master").evaluate(input => input.readOnly), true);
