@@ -148,6 +148,7 @@ async function session(browser, role, width, writeFixture = null) {
     if (url.pathname === "/auth/v1/user")
       return route.fulfill({ json: { id: member.user_id, email: member.email } });
     if (url.pathname.startsWith("/rest/v1/")) {
+      if (endpoint === "rabota_helper_ready_v1") return route.fulfill({ json: false }); // This fixture has no helper migration.
       if (endpoint === "rabota_assignable_masters") {
         assert.ok(["owner", "manager"].includes(role));
         return route.fulfill({ json: MEMBERS.filter(member => member.role === "master" && member.active)
