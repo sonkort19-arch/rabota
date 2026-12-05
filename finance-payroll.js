@@ -573,7 +573,7 @@
    let disposed=false,controller=null,roster=null,managerModels=new Map(),failed=new Set(),
      rosterError=false,busy=false,employeeFilter="all",month=payrollMonth(new Date().toISOString()),
      rendered=null;
-   const content=div("fp-owner-content"), status=el("p","fp-status-text");
+   const content=div("fp-owner-content fp-v3-payroll"), status=el("p","fp-status-text");
    status.setAttribute("role","status");
    const retry=button("Обновить","fp-owner-refresh secondary",()=>void refresh(true));
    const header=div("fp-owner-heading",el("h2","","Зарплата сотрудников"),retry);
@@ -609,7 +609,7 @@
      input.setAttribute("aria-label",label);
      for(const [key,title] of options){const option=el("option","",title);option.value=key;input.append(option);}
      input.value=value;
-     input.addEventListener("change",()=>{change(input.value);draw(true);});
+     input.addEventListener("change",()=>{change(input.value);draw(true);content.querySelectorAll("select").forEach(control=>{if(control.getAttribute("aria-label")===label)control.focus({preventScroll:true});});});
      return input;
    }
    function draw(force=false){
@@ -630,8 +630,7 @@
      if(employeeFilter!=="all"&&!all.some(({member})=>member.user_id===employeeFilter))employeeFilter="all";
      const selected=all.filter(({member})=>employeeFilter==="all"||member.user_id===employeeFilter);
      const verified=selected.filter(({model})=>ready(model));
-     const complete=!busy&&!rosterError&&selected.every(({model:m,member})=>ready(m)||
-       member.role==="manager"&&m?.configured===false&&!failed.has(member.user_id));
+     const complete=!busy&&!rosterError&&selected.every(({model:m})=>ready(m));
      const totals=verified.map(({model})=>payrollPeriod(model,month));
      const showTotal=!busy&&!rosterError&&(verified.length>0||complete);
      const total=get=>showTotal?money(get()):"—";
@@ -718,11 +717,11 @@
        roster=rows.filter(row=>row.kind!=="invitation"&&["manager","master"].includes(row.role)&&
          typeof row.user_id==="string"&&(row.active===true||row.activated_at||["blocked","archived"].includes(row.status))&&
          !ids.has(row.user_id)&&ids.add(row.user_id));
-       const result=await Promise.allSettled(roster.filter(row=>row.role==="manager").map(async row=>
+       const managers=roster.filter(row=>row.role==="manager");
+       const result=await Promise.allSettled(managers.map(async row=>
          [row.user_id,await loadManager(row.user_id,c.signal)]));
        if(!valid()||controller!==c)return;
        managerModels=new Map();failed=new Set();
-       const managers=roster.filter(row=>row.role==="manager");
        result.forEach((value,i)=>{if(value.status==="fulfilled")managerModels.set(...value.value);else failed.add(managers[i].user_id);});
        await masterTask;
      }catch{
