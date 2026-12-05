@@ -1,7 +1,26 @@
 .settings-hub :is(.staff-toolbar,.staff-card) [hidden],
 .settings-hub .staff-toolbar[hidden] {display:none!important}
-.settings-hub .staff-toolbar {display:grid;gap:12px;margin-bottom:12px}
-.settings-hub .staff-add {justify-self:start;min-height:44px}
+.settings-hub .staff-toolbar {display:grid;gap:10px;margin-bottom:12px}
+.settings-hub .staff-add {width:100%;min-height:44px;margin:0}
+.settings-hub .staff-search-row {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:center}
+.settings-hub .staff-search {min-width:0}
+.settings-hub #teamList :is(.staff-filter-button,#refreshTeam) {
+  display:grid;place-items:center;box-sizing:border-box;width:44px;min-width:44px;min-height:44px;
+  margin:0;padding:0;border:1px solid var(--rd-line,#e5eaf2);
+  border-radius:var(--rd-control-radius,12px);background:var(--rd-paper,#fff);color:var(--rd-secondary,#526378);
+}
+.settings-hub #teamList :is(.staff-filter-button,#refreshTeam) svg {width:22px;height:22px}
+.settings-hub #teamList .staff-filter-button:is([aria-expanded="true"],.staff-filter-active) {
+  color:var(--rd-brand,#2359bf);border-color:#cddcff;background:#edf2ff;
+}
+.settings-hub #teamList .team-list-actions {gap:8px;margin-bottom:4px}
+.settings-hub #teamList .team-title {min-width:0;font-size:14px;color:var(--rd-secondary,#526378);font-weight:600;overflow-wrap:anywhere}
+.settings-hub #teamMembers {display:grid;gap:8px}
+.settings-hub #teamMembers .staff-row {margin:0;gap:10px;padding:10px 12px;min-height:68px}
+.settings-hub #teamMembers .staff-row .staff-avatar {flex:none}
+.settings-hub #teamMembers .staff-row-status {display:block}
+.settings-hub #teamMembers .staff-row .staff-badge {padding:0;background:transparent}
+.settings-hub #teamMembers .staff-row .staff-badge::before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:2px}
 .settings-hub .staff-sections {
   display:flex;
   flex-wrap:wrap;
@@ -27,9 +46,15 @@
 }
 .settings-hub .staff-filters {
   display:grid;
-  grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);
+  grid-template-columns:repeat(2,minmax(0,1fr));
   gap:8px;
+  min-width:0;
+  padding:10px;
+  border:1px solid var(--rd-line,#e5eaf2);
+  border-radius:var(--rd-card-radius,14px);
+  background:var(--rd-paper,#fff);
 }
+.settings-hub .staff-clear-filters {grid-column:1/-1;min-height:44px;margin:0;font-size:14px}
 .settings-hub .staff-field {display:grid;gap:4px;min-width:0;font-size:14px;font-weight:600}
 .settings-hub .staff-control {
   box-sizing:border-box;
@@ -150,10 +175,8 @@
 .settings-hub .staff-audit li {border-bottom:1px solid var(--rd-line,#e5eaf2);padding:6px 0}
 .settings-hub :is(.staff-audit,.staff-unfinished) summary {min-height:44px;padding-block:10px;cursor:pointer;font-weight:650}
 .settings-hub #teamRequests:empty {display:none}
-@media (max-width:530px) {
-  .settings-hub .staff-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .settings-hub .staff-filters > :first-child {grid-column:1/-1}
-  .settings-hub .staff-add {width:100%}
+@media (max-width:360px) {
+  .settings-hub .staff-filters {grid-template-columns:minmax(0,1fr)}
 }
 @media (forced-colors:active) {
   .settings-hub .staff-toggle input {appearance:auto;width:24px;min-width:24px}
