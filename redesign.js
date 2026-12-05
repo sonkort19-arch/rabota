@@ -300,24 +300,25 @@ function build(){
  const home=sectionView("rdHome","Главная");
  dashboardView=window.__rdCreateDashboardView({
   root:home,makeNode,uiIcon,stats,getOrders,todayMoscow,parseDate,dateLong,cash,normalizePhone,customerAmount,
-  getRole:()=>currentRole,isActive:()=>ready&&activePage==="home",
+  isActive:()=>ready&&activePage==="home",
   isOrdersLoaded:()=>ordersLoaded,
   canOpenOrders:()=>canOpen("orders"),
-  canOpenLeads:()=>canOpen("leads"),
+  canAssignOrders:()=>canOpen("orders"),
+  canShowHistory:()=>currentRole==="manager"&&canOpen("orders"),
   overdueOrders:orders=>window.__rdOrdersWorkspace?.overdueOrders?.(orders)||[],
-  getSlotSnapshot:()=>window.__rdQuickSlotsSnapshot?.(),
-  findSlots:options=>{
-   const api=window.__rdOrderAvailability,core=window.__rdQuickSlots?.core;
-   return core&&api?core.candidateSlots({...options,checkTime:(time,date,master)=>api.checkTime(time,date,master)}):[];
-  },
-  openSlots:()=>canOpen("orders")&&window.__rdQuickSlots?.open(),
-  bookSlot:slot=>canOpen("orders")&&window.__rdQuickSlots?.book(slot),
   openDashboardOrders,openAssignOrder:orderId=>navigate("orders")&&window.__rdOpenAssignOrder?.(orderId),
-  createOrder:()=>{if(navigate("orders"))$("newOrderBtn").click();},
-  createLead:()=>window.__rdOpenNewLead?.(),
-  openControl:key=>{if(key==="staff"){
-    if(currentRole==="owner"&&navigate("settings"))settingsHub?.openSection("staff");
-   }else if(canOpen(key))navigate(key);}
+  getControls:()=>{
+   const entries=[];
+   if(canOpen("leads"))entries.push({icon:"leads",title:"Контроль продаж",description:"Заявки и напоминания",
+    action:()=>canOpen("leads")&&navigate("leads")});
+   if(currentRole==="owner"){
+    entries.push({icon:"wallet",title:"Финансы",description:"Выручка, расходы и чистая прибыль",
+     action:()=>currentRole==="owner"&&navigate("finance")});
+    entries.push({icon:"clients",title:"Сотрудники",description:"Команда, права и рабочие показатели",
+     action:()=>{if(currentRole==="owner"&&navigate("settings"))settingsHub?.openSection("staff");}});
+   }
+   return entries;
+  }
  });
  const leads=sectionView("rdLeads","Продажи");
  const leadSearch=makeNode("input","rd-inline-search");

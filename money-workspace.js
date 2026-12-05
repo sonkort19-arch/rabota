@@ -243,12 +243,19 @@
           }
           parent.append(stats);
         },
-        isActive:()=>page==="home",getRole:()=>"master",getOrders:getAssignedOrders,
+        isActive:()=>page==="home"&&canShowMasterModule("home"),getOrders:getAssignedOrders,
         isOrdersLoaded:()=>ordersLoaded,
         todayMoscow:()=>masterClock().date,parseDate,dateLong:masterDateLong,cash:rub,normalizePhone,customerAmount,
         canOpenOrders:showOrders,openDashboardOrders:options=>window.__rdOrdersWorkspace?.show(options),
         overdueOrders:rows=>window.__rdOrdersWorkspace?.overdueOrders(rows)||[],
-        openAssignOrder:()=>false,openOrders:()=>switchPage("orders"),openCalendar:()=>switchPage("day")
+        canAssignOrders:()=>false,openAssignOrder:()=>false,
+        getControls:()=>[
+          ["payments","payments","Платежи","Оплаты по своим заказам"],
+          ["reports","reports","Отчёты","Свои начисления и рабочие показатели"],
+          ["clients","clients","Клиенты","История своих заказов"]
+        ].filter(([key])=>canShowMasterModule(key)).map(([key,icon,title,description])=>({
+          icon,title,description,action:()=>canShowMasterModule(key)&&switchPage(key)
+        }))
       });
     }
     masterHomeView?.draw();

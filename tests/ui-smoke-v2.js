@@ -21,7 +21,10 @@ async function check(browser,role){
     const header=page.locator("#rdScreenHeader");
     assert.equal(await header.locator("#appTitle").innerText(),"Главная");
     assert.equal(await home.locator(".rd-home-metrics button").count(),2);
-    assert.equal(await home.locator(".rd-home-actions .rd-svgicon").count(),role==="owner"?0:2);
+    assert.equal(await home.locator(".rd-home-actions, .rd-home-upcoming, .rd-home-slot-picker").count(),0);
+    assert.equal(await home.getByRole("button",{name:"Контроль заказов",exact:true}).count(),1);
+    assert.equal(await home.getByRole("button",{name:"Финансы",exact:true}).count(),role==="owner"?1:0);
+    assert.equal(await home.getByRole("button",{name:"Сотрудники",exact:true}).count(),role==="owner"?1:0);
     assert.equal(await page.locator("#rdTopSearch").isVisible(),false);
     if(role==="manager"){
       await home.locator("summary").click();
@@ -32,10 +35,8 @@ async function check(browser,role){
     }else{
       assert.equal(await home.locator(".rd-home-analytics").count(),0);
     }
-    if(role==="owner"){
-      await home.getByRole("button",{name:"Контроль продаж",exact:true}).click();
-      await page.getByRole("button",{name:"+ Новый лид",exact:true}).click();
-    }else await home.getByRole("button",{name:"Создать лид",exact:true}).click();
+    await home.getByRole("button",{name:"Контроль продаж",exact:true}).click();
+    await page.getByRole("button",{name:"+ Новый лид",exact:true}).click();
     await header.getByRole("heading",{name:"Новый лид"}).waitFor();
     await header.getByRole("button",{name:"Назад к списку лидов"}).click();
     assert.equal(await header.locator("#appTitle").innerText(),"Продажи");

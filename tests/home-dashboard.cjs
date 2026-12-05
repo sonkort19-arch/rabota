@@ -3,10 +3,10 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const {createDashboardView}=require("../modules/dashboard.js");
-const {candidateSlots}=require("../quick-slots.js");
-const source=fs.readFileSync("redesign.js","utf8");
+ const source=fs.readFileSync("redesign.js","utf8");
 const index=fs.readFileSync("index.html","utf8");
 const styles=fs.readFileSync("ui-alignment-mobile.css","utf8");
+const sharedStyles=fs.readFileSync("ui-alignment-home-calendar.css","utf8");
 
 class Node {
  constructor(tag,cls="",value){
@@ -30,54 +30,71 @@ class Node {
 }
 const traverse=node=>[node,...node.children.flatMap(traverse)];
 const hasClass=(node,cls)=>node.className.split(" ").includes(cls);
-function renderDashboard({masters=[],checkTime=()=>"available",orders=[],role="owner",openAssignOrder=()=>false,
- isOrdersLoaded=()=>true,canOpenOrders=()=>true,canOpenLeads=()=>true,overdueOrders=()=>[]}={}){
+function renderDashboard({orders=[],role="owner",openAssignOrder=()=>false,
+ isOrdersLoaded=()=>true,canOpenOrders=()=>true,canOpenLeads=()=>true,overdueOrders=()=>[],
+ todayMoscow=()=>"2026-11-24",canOpenPayments=()=>true,canOpenReports=()=>true}={}){
  const calls=[];
  const stats=[];
  const home=new Node("section");
  home.ownerDocument={createElement:tag=>new Node(tag),createElementNS:(_namespace,tag)=>new Node(tag)};
  const view=createDashboardView({
   root:home,makeNode:(...params)=>new Node(...params),uiIcon:name=>new Node("svg",name),
-  stats:(_root,items)=>stats.push(items),isActive:()=>true,getRole:()=>role,getOrders:()=>orders,
-  todayMoscow:()=>"2026-11-24",parseDate:date=>new Date(date+"T12:00:00"),dateLong:date=>date,
+  stats:(_root,items)=>stats.push(items),isActive:()=>true,getOrders:()=>orders,
+  todayMoscow,parseDate:date=>new Date(date+"T12:00:00"),dateLong:date=>date,
   cash:amount=>amount+" ₽",normalizePhone:phone=>phone,customerAmount:order=>order.price??null,
-  getSlotSnapshot:()=>({masters}),findSlots:params=>candidateSlots({...params,checkTime}),
-  openSlots:()=>calls.push({type:"all"}),async bookSlot(slot){calls.push({type:"book",slot});return true},
   openDashboardOrders:filter=>calls.push({type:"orders",filter}),openAssignOrder,
-  isOrdersLoaded,canOpenOrders,canOpenLeads,overdueOrders,
-  createOrder:()=>calls.push({type:"create-order"}),createLead:()=>calls.push({type:"create-lead"}),
-  openControl:key=>calls.push({type:key})
+  isOrdersLoaded,canOpenOrders,overdueOrders,
+  canAssignOrders:()=>role!=="master"&&canOpenOrders(),
+  canShowHistory:()=>role==="manager"&&canOpenOrders(),
+  getControls:()=>{
+   const entries=[];
+   const add=(icon,title,key)=>entries.push({icon,title,description:key,action:()=>calls.push({type:key})});
+   if(role!=="master"&&canOpenLeads())add("leads","Контроль продаж","leads");
+   if(role==="owner"){add("wallet","Финансы","finance");add("clients","Сотрудники","staff");}
+   if(role==="master"){
+    if(canOpenPayments())add("payments","Платежи","payments");
+    if(canOpenReports())add("reports","Отчёты","reports");
+   }
+   return entries;
+  }
  });
  view.draw();
- return {picker:home.querySelector(".rd-home-slot-picker"),calls,home,view,stats};
+ return {calls,home,view,stats};
 }
 
-test("dashboard shows three upcoming actionable slots without opening the booking modal",async()=>{
- const {picker,calls}=renderDashboard({masters:["Рауль"],role:"manager"});
- const rows=traverse(picker);
- const buttons=rows.filter(n=>hasClass(n,"rd-home-slot-choice"));
- assert.equal(buttons.length,3);
- assert.equal(calls.length,0,"rendering must not initiate reservations");
- assert.ok(buttons.every(b=>b.attributes["aria-label"].includes("Рауль")));
- await buttons[0].handlers.click();
- assert.equal(calls.length,1);
- assert.equal(calls[0].type,"book");
- assert.equal(calls[0].slot.master,"Рауль");
- assert.equal(buttons[0].disabled,false);
+test("all roles use the same compact home geometry and no duplicate operational screens",()=>{
+ for(const role of ["owner","manager","master"]){
+  const {home,calls}=renderDashboard({role});
+  assert.equal(home.querySelector(".rd-home-metrics").children.length,2);
+  assert.ok(home.querySelector(".rd-home-control-panel"));
+  assert.equal(home.querySelector(".rd-home-upcoming"),undefined);
+  assert.equal(home.querySelector(".rd-home-actions"),undefined);
+  assert.equal(home.querySelector(".rd-home-slot-picker"),undefined);
+  assert.equal(home.querySelector(".rd-home-paid-summary"),undefined);
+  assert.equal(home.querySelector(".rd-home-all-clear"),undefined);
+  home.querySelector(".rd-home-control-rows").children[0].handlers.click();
+  assert.deepEqual(calls,[{type:"orders",filter:{}}]);
+ }
+ assert.doesNotMatch(sharedStyles,/rd-owner\s+#rdHome/);
 });
 
-test("prioritizes Raul and never shows a slot rejected by calendar checks",()=>{
- const {picker}=renderDashboard({masters:["Другой","Рауль"],role:"manager",checkTime:(t,d,m)=>m==="Рауль"&&t==="18:00"?"available":"busy"});
- const slots=traverse(picker).filter(n=>hasClass(n,"rd-home-slot-choice"));
- assert.ok(slots.length>0);
- assert.ok(slots.every(n=>n.children[0].textContent==="18:00"));
- assert.ok(traverse(picker).some(n=>String(n.textContent).includes("Мастер: Рауль")));
+test("manager keeps allowed sales and history controls without owner finance or staff",()=>{
+ const {home,calls}=renderDashboard({role:"manager"});
+ const rows=home.querySelector(".rd-home-control-rows").children;
+ assert.equal(rows.length,3);
+ assert.deepEqual(rows.slice(0,2).map(row=>row.attributes["aria-label"]),["Контроль заказов","Контроль продаж"]);
+ assert.equal(rows[2].children[0].attributes["aria-label"],"Аналитика и история");
+ rows[1].handlers.click();
+ assert.deepEqual(calls,[{type:"leads"}]);
 });
 
-test("no fictitious availability when no master exists",()=>{
- const {picker}=renderDashboard({role:"manager"});
- assert.equal(traverse(picker).filter(n=>hasClass(n,"rd-home-slot-choice")).length,0);
- assert.ok(traverse(picker).some(n=>n.className==="rd-home-slots-empty"));
+test("master gets only permitted destinations and no assignment or owner controls",()=>{
+ const {home,calls}=renderDashboard({role:"master",orders:[{status:"Записан",date:"2026-11-24"}],canOpenReports:()=>false});
+ const rows=home.querySelector(".rd-home-control-rows").children;
+ assert.deepEqual(rows.map(row=>row.attributes["aria-label"]),["Контроль заказов","Платежи"]);
+ assert.equal(home.querySelector(".rd-home-attention"),undefined);
+ rows[1].handlers.click();
+ assert.deepEqual(calls,[{type:"payments"}]);
 });
 
 test("owner dashboard is a compact control center without duplicate operations or payment metrics",()=>{
@@ -102,21 +119,20 @@ test("owner dashboard is a compact control center without duplicate operations o
  assert.deepEqual(calls.slice(1).map(call=>call.type),["orders","leads","finance","staff"]);
  assert.ok(index.includes("window.__rdQuickSlotsSnapshot="));
  assert.ok(index.includes("window.__rdQuickSlotFill="));
- assert.ok(styles.includes("rd-home-slot-picker"));
- assert.ok(styles.includes("rd-nav-more"));
+  assert.ok(styles.includes("rd-nav-more"));
 });
 
-test("background recalculation leaves the homepage mounted and changes only affected slots",()=>{
- let state="available";
- const {home,picker,view}=renderDashboard({masters:["Рауль"],role:"manager",checkTime:()=>state});
+test("slot refresh hook updates only a changed dashboard date and performs no slot reads",()=>{
+ let date="2026-11-24";
+ const {home,view}=renderDashboard({role:"manager",todayMoscow:()=>date});
  const metrics=home.querySelector(".rd-home-metrics");
  view.refreshSlots();
- assert.equal(home.querySelector(".rd-home-slot-picker"),picker);
- state="busy";
- view.refreshSlots();
  assert.equal(home.querySelector(".rd-home-metrics"),metrics);
- assert.notEqual(home.querySelector(".rd-home-slot-picker"),picker);
- assert.ok(home.querySelector(".rd-home-slots-empty"));
+ date="2026-11-25";
+ view.refreshSlots();
+ assert.notEqual(home.querySelector(".rd-home-metrics"),metrics);
+ assert.equal(home.dataset.date,date);
+ assert.equal(home.querySelector(".rd-home-slot-picker"),undefined);
 });
 
 test("closed analytics reads no history; opening renders the chart once for the current snapshot",()=>{
@@ -131,9 +147,10 @@ test("closed analytics reads no history; opening renders the chart once for the 
  assert.equal(first.children.length,1);
  assert.equal(historyReads,0);
  assert.deepEqual(stats,[]);
- assert.equal(home.querySelector(".rd-home-paid-total").textContent,"1234.56 ₽");
+ assert.equal(home.querySelector(".rd-home-paid-total"),undefined);
  first.open=true;
  first.handlers.toggle();
+ assert.equal(home.querySelector(".rd-home-paid-total").textContent,"1234.56 ₽");
  assert.ok(first.querySelector(".rd-chart-v2"));
  assert.deepEqual(stats[0].map(value=>value.value),["1","1"]);
  assert.ok(historyReads>0);
@@ -176,7 +193,8 @@ test("dashboard links overdue work to the matching order view and respects hidde
  assert.deepEqual(calls,[{type:"orders",filter:{filter:"overdue"}}]);
 
  const restricted=renderDashboard({role:"manager",canOpenOrders:()=>false,canOpenLeads:()=>false});
- assert.equal(restricted.home.querySelector(".rd-home-actions"),undefined);
+ assert.equal(restricted.home.querySelector(".rd-home-control-rows"),undefined);
+ assert.equal(restricted.home.querySelector(".rd-home-analytics"),undefined);
  assert.ok(restricted.home.querySelector(".rd-home-metrics").children.every(metric=>metric.tag==="div"));
 
  const loading=renderDashboard({isOrdersLoaded:()=>false});
