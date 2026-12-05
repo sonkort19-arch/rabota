@@ -683,7 +683,7 @@
         showNotice(status,"Учёт доступен после подключения сотрудника.");return;
       }
       if(navigateToPayroll)target.append(button("Открыть начисления и выплаты",()=>navigateToPayroll(member.user_id)));
-      if(member.role==="manager"&&browser.__rdPayrollReport?.mountManagerSettings){
+      if(member.role==="manager"&&browser?.__rdPayrollReport?.mountManagerSettings){
         const scope=getScope();
         status.hidden=true;
         const actor=()=>browser.__rdManagerPayrollActor?.();

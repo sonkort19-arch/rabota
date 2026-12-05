@@ -726,6 +726,7 @@
       if(accounting.travelRefundTotal>0)metrics.push(["Возвращено за дорогу",accounting.travelRefundTotal]);
       if(accounting.uncoveredTravel>0)metrics.push(["Дорога за счёт компании",accounting.uncoveredTravel]);
     }
+    if(accounting.managerPayrollCost!==undefined)metrics.push(["Начислено менеджерам",accounting.managerPayrollCost]);
     if(companyProfit!=null)metrics.push([accounting.unverifiedMarginCount?"Учтённая прибыль":"Прибыль компании",companyProfit]);
     for(const [label,amount] of metrics)
       stats.append(box("mw-money-stat",el("small","",label),el("strong","",rub(amount))));

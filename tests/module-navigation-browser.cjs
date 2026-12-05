@@ -648,6 +648,14 @@ async function roleLayout(browser, width, role) {
       const dock = await assertDock(page, role, view);
       const header = await assertHeaderLayout(page, view, initialHeader);
       initialHeader ??= header;
+      if(role==="manager"&&view==="salary"){
+        const salary=page.locator("#rdManagerSalary");
+        await salary.getByText("Ожидаемая доплата",{exact:true}).waitFor();
+        assert.match((await salary.innerText()).replace(/\s/g," "),/14 750,00 ₽/);
+        assert.equal(await salary.locator(".fp-v3-actions").count(),0);
+        await salary.getByRole("button",{name:"Выплаты",exact:true}).click();
+        await salary.getByText("История выплат",{exact:true}).waitFor();
+      }
       assert.equal(await page.evaluate(() => window.fixtureHeader === document.getElementById("rdScreenHeader")),
         true, "navigation retains the same header element");
       if (role !== "master") {
