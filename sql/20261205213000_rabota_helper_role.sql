@@ -155,7 +155,7 @@ BEGIN
   'helper_name',(SELECT coalesce(full_name,'Помощник') FROM public.rabota_members WHERE user_id=a.helper_id),
   'confirmed',coalesce(a.confirmed,false),'reported',a.reported_at IS NOT NULL,
   'can_assign',r IN ('owner','manager') AND NOT o.paid AND o.status<>'Отменён' AND o.assigned_user_id=canonical,
-  'can_confirm',r IN ('owner','master') AND NOT o.paid AND o.status<>'Отменён' AND a.helper_id IS NOT NULL
+  'can_confirm',r IN ('owner','master') AND NOT o.paid AND o.status IN ('В работе','Выполнен') AND a.helper_id IS NOT NULL
     AND o.assigned_user_id=canonical AND a.master_id=o.assigned_user_id,
   'can_remove',r IN ('owner','manager','master') AND NOT o.paid AND a.helper_id IS NOT NULL,
   'helpers',CASE WHEN r IN ('owner','manager') THEN coalesce((SELECT jsonb_agg(
@@ -188,7 +188,7 @@ BEGIN
     revision=rabota_helper_assignments.revision+1,confirmed=false,reported_at=NULL,confirmed_by=NULL,confirmed_at=NULL,
     changed_by=auth.uid(),changed_at=clock_timestamp();
  ELSIF p_action='confirm' THEN
-  IF r NOT IN ('owner','master') OR a.helper_id IS NULL OR o.status='Отменён'
+  IF r NOT IN ('owner','master') OR a.helper_id IS NULL OR o.status NOT IN ('В работе','Выполнен')
    OR o.assigned_user_id IS DISTINCT FROM canonical OR a.master_id IS DISTINCT FROM canonical THEN
    RAISE EXCEPTION 'Подтверждение участия недоступно' USING ERRCODE='42501';
   END IF;
@@ -213,7 +213,8 @@ BEGIN
   'master',o.master,'confirmed',a.confirmed,'reported',a.reported_at IS NOT NULL,'paid',o.paid,'changed_at',greatest(a.changed_at,o.updated_at))
   ORDER BY o.appointment_date,o.appointment_time,o.id)
   FROM private.rabota_helper_assignments a JOIN public.rabota_orders o ON o.id=a.order_id
-  WHERE a.helper_id=auth.uid() AND a.master_id=o.assigned_user_id),'[]'::jsonb);
+  WHERE a.helper_id=auth.uid() AND a.master_id=o.assigned_user_id
+  AND (private.rabota_helper_can_use('orders') OR o.appointment_date=(statement_timestamp() AT TIME ZONE 'Europe/Moscow')::date)),'[]'::jsonb);
 END $$;
 
 CREATE OR REPLACE FUNCTION private.rabota_capture_payroll_payment_v3()
@@ -412,7 +413,7 @@ GRANT EXECUTE ON FUNCTION public.rabota_helper_ready_v1(),public.rabota_helper_a
 
 -- Helper reports participation; only the assigned master/owner may approve it.
 CREATE FUNCTION private.rabota_helper_report(p_order uuid) RETURNS boolean
-LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE o public.rabota_orders%rowtype;
 BEGIN
  IF NOT private.rabota_helper_can_use('orders') THEN RAISE EXCEPTION 'Нет доступа' USING ERRCODE='42501'; END IF;
@@ -425,7 +426,7 @@ BEGIN
  WHERE order_id=p_order AND helper_id=auth.uid() AND master_id=o.assigned_user_id;
  IF NOT FOUND THEN RAISE EXCEPTION 'Нет доступа к заказу' USING ERRCODE='42501'; END IF;
  RETURN true;
-END $;
+END $$;
 
 -- Minimal in-app notices. No names, addresses, prices or phone numbers in notice payloads.
 CREATE TABLE private.rabota_helper_notices(
@@ -439,7 +440,7 @@ CREATE INDEX rabota_helper_notices_employee ON private.rabota_helper_notices(hel
 ALTER TABLE private.rabota_helper_notices ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON private.rabota_helper_notices FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION private.rabota_helper_notice_assignment() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE n integer;
 BEGIN
  SELECT order_number INTO n FROM public.rabota_orders WHERE id=NEW.order_id;
@@ -454,11 +455,11 @@ BEGIN
   END IF;
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER rabota_helper_notice_assignment AFTER INSERT OR UPDATE ON private.rabota_helper_assignments
  FOR EACH ROW EXECUTE FUNCTION private.rabota_helper_notice_assignment();
 CREATE FUNCTION private.rabota_helper_notice_order() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
  IF ROW(OLD.appointment_date,OLD.appointment_time,OLD.address,OLD.status,OLD.assigned_user_id)
    IS DISTINCT FROM ROW(NEW.appointment_date,NEW.appointment_time,NEW.address,NEW.status,NEW.assigned_user_id) THEN
@@ -466,21 +467,21 @@ BEGIN
    SELECT helper_id,NEW.order_number,'changed' FROM private.rabota_helper_assignments WHERE order_id=NEW.id AND helper_id IS NOT NULL;
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER rabota_helper_notice_order AFTER UPDATE OF appointment_date,appointment_time,address,status,assigned_user_id
  ON public.rabota_orders FOR EACH ROW EXECUTE FUNCTION private.rabota_helper_notice_order();
 CREATE FUNCTION private.rabota_helper_notice_payout() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 BEGIN
  IF NEW.kind='helper_payout' THEN
   INSERT INTO private.rabota_helper_notices(helper_id,kind) VALUES(NEW.master_user_id,'payout');
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER rabota_helper_notice_payout AFTER INSERT ON public.rabota_finance_operations
  FOR EACH ROW EXECUTE FUNCTION private.rabota_helper_notice_payout();
 CREATE FUNCTION private.rabota_helper_notices() RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 BEGIN
  IF private.rabota_helper_actor() IS NULL THEN RAISE EXCEPTION 'Нет доступа' USING ERRCODE='42501'; END IF;
  RETURN coalesce((SELECT jsonb_agg(to_jsonb(n) ORDER BY n.created_at DESC,n.id)
@@ -488,7 +489,7 @@ BEGIN
    WHERE helper_id=auth.uid() AND ((kind='payout' AND private.rabota_helper_can_use('salary')) OR
    (kind<>'payout' AND (private.rabota_helper_can_use('home') OR private.rabota_helper_can_use('orders'))))
    ORDER BY created_at DESC,id LIMIT 100) n),'[]'::jsonb);
-END $;
+END $$;
 REVOKE ALL ON FUNCTION private.rabota_helper_report(uuid),private.rabota_helper_notices(),
  private.rabota_helper_notice_assignment(),private.rabota_helper_notice_order(),private.rabota_helper_notice_payout()
  FROM PUBLIC,anon,authenticated,service_role;
