@@ -352,6 +352,7 @@
      const cards=managerPeriodCard(m,state.month);if(cards)wrap.append(...cards);
      const terms=managerTermsCard(m,state);if(terms)wrap.append(terms);
    }
+   if(m.helperPayroll)wrap.append(div("fp-guarantee",el("h3","","Условия оплаты"),el("strong","fp-forecast-value",money(m.fee)),el("p","fp-hint","За подтверждённое участие в выполненном и полностью оплаченном заказе.")));
    if(owner&&m.holds?.length)wrap.append(cutoverReview(m.holds));
    wrap.append(div("fp-title-row fp-history-title",el("h3","","История операций")));
    const tabs=el("div","fp-subtabs");
@@ -374,6 +375,7 @@
      stamp:item.earnedAt,title:item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Возврат · "+orderTitle(item):orderTitle(item),
      detail:item.kind==="minimum"?"Автоматическое закрытие месяца":
        item.kind==="refund"?"Корректировка начисления при возврате":
+       m.helperPayroll?"Участие подтверждено, заказ оплачен":
        (travelOrders.has(item.orderId)?"Промывка оплачена клиентом ":"Оплачено клиентом ")+money(item.actualPaid),
      amount:item.earned
    })).concat((m.travelHistory??[]).map(item=>({
@@ -566,7 +568,7 @@
 
  // Owner overview uses the same server-backed ledgers and payout dialog as employee detail.
  // A selected month filters movements, never the canonical, all-time payable balance.
- function mountOwnerOverview(root,{loadTeam,loadManager,writeManager,openEmployee,getScope,getActor,
+ function mountOwnerOverview(root,{loadTeam,loadManager,writeManager,loadHelper,writeHelper,openEmployee,getScope,getActor,
    getMaster=payroll,writeMaster=intent=>window.__rdMoneyUi?.payrollPayout?.(intent),
    refreshMaster=()=>window.__rdMoneyUi?.reloadPayroll?.()}){
    const scope=getScope(), valid=()=>!disposed&&scope===getScope();
@@ -583,11 +585,11 @@
    const cents=n=>Math.round(Number(n)*100);
    const sum=(rows,get)=>rows.reduce((total,row)=>total+cents(get(row)),0)/100;
    const nameOf=member=>member.full_name?.trim()||member.master_name?.trim()||
-     (member.role==="master"?"Мастер":"Менеджер");
+     (member.role==="master"?"Мастер":member.role==="helper"?"Помощник":"Менеджер");
    const members=()=>roster??[];
    function modelFor(member){
      if(!valid())return null;
-     if(member.role==="manager"){
+     if(member.role==="manager"||member.role==="helper"){
        const m=managerModels.get(member.user_id);
        return m?.employeeId===member.user_id?m:null;
      }
@@ -652,7 +654,7 @@
        const name=nameOf(member), confirmed=ready(m)&&!busy&&!rosterError, pending=m&&savedIntent(m);
        const balance=confirmed?money(m.due):m?.configured===false?"Не настроено":"—";
        const card=el("article","fp-owner-employee");
-       const role=(member.role==="master"?"Мастер":"Менеджер")+(member.active===false?" · Неактивен":"");
+       const role=(member.role==="master"?"Мастер":member.role==="helper"?"Помощник":"Менеджер")+(member.active===false?" · Неактивен":"");
        card.append(div("fp-owner-person",el("span","fp-owner-avatar",name.charAt(0).toUpperCase()),
          div("fp-owner-name",el("strong","",name),el("small","",role)),
          div("fp-owner-due",el("small","","К выплате"),el("strong","",balance))));
@@ -677,7 +679,7 @@
          const getCurrent=()=>valid()&&!busy&&!rosterError?modelFor(member):null;
          const write=async intent=>{
            if(!valid()||intent.employeeId!==member.user_id)throw Error("Сеанс изменился.");
-           const receipt=await (member.role==="manager"?writeManager(intent):writeMaster(intent));
+           const receipt=await (member.role==="manager"?writeManager(intent):member.role==="helper"?writeHelper(intent):writeMaster(intent));
            if(valid())void refresh(true);
            return receipt;
          };
@@ -714,12 +716,12 @@
        if(!valid()||controller!==c)return;
        if(c.signal.aborted||!Array.isArray(rows))throw Error("Нет списка сотрудников.");
        const ids=new Set();
-       roster=rows.filter(row=>row.kind!=="invitation"&&["manager","master"].includes(row.role)&&
+       roster=rows.filter(row=>row.kind!=="invitation"&&["manager","master","helper"].includes(row.role)&&
          typeof row.user_id==="string"&&(row.active===true||row.activated_at||["blocked","archived"].includes(row.status))&&
          !ids.has(row.user_id)&&ids.add(row.user_id));
-       const managers=roster.filter(row=>row.role==="manager");
+       const managers=roster.filter(row=>row.role==="manager"||row.role==="helper");
        const result=await Promise.allSettled(managers.map(async row=>
-         [row.user_id,await loadManager(row.user_id,c.signal)]));
+         [row.user_id,await (row.role==="helper"?loadHelper:loadManager)(row.user_id,c.signal)]));
        if(!valid()||controller!==c)return;
        managerModels=new Map();failed=new Set();
        result.forEach((value,i)=>{if(value.status==="fulfilled")managerModels.set(...value.value);else failed.add(managers[i].user_id);});
@@ -737,7 +739,7 @@
      disposed=true;controller?.abort();clearInterval(interval);roster=null;managerModels.clear();root.replaceChildren();
    }};
  }
- function mountStaff(root,{employeeId,load,mountManager:mountManagerReport,onBack}){
+ function mountStaff(root,{employeeId,load,mountManager:mountManagerReport,mountHelper:mountHelperReport,onBack}){
    const status=el("p","fp-status-text");
    status.setAttribute("role","status");
    const retry=button("Повторить","secondary fp-retry",start);
@@ -756,7 +758,9 @@
      void Promise.resolve().then(()=>load(employeeId,controller.signal)).then(info=>{
        if(disposed||request!==controller)return;
        indicator.hidden=true;
-       if(info.employeeRole==="manager"&&mountManagerReport){
+       if(info.employeeRole==="helper"&&mountHelperReport){
+         report=mountHelperReport(content,employeeId);
+       }else if(info.employeeRole==="manager"&&mountManagerReport){
          report=mountManagerReport(content,employeeId);
        }else if(info.terms){
          report=mount(content,{embedded:true,getPayroll(){
@@ -804,4 +808,5 @@
    $("rdSalaryReport")?.replaceChildren();
  };
  window.__rdOwnerPayrollUpdated?.();
+ window.dispatchEvent(new Event("rd:helper-payroll-ready"));
 })();
