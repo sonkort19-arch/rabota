@@ -124,8 +124,15 @@ async function scenario(browser,device){
       await checkLayout();
       await page.setViewportSize(viewport);
     }
-    const active=panel.getByRole("button",{name:/^Активные сотрудники/});
-    await active.click();
+    const filter=panel.getByRole("button",{name:"Фильтры",exact:true});
+    const statusFilter=panel.getByRole("combobox",{name:"Статус",exact:true});
+    assert.equal(await filter.getAttribute("aria-expanded"),"false");
+    assert.equal(await statusFilter.isVisible(),false);
+    assert.equal(await list.getByRole("button").count(),2);
+    assert.equal(await list.getByRole("button",{name:/Иван Тестов/}).locator(".team-member-copy .muted").textContent(),"Мастер");
+    const openFilters=async()=>{if(await filter.getAttribute("aria-expanded")==="false")await filter.click();};
+    const chooseStatus=async value=>{await openFilters();await statusFilter.selectOption(value);};
+    await chooseStatus("view:active");
     assert.equal(await list.getByRole("button").count(),1);
     await panel.getByRole("combobox",{name:"Должность",exact:true}).selectOption("manager");
     await list.getByText("Сотрудники не найдены.").waitFor();
@@ -134,7 +141,11 @@ async function scenario(browser,device){
     await search.fill("Тестов");
     await list.getByRole("button",{name:/Иван Тестов/}).waitFor();
     await search.clear();
-    await panel.getByRole("button",{name:/^Запросы на доступ/}).click();
+    await filter.click();
+    assert.equal(await filter.getAttribute("aria-expanded"),"false");
+    assert.equal(await statusFilter.isVisible(),false);
+    assert.equal(await list.getByRole("button").count(),1);
+    await chooseStatus("view:pending");
     await list.getByRole("button",{name:/new@example.invalid/}).click();
     await card.getByRole("button",{name:"Подтвердить доступ",exact:true}).waitFor();
     await card.getByRole("button",{name:"Создать приглашение",exact:true}).click();
@@ -192,10 +203,10 @@ async function scenario(browser,device){
     await back.click();
     await createInvite("master","Павел Тестов","pavel@example.invalid");
     await back.click();
-    await panel.getByRole("button",{name:/^Приглашённые сотрудники/}).click();
+    await chooseStatus("view:invitations");
     await list.getByRole("button",{name:/Павел Тестов/}).waitFor();
     assert.equal(await list.getByRole("button").count(),2);
-    await active.click();
+    await chooseStatus("view:active");
     await list.getByRole("button",{name:/Иван Тестов/}).click();
     const editName=card.getByLabel("Имя и фамилия",{exact:true});
     await editName.fill("Иван Тестов Обновлённый");

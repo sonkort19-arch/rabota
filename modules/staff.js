@@ -7,6 +7,13 @@
     ["all","Все сотрудники"],["active","Активные сотрудники"],["invitations","Приглашённые сотрудники"],
     ["pending","Запросы на доступ"],["blocked","Заблокированные сотрудники"]
   ];
+  // One selector preserves both broad groups and precise statuses without duplicate controls.
+  const rosterFilters=[
+    ...views.map(([key,label])=>({value:key==="all"?"":"view:"+key,label,view:key,status:""})),
+    ...[["invited","Действующие приглашения"],["expired","Просроченные приглашения"],
+      ["revoked","Отозванные приглашения"],["blocked","Только заблокированные"],["archived","В архиве"]]
+      .map(([status,label])=>({value:"status:"+status,label,view:"all",status}))
+  ];
   const auditLabels={created:"Сотрудник создан",member_created:"Сотрудник создан",invite_created:"Приглашение создано",
     invitation_created:"Приглашение создано",invite_revoked:"Приглашение отозвано",invitation_revoked:"Приглашение отозвано",
     activated:"Доступ активирован",member_activated:"Доступ активирован",approve:"Запрос одобрен",approved:"Запрос одобрен",
@@ -87,6 +94,7 @@
       view="all";query="";roleFilter="";statusFilter="";
       if(controls){
         controls.search.value="";controls.role.value="";controls.status.value="";
+        controls.setFilterOpen(false);
         controls.toolbar.hidden=true;
       }
       showNotice(elements.status,"");
@@ -273,21 +281,49 @@
     function ensureControls(){
       if(controls||!elements.list)return controls;
       const toolbar=make("section","staff-toolbar");
-      const sections=make("nav","staff-sections");sections.setAttribute("aria-label","Группы сотрудников");
-      const tabs=views.map(([key,label])=>{
-        const tab=button(label,()=>{view=key;statusFilter="";controls.status.value="";renderTeam();},"staff-section-button");
-        sections.append(tab);return [key,tab];
-      });
+      const searchRow=make("div","staff-search-row");
+      const search=make("input","staff-control staff-search");
+      Object.assign(search,{type:"search",maxLength:100,placeholder:"Поиск сотрудника",autocomplete:"off"});
+      search.setAttribute("aria-label","Поиск");
       const filters=make("div","staff-filters");
-      const search=field(filters,"Поиск",{type:"search",maxLength:100});search.placeholder="Имя сотрудника";
+      filters.id="staffRosterFilters";filters.hidden=true;
       const role=select(filters,"Должность",[["","Все должности"],["manager",roles.manager],["master",roles.master]]);
-      const status=select(filters,"Статус",[["","Все статусы"],...Object.entries(statuses).filter(([key])=>key!=="accepted")]);
+      const status=select(filters,"Статус",rosterFilters.map(({value,label})=>[value,label]));
+      const filterButton=button("",()=>setFilterOpen(filters.hidden),"secondary staff-filter-button");
+      filterButton.setAttribute("aria-label","Фильтры");
+      filterButton.setAttribute("aria-controls",filters.id);
+      filterButton.title="Фильтры";
+      const svg=browser.document.createElementNS("http://www.w3.org/2000/svg","svg");
+      for(const [key,value] of Object.entries({viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","aria-hidden":"true",focusable:"false"}))svg.setAttribute(key,value);
+      const path=browser.document.createElementNS("http://www.w3.org/2000/svg","path");
+      path.setAttribute("d","M4 6h7m4 0h5M4 12h3m4 0h9M4 18h11m4 0h1M11 3v6M7 9v6M15 15v6");
+      svg.append(path);filterButton.append(svg);
+      function setFilterOpen(open){
+        filters.hidden=!open;
+        filterButton.setAttribute("aria-expanded",String(open));
+      }
+      setFilterOpen(false);
+      filterButton.addEventListener("keydown",event=>{
+        if(event.key==="Escape"&&!filters.hidden){setFilterOpen(false);event.preventDefault();}
+      });
+      filters.addEventListener("keydown",event=>{
+        if(event.key==="Escape"){setFilterOpen(false);filterButton.focus();event.preventDefault();}
+      });
+      const clear=button("Сбросить фильтры",()=>{
+        view="all";statusFilter="";roleFilter="";role.value="";status.value="";
+        renderTeam();filterButton.focus();setFilterOpen(false);
+      },"secondary staff-clear-filters");
+      filters.append(clear);
       search.addEventListener("input",()=>{query=search.value.trim().toLocaleLowerCase("ru");renderTeam();});
       role.addEventListener("change",()=>{roleFilter=role.value;renderTeam();});
-      status.addEventListener("change",()=>{statusFilter=status.value;renderTeam();});
+      status.addEventListener("change",()=>{
+        const selection=rosterFilters.find(item=>item.value===status.value)||rosterFilters[0];
+        view=selection.view;statusFilter=selection.status;renderTeam();
+      });
       const add=button("Добавить сотрудника",event=>navigateToMember("add",event.detail===0),"primary staff-add");
-      toolbar.append(add,sections,filters);elements.list.prepend(toolbar);
-      controls={toolbar,tabs,search,role,status,add};
+      searchRow.append(search,filterButton);
+      toolbar.append(add,searchRow,filters);elements.list.prepend(toolbar);
+      controls={toolbar,search,role,status,add,filterButton,setFilterOpen};
       return controls;
     }
     function initials(row){
@@ -319,24 +355,26 @@
       }
       entry.face.textContent=initials(row);
       entry.name.textContent=nameOf(row);
-      entry.meta.textContent=[roleName(row),row.email===nameOf(row)?null:row.email].filter(Boolean).join(" · ");
+      entry.meta.textContent=roleName(row);
       entry.status.replaceChildren(badge(row));
       return entry.node;
     }
     function renderTeam(){
       if(!teamSnapshot||getPage()!=="settings"||!elements.list)return;
       const ui=ensureControls();ui.toolbar.hidden=false;ui.add.hidden=legacy;
-      for(const [key,tab] of ui.tabs){
-        tab.setAttribute("aria-pressed",String(key===view));
-        const count=teamSnapshot.filter(row=>matchesRow(row,{view:key})).length;
-        tab.textContent=views.find(([viewKey])=>viewKey===key)[1]+" · "+count;
+      for(const option of ui.status.options){
+        const filter=rosterFilters.find(item=>item.value===option.value);
+        const count=teamSnapshot.filter(row=>matchesRow(row,filter)).length;
+        option.textContent=filter.label+" · "+count;
       }
+      ui.filterButton.classList.toggle("staff-filter-active",Boolean(roleFilter||view!=="all"||statusFilter));
       const focus=getActiveElement?.();
       const restoreFocus=elements.members.contains(focus)&&focus;
       const visible=teamSnapshot.filter(row=>matchesRow(row,{view,role:roleFilter,status:statusFilter,query}));
       const ids=new Set(teamSnapshot.map(routeId));
       for(const id of rowNodes.keys())if(!ids.has(id))rowNodes.delete(id);
-      elements.rosterTitle.textContent=views.find(([key])=>key===view)[1]+" · "+visible.length;
+      const selectedFilter=rosterFilters.find(item=>item.value===ui.status.value)||rosterFilters[0];
+      elements.rosterTitle.textContent=selectedFilter.label+" · "+visible.length;
       elements.members.replaceChildren(...(visible.length?visible.map(updateRow):[make("p","team-empty","Сотрудники не найдены.")]));
       if(restoreFocus?.isConnected)restoreFocus.focus({preventScroll:true});
     }
