@@ -39,7 +39,7 @@
       if(active==="expenses")closeExpenses();
       if(active==="payroll"){
         closePayroll();
-        if(payrollEmployeeId)clearPayroll();
+        clearPayroll();
       }
       active=null;updateVisibility();
       return focusHeader;
@@ -76,7 +76,8 @@
       hide();account=null;clearPayroll();
     }
     updateVisibility();
-    return {show,hide,reset,activeSection:()=>active,renderPayroll};
+    return {show,hide,reset,activeSection:()=>active,renderPayroll,
+      refreshPayroll(){if(active==="payroll")void payroll?.refresh?.();}};
   }
   root.__rdCreateFinanceWorkspace=mount;
 })(window);
