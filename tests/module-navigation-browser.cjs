@@ -458,9 +458,13 @@ async function assertInlineOrderAction(page,dock,insets={left:0,right:0}){
   const action=page.locator("#newOrderBtn");
   await action.waitFor();
   assert.equal(await action.evaluate(node=>node.closest(".list-head")!==null&&getComputedStyle(node).position!=="fixed"),true);
+  const scroller=page.locator("#appScreen");
+  const originalScroll=await scroller.evaluate(node=>node.scrollTop);
   await action.scrollIntoViewIfNeeded();
   const box=await action.boundingBox();
   assert.ok(box&&box.width>=44&&box.height>=44&&box.x>=insets.left-1&&box.x+box.width<=dock.width-insets.right+1&&box.y+box.height<=dock.top+1,"Inline order action fits above the dock");
+  await scroller.evaluate((node,top)=>{node.scrollTop=top;},originalScroll);
+  await page.waitForFunction(top=>document.getElementById("appScreen").scrollTop===top,originalScroll);
 }
 async function assertScrollRestored(page, role) {
   const scroller = page.locator("#appScreen");
