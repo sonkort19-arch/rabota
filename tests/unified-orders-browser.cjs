@@ -338,7 +338,7 @@ async function checkGeometry(s) {
   await assertWorkloadPalette(page,"#weekDays .day","workload-","active",role+" orders");
   if (width <= 790) {
     const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
-    const expected = role === "master" ? ["orders", "payments", "reports", "settings"] :
+    const expected = role === "master" ? ["orders", "payments", "reports", "salary", "settings"] :
       role === "owner" ? ["home", "orders", "leads", "finance", "more"] : ["orders", "leads", "home", "clients", "salary", "more"];
     const actions = await nav.locator("button:visible").evaluateAll(buttons =>
       buttons.map(button => button.dataset.mwPage || button.dataset.page || (button.id==="rdMobileMoreBtn"?"more":"unknown")));
