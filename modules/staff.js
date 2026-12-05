@@ -507,7 +507,7 @@
       let intent=null,busy=false;
       form.addEventListener("submit",async event=>{
         event.preventDefault();
-        if(busy||getRole()!=="owner")return;
+        if(busy||submit.disabled||getRole()!=="owner")return;
         const scope=getScope();
         const fullName=name.value.trim(),number=internationalPhone(phone.value);
         if(fullName.length<2){showNotice(message,"Введите имя и фамилию сотрудника.");name.focus();return;}
