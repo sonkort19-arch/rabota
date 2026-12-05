@@ -2,7 +2,7 @@
 
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {createStaffModule}=require("../modules/staff.js");
+const {createStaffModule,matchesRow,internationalPhone,invitationUrl}=require("../modules/staff.js");
 
 function fixture(){
   let scope=1,role="owner";
@@ -53,4 +53,26 @@ test("staff discards an older account response and denies non-owner reads",async
   calls[0].resolve([member("Мастер прошлого аккаунта")]);
   assert.deepEqual(await previous,[]);
   assert.deepEqual(staff.getActiveMasterNames(),["Текущий мастер"]);
+});
+
+test("staff filters keep pending requests, disabled accounts and invitation expiry distinct",()=>{
+  const expired={kind:"invitation",status:"invited",role:"manager",full_name:"Анна Соколова",expires_at:"2000-01-01T00:00:00Z"};
+  const pending={kind:"member",status:"pending",role:"master"};
+  const archived={kind:"member",status:"archived",role:"master"};
+  assert.equal(matchesRow(expired,{view:"invitations",role:"manager",status:"expired",query:"сокол"}),true);
+  assert.equal(matchesRow(expired,{view:"invitations",status:"invited"}),false);
+  assert.equal(matchesRow(pending,{view:"pending"}),true);
+  assert.equal(matchesRow(pending,{view:"blocked"}),false);
+  assert.equal(matchesRow(archived,{view:"blocked"}),true);
+});
+
+test("invitation sharing uses a local fragment and validates the contact phone",()=>{
+  const token="a".repeat(64);
+  const url=new URL(invitationUrl("https://crm.test",token));
+  assert.equal(url.origin,"https://crm.test");
+  assert.equal(url.search,"");
+  assert.equal(url.hash,"#staff-invite="+token);
+  assert.equal(internationalPhone("8 (900) 000-00-12"),"+79000000012");
+  assert.equal(internationalPhone("+44 20 1234 5678"),"+442012345678");
+  assert.equal(internationalPhone("service:9000000012"),null);
 });

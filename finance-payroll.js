@@ -92,7 +92,7 @@
  function canStartV3Payout(snapshot){
    return allowV3Payout(snapshot)&&canPayout(snapshot)&&snapshot.due>0;
  }
- function payoutV3(snapshot,full,onClose){
+ function payoutV3(snapshot,full,onClose,getPayroll){
    const initial=savedIntent(snapshot);
    if(!allowV3Payout(snapshot)||!initial&&(!canPayout(snapshot)||!(snapshot.due>0)))return;
    const dialog=payoutDialog(onClose),{modal,close}=dialog;
@@ -138,7 +138,7 @@
    }
    async function submit(){
      if(dialog.busy||confirmButton.disabled)return;
-     const current=payroll();
+     const current=getPayroll();
      if(!allowV3Payout(current)||intentKey(current)!==intentKey(snapshot))return;
      if(isPreview()){error.textContent="Предпросмотр: выплата не записана в Supabase.";return;}
      if(!intent){
@@ -226,7 +226,7 @@
    }
    review.append(list);return review;
  }
- function v3Payroll(m,owner,state,redraw){
+ function v3Payroll(m,owner,state,redraw,getPayroll){
    const wrap=el("section","fp-screen fp-v3-payroll");
    const name=m.employeeName||"Рауль";
    const hero=el("section","fp-balance-hero fp-v3-balance");
@@ -243,11 +243,11 @@
      const pending=savedIntent(m);
      const actions=el("div","fp-v3-actions");
      if(pending){
-       const resume=button("Продолжить выплату","fp-balance-payout",()=>payoutV3(payroll(),false,redraw));
+       const resume=button("Продолжить выплату","fp-balance-payout",()=>payoutV3(getPayroll(),false,redraw,getPayroll));
        resume.disabled=!allowV3Payout(m);actions.append(resume);
      }else{
-       const full=button("Выплатить всё","fp-balance-payout",()=>payoutV3(payroll(),true,redraw));
-       const partial=button("Частичная выплата","secondary fp-v3-partial",()=>payoutV3(payroll(),false,redraw));
+       const full=button("Выплатить всё","fp-balance-payout",()=>payoutV3(getPayroll(),true,redraw,getPayroll));
+       const partial=button("Частичная выплата","secondary fp-v3-partial",()=>payoutV3(getPayroll(),false,redraw,getPayroll));
        full.disabled=partial.disabled=!canStartV3Payout(m);
        actions.append(full,partial);
      }
@@ -330,8 +330,7 @@
    }
    return wrap;
  }
- window.__rdPayrollReport={
-   mount(root,{onBack,master=false,embedded=false}){
+ function mount(root,{onBack,master=false,embedded=false,getPayroll=payroll}){
      const v3State={view:"accruals",month:"all"};
      const status=el("p","fp-status-text"),content=el("div","");
      const retry=button("Повторить","secondary fp-retry",()=>void window.__rdMoneyUi?.reloadPayroll?.());
@@ -347,7 +346,7 @@
      root.replaceChildren(...children);
      let rendered=null;
      const redraw=()=>{
-       const m=payroll();
+       const m=getPayroll();
        const allowed=Boolean(m&&(m.active&&m.employeeId||m.loading||m.error));
        const stale=isStale(m);
        const warning=m?.error||m?.refreshError;
@@ -366,7 +365,7 @@
        }
        const version=m.revision??JSON.stringify(m);
        const pending=!master?savedIntent(m):null;
-       const key=JSON.stringify([version,v3State.view,v3State.month,pending?.requestId]);
+       const key=JSON.stringify([version,m.employeeId,v3State.view,v3State.month,pending?.requestId]);
        if(rendered===key){
          if(!master){
            const disabled=pending?!allowV3Payout(m):!canStartV3Payout(m);
@@ -375,12 +374,68 @@
          return;
        }
        rendered=key;
-       content.replaceChildren(v3Payroll(m,!master,v3State,redraw));
+       content.replaceChildren(v3Payroll(m,!master,v3State,redraw,getPayroll));
      };
      redraw();
      return {render:redraw};
+ }
+ function mountStaff(root,{employeeId,load}){
+   const status=el("p","fp-status-text");
+   status.setAttribute("role","status");
+   const retry=button("Повторить","secondary fp-retry",start);
+   const indicator=div("fp-data-status",status,retry);
+   const content=div("");
+   root.replaceChildren(indicator,content);
+   let report=null,request=null,disposed=false;
+   function start(){
+     if(request||disposed)return;
+     const controller=new AbortController();
+     request=controller;
+     status.textContent="Загружаем зарплату сотрудника…";
+     retry.hidden=true;
+     const deadline=setTimeout(()=>controller.abort(),8000);
+     void Promise.resolve().then(()=>load(employeeId,controller.signal)).then(info=>{
+       if(disposed||request!==controller)return;
+       indicator.hidden=true;
+       if(info.terms){
+         report=mount(content,{embedded:true,getPayroll(){
+           const current=payroll();
+           if(!current?.employeeId&&current&&(current.loading||current.error||!isReady(current)))
+             return {loading:!current.error,error:current.error,ready:false};
+           if(current?.employeeId!==info.employeeId)
+             return {error:"Расчёт для этого сотрудника недоступен. Обновите финансовые данные.",ready:false};
+           return {...current,employeeName:info.employeeName,canPay:current.canPay&&info.activeMaster};
+         }});
+       }else{
+         const history=el("section","fp-screen");
+         history.append(el("h2","fp-balance-label",info.employeeName),
+           el("p","fp-hint",window.__rdStaffPayroll.formatTerms(info.terms)),
+           el("h3","","История выплат"));
+         const ledger=el("div","fp-ledger");
+         for(const payout of info.payouts){
+           const label=payout.method==="cash"?"Наличные":payout.method==="card"?"Карта":"Способ не указан";
+           const detail=(payout.voidedAt?"Отменена "+localDate(payout.voidedAt)+" · ":"")+label;
+           ledger.append(div("fp-ledger-row",el("span","fp-date",localDate(payout.occurredAt)),
+             div("fp-ledger-description",el("strong","",payout.note||"Выплата зарплаты"),el("small","",detail)),
+             el("strong",payout.voidedAt?"":"fp-negative",money(payout.amount))));
+         }
+         history.append(info.payouts.length?ledger:el("p","fp-hint","В CRM нет записей о выплатах сотруднику."));
+         content.replaceChildren(history);
+       }
+     }).catch(()=>{
+       if(disposed||request!==controller)return;
+       indicator.hidden=false;
+       status.textContent="Не удалось загрузить зарплату сотрудника. Проверьте подключение и повторите.";
+       retry.hidden=false;
+     }).finally(()=>{
+       clearTimeout(deadline);
+       if(request===controller)request=null;
+     });
    }
- };
+   start();
+   return {render:()=>report?.render(),dispose(){disposed=true;request?.abort();}};
+ }
+ window.__rdPayrollReport={mount,mountStaff};
  window.__rdClosePayrollDialog=()=>resetPayoutDialog?.();
  window.__rdResetPayrollUi=()=>{
    resetPayoutDialog?.();

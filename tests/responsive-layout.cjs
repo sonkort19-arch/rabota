@@ -35,6 +35,7 @@ async function setup(browser,device,role='owner'){
    return route.fulfill({contentType:type,body:fs.readFileSync(file)});
   }
   if(r.method()!=='GET'){writes.push(u.pathname);return route.abort()}
+  if(u.pathname.endsWith('/rpc/rabota_staff_list'))return route.fulfill({status:404,json:{code:'PGRST202'}});
   let value=[];
   if(u.pathname==='/auth/v1/user')value={id:role,email:role+'@test.invalid'};
   if(u.pathname.endsWith('/rabota_members'))value=u.searchParams.has('user_id')?[{user_id:role,role,active:true,master_name:role==='master'?'Рауль':null}]:u.searchParams.get('role')==='eq.master'?[members[1]]:members;

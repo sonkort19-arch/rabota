@@ -93,8 +93,12 @@ async function setup(browser, width, role, extraOrders = []) {
   const reads = [];
   page.on("request", request => {
     const url = new URL(request.url());
-    if (url.hostname.endsWith(".supabase.co"))
-      reads.push({ method: request.method(), resource: url.pathname.split("/").at(-1) });
+    if (!url.hostname.endsWith(".supabase.co")) return;
+    const resource = url.pathname.split("/").at(-1);
+    // The staff roster and assignment options load separately from the report snapshot.
+    if (["rabota_staff_list", "rabota_assignable_masters"].includes(resource) ||
+      (resource === "rabota_members" && !url.searchParams.has("user_id"))) return;
+    reads.push({ method: request.method(), resource });
   });
   if (role === "owner") {
     const routeJson = async (name, data) => page.route(endpoint(name), route => {
@@ -390,7 +394,8 @@ async function ownerWorkflow(browser, engine) {
     await grid.waitFor();
     await filterAndAccounting(page, grid, panel);
     await sortAndExport(page, panel, grid);
-    assert.equal(reads.length, before, "grouping, filters, sorting, and CSV are local to the existing financial snapshot");
+    assert.deepEqual(reads.slice(before), [],
+      "grouping, filters, sorting, and CSV are local to the existing financial snapshot");
     await detailAndParity(page, panel, grid);
     assert.equal(writes.length, 0, "report interactions never write");
     assert.deepEqual(documents, ["/?view=reports"], "switching reports and drilldowns stays in one app document");
@@ -489,7 +494,7 @@ async function benchmark(browser, engine) {
       return samples.sort((a, b) => a - b);
     });
     await assertTotals(grid, [1200, 100, 29000.19, 12300.51, 215.01, 16484.67, 5800.04]);
-    assert.equal(reads.length, marker, "large loaded data sets need no API requests for grouping and sorting");
+    assert.deepEqual(reads.slice(marker), [], "large loaded data sets need no API requests for grouping and sorting");
     console.log("PASS", engine, "1200 orders: first overview", renderMs.toFixed(1), "ms, median table sort",
       sortTimings[3].toFixed(1), "ms");
   } finally {

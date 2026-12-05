@@ -4,6 +4,7 @@
     "deploymentEnabled": {
       "codex/rabota-architecture": false,
       "codex/crm-reorganization": false,
+      "codex/staff-management": false,
       "main": true
     }
   }

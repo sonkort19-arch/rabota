@@ -62,7 +62,7 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
   });
   const state = { expenses: [{ ...expense }], tasks: [{ ...task }], fail: new Set(),
     loseResponse: new Set(), loseBeforeWrite: new Set(), invalidReceipt: new Set(), gates: new Map(),
-    staleGrowthRead: null, failGrowthRead: false };
+    staleGrowthRead: null, failGrowthRead: false, assignableMasters: null };
   const expenseReceipts = new Map();
   const orders = Array.from({ length: 18 }, (_, i) => ({
     id: "fixture-order-" + i, name: "Тестовый заказ " + i, assigned_user_id: fixtureMaster.user_id,
@@ -153,6 +153,13 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
     }
     if (state.fail.delete(bucket)) return route.abort("internetdisconnected");
     let json = [];
+    if (endpoint === "rabota_staff_list" || (endpoint === "rabota_assignable_masters" && state.assignableMasters === null))
+      return route.fulfill({ status:404,json:{code:"PGRST202",message:"Function not available in the pre-migration fixture"} });
+    if (endpoint === "rabota_assignable_masters") {
+      assert.ok(["owner","manager"].includes(role));
+      assert.equal(request.method(),"GET");
+      return route.fulfill({json:state.assignableMasters.map(master_name=>({master_name}))});
+    }
     if (request.method() !== "GET") {
       assert.equal(role, "owner", "fixture owner-only mutation");
       const payload = request.postDataJSON();
@@ -1541,7 +1548,37 @@ async function salesAndGrowthStatus(browser) {
   }
 }
 
-module.exports = { fixture, go, assertHeaderLayout, modalFocus, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus };
+async function assignableStaff(browser) {
+  for (const role of ["owner","manager"]) {
+    const f=await fixture(browser,root,390,role);
+    const {page}=f;
+    try {
+      const ownerRoster=role==="owner"?deferred():null;
+      if(ownerRoster)f.state.gates.set("staff",ownerRoster);
+      f.state.assignableMasters=["Новый мастер"];
+      await page.goto(origin+"/?view=orders");
+      await page.locator("#newOrderBtn").waitFor();
+      await page.waitForFunction(()=>window.__rdQuickSlotsSnapshot().masters.includes("Новый мастер"));
+      const assignmentRead=deferred();
+      if(ownerRoster){
+        // A slower startup team read must not clear the confirmed assignment list.
+        f.state.gates.set("rabota_assignable_masters",assignmentRead);
+        ownerRoster.release();
+        await page.evaluate(()=>window.__rdLoadTeam());
+      }
+      assert.deepEqual(await page.evaluate(()=>window.__rdQuickSlotsSnapshot().masters),["Новый мастер"]);
+      assert.deepEqual(await page.locator("#masterNames option").evaluateAll(options=>options.map(option=>option.value)),
+        ["Новый мастер"],"History must not supply assignable names");
+      f.state.assignableMasters=[];
+      assignmentRead.release();
+      f.state.gates.delete("rabota_assignable_masters");
+      await page.evaluate(()=>window.__rdQuickSlotsRead());
+      assert.deepEqual(await page.evaluate(()=>window.__rdQuickSlotsSnapshot().masters),[]);
+      assert.equal(await page.locator("#masterNames option").count(),0);
+    } finally {await f.close();}
+  }
+}
+module.exports = { fixture, go, assertHeaderLayout, modalFocus, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,
@@ -1572,6 +1609,7 @@ if (require.main === module) (async () => {
     await desktopScrollLayout(browser);
     console.log("PASS", browserName, "safe areas, standalone portrait and landscape, the shared header, expenses and scrolling");
     await clientsAndStaff(browser);
+    await assignableStaff(browser);
     console.log("PASS", browserName, "client search, history and staff by role");
     await settingsHubLayout(browser);
     console.log("PASS", browserName, "settings hub, role visibility and subpage navigation across mobile and desktop widths");

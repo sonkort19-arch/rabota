@@ -637,6 +637,7 @@ function build(){
   }
  });
  window.__rdSettingsStaffNavigate=(id,keyboard)=>settingsHub.showMember(id,keyboard);
+ window.__rdRefreshSettingsStaffHeader=()=>settingsHub.activate();
  app.insertBefore(settings,$("ordersArea"));
  app.insertBefore(reports,$("ordersArea"));
  app.insertBefore(home,$("ordersArea"));
@@ -663,7 +664,10 @@ function build(){
    cash:$("financeContent"),expenses:$(moduleRoots.expenses),expenseButton:$("newExpenseBtn"),openSection:navigate,
    openCash:()=>window.__rdOpenFinanceView?.(),closeCash:()=>window.__rdCloseCashbookDialog?.(),
    openExpenses:actor=>ownerModules.get("expenses").open(actor),closeExpenses:()=>ownerModules.get("expenses").close(),
-   mountPayroll:panel=>window.__rdPayrollReport?.mount(panel,{embedded:true}),
+   mountPayroll:(panel,employeeId)=>employeeId
+    ?window.__rdPayrollReport?.mountStaff(panel,{employeeId,
+      load:(id,signal)=>window.__rdStaffPayroll.read(dbRequest,id,{history:true,signal})})
+    :window.__rdPayrollReport?.mount(panel,{embedded:true}),
    reloadPayroll:()=>window.__rdOwnerPayrollReload?.(),closePayroll:()=>window.__rdClosePayrollDialog?.()
   });
   ownerModules.set("growth",window.__rdCreateGrowth({
@@ -687,7 +691,7 @@ function retryOwnerProfitReport(){
  return Promise.all([money?.refreshFinance?.(),
    !cashbook?.ready||cashbook.stale?money?.cashbook?.():null]);
 }
-function navigate(key,updateHistory=true){
+function navigate(key,updateHistory=true,employeeId=null){
  key=pageKey(key);
  const empty=key===null&&currentRole==="manager"&&defaultPage()===null;
  if(!ready||app.hidden||(!empty&&!canOpen(key)))return false;
@@ -696,12 +700,15 @@ function navigate(key,updateHistory=true){
  window.__rdCloseHeaderMenus?.();
  if(key==="ai"&&!restricted){openAiChat();return true;}
  const financeSection=currentRole==="owner"&&["finance","expenses","payroll"].includes(key)?key:null;
- if(!empty&&updateHistory&&locationPage()!==key){
+ if(financeSection==="payroll"&&!updateHistory)employeeId=window.history.state?.rabotaPayrollEmployee;
+ if(financeSection!=="payroll"||!window.__rdStaffPayroll?.isEmployeeId(employeeId))employeeId=null;
+ if(!empty&&updateHistory&&(locationPage()!==key||
+    (financeSection==="payroll"&&(window.history.state?.rabotaPayrollEmployee??null)!==employeeId))){
   const url=new URL(window.location.href);
   url.searchParams.set("view",financeSection?"finance":key);
   if(financeSection&&financeSection!=="finance")url.searchParams.set("section",financeSection);
   else url.searchParams.delete("section");
-  window.history.pushState(null,"",url);
+  window.history.pushState(employeeId?{rabotaPayrollEmployee:employeeId}:null,"",url);
  }
  const requestedCalendar=key==="calendar";
  if(requestedCalendar)key="orders";
@@ -734,7 +741,7 @@ function navigate(key,updateHistory=true){
  // Revisiting calendar later keeps an explicitly selected date.
  if((isOrders||isCalendar)&&!calendarOpened){selectedDate=todayMoscow();calendarOpened=true;}
  $("ordersArea").hidden=!(isOrders||isCalendar);
- const dismissedCashbook=financeSection?financeWorkspace?.show(financeSection,currentUser?.id):financeWorkspace?.hide();
+ const dismissedCashbook=financeSection?financeWorkspace?.show(financeSection,currentUser?.id,{employeeId}):financeWorkspace?.hide();
  $("rdHome").hidden=key!=="home";
  $("rdClients").hidden=key!=="clients";
  $("rdLeads").hidden=key!=="leads";
@@ -779,6 +786,14 @@ function navigate(key,updateHistory=true){
  return true;
 }
 window.__rdNavigate=navigate;
+window.__rdOpenStaffPayroll=id=>{
+ if(currentRole!=="owner"||!window.__rdStaffPayroll?.isEmployeeId(id))return false;
+ return navigate("payroll",true,id);
+};
+window.__rdOpenStaffOrder=id=>{
+ if(currentRole!=="owner"||!navigate("orders"))return false;
+ return Boolean(window.__rdOpenOrderDetail?.(String(id)));
+};
 window.addEventListener("popstate",()=>{
  const next=locationPage();
  if(next!=="settings"||activePage!=="settings")navigate(next,false);
