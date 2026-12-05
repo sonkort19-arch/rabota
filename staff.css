@@ -182,3 +182,39 @@
   .settings-hub .staff-toggle input {appearance:auto;width:24px;min-width:24px}
   .settings-hub .staff-toggle input::before {display:none}
 }
+
+/* Employee overview and individual settings screens use the shared settings design. */
+.settings-hub .staff-card .staff-identity {justify-content:flex-start;align-items:center;margin:0;gap:12px}
+.settings-hub .staff-card .staff-identity-copy {flex:1;justify-items:start;text-align:left}
+.settings-hub .staff-card .staff-identity-copy h2 {font-size:20px;line-height:1.3}
+.settings-hub .staff-card .staff-identity .staff-avatar {height:52px}
+.settings-hub .team-member-detail.staff-card-modern {padding:0;border:0;background:transparent;box-shadow:none;gap:12px}
+.settings-hub .staff-card-modern > [hidden] {display:none!important}
+.settings-hub .staff-overview,.settings-hub .staff-card-modern .staff-card-body {
+  display:grid;gap:12px;min-width:0;padding:14px;border:1px solid var(--rd-line,#e5eaf2);
+  border-radius:var(--rd-card-radius,14px);background:var(--rd-paper,#fff)
+}
+.settings-hub .staff-overview-date {display:block;border-top:1px solid var(--rd-line,#e5eaf2);padding-top:10px}
+.settings-hub .staff-overview-date > div {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.settings-hub .staff-overview-date dd {font-size:14px}
+.settings-hub .staff-card .staff-menu-title {margin:4px 0 -4px;font-size:13px;font-weight:650;color:var(--rd-secondary,#526378)}
+.settings-hub .staff-card-menu {min-width:0}
+.settings-hub .staff-card .staff-menu-row {width:100%;margin:0;min-height:64px;padding:10px 0}
+.settings-hub .staff-section-context {display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;padding:4px 2px}
+.settings-hub .staff-section-context .staff-avatar {width:32px;height:32px;flex:none}
+.settings-hub .staff-section-context strong {min-width:0;overflow-wrap:anywhere}
+.settings-hub .staff-section-context .muted {font-size:13px}
+.settings-hub .staff-section-context .staff-badge {margin-left:auto}
+.settings-hub .staff-card-modern .staff-card-body {justify-items:stretch}
+.settings-hub .staff-profile-info {display:grid;min-width:0;width:100%;gap:0;margin:0}
+.settings-hub .staff-profile-info > div {min-width:0;padding:10px 0}
+.settings-hub .staff-profile-info > div + div {border-top:1px solid var(--rd-line,#e5eaf2)}
+.settings-hub .staff-profile-info dt {font-size:13px;color:var(--rd-secondary,#526378);margin-bottom:3px}
+.settings-hub .staff-profile-info dd {margin:0;font-size:16px;overflow-wrap:anywhere;line-height:1.4}
+.settings-hub .staff-card-modern .staff-form {width:100%;justify-items:stretch;gap:10px}
+.settings-hub .staff-card-modern .staff-form-fields {gap:12px}
+.settings-hub .staff-card-modern .staff-form-fields .staff-field {margin:0;gap:4px}
+.settings-hub .staff-card-modern .staff-form-fields .staff-control {margin:0}
+.settings-hub .staff-card-modern .staff-save,.settings-hub .staff-card-modern .staff-cancel-edit {width:100%;min-height:44px}
+.settings-hub .staff-card-modern .staff-audit {border:0;padding:0;min-width:0}
+.settings-hub .staff-card-modern .staff-audit ul {margin:0}

@@ -14,6 +14,15 @@
       ["revoked","Отозванные приглашения"],["blocked","Только заблокированные"],["archived","В архиве"]]
       .map(([status,label])=>({value:"status:"+status,label,view:"all",status}))
   ];
+  const memberSections=[
+    ["profile","Личные данные","Имя, телефон, электронная почта",'<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>'],
+    ["permissions","Права доступа","Доступные модули приложения",'<path d="M12 21s7-3 7-10V5l-7-2-7 2v6c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/>'],
+    ["finance","Оплата труда","Условия, начисления и выплаты",'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 10h-6a2 2 0 0 0 0 4h6m-5-2h1"/>'],
+    ["statistics","Рабочая статистика","Назначенные и выполненные заказы",'<path d="M4 3v17h17M8 16v-4m5 4V8m5 8V5"/>'],
+    ["account","Управление аккаунтом","Должность и состояние доступа",'<circle cx="12" cy="8" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2M19 4v4m-2-2h4"/>'],
+    ["audit","Журнал действий","История изменений",'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>']
+  ];
+  const sectionName=key=>memberSections.find(([id])=>id===key)?.[1];
   const auditLabels={created:"Сотрудник создан",member_created:"Сотрудник создан",invite_created:"Приглашение создано",
     invitation_created:"Приглашение создано",invite_revoked:"Приглашение отозвано",invitation_revoked:"Приглашение отозвано",
     activated:"Доступ активирован",member_activated:"Доступ активирован",approve:"Запрос одобрен",approved:"Запрос одобрен",
@@ -378,14 +387,15 @@
       elements.members.replaceChildren(...(visible.length?visible.map(updateRow):[make("p","team-empty","Сотрудники не найдены.")]));
       if(restoreFocus?.isConnected)restoreFocus.focus({preventScroll:true});
     }
-    function identity(panel,row){
+    function identity(panel,row,{compact=false}={}){
       const heading=make("header","staff-identity");
       const headerText=make("div","staff-identity-copy");
       headerText.append(make("h2","",nameOf(row)),make("p","muted",roleName(row)),badge(row));
       heading.append(avatar(row),headerText);panel.append(heading);
       const info=make("dl","staff-info");
-      const values=[["Телефон",row.phone],["Электронная почта",row.email],invited(row)
-        ?["Действует до",when(row.expires_at)]:["Подключение",when(row.activated_at||(row.status!=="pending"?row.created_at:null),dateOnly)]];
+      const date=invited(row)?["Действует до",when(row.expires_at)]:["В команде с",when(row.activated_at||(row.status!=="pending"?row.created_at:null),dateOnly)];
+      const values=compact?[date]:[["Телефон",row.phone],["Электронная почта",row.email],date];
+      if(compact)info.classList.add("staff-overview-date");
       for(const [label,value] of values){
         const pair=make("div");pair.append(make("dt","",label),make("dd","",value||"—"));info.append(pair);
       }
@@ -471,6 +481,7 @@
     function mountInviteForm(entry,prior={}){
       const {panel}=entry;
       entry.invitation=null;
+      panel.classList.remove("staff-card-modern");
       panel.replaceChildren();
       const {form,fields,message}=formSection(panel,invited(prior)?"Новое приглашение":"Данные сотрудника");
       const name=field(fields,"Имя и фамилия",{value:prior.full_name||prior.master_name||"",autocomplete:"name",required:true,maxLength:100});
@@ -533,6 +544,7 @@
     function renderInvitation(entry,row,message=""){
       const {panel}=entry;
       entry.invitation=row;
+      panel.classList.remove("staff-card-modern");
       panel.replaceChildren();identity(panel,row);
       const status=notice();entry.message=status;showNotice(status,message);
       panel.append(status);
@@ -620,19 +632,36 @@
         target.append(make("p","muted","Владелец управляет всем рабочим пространством. Личные настройки доступны в разделе «Аккаунт»."));
         return;
       }
-      const {form,fields,message}=formSection(target,"Контакты");
-      const name=field(fields,"Имя и фамилия",{value:member.full_name||member.master_name||"",autocomplete:"name",required:true,maxLength:100});
-      const phone=field(fields,"Телефон",{type:"tel",value:member.phone||"",autocomplete:"tel",maxLength:30});
-      field(fields,"Электронная почта аккаунта",{type:"email",value:member.email||"",readOnly:true});
-      const submit=submitButton(form,"Сохранить личные данные");
-      const update=updateView(entry,member,"profile",submit,fields,message);
-      form.addEventListener("submit",event=>{
-        event.preventDefault();
-        const fullName=name.value.trim(),number=phone.value.trim()?internationalPhone(phone.value):null;
-        if(fullName.length<2){showNotice(message,"Введите имя и фамилию сотрудника.");name.focus();return;}
-        if(phone.value.trim()&&!number){showNotice(message,"Введите телефон с кодом страны.");phone.focus();return;}
-        void update({p_full_name:fullName,p_phone:number});
-      });
+      const readOnly=()=>{
+        target.replaceChildren();
+        const info=make("dl","staff-profile-info");
+        for(const [label,value] of [["Имя и фамилия",member.full_name||member.master_name],["Телефон",member.phone],["Электронная почта аккаунта",member.email]]){
+          const pair=make("div");pair.append(make("dt","",label),make("dd","",value||"—"));info.append(pair);
+        }
+        const edit=button("Редактировать данные",editProfile,"primary staff-save");
+        target.append(info,edit);return edit;
+      };
+      function editProfile(){
+        if(entry.mutation)return;
+        target.replaceChildren();
+        const {form,fields,message}=formSection(target);
+        const name=field(fields,"Имя и фамилия",{value:member.full_name||member.master_name||"",autocomplete:"name",required:true,maxLength:100});
+        const phone=field(fields,"Телефон",{type:"tel",value:member.phone||"",autocomplete:"tel",maxLength:30});
+        field(fields,"Электронная почта аккаунта",{type:"email",value:member.email||"",readOnly:true});
+        const submit=submitButton(form,"Сохранить личные данные");
+        const cancel=button("Отмена",()=>{if(!entry.mutation)readOnly().focus();},"secondary staff-cancel-edit");
+        form.append(cancel);
+        const update=updateView(entry,member,"profile",submit,fields,message);
+        form.addEventListener("submit",event=>{
+          event.preventDefault();
+          const fullName=name.value.trim(),number=phone.value.trim()?internationalPhone(phone.value):null;
+          if(fullName.length<2){showNotice(message,"Введите имя и фамилию сотрудника.");name.focus();return;}
+          if(phone.value.trim()&&!number){showNotice(message,"Введите телефон с кодом страны.");phone.focus();return;}
+          void update({p_full_name:fullName,p_phone:number});
+        });
+        name.focus({preventScroll:true});
+      }
+      readOnly();
     }
     function permissionsSection(target,entry,member){
       const actions={owner:"Полный доступ к CRM, управление сотрудниками и правами.",
@@ -766,8 +795,8 @@
       target.append(actions,message);
     }
     function auditSection(target,rows){
-      const history=make("details","staff-audit");
-      history.append(make("summary","","Журнал действий"));
+      const history=make("section","staff-audit");
+      history.setAttribute("aria-label","Журнал действий");
       if(!rows?.length)history.append(make("p","muted","Записей пока нет."));
       const items=make("ul");
       const fields={previous_role:"Прежняя должность",role:"Должность",previous_status:"Прежний статус",status:"Статус",
@@ -798,9 +827,12 @@
     }
     function renderMember(entry,detail,message=""){
       const {panel}=entry,member=detail.member;
-      panel.replaceChildren();identity(panel,member);
-      const status=notice();showNotice(status,message);panel.append(status);entry.message=status;
+      panel.replaceChildren();
+      entry.invitation=null;
+      panel.classList.toggle("staff-card-modern",!legacy);
+      const status=notice();showNotice(status,message);entry.message=status;
       if(legacy){
+        identity(panel,member);panel.append(status);
         if(member.status==="pending")accountSection(panel,entry,detail);
         else if(member.role!=="owner"){
           const options=moduleVisibility?.optionsFor(member.role);
@@ -811,34 +843,46 @@
         }
         return;
       }
-      const sections=[
-        ["profile","Личные данные",node=>profileSection(node,entry,member)],
-        ["permissions","Права доступа",node=>permissionsSection(node,entry,member)],
-        ["finance","Оплата труда",node=>financeSection(node,entry,member)],
-        ["statistics","Рабочая статистика",node=>statisticsSection(node,detail)],
-        ["account","Управление аккаунтом",node=>accountSection(node,entry,detail)]
-      ];
-      const navigation=make("nav","staff-sections staff-card-sections");navigation.setAttribute("aria-label","Разделы карточки сотрудника");
-      const body=make("section","staff-card-body");
-      const tabs=sections.map(([key,title])=>{
-        const element=button(title,()=>open(key),"staff-section-button");
-        navigation.append(element);
-        return [key,element];
-      });
-      function open(key){
-        entry.tab=key;
-        for(const [name,tab] of tabs)tab.setAttribute("aria-pressed",String(key===name));
-        const [,title,mount]=sections.find(([name])=>name===key);
-        body.replaceChildren();body.setAttribute("aria-label",title);mount(body);
+      const key=entry.tab;
+      if(!sectionName(key)){
+        const overview=make("section","staff-overview");
+        identity(overview,member,{compact:true});
+        panel.append(overview,status);
+        const navigation=make("nav","staff-card-menu settings-group-rows");
+        navigation.setAttribute("aria-label","Разделы карточки сотрудника");
+        for(const [id,title,description,path] of memberSections){
+          const row=button("",event=>navigateToMember(entry.id,event.detail===0,id),"settings-row staff-menu-row");
+          row.dataset.staffSection=id;row.setAttribute("aria-label",title);
+          const icon=make("span","settings-icon");
+          icon.setAttribute("aria-hidden","true");
+          icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">'+path+'</svg>';
+          const copy=make("span","settings-row-copy");
+          copy.append(make("strong","",title),make("span","settings-row-description",description));
+          const arrow=make("span","settings-chevron","›");arrow.setAttribute("aria-hidden","true");
+          row.append(icon,copy,arrow);navigation.append(row);
+        }
+        panel.append(make("h2","staff-menu-title","Управление сотрудником"),navigation);
+        return;
       }
-      panel.append(navigation,body);
-      open(entry.tab||(member.status==="pending"?"account":"profile"));
-      auditSection(panel,detail.audit);
+      const context=make("div","staff-section-context");
+      context.append(avatar(member),make("strong","",nameOf(member)),make("span","muted",roleName(member)),badge(member));
+      const body=make("section","staff-card-body");body.setAttribute("aria-label",sectionName(key));
+      panel.append(context,status,body);
+      switch(key){
+        case "profile":profileSection(body,entry,member);break;
+        case "permissions":permissionsSection(body,entry,member);break;
+        case "finance":financeSection(body,entry,member);break;
+        case "statistics":statisticsSection(body,detail);break;
+        case "account":
+          if(member.status==="pending"&&member.email)body.append(make("p","muted","Электронная почта: "+member.email));
+          accountSection(body,entry,detail);break;
+        case "audit":auditSection(body,detail.audit);break;
+      }
     }
     async function loadMember(entry){
       const scope=getScope(),generation=Symbol();entry.read=generation;
       const {panel}=entry,record=entry.summary;
-      panel.replaceChildren();identity(panel,record);
+      panel.replaceChildren();identity(panel,record,{compact:true});
       const message=notice();showNotice(message,"Загружаем карточку…");panel.append(message);
       try{
         const detail=await rpcRead("rabota_staff_detail",{p_user_id:record.user_id});
@@ -852,7 +896,7 @@
         }
       }
     }
-    function showMember(id){
+    function showMember(id,section=null){
       const {list,detail}=elements;
       if(!list||!detail||getRole()!=="owner")return null;
       if(!id){
@@ -865,8 +909,15 @@
       const row=teamSnapshot?.find(record=>routeId(record)===id);
       if(id!=="add"&&!row)return teamSnapshot?false:null;
       list.hidden=true;detail.hidden=false;
-      if(selectedMember===id&&detailEntry)return id==="add"?"Добавить сотрудника":nameOf(detailEntry.record?.member||row);
-      const entry=id==="add"&&addEntry?addEntry:{id,panel:make("div","team-member-detail staff-card"),summary:row};
+      const tab=!legacy&&id!=="add"&&!invited(row)&&sectionName(section)?section:null;
+      if(selectedMember===id&&detailEntry){
+        if(detailEntry.tab!==tab){
+          detailEntry.tab=tab;
+          if(detailEntry.record&&!legacy&&!invited(row))renderMember(detailEntry,detailEntry.record);
+        }
+        return id==="add"?"Добавить сотрудника":sectionName(tab)||nameOf(detailEntry.record?.member||row);
+      }
+      const entry=id==="add"&&addEntry?addEntry:{id,panel:make("div","team-member-detail staff-card"),summary:row,tab};
       selectedMember=id;detailEntry=entry;
       detail.replaceChildren(entry.panel);
       if(id==="add"){
@@ -874,7 +925,7 @@
       }else if(invited(row))renderInvitation(entry,row);
       else if(legacy){entry.record={member:row};renderMember(entry,entry.record);}
       else void loadMember(entry);
-      return id==="add"?"Добавить сотрудника":nameOf(row);
+      return id==="add"?"Добавить сотрудника":sectionName(tab)||nameOf(row);
     }
     function loadTeam({force=false,afterWrite=false}={}){
       if(getRole()!=="owner")return Promise.resolve([]);

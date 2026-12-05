@@ -110,6 +110,9 @@ async function scenario(browser,device){
     const panel=page.locator("#teamPanel"),card=panel.locator(".staff-card"),list=panel.locator("#teamMembers");
     const add=panel.getByRole("button",{name:"Добавить сотрудника",exact:true});
     const back=page.getByRole("button",{name:"Назад к сотрудникам",exact:true});
+    const cardBack=page.getByRole("button",{name:"Назад к карточке сотрудника",exact:true});
+    const openSection=async name=>{await card.getByRole("button",{name,exact:true}).click();await cardBack.waitFor();};
+    const backToCard=async()=>{await cardBack.click();await card.getByRole("navigation",{name:"Разделы карточки сотрудника"}).waitFor();};
     await add.waitFor();
     async function checkLayout(){
       const layout=await panel.evaluate(el=>({width:el.getBoundingClientRect().width,scroll:el.scrollWidth,
@@ -147,11 +150,13 @@ async function scenario(browser,device){
     assert.equal(await list.getByRole("button").count(),1);
     await chooseStatus("view:pending");
     await list.getByRole("button",{name:/new@example.invalid/}).click();
+    await openSection("Управление аккаунтом");
     await card.getByRole("button",{name:"Подтвердить доступ",exact:true}).waitFor();
     await card.getByRole("button",{name:"Создать приглашение",exact:true}).click();
     const requestEmail=card.getByLabel("Электронная почта для подтверждения",{exact:true});
     assert.equal(await requestEmail.inputValue(),"new@example.invalid");
     assert.equal(await requestEmail.getAttribute("readonly"),"");
+    await backToCard();
     await back.click();
 
     async function createInvite(role,name,email){
@@ -208,28 +213,46 @@ async function scenario(browser,device){
     assert.equal(await list.getByRole("button").count(),2);
     await chooseStatus("view:active");
     await list.getByRole("button",{name:/Иван Тестов/}).click();
+    await card.getByRole("navigation",{name:"Разделы карточки сотрудника"}).waitFor();
+    assert.equal(await card.locator("input").count(),0);
+    assert.equal(await card.locator(".staff-overview-date dt").textContent(),"В команде с");
+    await checkLayout();
+    await openSection("Личные данные");
+    assert.equal(await card.locator("input").count(),0);
+    assert.equal(await card.locator(".staff-profile-info dd").count(),3);
+    await card.getByRole("button",{name:"Редактировать данные",exact:true}).click();
+    await card.getByLabel("Имя и фамилия",{exact:true}).fill("Не сохранять");
+    await card.getByRole("button",{name:"Отмена",exact:true}).click();
+    assert.equal(await card.locator("input").count(),0);
+    await card.getByRole("button",{name:"Редактировать данные",exact:true}).click();
     const editName=card.getByLabel("Имя и фамилия",{exact:true});
     await editName.fill("Иван Тестов Обновлённый");
     await card.getByRole("button",{name:"Сохранить личные данные",exact:true}).click();
+    await card.locator(".staff-profile-info").getByText("Иван Тестов Обновлённый",{exact:true}).waitFor();
+    assert.equal(await card.locator("input").count(),0);
+    await backToCard();
     await card.getByRole("heading",{name:"Иван Тестов Обновлённый",exact:true}).waitFor();
-    await card.getByRole("button",{name:"Права доступа",exact:true}).click();
+    await openSection("Права доступа");
     await card.getByRole("checkbox",{name:"Заказы и календарь",exact:true}).uncheck();
     await card.getByRole("button",{name:"Сохранить права",exact:true}).click();
     await card.getByText("Изменения сохранены.",{exact:true}).waitFor();
-    await card.getByRole("button",{name:"Рабочая статистика",exact:true}).click();
+    await backToCard();
+    await openSection("Рабочая статистика");
     await card.getByRole("heading",{name:"Незавершённые заказы",exact:true}).waitFor();
-    await card.getByRole("button",{name:"Управление аккаунтом",exact:true}).click();
+    await backToCard();
+    await openSection("Управление аккаунтом");
     await card.getByLabel("Новая должность",{exact:true}).selectOption("manager");
     await card.getByRole("button",{name:"Сохранить должность",exact:true}).click();
     const block=card.getByRole("button",{name:"Заблокировать доступ",exact:true});
-    await card.locator(".staff-identity-copy").getByText("Менеджер",{exact:true}).waitFor();
+    await card.locator(".staff-section-context").getByText("Менеджер",{exact:true}).waitFor();
     await block.click();
     await card.getByText(/Доступ закрыт.*Незавершённых заказов: 1/).waitFor();
     await card.getByRole("button",{name:"Восстановить доступ",exact:true}).click();
     await block.waitFor();
     await card.getByRole("button",{name:"Архивировать сотрудника",exact:true}).click();
     await card.getByText("В архиве",{exact:true}).waitFor();
-    await card.getByText("Журнал действий",{exact:true}).click();
+    await backToCard();
+    await openSection("Журнал действий");
     await card.getByText("Доступ заблокирован",{exact:true}).waitFor();
     await checkLayout();
     assert.deepEqual(updates.map(item=>item.p_action),["profile","permissions","role","block","restore","archive"]);

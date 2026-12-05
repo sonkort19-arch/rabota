@@ -591,7 +591,7 @@ function build(){
    ...(currentRole==="owner"?{staff:{
     mount(panel){const team=$("teamPanel");team.hidden=false;panel.append(team);},
     enter:()=>void window.__rdLoadTeam().then(()=>settingsHub.activate()),
-    member:id=>window.__rdShowSettingsMember(id)
+    member:(id,section)=>window.__rdShowSettingsMember(id,section)
    },
    pricing:settingsSection("pricing"),
    scheduleRules:settingsSection("schedule"),
@@ -636,7 +636,7 @@ function build(){
    }
   }
  });
- window.__rdSettingsStaffNavigate=(id,keyboard)=>settingsHub.showMember(id,keyboard);
+ window.__rdSettingsStaffNavigate=(id,keyboard,section)=>settingsHub.showMember(id,keyboard,section);
  window.__rdRefreshSettingsStaffHeader=()=>settingsHub.activate();
  app.insertBefore(settings,$("ordersArea"));
  app.insertBefore(reports,$("ordersArea"));

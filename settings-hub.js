@@ -49,7 +49,7 @@
   }
   function createSettingsHub(target,{isActive,setHeader,scrollToTop,heading,back,sections}){
     const panels=new Map(),rows=new Map(),groupNodes=[];
-    let active=false,route={page:null,member:null},returning=false;
+    let active=false,route={page:null,member:null,section:null},returning=false;
     const menu=node("div","settings-menu");
     target.classList.add("settings-hub");
     target.append(menu);
@@ -89,10 +89,10 @@
       groupNodes.push({group,keys:available});
     }
     const allowed=key=>Boolean(sections[key]&&sections[key].allowed?.()!==false);
-    const same=(left,right)=>left.page===right.page&&left.member===right.member;
+    const same=(left,right)=>left.page===right.page&&left.member===right.member&&(left.section||null)===(right.section||null);
     const read=()=>{
       const state=root.history.state?.[historyKey];
-      return state?.target===target.id?{page:state.page,member:state.member}:{page:null,member:null};
+      return state?.target===target.id?{page:state.page,member:state.member,section:state.section||null}:{page:null,member:null,section:null};
     };
     function write(next,replace=false){
       const state={...root.history.state};
@@ -116,14 +116,19 @@
       for(const {group,keys} of groupNodes)group.hidden=!keys.some(allowed);
       menu.hidden=Boolean(route.page);
       const section=sections[route.page];
-      const memberTitle=route.page==="staff"?section.member?.(route.member):null;
+      const memberTitle=route.page==="staff"?section.member?.(route.member,route.section):null;
       if(route.member&&memberTitle===false)goBack();
       const title=memberTitle||entries[route.page]?.[0]||"Настройки";
-      setHeader(title,route.page?goBack:null,route.member?"Назад к сотрудникам":"Назад к настройкам");
+      setHeader(title,route.page?goBack:null,route.section?"Назад к карточке сотрудника":route.member?"Назад к сотрудникам":"Назад к настройкам");
       if(pageChanged)section?.enter?.(panels.get(route.page));
       if(!changed||!focus)return;
       scrollToTop();
       if(!route.page){rows.get(previous.page)?.focus({preventScroll:true});return;}
+      if(route.member&&route.member===previous.member&&!route.section&&previous.section){
+        const row=[...panels.get(route.page).querySelectorAll("[data-staff-section]")]
+          .find(item=>item.dataset.staffSection===previous.section);
+        if(row){row.focus({preventScroll:true});return;}
+      }
       if(!route.member&&previous.member&&route.page===previous.page){
         const row=[...panels.get(route.page).querySelectorAll("[data-settings-member]")]
           .find(item=>item.dataset.settingsMember===previous.member);
@@ -142,16 +147,16 @@
         render({page:null,member:null},{focus:active});
       }else render(next);
     }
-    function open(page,member=null,keyboard=false){
+    function open(page,member=null,keyboard=false,section=null){
       if(!isActive()||!allowed(page))return;
-      const next={page,member};
+      const next={page,member,section:page==="staff"&&member?section:null};
       if(same(route,next))return;
       write(next);
       render(next,{focus:true,keyboard});
     }
-    function showMember(member,keyboard=false){
+    function showMember(member,keyboard=false,section=null){
       if(!isActive()||route.page!=="staff")return;
-      if(member)open("staff",member,keyboard);
+      if(member)open("staff",member,keyboard,section);
       else if(route.member)goBack();
     }
     function goBack(){
