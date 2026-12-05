@@ -24,7 +24,7 @@ test("Raul's salary screen remains read-only in the modular frontend",()=>{
  assert.doesNotThrow(()=>new Function(money));
  assert.doesNotMatch(money,/openMasterPayout|Оформить выплату/);
  assert.match(money,/__rdPayrollReport\.mount\(container,\{master:true,/);
- assert.match(finance,/v3Payroll\(m,!master,v3State,redraw,getPayroll\)/);
+ assert.match(finance,/v3Payroll\(m,!master,v3State,redraw,getPayroll,writePayout,reload\)/);
  assert.match(finance,/if\(owner&&m\.employeeId\)\{[\s\S]*?fp-balance-payout/);
  assert.match(finance,/Моя зарплата/);
  assert.match(finance,/Осталось получить/);

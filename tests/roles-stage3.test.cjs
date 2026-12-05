@@ -48,7 +48,7 @@ test("master salary UI remains readable but cannot trigger self-payout",()=>{
  assert.doesNotThrow(()=>new Function(master));
  assert.doesNotMatch(master,/openMasterPayout|mw-salary-payout|mw-wallet-action|Оформить выплату/);
  assert.match(master,/__rdPayrollReport\.mount\(container,\{master:true,/);
- assert.match(owner,/v3Payroll\(m,!master,v3State,redraw,getPayroll\)/);
+ assert.match(owner,/v3Payroll\(m,!master,v3State,redraw,getPayroll,writePayout,reload\)/);
  assert.match(owner,/if\(owner&&m\.employeeId\)\{[\s\S]*?fp-balance-payout/);
  assert.match(owner,/Моя зарплата/);
  assert.match(owner,/Осталось получить/);
