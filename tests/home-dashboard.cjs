@@ -45,14 +45,15 @@ function renderDashboard({masters=[],checkTime=()=>"available",orders=[],role="o
   openSlots:()=>calls.push({type:"all"}),async bookSlot(slot){calls.push({type:"book",slot});return true},
   openDashboardOrders:filter=>calls.push({type:"orders",filter}),openAssignOrder,
   isOrdersLoaded,canOpenOrders,canOpenLeads,overdueOrders,
-  createOrder:()=>calls.push({type:"create-order"}),createLead:()=>calls.push({type:"create-lead"})
+  createOrder:()=>calls.push({type:"create-order"}),createLead:()=>calls.push({type:"create-lead"}),
+  openControl:key=>calls.push({type:key})
  });
  view.draw();
  return {picker:home.querySelector(".rd-home-slot-picker"),calls,home,view,stats};
 }
 
 test("dashboard shows three upcoming actionable slots without opening the booking modal",async()=>{
- const {picker,calls}=renderDashboard({masters:["Рауль"]});
+ const {picker,calls}=renderDashboard({masters:["Рауль"],role:"manager"});
  const rows=traverse(picker);
  const buttons=rows.filter(n=>hasClass(n,"rd-home-slot-choice"));
  assert.equal(buttons.length,3);
@@ -66,7 +67,7 @@ test("dashboard shows three upcoming actionable slots without opening the bookin
 });
 
 test("prioritizes Raul and never shows a slot rejected by calendar checks",()=>{
- const {picker}=renderDashboard({masters:["Другой","Рауль"],checkTime:(t,d,m)=>m==="Рауль"&&t==="18:00"?"available":"busy"});
+ const {picker}=renderDashboard({masters:["Другой","Рауль"],role:"manager",checkTime:(t,d,m)=>m==="Рауль"&&t==="18:00"?"available":"busy"});
  const slots=traverse(picker).filter(n=>hasClass(n,"rd-home-slot-choice"));
  assert.ok(slots.length>0);
  assert.ok(slots.every(n=>n.children[0].textContent==="18:00"));
@@ -74,17 +75,22 @@ test("prioritizes Raul and never shows a slot rejected by calendar checks",()=>{
 });
 
 test("no fictitious availability when no master exists",()=>{
- const {picker}=renderDashboard();
+ const {picker}=renderDashboard({role:"manager"});
  assert.equal(traverse(picker).filter(n=>hasClass(n,"rd-home-slot-choice")).length,0);
  assert.ok(traverse(picker).some(n=>n.className==="rd-home-slots-empty"));
 });
 
-test("owner dashboard shows operations and provides working shortcuts without duplicating reports",()=>{
+test("owner dashboard is a compact control center without duplicate operations or payment metrics",()=>{
  const assigned=[];
- const {home,calls}=renderDashboard({orders:[{id:"needs-master",name:"Синтетический заказ",date:"2026-11-25",status:"Записан"}],
+ const {home,calls}=renderDashboard({orders:[{id:"needs-master",name:"Синтетический заказ",date:"2026-11-25",status:"Записан"},
+  {id:"unpaid",date:"2026-11-24",status:"Выполнен",paid:false,master:"Рауль"}],
   openAssignOrder:id=>{assigned.push(id);return false;}});
- assert.ok(home.children[0].querySelector(".rd-home-metrics"));
- assert.ok(home.children[0].querySelector(".rd-home-upcoming"));
+ assert.equal(home.children[0].querySelector(".rd-home-metrics").children.length,2);
+ assert.equal(home.querySelector(".rd-home-upcoming"),undefined);
+ assert.equal(home.querySelector(".rd-home-actions"),undefined);
+ assert.equal(home.querySelector(".rd-home-slot-picker"),undefined);
+ assert.equal(home.querySelector(".rd-home-all-clear"),undefined);
+ assert.ok(!traverse(home).some(node=>/Ожидают оплаты|Неоплаченные заказы/.test(String(node.textContent))));
  assert.equal(home.querySelector(".rd-home-paid-summary"),undefined);
  assert.equal(home.querySelector(".rd-home-analytics"),undefined);
  const attention=home.querySelector(".rd-home-attention");
@@ -92,9 +98,8 @@ test("owner dashboard shows operations and provides working shortcuts without du
  attention.querySelector(".rd-row").handlers.click();
  assert.deepEqual(assigned,["needs-master"]);
  assert.deepEqual(calls,[{type:"orders",filter:{filter:"unassigned"}}]);
- for(const button of home.querySelector(".rd-home-actions").children)button.handlers.click();
- home.querySelector(".rd-home-slots-all").handlers.click();
- assert.deepEqual(calls.slice(1).map(call=>call.type),["create-order","create-lead","all"]);
+ for(const button of home.querySelector(".rd-home-control-rows").children)button.handlers.click();
+ assert.deepEqual(calls.slice(1).map(call=>call.type),["orders","leads","finance","staff"]);
  assert.ok(index.includes("window.__rdQuickSlotsSnapshot="));
  assert.ok(index.includes("window.__rdQuickSlotFill="));
  assert.ok(styles.includes("rd-home-slot-picker"));
@@ -103,7 +108,7 @@ test("owner dashboard shows operations and provides working shortcuts without du
 
 test("background recalculation leaves the homepage mounted and changes only affected slots",()=>{
  let state="available";
- const {home,picker,view}=renderDashboard({masters:["Рауль"],checkTime:()=>state});
+ const {home,picker,view}=renderDashboard({masters:["Рауль"],role:"manager",checkTime:()=>state});
  const metrics=home.querySelector(".rd-home-metrics");
  view.refreshSlots();
  assert.equal(home.querySelector(".rd-home-slot-picker"),picker);

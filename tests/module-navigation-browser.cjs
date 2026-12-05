@@ -454,6 +454,14 @@ async function assertFloatingAction(page, selector, dock, insets = {left:0, righ
   await action.click({trial:true});
 }
 
+async function assertInlineOrderAction(page,dock,insets={left:0,right:0}){
+  const action=page.locator("#newOrderBtn");
+  await action.waitFor();
+  assert.equal(await action.evaluate(node=>node.closest(".list-head")!==null&&getComputedStyle(node).position!=="fixed"),true);
+  await action.scrollIntoViewIfNeeded();
+  const box=await action.boundingBox();
+  assert.ok(box&&box.width>=44&&box.height>=44&&box.x>=insets.left-1&&box.x+box.width<=dock.width-insets.right+1&&box.y+box.height<=dock.top+1,"Inline order action fits above the dock");
+}
 async function assertScrollRestored(page, role) {
   const scroller = page.locator("#appScreen");
   const orderModes = page.locator("#owViewSwitch");
@@ -643,7 +651,7 @@ async function roleLayout(browser, width, role) {
       if (role !== "owner" || view !== "expenses")
         assert.equal(await page.locator("#newExpenseBtn").isVisible(), false, "expense entry only appears in the owner module");
       if (role !== "master" && view === "orders") {
-        await assertFloatingAction(page, "#newOrderBtn", dock);
+        await assertInlineOrderAction(page,dock);
       }
     }
     if (role !== "master") {
@@ -783,7 +791,7 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
     assert.deepEqual(scrolled, {content:280, document:0}, "only the shared working area scrolls");
     await assertHeaderLayout(page, "orders", header);
     assertDockInsets(await assertDock(page, role, "orders"), insets);
-    await assertFloatingAction(page, "#newOrderBtn", dock, insets);
+    await assertInlineOrderAction(page,dock,insets);
 
     if (role === "owner") {
       await switchSection(page, role, "expenses");

@@ -295,6 +295,8 @@ async function checkGeometry(s) {
     return {
       dates: visible.map(day => day.dataset.date),
       minDayWidth: Math.min(...visible.map(day => day.getBoundingClientRect().width)),
+      minDayHeight: Math.min(...visible.map(day => day.getBoundingClientRect().height)),
+      maxDayHeight: Math.max(...visible.map(day => day.getBoundingClientRect().height)),
       overflow: document.documentElement.scrollWidth - innerWidth,
       workspaceOverflow: document.getElementById("appScreen").scrollWidth - document.getElementById("appScreen").clientWidth,
     };
@@ -302,6 +304,7 @@ async function checkGeometry(s) {
   assert.equal(geometry.dates.length, 7, role + ": exactly seven visible day centers: " + JSON.stringify(geometry));
   assert.equal(new Set(geometry.dates).size, 7, role + ": no duplicate dates");
   assert.ok(geometry.minDayWidth >= 30, role + ": dates remain tappable");
+  assert.ok(geometry.minDayHeight>=44&&geometry.maxDayHeight<=54,role+": compact date height: "+JSON.stringify(geometry));
   assert.ok(geometry.overflow <= 2, role + ": no horizontal document overflow");
   assert.ok(geometry.workspaceOverflow <= 2, role + ": no horizontal workspace overflow");
   const touch=await page.evaluate(()=>matchMedia("(pointer:coarse) and (hover:none)").matches);
@@ -348,7 +351,10 @@ async function checkGeometry(s) {
     });
     assert.equal(position.position, "fixed", role + ": bottom navigation stays fixed");
     assert.ok(Math.abs(position.bottom - position.viewport) <= 3, role + ": navigation touches viewport bottom");
-    const navBox = await nav.boundingBox(), addBox = await page.locator("#newOrderBtn").boundingBox();
+    const add=page.locator("#newOrderBtn");
+    assert.equal(await add.evaluate(node=>node.closest(".list-head")!==null),true,role+": order action belongs to the list header");
+    await add.scrollIntoViewIfNeeded();
+    const navBox = await nav.boundingBox(), addBox = await add.boundingBox();
     assert.ok(addBox && navBox && addBox.y + addBox.height <= navBox.y + 2,
       role + ": add button stays above the bottom navigation");
   }
@@ -585,15 +591,25 @@ async function checkOwnerDashboard(page) {
   await namesInclude(page, ["Клиент Сегодня", "Работа Сегодня", "Готовый Сегодня"]);
   assert.equal(await selectedDay(page), TODAY, "Home Today opens the unified day view");
   await home();
-  await page.locator("#rdHome").getByRole("button", { name: /^Ожидают оплаты:/ }).click();
-  await namesInclude(page, ["Архив Завершён"]);
-  assert.equal(await cards(page).count(), 1, "Home debt metric opens the unpaid filter across dates");
+  assert.equal(await page.locator("#rdHome .rd-home-metrics button").count(),2);
+  assert.equal(await page.locator("#rdHome .rd-home-upcoming, #rdHome .rd-home-slot-picker").count(),0);
+  assert.equal(await page.locator("#rdHome").getByRole("button",{name:/^Ожидают оплаты:/}).count(),0);
+  await page.locator("#rdHome").getByRole("button",{name:/^В работе:/}).click();
+  await namesInclude(page,["Работа Сегодня"]);
+  assert.equal(await cards(page).count(),1,"Home work metric opens the active status filter");
   await home();
-  await page.locator("#rdHome .rd-home-upcoming [role=button]").click();
-  const dialog = page.locator(".rd-order-dialog");
-  await dialog.waitFor({ state: "visible" });
-  assert.match(await dialog.innerText(), /Клиент Сегодня/, "Home nearest opens the original order dialog");
-  await dialog.getByRole("button", { name: "Закрыть заказ", exact: true }).click();
+  await page.locator("#rdHome").getByRole("button",{name:"Контроль заказов",exact:true}).click();
+  await page.locator("#owFilterToggle").click();
+  await page.locator("#owFilterStatus").selectOption("unpaid");
+  await page.locator("#owFilterApply").click();
+  await namesInclude(page,["Архив Завершён"]);
+  assert.equal(await cards(page).count(),1,"Unpaid orders remain available in the order filter");
+  await home();
+  await page.locator("#rdHome").getByRole("button",{name:"Сотрудники",exact:true}).click();
+  await page.locator("#teamPanel").waitFor();
+  await home();
+  await page.locator("#rdHome").getByRole("button",{name:"Финансы",exact:true}).click();
+  await page.locator("#financePanel").waitFor();
 }
 
 async function checkSavedOrderAfterReconnect(browser) {

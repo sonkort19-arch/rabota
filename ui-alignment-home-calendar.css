@@ -8,7 +8,7 @@ body.rd #rdHome .rd-home-titlebar .rd-view-title{margin:0;font-size:24px;line-he
 body.rd #rdHome .rd-home-synced{font-size:11px;line-height:1.35;color:#8895ab}
 body.rd #rdHome .rd-home-synced.sync-error{color:#b42318;font-weight:700}
 body.rd #rdHome .rd-home-metrics{
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:0
 }
 body.rd #rdHome .rd-home-metric{
   appearance:none;-webkit-appearance:none;box-sizing:border-box;min-width:0;
@@ -317,3 +317,24 @@ body.rd #rdCalendarNavigation>.rd-cal-filter-toggle{display:none}
 }
 
 
+
+/* Owner control center: shared navigation destinations, not duplicate editors. */
+body.rd #appScreen.rd-owner #rdHome .rd-home-metrics {margin:0}
+body.rd #appScreen.rd-owner #rdHome .rd-home-metric {min-height:66px;margin:0;padding:9px 10px;justify-content:center;gap:4px}
+body.rd #appScreen.rd-owner #rdHome .rd-home-metric strong {font-size:24px}
+body.rd #appScreen.rd-owner #rdHome .rd-home-metric span {font-size:13px;font-weight:600}
+body.rd #appScreen.rd-owner #rdHome .rd-home-control-panel {padding:12px}
+body.rd #rdHome .rd-home-control-rows {display:grid;min-width:0}
+body.rd #rdHome .rd-home-control-row {
+ display:grid;grid-template-columns:36px minmax(0,1fr) 12px;align-items:center;gap:10px;
+ box-sizing:border-box;width:100%;min-width:0;min-height:62px;margin:0;padding:9px 0;
+ border:0;background:transparent;color:var(--rd-ink,#172334);text-align:left;box-shadow:none;
+}
+body.rd #rdHome .rd-home-control-row+.rd-home-control-row {border-top:1px solid var(--rd-line,#e5eaf2)}
+body.rd #rdHome .rd-home-control-icon {display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:#edf2ff;color:var(--rd-brand,#3158c8)}
+body.rd #rdHome .rd-home-control-icon svg {width:20px;height:20px}
+body.rd #rdHome .rd-home-control-copy {display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+body.rd #rdHome .rd-home-control-copy strong {font-size:15px;line-height:1.3;font-weight:650}
+body.rd #rdHome .rd-home-control-copy span {font-size:12px;line-height:1.35;color:var(--rd-secondary,#526378)}
+body.rd #rdHome .rd-home-control-arrow {font-size:23px;line-height:1;color:var(--rd-secondary,#526378)}
+body.rd #rdHome .rd-home-control-row:focus-visible {outline:2px solid var(--rd-brand,#3158c8);outline-offset:2px}

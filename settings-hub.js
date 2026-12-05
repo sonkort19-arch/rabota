@@ -173,7 +173,7 @@
         else render(next,{focus:true});
       }
     });
-    return {activate,showMember,deactivate(){
+    return {activate,showMember,openSection:key=>open(key),deactivate(){
       if(active)sections[route.page]?.leave?.();
       active=false;returning=false;
     },reset(){
