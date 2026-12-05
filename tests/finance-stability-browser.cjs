@@ -728,7 +728,7 @@ async function ownerReports(browser){
     await page.getByText(/Показаны последние расчёты зарплаты/).waitFor();
     await salaryValues(salary,priorPayout,amountDue);
     assert.equal(await salary.getByRole("button",{name:"Выплатить всё"}).isDisabled(),true);
-    await page.locator("#rdSalaryReport .fp-retry").click();
+    await page.locator("#rdSalaryReport .fp-retry:visible").click();
     await page.waitForFunction(()=>document.querySelector("#rdSalaryReport .fp-balance-payout:enabled"));
     await financeTab(page,"finance").click();
     assert.equal(await salary.isVisible(),false);
@@ -824,7 +824,7 @@ async function v3Revalidation(f,report){
     await page.getByText(/Показаны последние расчёты зарплаты/).waitFor();
     assert.equal(await report.getByRole("button",{name:"Выплатить всё"}).isDisabled(),true);
     assert.equal(await page.locator(".fp-person-row").count(),0,"503 must not switch to old payroll");
-    await page.locator("#rdSalaryReport .fp-retry").click();
+    await page.locator("#rdSalaryReport .fp-retry:visible").click();
     await page.waitForFunction(()=>document.querySelector(".fp-v3-balance .fp-balance-payout:enabled"));
     await salaryValues(report,priorPayout,amountDue);
   }finally{read.release();await panel.dispose();}
