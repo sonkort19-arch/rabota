@@ -101,29 +101,6 @@
     return [...new Set([...names,...rows.map(order=>String(order.master||"").trim()).filter(Boolean)])]
       .sort((a,b)=>a.localeCompare(b,"ru"));
   }
-  function refreshWorkload(){
-    const details=$("owWorkload"),content=$("owWorkloadRows");
-    if(!details?.open||details.parentElement.hidden)return;
-    content.replaceChildren();
-    if(!ordersLoaded){
-      content.append(node("p","rd-muted","Расписание пока недоступно"));
-      return;
-    }
-    const dayOrders=calendarOrders(getOrders()).filter(order=>order.date===selectedDate);
-    const names=scheduleMasters(dayOrders).filter(name=>!state.master||name===state.master);
-    if(!names.length){
-      content.append(node("p","rd-muted","Нет данных о мастерах на этот день"));
-      return;
-    }
-    const bookings=new Map(names.map(name=>[name,[]]));
-    for(const order of dayOrders)bookings.get(String(order.master||"").trim())?.push(order);
-    for(const [name,rows] of bookings){
-      const load=window.__rdCalendarLoad.estimateDay(rows,selectedDate);
-      const row=node("div","ow-workload-row");
-      row.append(node("strong","",name),node("span","",load.label));
-      content.append(row);
-    }
-  }
   function pageList(rows,activeOrderId){
     listRows=currentTab==="all"?rows:null;
     listDayCounts=null;
@@ -230,8 +207,6 @@
     sourceCache=null;nextOrder=null;listRows=null;listDayCounts=null;
     if($("owSearchInput"))$("owSearchInput").value="";
     if($("owSearch"))$("owSearch").hidden=true;
-    if($("owWorkload"))$("owWorkload").open=false;
-    $("owWorkloadRows")?.replaceChildren();
   }
   function openFilters(){
     const panel=$("owFilters");
@@ -299,14 +274,6 @@
     const apply=node("button","primary","Применить");apply.id="owFilterApply";apply.type="submit";
     actions.append(reset,apply);form.append(top,status.label,master.label,date.label,actions);panel.append(form);
     tools.append(toolbar,statuses,panel,summary);area.insertBefore(tools,calendar);
-    const calendarActions=node("div","ow-calendar-actions");calendarActions.id="owCalendarActions";calendarActions.hidden=true;
-    const slots=node("button","secondary","Подобрать время");slots.id="owFindSlots";slots.type="button";
-    slots.addEventListener("click",()=>window.__rdQuickSlots?.open({date:selectedDate}));
-    const workload=node("details","ow-workload");workload.id="owWorkload";
-    const workloadRows=node("div");workloadRows.id="owWorkloadRows";
-    workload.append(node("summary","","Загрузка мастеров"),workloadRows);
-    workload.addEventListener("toggle",refreshWorkload);
-    calendarActions.append(slots,workload);calendar.append(calendarActions);
     form.addEventListener("submit",event=>{
       event.preventDefault();state.status=status.input.value;state.master=currentRole==="master"?"":master.input.value;
       state.date=currentTab==="calendar"||state.searchOpen?"":date.input.value;state.quick="";state.listPage=0;closeFilters(true);render();
@@ -324,32 +291,19 @@
     state.mode="calendar";currentTab="calendar";
     const input=$("calendarDate");input.value=date;input.dispatchEvent(new Event("change",{bubbles:true}));
   }
-  function openNext(){
-    if(!nextOrder)return;
-    const id=nextOrder.id,date=nextOrder.date;
-    state.status="";state.quick="";selectDay(date);
-    if(currentRole==="master")window.__rdOpenMasterOrder?.(id);
-    else window.__rdOpenOrderDetail?.(id);
-  }
   function refreshNext(){
     const root=$("masterTodaySummary");
+    // Keep the empty-day shortcut, but never render a separate nearest-order banner.
+    if(root){
+      root.hidden=true;root.replaceChildren();delete root.dataset.owNext;
+    }
     if(currentTab!=="calendar"||state.searchOpen){
-      nextOrder=null;root.hidden=true;root.replaceChildren();delete root.dataset.owNext;return;
+      nextOrder=null;return;
     }
     const now=masterClock();
     nextOrder=calendarOrders(getOrders()).filter(order=>order.status==="Записан"&&
       (order.date>now.date||(order.date===now.date&&masterTimeMinutes(order.time)>=now.minutes)))
       .sort((a,b)=>String(a.date||"").localeCompare(String(b.date||""))||String(a.time||"").localeCompare(String(b.time||"")))[0]||null;
-    root.hidden=!nextOrder;
-    if(root.hidden){root.replaceChildren();delete root.dataset.owNext;return;}
-    const when=(nextOrder.date===now.date?"Сегодня":formatDate(nextOrder.date))+" · "+(nextOrder.time||"Без времени")+" · "+(nextOrder.name||"Клиент");
-    const signature=JSON.stringify([nextOrder.id,when]);
-    if(root.dataset.owNext===signature&&root.children.length)return;
-    root.dataset.owNext=signature;
-    const jump=node("button","master-next-jump master-next-compact");jump.type="button";
-    jump.setAttribute("aria-label","Ближайший выезд: "+when+". Открыть заказ");
-    jump.append(node("span","master-next-caption","Ближайший"),node("strong","master-next-value",when));
-    jump.addEventListener("click",openNext);root.replaceChildren(jump);
   }
   function renderCancelled(rows,createCard){
     if(!rows.length)return;
@@ -385,8 +339,6 @@
       tab.setAttribute("aria-selected",String(selected));tab.tabIndex=selected?0:-1;
     }
     $("calendarPanel").hidden=currentTab!=="calendar"||state.searchOpen;
-    $("owCalendarActions").hidden=currentRole==="master"||$("calendarPanel").hidden;
-    refreshWorkload();
     $("rdOrdersDayPicker").hidden=true;
     if(currentTab==="calendar"){
       // The shared calendar model owns the month label; refreshing the orders list
