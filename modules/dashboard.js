@@ -1,9 +1,9 @@
 "use strict";
 (function(global){
- function createDashboardView({root,makeNode,uiIcon,stats,isActive,getRole,getOrders,todayMoscow,
-   parseDate,dateLong,cash,normalizePhone,customerAmount,getSlotSnapshot,findSlots,openSlots,
-   bookSlot,openDashboardOrders,openAssignOrder,createOrder,createLead,openCalendar,
-   isOrdersLoaded=()=>true,canOpenOrders=()=>true,canOpenLeads=()=>false,overdueOrders=()=>[],openControl}){
+ function createDashboardView({root,makeNode,uiIcon,stats,isActive,getOrders,todayMoscow,
+   parseDate,dateLong,cash,normalizePhone,customerAmount,openDashboardOrders,openAssignOrder,
+   isOrdersLoaded=()=>true,canOpenOrders=()=>true,canAssignOrders=()=>false,
+   overdueOrders=()=>[],getControls=()=>[],canShowHistory=()=>false}){
   const document=root.ownerDocument;
   const boxText=(tag,text,className)=>makeNode(tag,className||"",text);
   const smText=value=>String(value||"").trim();
@@ -166,77 +166,31 @@
    metric.append(boxText("strong",String(value)),boxText("span",label));
    return metric;
   }
-  function dashboardAction(icon,label,action){
-   const btn=makeNode("button","rd-home-action");
-   btn.type="button";
-   btn.append(uiIcon(icon),boxText("span",label));
-   btn.addEventListener("click",action);
-   return btn;
-  }
-  function homeSlotOptions(){
-   const data=getSlotSnapshot()||{masters:[]};
-   const masters=Array.isArray(data.masters)?data.masters:[];
-   const primary=masters.find(name=>smText(name).toLocaleLowerCase("ru")==="рауль")||masters[0];
-   const spots=primary?findSlots({masters:[primary],now:new Date(),horizon:14,limit:3}):[];
-   return {primary,spots,key:JSON.stringify([primary,spots])};
-  }
-  function homeSlotPicker({primary,spots,key}=homeSlotOptions()){
-   const section=makeNode("section","rd-home-slot-picker");
-   section.dataset.options=key;
-   const header=makeNode("div","rd-home-slot-heading");
-   const heading=boxText("h3","Ближайшие окна");
-   const all=makeNode("button","rd-home-slots-all","Подобрать свободное время");
-   all.type="button";all.addEventListener("click",openSlots);
-   header.append(heading,all);section.append(header);
-   const note=makeNode("p","rd-home-slots-note",
-     primary?"Мастер: "+primary:"Уточните исполнителя, чтобы подобрать время");
-   note.setAttribute("role","status");
-   section.append(note);
-   if(spots.length){
-     const grid=makeNode("div","rd-home-slot-grid");
-     for(const spot of spots){
-       const button=makeNode("button","rd-home-slot-choice");
-       button.type="button";
-       button.classList.add(spot.tight?"is-tight":"is-free");
-       button.setAttribute("aria-label",dateLong(spot.date)+" "+spot.time+", мастер "+spot.master+
-         (spot.tight?". Плотно, уточните дорогу и длительность":". Свободно по типовой оценке")+". Открыть запись");
-       button.append(boxText("strong",spot.time),boxText("span",dateLong(spot.date)+(spot.tight?" · плотно":"")));
-       button.addEventListener("click",async()=>{
-         button.disabled=true;note.textContent="Проверяем время в CRM…";
-         try{
-           const applied=await bookSlot(spot);
-           if(!applied)note.textContent="Расписание изменилось. Выберите актуальное время.";
-         }catch(error){note.textContent="Не удалось проверить время: "+(error?.message||"ошибка сети");}
-         finally{button.disabled=false;}
-       });
-       grid.append(button);
-     }
-     section.append(grid);
-   }else{
-     section.append(makeNode("p","rd-home-slots-empty",
-       primary?"Подходящих типовых окон не найдено. Откройте календарь для уточнения.":"Список мастеров пока недоступен."));
-   }
-   if(spots.length)section.append(boxText("small","Перед записью перепроверим время","rd-home-slots-disclaimer"));
-   return section;
+  // One control-row geometry and renderer, regardless of the account role.
+  function controlRow(icon,title,description,action){
+   const row=makeNode(action?"button":"summary","rd-home-control-row");
+   if(action){row.type="button";row.addEventListener("click",action);}
+   row.setAttribute("aria-label",title);
+   const iconBox=makeNode("span","rd-home-control-icon");iconBox.append(uiIcon(icon));
+   const copy=makeNode("span","rd-home-control-copy");copy.append(boxText("strong",title),boxText("span",description));
+   const arrow=boxText("span","›","rd-home-control-arrow");arrow.setAttribute("aria-hidden","true");
+   row.append(iconBox,copy,arrow);
+   return row;
   }
   function refreshSlots(){
-   if(!isActive())return;
-   if(root.dataset.date!==todayMoscow()){draw();return;}
-   const picker=root.querySelector(".rd-home-slot-picker");
-   if(!picker||picker.querySelector(".rd-home-slot-choice:disabled"))return;
-   const options=homeSlotOptions();
-   if(picker.dataset.options!==options.key)picker.replaceWith(homeSlotPicker(options));
+   // Slot selection belongs to Orders. This compatibility hook only refreshes a changed date.
+   if(isActive()&&root.dataset.date!==todayMoscow())draw();
   }
   function draw(){
    if(!isActive())return;
    root.replaceChildren();
-   const allOrders=getOrders(),role=getRole(),loaded=isOrdersLoaded();
+   const allOrders=getOrders(),loaded=isOrdersLoaded();
    const orders=allOrders.filter(order=>order.status!=="Отменён");
    const today=todayMoscow(),month=today.slice(0,7);
    root.dataset.date=today;
    const showOrderActions=canOpenOrders();
    const inProgress=orders.filter(o=>o.status==="В работе");
-    const noMaster=role==="master"?[]:orders.filter(o=>!smText(o.master)&&o.status!=="Выполнен");
+   const noMaster=canAssignOrders()?orders.filter(o=>!smText(o.master)&&o.status!=="Выполнен"):[];
    const overdue=overdueOrders(orders);
    const todayCount=orders.filter(o=>o.date===today).length;
    const summary=panel("home","Оперативная сводка");
@@ -253,7 +207,7 @@
     attention.classList.add("rd-home-attention","rd-home-primary-panel");
     if(overdue.length)rowEntry(attention,"Просроченные заказы","Проверьте статус или перенесите выезд",
      String(overdue.length),()=>openDashboardOrders({filter:"overdue"}));
-     if(noMaster.length){
+    if(noMaster.length){
      const first=[...noMaster].sort((a,b)=>
       String(a.date||"9999-12-31").localeCompare(String(b.date||"9999-12-31"))||
       String(a.time||"").localeCompare(String(b.time||"")))[0];
@@ -266,88 +220,49 @@
       });
     }
    }
-   // The owner's home is a control center; all operational actions remain in their modules.
-   if(role==="owner"){
-    if(attention)root.append(attention);
-    const control=panel("chart","Контроль бизнеса");
-    control.classList.add("rd-home-control-panel","rd-home-primary-panel");
-    const rows=makeNode("div","rd-home-control-rows");
-    function item(icon,title,description,action){
-     const button=makeNode("button","rd-home-control-row");button.type="button";
-     button.setAttribute("aria-label",title);
-     const iconBox=makeNode("span","rd-home-control-icon");iconBox.append(uiIcon(icon));
-     const copy=makeNode("span","rd-home-control-copy");copy.append(boxText("strong",title),boxText("span",description));
-     const arrow=boxText("span","›","rd-home-control-arrow");arrow.setAttribute("aria-hidden","true");
-     button.append(iconBox,copy,arrow);button.addEventListener("click",action);rows.append(button);
-    }
-    if(showOrderActions)item("orders","Контроль заказов","Расписание, статусы и незавершённые работы",()=>openDashboardOrders({}));
-    if(canOpenLeads()&&openControl)item("leads","Контроль продаж","Заявки и напоминания",()=>openControl("leads"));
-    if(openControl){
-     item("wallet","Финансы","Выручка, расходы и чистая прибыль",()=>openControl("finance"));
-     item("clients","Сотрудники","Команда, права и рабочие показатели",()=>openControl("staff"));
-    }
-    if(rows.children.length){control.append(rows);root.append(control);}
-    return;
-   }
-   const nowMoscow=new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Europe/Moscow"});
-   const future=orders.filter(o=>o.status!=="Выполнен"&&o.date&&
-     (o.date>today||(o.date===today&&(o.time||"23:59")>=nowMoscow)))
-     .sort((a,b)=>String(a.date+" "+(a.time||"")).localeCompare(String(b.date+" "+(b.time||""))));
-   const upcoming=makeNode("div","rd-home-upcoming");
-   upcoming.append(boxText("h3","Ближайший выезд"));
-   if(future.length){
-    const next=future[0];
-    const shortDate=dateLong(next.date)+(next.master?" · "+next.master:"");
-    rowEntry(upcoming,next.name||"Клиент",shortDate,next.time||"—",
-     ()=>openDashboardOrders({orderId:next.id}));
-   }else upcoming.append(boxText("p",loaded?"Ближайших выездов нет":"Расписание ещё загружается","rd-empty"));
-   summary.append(upcoming);
    if(attention)root.append(attention);
-   const showCreateOrder=showOrderActions&&typeof createOrder==="function";
-   const showCreateLead=canOpenLeads()&&typeof createLead==="function";
-   const showPicker=showOrderActions&&typeof openSlots==="function";
-   const showCalendar=showOrderActions&&!showPicker&&typeof openCalendar==="function";
-   if(showCreateOrder||showCreateLead||showPicker||showCalendar){
-    const shortcuts=panel("plus","Быстрые действия");
-    shortcuts.classList.add("rd-home-shortcuts","rd-home-primary-panel");
-    const actions=makeNode("div","rd-home-actions");
-    if(showCreateOrder)actions.append(dashboardAction("orders","Создать заказ",createOrder));
-    if(showCreateLead)actions.append(dashboardAction("leads","Создать лид",createLead));
-    if(showCalendar)actions.append(dashboardAction("calendar","Календарь",openCalendar));
-    if(actions.children.length)shortcuts.append(actions);
-    if(showPicker)shortcuts.append(homeSlotPicker());
-    root.append(shortcuts);
+   const control=panel("chart","Контроль бизнеса");
+   control.classList.add("rd-home-control-panel","rd-home-primary-panel");
+   const rows=makeNode("div","rd-home-control-rows");
+   if(showOrderActions)rows.append(controlRow("orders","Контроль заказов","Расписание, статусы и незавершённые работы",()=>openDashboardOrders({})));
+   for(const {icon,title,description,action} of getControls()){
+    rows.append(controlRow(icon,title,description,action));
    }
-   // Managers retain their existing operational history without gaining access to owner reports.
-   if(!loaded||role!=="manager"||!showOrderActions)return;
-   const thisMonth=orders.filter(o=>o.date?.startsWith(month));
-   const paid=thisMonth.filter(o=>o.paid).map(customerAmount).filter(amount=>amount!==null);
-   const paidTotal=paid.reduce((cents,amount)=>cents+Math.round(amount*100),0)/100;
-   const paidSummary=makeNode("div","rd-home-paid-summary");
-   paidSummary.append(
-    boxText("span","Стоимость оплаченных заказов за месяц","rd-home-paid-label"),
-    boxText("strong",cash(paidTotal),"rd-home-paid-total"),
-    boxText("small","По дате визита","rd-home-paid-hint")
-   );
-   root.append(paidSummary);
-   const details=document.createElement("details");
-   details.className="rd-home-analytics";
-   details.open=analyticsOpen;
-   const toggle=makeNode("summary","rd-home-analytics-toggle","Аналитика и история");
-   details.append(toggle);
-   let rendered=false;
-   const renderWhenOpen=()=>{
-    if(!details.open||rendered)return;
-    rendered=true;
-    drawAnalytics(details,allOrders,thisMonth,today,month);
-   };
-   renderWhenOpen();
-   details.addEventListener("toggle",()=>{
-    if(details.parentNode!==root)return;
-    analyticsOpen=details.open;
+   // The existing operational history is a single collapsed row, not a second home layout.
+   if(showOrderActions&&canShowHistory()){
+    const details=document.createElement("details");
+    details.className="rd-home-analytics";
+    details.open=analyticsOpen;
+    details.append(controlRow("chart","Аналитика и история","Сводка заказов за месяц",null));
+    let rendered=false;
+    const renderWhenOpen=()=>{
+     if(!details.open||rendered)return;
+     rendered=true;
+     if(!loaded){
+      details.append(boxText("p","Данные заказов ещё загружаются","rd-empty"));
+      return;
+     }
+     const thisMonth=orders.filter(o=>o.date?.startsWith(month));
+     const paid=thisMonth.filter(o=>o.paid).map(customerAmount).filter(amount=>amount!==null);
+     const paidTotal=paid.reduce((cents,amount)=>cents+Math.round(amount*100),0)/100;
+     const paidSummary=makeNode("div","rd-home-paid-summary");
+     paidSummary.append(
+      boxText("span","Стоимость оплаченных заказов за месяц","rd-home-paid-label"),
+      boxText("strong",cash(paidTotal),"rd-home-paid-total"),
+      boxText("small","По дате визита","rd-home-paid-hint")
+     );
+     details.append(paidSummary);
+     drawAnalytics(details,allOrders,thisMonth,today,month);
+    };
     renderWhenOpen();
-   });
-   root.append(details);
+    details.addEventListener("toggle",()=>{
+     if(details.parentNode!==rows||rows.parentNode!==control||control.parentNode!==root)return;
+     analyticsOpen=details.open;
+     renderWhenOpen();
+    });
+    rows.append(details);
+   }else analyticsOpen=false;
+   if(rows.children.length){control.append(rows);root.append(control);}
   }
   function latestOrders(orders){
    const latest=[];

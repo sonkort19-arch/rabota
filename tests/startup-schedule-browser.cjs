@@ -763,8 +763,14 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
     const home=page.locator("#rdHome");
     await home.waitFor();
     assert.equal(await page.locator("#appTitle").innerText(), "Главная");
-    await home.getByRole("button",{name:"Календарь",exact:true}).waitFor();
-    assert.equal(await home.getByRole("button",{name:"Подобрать свободное время",exact:true}).count(),0);
+    await home.getByRole("button",{name:"Контроль заказов",exact:true}).waitFor();
+    assert.equal(await home.locator(".rd-home-metrics button").count(),2);
+    assert.equal(await home.locator(".rd-home-actions, .rd-home-upcoming, .rd-home-slot-picker").count(),0);
+    assert.equal(await home.getByRole("button",{name:"Финансы",exact:true}).count(),0);
+    assert.equal(await home.getByRole("button",{name:"Сотрудники",exact:true}).count(),0);
+    assert.equal(await home.getByRole("button",{name:"Контроль продаж",exact:true}).count(),0);
+    await home.getByRole("button",{name:"Платежи",exact:true}).waitFor();
+    await home.getByRole("button",{name:"Отчёты",exact:true}).waitFor();
     await more.click();
     await sheet.locator('[data-mw-page="clients"]').click();
     const clients = page.locator("#rdClients");

@@ -23,7 +23,7 @@ body.rd #rdHome .rd-home-metric strong{
 }
 body.rd #rdHome .rd-home-metric span{font-size:12px;line-height:1.3;font-weight:650;color:#72839c}
 body.rd #rdHome .rd-home-metric:active{transform:scale(.985)}
-body.rd #rdHome .rd-home-metric:focus-visible,body.rd #rdHome .rd-home-action:focus-visible{
+body.rd #rdHome .rd-home-metric:focus-visible{
   outline:3px solid #6075e8;outline-offset:2px
 }
 body.rd #rdHome .rd-home-paid-summary{
@@ -53,26 +53,6 @@ body.rd #rdHome .rd-home-primary-panel .rd-row:last-child{padding-bottom:0}
 body.rd #rdHome .rd-home-primary-panel .rd-row-main strong{font-size:14px}
 body.rd #rdHome .rd-home-primary-panel .rd-row-main span{font-size:11px}
 body.rd #rdHome .rd-home-primary-panel .rd-row-meta{font-size:14px;font-weight:750}
-body.rd #rdHome .rd-home-upcoming h3{margin:0;font-size:14px;color:var(--rd-ink)}
-body.rd #rdHome .rd-home-upcoming .rd-empty{margin:8px 0 0;padding:0;text-align:left}
-body.rd #rdHome .rd-home-all-clear{
-  display:flex;align-items:center;gap:8px;margin:0 0 11px;
-  padding:10px 12px;border:1px solid #d8ece2;background:#f1faf5;
-  color:#197147;border-radius:12px;font-size:12px;font-weight:650;line-height:1.35
-}
-body.rd #rdHome .rd-home-all-clear svg{flex:none;width:18px;height:18px}
-body.rd #rdHome .rd-home-actions{
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:1px 0 8px
-}
-body.rd #rdHome .rd-home-shortcuts .rd-home-slot-picker{margin-bottom:0}
-body.rd #rdHome .rd-home-action{
-  box-sizing:border-box;appearance:none;background:#fff;border:1px solid #dce5f3;
-  border-radius:12px;min-height:62px;padding:8px 5px;display:flex;align-items:center;
-  justify-content:center;flex-direction:column;gap:5px;
-  color:#405a83;font-weight:700;font-size:11px;line-height:1.2;
-  font-family:inherit;text-align:center;cursor:pointer;touch-action:manipulation
-}
-body.rd #rdHome .rd-home-action svg{width:20px;height:20px;flex:none}
 body.rd #rdHome .rd-home-analytics{
   border:1px solid #dae3f2;background:#fff;border-radius:14px;
   overflow:hidden;min-width:0;margin-bottom:10px
@@ -318,19 +298,19 @@ body.rd #rdCalendarNavigation>.rd-cal-filter-toggle{display:none}
 
 
 
-/* Owner control center: shared navigation destinations, not duplicate editors. */
-body.rd #appScreen.rd-owner #rdHome .rd-home-metrics {margin:0}
-body.rd #appScreen.rd-owner #rdHome .rd-home-metric {min-height:66px;margin:0;padding:9px 10px;justify-content:center;gap:4px}
-body.rd #appScreen.rd-owner #rdHome .rd-home-metric strong {font-size:24px}
-body.rd #appScreen.rd-owner #rdHome .rd-home-metric span {font-size:13px;font-weight:600}
-body.rd #appScreen.rd-owner #rdHome .rd-home-control-panel {padding:12px}
+/* Shared control center: one layout for every role. */
+body.rd #appScreen #rdHome .rd-home-metrics {margin:0}
+body.rd #appScreen #rdHome .rd-home-metric {min-height:66px;margin:0;padding:9px 10px;justify-content:center;gap:4px}
+body.rd #appScreen #rdHome .rd-home-metric strong {font-size:24px}
+body.rd #appScreen #rdHome .rd-home-metric span {font-size:13px;font-weight:600}
+body.rd #appScreen #rdHome .rd-home-control-panel {padding:12px}
 body.rd #rdHome .rd-home-control-rows {display:grid;min-width:0}
 body.rd #rdHome .rd-home-control-row {
  display:grid;grid-template-columns:36px minmax(0,1fr) 12px;align-items:center;gap:10px;
  box-sizing:border-box;width:100%;min-width:0;min-height:62px;margin:0;padding:9px 0;
  border:0;background:transparent;color:var(--rd-ink,#172334);text-align:left;box-shadow:none;
 }
-body.rd #rdHome .rd-home-control-row+.rd-home-control-row {border-top:1px solid var(--rd-line,#e5eaf2)}
+body.rd #rdHome .rd-home-control-rows>*+* {border-top:1px solid var(--rd-line,#e5eaf2)}
 body.rd #rdHome .rd-home-control-icon {display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:#edf2ff;color:var(--rd-brand,#3158c8)}
 body.rd #rdHome .rd-home-control-icon svg {width:20px;height:20px}
 body.rd #rdHome .rd-home-control-copy {display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
@@ -338,3 +318,13 @@ body.rd #rdHome .rd-home-control-copy strong {font-size:15px;line-height:1.3;fon
 body.rd #rdHome .rd-home-control-copy span {font-size:12px;line-height:1.35;color:var(--rd-secondary,#526378)}
 body.rd #rdHome .rd-home-control-arrow {font-size:23px;line-height:1;color:var(--rd-secondary,#526378)}
 body.rd #rdHome .rd-home-control-row:focus-visible {outline:2px solid var(--rd-brand,#3158c8);outline-offset:2px}
+
+/* Existing manager history uses the same row as all other capabilities. */
+body.rd #rdHome .rd-home-control-rows>.rd-home-analytics {margin:0;border:0;border-top:1px solid var(--rd-line,#e5eaf2);border-radius:0;background:transparent;overflow:visible}
+body.rd #rdHome .rd-home-control-rows>.rd-home-analytics:first-child {border-top:0}
+body.rd #rdHome .rd-home-control-rows>.rd-home-analytics>summary {list-style:none;cursor:pointer}
+body.rd #rdHome .rd-home-control-rows>.rd-home-analytics>summary::-webkit-details-marker {display:none}
+body.rd #rdHome .rd-home-control-rows>.rd-home-analytics[open] .rd-home-control-arrow {transform:rotate(90deg)}
+body.rd #rdHome .rd-home-control-rows .rd-home-paid-summary {margin:0 0 8px;padding:10px}
+body.rd #rdHome .rd-home-control-rows .rd-home-analytics-content {padding:8px 0 0}
+body.rd #rdHome .rd-home-control-icon>.mw-icon {display:grid;place-items:center;width:20px;height:20px}
