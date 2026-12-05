@@ -683,6 +683,16 @@
         showNotice(status,"Учёт доступен после подключения сотрудника.");return;
       }
       if(navigateToPayroll)target.append(button("Открыть начисления и выплаты",()=>navigateToPayroll(member.user_id)));
+      if(member.role==="manager"&&browser.__rdPayrollReport?.mountManagerSettings){
+        const scope=getScope();
+        status.hidden=true;
+        const actor=()=>browser.__rdManagerPayrollActor?.();
+        browser.__rdPayrollReport.mountManagerSettings(target,{employeeId:member.user_id,
+          valid:()=>stillOpen(scope,entry),
+          load:(id,signal)=>browser.__rdManagerPayroll.read(dbRequest,id,actor(),{owner:true,signal}),
+          save:(id,intent)=>browser.__rdManagerPayroll.save(dbRequest,id,actor(),intent)});
+        return;
+      }
       const retry=button("Повторить",load);retry.hidden=true;target.append(retry);
       const edit=button("Изменить условия оплаты",()=>navigateToPayrollSettings?.());
       edit.hidden=true;target.append(edit);

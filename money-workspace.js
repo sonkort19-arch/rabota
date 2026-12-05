@@ -15,7 +15,7 @@
   const api=()=>window.__rdMoneyUi;
   const isPreview=()=>/^rabota-(?:git-[a-z0-9-]+-|[a-z0-9]{7,}-)sonkort19-6069s-projects\.vercel\.app$/i.test(String(window.location?.hostname||""));
   const masterModules=[["orders","Заказы","orders"],["payments","Платежи","payments"],
-    ["reports","Отчёты","reports"],["settings","Настройки","settings"]];
+    ["reports","Отчёты","reports"],["salary","Зарплата","salary"],["settings","Настройки","settings"]];
   const extraModules=[["home","Главная","home"],["leads","Лиды","leads"],["clients","Клиенты","clients"],
     ["expenses","Расходы","expenses"],["growth","Развитие MOBA","growth"],["ai","ИИ-чат","ai"]];
   const masterModuleLabels=new Map([...masterModules,...extraModules]);
@@ -24,10 +24,11 @@
   const masterModuleForPage=page=>page==="day"?"orders":page;
   function canShowMasterModule(key){
     if(!masterModuleLabels.has(key))return false;
+    if(key==="salary")return true;
     return window.__rdCanShowModule?.(key)??defaultMasterModules.has(key);
   }
   let page="day",step="menu",masterReady=false,masterProfitReport=null,masterPayrollReport=null;
-  let masterHomeView,masterClientsView,masterSettingsHub;
+  let masterHomeView,masterClientsView,masterSettingsHub,masterSalaryReport;
   let masterOrderSource,masterOrderUser,masterOrders=[];
   let orderQuery="",orderStatus="all",paymentMethod="all",navigationUser=null;
   let paymentBreakdownOpen=false;
@@ -48,6 +49,7 @@
       orders:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',
       payments:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M16 15h3"/>',
       reports:'<path d="M4 20V11M10 20V4M16 20v-9M22 20V7M2 21h21"/>',
+      salary:'<rect x="3" y="6" width="18" height="15" rx="3"/><path d="M4 9V6a3 3 0 0 1 3-3h11M16 13h6v5h-6a2.5 2.5 0 0 1 0-5Z"/>',
       more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
       home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
       leads:'<path d="M5 5h14v14H5zM8 9h8M8 13h5"/><circle cx="19" cy="18" r="3"/>',
@@ -122,6 +124,8 @@
     reports.setAttribute("aria-label","Отчёты мастера");
     const payments=el("section","mw-master-payments");payments.id="mwMasterPayments";payments.hidden=true;
     payments.setAttribute("aria-label","Платежи мастера");
+    const salary=el("section","rd-view fp-master-payroll");salary.id="mwMasterSalary";salary.hidden=true;
+    salary.setAttribute("aria-label","Моя зарплата");
     const settings=el("section","mw-master-settings");settings.id="mwMasterSettings";settings.hidden=true;
     settings.setAttribute("aria-label","Настройки мастера");
     let whatsappSettings;
@@ -160,7 +164,7 @@
     }
     toolbar.append(search,filters);
     orders.insertBefore(toolbar,orders.querySelector(".tabs"));
-    app.insertBefore(reports,finance);app.insertBefore(payments,finance);app.insertBefore(settings,finance);
+    app.insertBefore(reports,finance);app.insertBefore(payments,finance);app.insertBefore(settings,finance);app.insertBefore(salary,finance);
     const nav=el("nav","mw-bottom-nav");nav.id="mwMasterNav";
     nav.setAttribute("aria-label","Разделы мастера");
     for(const [key,label,icon] of masterModules){
@@ -336,12 +340,18 @@
     if(clients)clients.hidden=key!=="clients";
     if(which!=="reports")window.__rdSetScreenHeader?.(masterModuleLabels.get(key)||"Работа");
     reports.hidden=which!=="reports";payments.hidden=which!=="payments";
+    const salary=$("mwMasterSalary");if(salary)salary.hidden=which!=="salary";
     if(settings)settings.hidden=which!=="settings";
     const filters=$("mwMasterFilterbar");
     if(filters)filters.hidden=which!=="orders"||Boolean(window.__rdOrdersWorkspace?.isActive?.());
     const showingOrders=which==="day"||which==="orders";
     orders.hidden=!showingOrders;finance.hidden=true;
     if(which==="reports")renderMaster();
+    else if(which==="salary"&&salary){
+      if(!masterSalaryReport)masterSalaryReport=window.__rdPayrollReport?.mount(salary,{master:true,embedded:true});
+      else masterSalaryReport.render();
+      void api()?.reloadPayroll?.();
+    }
     else if(which==="payments")renderMasterPayments();
     else if(which==="home")drawMasterHome();
     else if(which==="clients")drawMasterClients();
@@ -931,6 +941,7 @@
         payments=$("mwMasterPayments"),settings=$("mwMasterSettings");
       if(nav)nav.hidden=true;
       if(reports)reports.hidden=true;
+      if($("mwMasterSalary"))$("mwMasterSalary").hidden=true;
       if(payments)payments.hidden=true;
       if(settings)settings.hidden=true;
       if(member?.role==="owner"&&!$("financePanel")?.hidden)window.__rdOpenFinanceView?.();
@@ -941,6 +952,7 @@
     if(master?.role==="owner"&&ownerView?.panel.isConnected)updateOwnerPayments();
     const focus=document.activeElement;
     if(page==="reports"&&(step!=="menu"||!focus?.closest?.("#mwMasterReports")))renderMaster();
+    if(page==="salary")masterSalaryReport?.render();
     if(page!=="payments")return;
     const payments=$("mwMasterPayments");
     if(!payments||payments.hidden)return;
@@ -961,7 +973,8 @@
     masterSettingsHub?.reset();
     window.__rdCloseCashbookDialog();
     ownerView?.panel.replaceChildren();ownerView=null;
-    for(const id of ["mwMasterReports","mwMasterPayments"])$(id)?.replaceChildren();
+    for(const id of ["mwMasterReports","mwMasterPayments","mwMasterSalary"])$(id)?.replaceChildren();
+    masterSalaryReport=null;
     masterHomeView?.reset();masterClientsView?.reset();
     masterOrderSource=null;masterOrderUser=null;masterOrders=[];
     masterPaymentSignature=null;masterProfitReport=null;masterPayrollReport=null;navigationUser=null;
