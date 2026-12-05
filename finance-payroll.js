@@ -808,5 +808,5 @@
    $("rdSalaryReport")?.replaceChildren();
  };
  window.__rdOwnerPayrollUpdated?.();
- window.dispatchEvent(new Event("rd:helper-payroll-ready"));
+ if(typeof window.dispatchEvent==="function"&&typeof Event==="function")window.dispatchEvent(new Event("rd:helper-payroll-ready"));
 })();
