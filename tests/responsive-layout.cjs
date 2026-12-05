@@ -8,21 +8,22 @@ const assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..');
 const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const long='ОченьДлинноеИмяКлиентаБезПробелов'.repeat(4);
-const orders=Array.from({length:9},(_,i)=>({id:'order-'+i,name:i? 'Тестовый клиент '+i:long,phone:'79990000001',address:long,radiator_type:'Биметаллические',radiators:12,floor_loops:3,master:'Рауль',assigned_user_id:'master',appointment_date:today,appointment_time:(10+i%8)+':00:00',status:i%3?'Записан':'Выполнен',paid:i%3===0,price:12000,details:long,created_at:today+'T10:00:00Z',completed_at:today+'T12:00:00Z'}));
+const masterId='b5000000-0000-4000-8000-000000000003';
+const orders=Array.from({length:9},(_,i)=>({id:'order-'+i,name:i? 'Тестовый клиент '+i:long,phone:'79990000001',address:long,radiator_type:'Биметаллические',radiators:12,floor_loops:3,master:'Рауль',assigned_user_id:masterId,appointment_date:today,appointment_time:(10+i%8)+':00:00',status:i%3?'Записан':'Выполнен',paid:i%3===0,price:12000,details:long,created_at:today+'T10:00:00Z',completed_at:today+'T12:00:00Z'}));
 const paidOrders=orders.filter(order=>order.paid);
 const paidAt=today+'T12:00:00Z';
 function payrollSnapshot(role){
  const snapshot={version:3,accounting_version:1,activated_at:paidAt};
  if(role==='manager')return {...snapshot,state:'not_applicable'};
- return {...snapshot,state:'active',master_id:'master',earned:22500,paid:0,due:22500,payouts:[],refunds:[],holds:[],
+ return {...snapshot,state:'active',master_id:masterId,earned:22500,paid:0,due:22500,payouts:[],refunds:[],holds:[],
   orders:paidOrders.map(order=>({order_id:order.id,paid_amount:12000,earned_amount:7500,
    company_share:4500,earned_at:paidAt,rule_version:3})),
-  accounting_receipts:paidOrders.map(order=>({order_id:order.id,master_id:'master',
+  accounting_receipts:paidOrders.map(order=>({order_id:order.id,master_id:masterId,
    amount:12000,payment_method:'cash',paid_at:paidAt,occurred_at:paidAt})),
   ...(role==='owner'?{accounting_payouts:[]}:{}),
  };
 }
-const members=[{user_id:'owner',role:'owner',active:true,email:'owner@test.invalid'},{user_id:'master',role:'master',active:true,master_name:'Рауль',email:long+'@test.invalid'},{user_id:'pending',role:'master',active:false,email:long+'@test.invalid'}];
+const members=[{user_id:'owner',role:'owner',active:true,email:'owner@test.invalid'},{user_id:masterId,role:'master',active:true,master_name:'Рауль',email:long+'@test.invalid'},{user_id:'pending',role:'master',active:false,email:long+'@test.invalid'}];
 async function setup(browser,device,role='owner'){
  const context=await browser.newContext({...device,serviceWorkers:"block"});const writes=[],errors=[];
  await context.addInitScript(()=>localStorage.setItem('rabota-auth-session-v1',JSON.stringify({access_token:'synthetic',refresh_token:'synthetic',expires_at:4102444800})));
@@ -34,11 +35,17 @@ async function setup(browser,device,role='owner'){
    const type=file.endsWith('.css')?'text/css':file.endsWith('.js')?'text/javascript':file.endsWith('.html')?'text/html':'application/json';
    return route.fulfill({contentType:type,body:fs.readFileSync(file)});
   }
+  if(u.pathname.endsWith('/rpc/rabota_staff_payroll_v1')){
+   assert.equal(role,'owner');assert.equal(r.method(),'POST');
+   assert.deepEqual(r.postDataJSON(),{p_member_id:masterId,p_history:true});
+   return route.fulfill({json:{employee_id:masterId,employee_role:'master',employee_name:'Рауль',active_master:true,
+     terms:{rate_percent:50,bonus:1500,activated_at:paidAt},payouts:null}});
+  }
   if(r.method()!=='GET'){writes.push(u.pathname);return route.abort()}
   if(u.pathname.endsWith('/rpc/rabota_staff_list'))return route.fulfill({status:404,json:{code:'PGRST202'}});
   let value=[];
-  if(u.pathname==='/auth/v1/user')value={id:role,email:role+'@test.invalid'};
-  if(u.pathname.endsWith('/rabota_members'))value=u.searchParams.has('user_id')?[{user_id:role,role,active:true,master_name:role==='master'?'Рауль':null}]:u.searchParams.get('role')==='eq.master'?[members[1]]:members;
+  if(u.pathname==='/auth/v1/user')value={id:role==='master'?masterId:role,email:role+'@test.invalid'};
+  if(u.pathname.endsWith('/rabota_members'))value=u.searchParams.has('user_id')?[{user_id:role==='master'?masterId:role,role,active:true,master_name:role==='master'?'Рауль':null}]:u.searchParams.get('role')==='eq.master'?[members[1]]:members;
   if(u.pathname.endsWith('/rabota_orders'))value=orders;
   if(u.pathname.endsWith('/rpc/rabota_payroll_snapshot_v3'))value=payrollSnapshot(role);
   if(u.pathname.endsWith('/rabota_finance_operations'))value=[{id:'op',kind:'expense',amount:123,created_at:today+'T10:00:00Z',note:long}];
@@ -207,7 +214,9 @@ async function verifyWorkspaceScroll(page,label){
     await salary.click();
     assert.equal(await page.locator('#rdScreenHeader #appTitle').textContent(),'Финансы');
     assert.equal(await salary.getAttribute('aria-current'),'page','payroll is the active finance section');
-    await page.locator('.fp-balance-value').waitFor();results.push(await scan(page,'salary-detail'));
+    await page.locator('.fp-owner-total .fp-balance-value').waitFor();results.push(await scan(page,'salary-register'));
+    await page.locator('.fp-owner-employee').filter({hasText:'Рауль'}).getByRole('button',{name:'Подробнее',exact:true}).click();
+    await page.locator('.fp-v3-balance .fp-balance-value').waitFor();results.push(await scan(page,'salary-detail'));
     await page.locator('.fp-subtab').nth(1).click();results.push(await scan(page,'salary-payments'));
     await page.locator('.fp-balance-payout').click();results.push(await scan(page,'payout-dialog'));
     await page.locator('.fp-close').click();

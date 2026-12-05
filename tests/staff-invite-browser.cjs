@@ -21,6 +21,9 @@ async function fixture(browser,device,{signedIn=false,role="manager",outcome="su
   const context=await browser.newContext({...devices[device],serviceWorkers:"block",timezoneId:"Europe/Moscow"});
   let user=signedIn?existing:invited,confirmed=signedIn,active=signedIn?member(existing,"manager"):null;
   const counts={signup:0,signIn:0,claims:0};
+  const forbiddenHelperReads=[],helperOrderId="10000000-0000-4000-8000-000000000033";
+  let helperReported=false;
+  const helperDay=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const membershipRead=Promise.withResolvers(),releaseMembershipRead=Promise.withResolvers();
   let holdMembershipRead=outcome==="replace-link";
   const page=await context.newPage();
@@ -84,6 +87,26 @@ async function fixture(browser,device,{signedIn=false,role="manager",outcome="su
       if(outcome==="after-commit"&&counts.claims===1)return route.abort("internetdisconnected");
       return respond(active);
     }
+    if(active?.role==="helper"){
+      const endpoint=url.pathname.split("/").pop();
+      if(endpoint==="rabota_helper_access_v1")return respond({employee_id:user.id,hidden_modules:[]});
+      if(endpoint==="rabota_helper_orders_v1")return respond([{id:helperOrderId,number:12345,date:helperDay,time:"12:00:00",
+        status:"В работе",address:"Учебная улица",master:"Рауль",radiators:5,floor_loops:0,
+        radiator_type:"Алюминий",confirmed:false,reported:helperReported,paid:false,changed_at:new Date().toISOString()}]);
+      if(endpoint==="rabota_helper_payroll_v1"){
+        assert.deepEqual(request.postDataJSON(),{p_member:null});
+        return respond({employee_id:user.id,employee_name:"Помощник QA",fee:1500,today:helperDay,
+          earned:1500,paid:0,due:1500,overpaid:0,accruals:[{id:helperOrderId+":order",order_id:helperOrderId,
+            order_number:12345,kind:"order",amount:1500,occurred_at:new Date().toISOString()}],payouts:[]});
+      }
+      if(endpoint==="rabota_helper_notices_v1")return respond([]);
+      if(endpoint==="rabota_helper_report_v1"){
+        assert.deepEqual(request.postDataJSON(),{p_order:helperOrderId});helperReported=true;return respond(true);
+      }
+      if(/^rabota_(orders|leads|finance_operations|cashbook_entries|payroll_snapshot_v3|staff_list)$/.test(endpoint)){
+        forbiddenHelperReads.push(endpoint);return respond({code:"42501",message:"Forbidden"},403);
+      }
+    }
     return respond([]);
   });
   await page.goto(crmOrigin+"/#staff-invite="+token);
@@ -93,6 +116,7 @@ async function fixture(browser,device,{signedIn=false,role="manager",outcome="su
     releaseMembershipRead.resolve();
     await context.close();
     assert.deepEqual(errors,[]);
+    assert.deepEqual(forbiddenHelperReads,[],"Helper never calls the unscoped business APIs");
   }};
 }
 
@@ -170,7 +194,28 @@ async function run(){
       }
       await mobile.close();
     }
-    console.log("Staff invitations: mobile signup, existing account, one-time redemption, link replacement, expiry/revocation and network recovery passed.");
+    const helper=await fixture(browser,"iPhone 13",{role:"helper"});
+    try{
+      helper.confirmEmail();
+      await enterCredentials(helper.page);
+      await helper.page.locator("#loginSubmit").click();
+      const cabinet=helper.page.locator("#helperScreen");
+      await cabinet.waitFor();
+      assert.equal(await helper.page.locator("#appScreen").isVisible(),false);
+      assert.equal(await helper.page.locator("#rdProfileRole").textContent(),"Помощник");
+      await cabinet.getByText("Заказ №12345",{exact:true}).waitFor();
+      assert.deepEqual(await cabinet.locator(".rd-helper-nav button").allTextContents(),["Главная","Заказы","Зарплата","Настройки"]);
+      await cabinet.locator(".rd-helper-nav button[data-page=orders]").click();
+      await cabinet.getByRole("button",{name:"Отметить участие",exact:true}).click();
+      await cabinet.getByText("Участие отмечено, ожидает подтверждения",{exact:true}).waitFor();
+      await cabinet.locator(".rd-helper-nav button[data-page=salary]").click();
+      await cabinet.getByText("Начисления по заказам",{exact:true}).waitFor();
+      assert.equal(await cabinet.locator(".fp-balance-value").innerText().then(x=>x.replace(/\s/g,"")),"1500,00₽");
+      assert.equal(await cabinet.locator(".fp-v3-actions").count(),0);
+      assert.equal(await cabinet.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+      assert.equal(helper.counts.claims,1);
+    }finally{await helper.close();}
+    console.log("Staff invitations and the scoped helper workspace passed with synthetic accounts.");
   }finally{await browser.close();}
 }
 

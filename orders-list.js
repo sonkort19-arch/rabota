@@ -95,6 +95,7 @@
     const inside=activeDialog.querySelector(".rd-order-content");
     if(!order||!inside)return;
     const previousHistory=inside.querySelector(".rd-reschedule-history");
+    const previousHelper=inside.querySelector(".rd-helper-assignment");
     const historyOpened=!resetScroll&&Boolean(previousHistory?.open);
     inside.replaceChildren();
     const title=activeDialog.querySelector(".rd-order-title");
@@ -155,6 +156,8 @@
     }
     const history=window.__rdOrderReschedule?.createHistory(order,{opened:historyOpened});
     if(history)inside.append(history);
+    const helper=previousHelper?.dataset.orderId===order.id&&previousHelper.dataset.orderPaid===String(Boolean(order.paid))?previousHelper:window.__rdHelperOrderPanel?.(order);
+    if(helper)inside.append(helper);
     if(payload?.controls){
       const manual=document.createElement("details");
       manual.className="rd-order-manual-status";

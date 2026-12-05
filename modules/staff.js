@@ -1,6 +1,6 @@
 "use strict";
 (function(root){
-  const roles={owner:"Владелец",manager:"Менеджер",master:"Мастер"};
+  const roles={owner:"Владелец",manager:"Менеджер",master:"Мастер",helper:"Помощник"};
   const statuses={active:"Активен",invited:"Приглашён",pending:"Запрос на доступ",blocked:"Заблокирован",
     archived:"В архиве",accepted:"Завершено",expired:"Срок истёк",revoked:"Приглашение отозвано"};
   const views=[
@@ -296,7 +296,7 @@
       search.setAttribute("aria-label","Поиск");
       const filters=make("div","staff-filters");
       filters.id="staffRosterFilters";filters.hidden=true;
-      const role=select(filters,"Должность",[["","Все должности"],["manager",roles.manager],["master",roles.master]]);
+      const role=select(filters,"Должность",[["","Все должности"],["manager",roles.manager],["master",roles.master],["helper",roles.helper]]);
       const status=select(filters,"Статус",rosterFilters.map(({value,label})=>[value,label]));
       const filterButton=button("",()=>setFilterOpen(filters.hidden),"secondary staff-filter-button");
       filterButton.setAttribute("aria-label","Фильтры");
@@ -489,16 +489,25 @@
       phone.placeholder="+7 900 000-00-00";
       const email=field(fields,"Электронная почта для подтверждения",{type:"email",value:prior.email||"",autocomplete:"email",required:true,readOnly:invited(prior)||prior.status==="pending"});
       const position=select(fields,"Должность",[["manager",roles.manager],["master",roles.master]],prior.role==="master"?"master":"manager");
+      const helperHint=make("p","muted","Помощник: 1 500 ₽ за подтверждённое участие в выполненном и полностью оплаченном заказе.");
+      helperHint.hidden=true;fields.append(helperHint);
       const modules=make("fieldset","staff-toggles");fields.append(modules);
       let overrides=checkboxGroup(modules,position.value,prior);
-      position.addEventListener("change",()=>{overrides=checkboxGroup(modules,position.value);});
+      position.addEventListener("change",()=>{overrides=checkboxGroup(modules,position.value);helperHint.hidden=position.value!=="helper";});
       fields.append(make("p","muted","Сотрудник подтвердит указанный адрес при входе."));
       const submit=submitButton(form,"Создать приглашение");
+      const capabilityScope=getScope();
+      if(prior.role==="helper")submit.disabled=true;
+      void rpcRead("rabota_helper_ready_v1",{}).then(enabled=>{
+        if(enabled!==true||!stillOpen(capabilityScope,entry))return;
+        const option=make("option","",roles.helper);option.value="helper";position.append(option);
+        if(prior.role==="helper"){position.value="helper";overrides=checkboxGroup(modules,"helper",prior);helperHint.hidden=false;submit.disabled=false;}
+      }).catch(()=>{});
       entry.message=message;
       let intent=null,busy=false;
       form.addEventListener("submit",async event=>{
         event.preventDefault();
-        if(busy||getRole()!=="owner")return;
+        if(busy||submit.disabled||getRole()!=="owner")return;
         const scope=getScope();
         const fullName=name.value.trim(),number=internationalPhone(phone.value);
         if(fullName.length<2){showNotice(message,"Введите имя и фамилию сотрудника.");name.focus();return;}
@@ -666,7 +675,8 @@
     function permissionsSection(target,entry,member){
       const actions={owner:"Полный доступ к CRM, управление сотрудниками и правами.",
         manager:"Работа с продажами, заказами и клиентами. Личные настройки аккаунта.",
-        master:"Назначенные заказы, рабочее расписание, свои начисления и выплаты, уведомления и личные настройки."};
+        master:"Назначенные заказы, рабочее расписание, свои начисления и выплаты, уведомления и личные настройки.",
+        helper:"Только назначенные заказы, отметка участия, собственная зарплата, уведомления и личные настройки."};
       target.append(make("h3","",roleName(member)),make("p","muted",actions[member.role]));
       if(member.role==="owner"||!member.activated_at)return;
       const {form,fields,message}=formSection(target);
@@ -683,6 +693,10 @@
         showNotice(status,"Учёт доступен после подключения сотрудника.");return;
       }
       if(navigateToPayroll)target.append(button("Открыть начисления и выплаты",()=>navigateToPayroll(member.user_id)));
+      if(member.role==="helper"){
+        showNotice(status,"1 500 ₽ за подтверждённое участие в выполненном и полностью оплаченном заказе. Дорога начисляется мастеру.");
+        return;
+      }
       if(member.role==="manager"&&browser?.__rdPayrollReport?.mountManagerSettings){
         const scope=getScope();
         status.hidden=true;
@@ -763,6 +777,7 @@
           return;
         }
         const role=select(fields,"Должность",[["master",roles.master],["manager",roles.manager]],"master");
+        const scope=getScope();void rpcRead("rabota_helper_ready_v1",{}).then(enabled=>{if(enabled===true&&stillOpen(scope,entry)){const option=make("option","",roles.helper);option.value="helper";role.append(option);}}).catch(()=>{});
         const submit=submitButton(form,"Подтвердить доступ");
         const update=updateView(entry,member,"approve",submit,fields,message);
         form.addEventListener("submit",event=>{
@@ -772,7 +787,7 @@
           if(confirm("Подтвердить запрос на доступ?"))void update({p_full_name:fullName,p_role:role.value});
         });
         if(member.email)target.append(button("Создать приглашение",()=>mountInviteForm(entry,member)));
-      }else if(member.status!=="archived"){
+      }else if(member.status!=="archived"&&member.role!=="helper"){
         const {form,fields,message}=formSection(target,"Изменить должность");
         const role=select(fields,"Новая должность",[["manager",roles.manager],["master",roles.master]],member.role);
         const submit=submitButton(form,"Сохранить должность");submit.disabled=true;
@@ -816,7 +831,7 @@
       const fields={previous_role:"Прежняя должность",role:"Должность",previous_status:"Прежний статус",status:"Статус",
         hidden_modules:"Скрытые модули",shown_modules:"Показанные модули"};
       const profileFields={full_name:"Имя и фамилия",phone:"Телефон"};
-      const labels=Object.fromEntries(["master","manager"].flatMap(role=>moduleVisibility?.optionsFor(role)||[]).map(item=>[item.key,item.label]));
+      const labels=Object.fromEntries(["master","manager","helper"].flatMap(role=>moduleVisibility?.optionsFor(role)||[]).map(item=>[item.key,item.label]));
       function format(value){
         if(Array.isArray(value))return value.map(item=>labels[item]||item).join(", ")||"—";
         if(value&&typeof value==="object"&&("from" in value||"to" in value))return format(value.from)+" → "+format(value.to);
