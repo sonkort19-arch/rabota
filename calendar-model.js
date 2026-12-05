@@ -210,17 +210,23 @@
     // The highlighted appointment date, today's Moscow date and visible days
     // are independent. Native scrolling must never change the appointment date.
     let stripOrdersRef=null,stripRevision=null,stripScheduleRevision=null,stripOrdersByDate=new Map();
-    let stripDayData=new Map();
+    let stripDayData=new Map(),stripCapacityKey=null,stripCapacity=null;
     // The existing Orders day strip is shared by all three roles. Legacy non-Orders views retain their layout.
     const usesScrollableStrip=()=>getCurrentRole()==="master"||Boolean(deps.isUnified?.());
     const activeStrip=()=>usesScrollableStrip()&&getCurrentTab()==="calendar";
     function updateSource(orders){
       const revision=deps.getOrdersRevision?.()??null;
       const scheduleRevision=deps.getScheduleRevision?.()??null;
-      const scheduleChanged=stripScheduleRevision!==scheduleRevision;
-      stripScheduleRevision=scheduleRevision;
-      if(scheduleChanged)stripDayData.clear();
-      if(stripOrdersRef===orders&&stripRevision===revision)return scheduleChanged;
+      const capacityContext=deps.getCapacityContext?.();
+      const capacityKey=capacityContext?.key??null;
+      const scheduleChanged=stripScheduleRevision!==scheduleRevision||stripCapacityKey!==capacityKey;
+      const sourceChanged=stripOrdersRef!==orders||stripRevision!==revision;
+      stripScheduleRevision=scheduleRevision;stripCapacityKey=capacityKey;
+      if(scheduleChanged||sourceChanged){
+        stripDayData.clear();
+        stripCapacity=deps.createCapacityEstimator?.(orders,capacityContext)??null;
+      }
+      if(!sourceChanged)return scheduleChanged;
       stripOrdersRef=orders;stripRevision=revision;
       stripDayData.clear();stripOrdersByDate=new Map();
       for(const order of orders){
@@ -235,7 +241,7 @@
       if(stripDayData.has(date))return stripDayData.get(date);
       const orders=stripOrdersByDate.get(date)||[];
       const hasOrders=orders.some(order=>order.status!=="Отменён");
-      const load=typeof deps.estimateDayLoad==="function"
+      const load=stripCapacity?stripCapacity(date):typeof deps.estimateDayLoad==="function"
         ?deps.estimateDayLoad(orders,date):null;
       const info={hasOrders,load};
       stripDayData.set(date,info);
@@ -287,6 +293,11 @@
       onViewport:showVisibleMonth,ResizeObserver:deps.ResizeObserver,requestAnimationFrame:deps.requestAnimationFrame});
     function renderScrollableStrip(selectedDate,orders){
       nativeStrip.render(selectedDate,updateSource(orders));
+      const hint=deps.getElement?.("calendarCapacityHint");
+      if(hint&&stripCapacity){
+        const label=stripCapacity(selectedDate).label;
+        if(hint.textContent!==label)hint.textContent=label;
+      }
     }
     function selectDay(date,preserveMasterScroll){
       if(!preserveMasterScroll||getCurrentRole()!=="master"){
@@ -303,7 +314,7 @@
     function clearStrip(){nativeStrip.reset();}
     function reset(){
       clearStrip();
-      stripOrdersRef=null;stripRevision=null;stripScheduleRevision=null;
+      stripOrdersRef=null;stripRevision=null;stripScheduleRevision=null;stripCapacityKey=null;stripCapacity=null;
       stripOrdersByDate.clear();stripDayData.clear();ordersWeekDays.replaceChildren();
     }
     function renderCalendar(){

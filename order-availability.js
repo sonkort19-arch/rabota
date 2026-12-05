@@ -12,6 +12,25 @@
   const rules=()=>window.__rdBusinessSettings?.value("schedule");
   let orders=[],editingId=null,visible=false,viewYear=null,viewMonth=null;
   let bookingsByDate=new Map(),renderedDate=null,weekViewport=null,weekSource=null;
+  let capacitySource=null,capacityPlanner=null;
+  function prepareCapacity(){
+    const api=window.__rdCalendarLoad;
+    if(!api?.createCapacityPlanner)return false;
+    const now=api.planningClock();
+    const ready=typeof navigator==="undefined"||navigator.onLine!==false;
+    const source=[orders,masterKey(masterInput.value),rules(),editingId,now.date,now.minutes,ready];
+    if(capacitySource&&source.every((value,i)=>value===capacitySource[i]))return false;
+    capacitySource=source;
+    capacityPlanner=api.createCapacityPlanner(orders,{masters:[masterInput.value],now,schedule:rules(),ready,excludeId:editingId});
+    return true;
+  }
+  const capacityFor=date=>masterKey(masterInput.value)&&capacityPlanner?capacityPlanner(date):null;
+  function renderCapacityHint(){
+    const hint=$("oaCapacityHint");
+    if(!hint)return;
+    const label=capacityFor(dayInput.value)?.label||"Выберите мастера для оценки свободных окон";
+    if(hint.textContent!==label)hint.textContent=label;
+  }
 
   const masterKey=value=>String(value||"").trim().toLocaleLowerCase("ru");
   const moscowDateFormatter=new Intl.DateTimeFormat("en-GB",{
@@ -129,13 +148,13 @@
   // Browsing changes only the visible month label, never the draft's date or time.
   const weekMonth=$("oaWeekMonthLabel");
   function paintWeekTile(button,date,selectedDate){
-    const stats=availability(date,masterInput.value);
-    const load=stats&&window.__rdCalendarLoad?.estimateDay(stats.all,date);
+    const load=capacityFor(date);
     const level=load?.level||"unknown";
     button.className="oa-week-day oa-week-"+level+(date===selectedDate?" is-selected":"");
     button.setAttribute("aria-pressed",String(date===selectedDate));
     button.setAttribute("aria-label",dateText(date)+": "+
       (load?.label||"Выберите мастера для оценки загруженности"));
+    button.setAttribute("title",load?.label||"Выберите мастера");
   }
   function createWeekTile(date,selectedDate){
     const day=parseDay(date),names=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
@@ -172,7 +191,7 @@
     if(!nativeWeek)return;
     const selected=dayInput.value;
     if(!parseDay(selected)){nativeWeek.reset();weekViewport=null;weekSource=null;if(weekMonth)weekMonth.textContent="";return;}
-    const source=[orders,masterKey(masterInput.value),rules()];
+    const source=[orders,masterKey(masterInput.value),rules(),capacityPlanner];
     const dataChanged=!weekSource||source.some((value,i)=>value!==weekSource[i]);
     weekSource=source;
     nativeWeek.render(selected,dataChanged);
@@ -191,14 +210,15 @@
     for(let day=1;day<=days;day++){
       const date=iso(viewYear,viewMonth+1,day);
       const stats=availability(date,masterInput.value);
-      const severity=stats?(stats.count>0?"partial":"free"):"unknown";
+      const load=capacityFor(date);
+      const severity=load?"capacity-"+load.level:"unknown";
       const button=el("button","oa-day oa-"+severity+(date===chosen?" is-selected":"")+(date===today?" is-today":""));
       button.type="button";
       button.dataset.date=date;
       button.setAttribute("aria-pressed",String(date===chosen));
-      button.setAttribute("aria-label",dateText(date)+(stats?": "+stats.count+" записей":" — выберите мастера"));
+      button.setAttribute("aria-label",dateText(date)+": "+(load?.label||"Выберите мастера"));
       button.append(el("span","oa-day-number",day));
-      button.append(el("span","oa-day-count",stats?String(stats.count):"—"));
+      button.append(el("span","oa-day-count",load?.capacity!=null&&load.level!=="completed"?String(load.capacity):"—"));
       button.addEventListener("click",()=>selectDate(date));
       frag.append(button);
     }
@@ -323,9 +343,11 @@
     if(viewYear===null)setMonthFromDate(dayInput.value);
     renderedDate=dayInput.value;
     updateHeader();
+    prepareCapacity();
     if(!calendarBody.hidden)renderMonth();
     renderWeek();
     renderDay();
+    renderCapacityHint();
   }
   toggle.addEventListener("click",()=>{
     if(calendarBody.hidden){
@@ -349,7 +371,7 @@
     open(rows,id){
       setOrders(Array.isArray(rows)?rows:[]);
       editingId=id==null?null:String(id);
-      nativeWeek?.reset();weekViewport=null;weekSource=null;
+      nativeWeek?.reset();weekViewport=null;weekSource=null;capacitySource=null;capacityPlanner=null;
       visible=true;
       setMonthFromDate(dayInput.value);
       setExpanded(false);
@@ -364,8 +386,14 @@
       }
       render();
     },
+    refreshCapacity(){
+      if(!visible||!prepareCapacity())return;
+      renderWeek();renderCapacityHint();
+      if(!calendarBody.hidden)renderMonth();
+    },
     close(){
       visible=false;
+      capacitySource=null;capacityPlanner=null;
       nativeWeek?.reset();weekViewport=null;weekSource=null;
       if(weekMonth)weekMonth.textContent="";
       editingId=null;

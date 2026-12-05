@@ -1,19 +1,19 @@
 /* One workload palette for both native date strips, independent of selection.
    Existing calendar-load.js remains the source of each day's workload level. */
-:where(#weekDays>.day.workload-free,#orderForm .oa-week-day.oa-week-free){
+:where(#weekDays>.day.workload-free,#orderForm .oa-week-day.oa-week-free,#orderForm .oa-day.oa-capacity-free){
   --rd-day-fill:#24b36b;--rd-day-edge:#15965a;--rd-day-ink:#fff;
 }
-:where(#weekDays>.day.workload-light,#weekDays>.day.workload-yellow,#orderForm .oa-week-day.oa-week-light){
+:where(#weekDays>.day.workload-light,#weekDays>.day.workload-yellow,#orderForm .oa-week-day.oa-week-light,#orderForm .oa-day.oa-capacity-light){
   --rd-day-fill:#f6ca39;--rd-day-edge:#d9a819;--rd-day-ink:#302b18;
 }
-:where(#weekDays>.day.workload-busy,#weekDays>.day.workload-orange,#orderForm .oa-week-day.oa-week-busy){
+:where(#weekDays>.day.workload-busy,#weekDays>.day.workload-orange,#orderForm .oa-week-day.oa-week-busy,#orderForm .oa-day.oa-capacity-busy){
   --rd-day-fill:#ee8a2b;--rd-day-edge:#d16d12;--rd-day-ink:#fff;
 }
-:where(#weekDays>.day.workload-full,#weekDays>.day.workload-red,#orderForm .oa-week-day.oa-week-full){
+:where(#weekDays>.day.workload-full,#weekDays>.day.workload-red,#orderForm .oa-week-day.oa-week-full,#orderForm .oa-day.oa-capacity-full){
   --rd-day-fill:#dd4d4d;--rd-day-edge:#bd3737;--rd-day-ink:#fff;
 }
-/* Grey: completed-only dates; cancelled bookings do not occupy a day. */
-:where(#weekDays>.day.workload-completed,#weekDays>.day.workload-gray,#orderForm .oa-week-day.oa-week-completed){
+/* Grey: past or confirmed non-working dates in the capacity preview. */
+:where(#weekDays>.day.workload-completed,#weekDays>.day.workload-gray,#orderForm .oa-week-day.oa-week-completed,#orderForm .oa-day.oa-capacity-completed){
   --rd-day-fill:#D6DCE5;--rd-day-edge:#BAC3D1;--rd-day-ink:#475569;
 }
 body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day[class*="workload-"]{
@@ -58,3 +58,7 @@ body.rd #appScreen:is(.rd-master.master-mode,.rd-unified-orders) #calendarPanel.
   min-width:0;
   scroll-snap-align:start;
 }
+
+/* Short estimate for the selected day. Existing geometry of the date strip is unchanged. */
+.rd-capacity-hint{margin:7px 2px 3px;color:#617493;font-size:12px;line-height:1.35;font-weight:600;overflow-wrap:anywhere}
+.rd-capacity-hint:empty{display:none}
