@@ -735,6 +735,7 @@ async function masterModuleVisibilityIsRechecked(browser) {
     s.finance.release(); s.notices.release();
     const {page} = s;
     await page.locator("#mwMasterPayments").waitFor();
+    assert.equal(await page.locator('#mwMasterNav [data-mw-page="salary"]').isVisible(),true,"Personal salary does not require the Reports module");
     for(const key of ["orders", "reports"])
       assert.equal(await page.locator(`#mwMasterNav [data-mw-page="${key}"]`).isVisible(), false);
     await page.evaluate(() => {
@@ -752,6 +753,7 @@ async function masterModuleVisibilityIsRechecked(browser) {
       window.dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}));
     });
     await page.locator("#rdNoModules").waitFor();
+    assert.equal(await page.locator("#mwMasterSalary").isVisible(),false,"No work modules means no visible salary tab");
     assert.equal(await page.locator("#mwMasterNav").isVisible(), false);
     assert.equal(await page.locator("#mwMasterPayments").isVisible(), false);
     assert.equal(await page.locator("#rdProfileTrigger").isVisible(), true);

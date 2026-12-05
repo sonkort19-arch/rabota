@@ -24,7 +24,8 @@
   const masterModuleForPage=page=>page==="day"?"orders":page;
   function canShowMasterModule(key){
     if(!masterModuleLabels.has(key))return false;
-    if(key==="salary")return true;
+    // Do not reopen an account menu when the owner disabled every ordinary module.
+    if(key==="salary")return [...masterModuleLabels.keys()].some(section=>section!=="salary"&&canShowMasterModule(section));
     return window.__rdCanShowModule?.(key)??defaultMasterModules.has(key);
   }
   let page="day",step="menu",masterReady=false,masterProfitReport=null,masterPayrollReport=null;

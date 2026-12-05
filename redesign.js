@@ -21,7 +21,8 @@ function pageKey(key){
 function canOpen(key){
  if(currentRole==="owner")return key==="payroll"||sections.includes(key);
  if(currentRole!=="manager"||!managerSections.includes(key))return false;
- if(key==="salary")return true; // Personal payroll is a role entitlement, not company finance access.
+ // Personal payroll needs no company finance permission, but respect a fully disabled account menu.
+ if(key==="salary")return managerSections.some(section=>section!=="salary"&&canOpen(section));
  const allowed=window.__rdCanShowModule?.(key);
  return managerRestrictedSections.has(key)?allowed===true:allowed!==false;
 }
