@@ -314,7 +314,10 @@ function build(){
   bookSlot:slot=>canOpen("orders")&&window.__rdQuickSlots?.book(slot),
   openDashboardOrders,openAssignOrder:orderId=>navigate("orders")&&window.__rdOpenAssignOrder?.(orderId),
   createOrder:()=>{if(navigate("orders"))$("newOrderBtn").click();},
-  createLead:()=>window.__rdOpenNewLead?.()
+  createLead:()=>window.__rdOpenNewLead?.(),
+  openControl:key=>{if(key==="staff"){
+    if(currentRole==="owner"&&navigate("settings"))settingsHub?.openSection("staff");
+   }else if(canOpen(key))navigate(key);}
  });
  const leads=sectionView("rdLeads","Продажи");
  const leadSearch=makeNode("input","rd-inline-search");

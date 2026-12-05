@@ -322,7 +322,7 @@
   <link rel="stylesheet" href="/lead-assistant.css?v=20261205-sales-priority">
   <link rel="stylesheet" href="/ui-alignment.css?v=20261124-stability">
   <link rel="stylesheet" href="/ui-alignment-orders.css?v=20261113-stage8">
-  <link rel="stylesheet" href="/ui-alignment-home-calendar.css?v=20261204-crm">
+  <link rel="stylesheet" href="/ui-alignment-home-calendar.css?v=20261205-home-control">
   <link rel="stylesheet" href="/ui-alignment-mobile.css?v=20261204-crm">
   <link rel="stylesheet" href="/master-dashboard.css?v=20261113-finance-clean-v3">
   <link rel="stylesheet" href="/master-dense.css?v=20261113-stage8">
@@ -454,7 +454,7 @@
   <link rel="stylesheet" href="/staff.css?v=20261205-staff-card-menu">
   <link rel="stylesheet" href="/expenses.css?v=20261204-crm">
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
-  <link rel="stylesheet" href="/orders-workspace.css?v=20261205-shared-date-colors">
+  <link rel="stylesheet" href="/orders-workspace.css?v=20261205-home-control">
   <link rel="stylesheet" href="/app-shell.css?v=20261204-crm">
   <script src="/app-viewport.js?v=20261126-ios" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
@@ -710,15 +710,14 @@
       <div id="rdOrdersWeekDays" class="rd-orders-weekdays" role="group" aria-label="Дни выбранной недели"></div>
     </section>
     <section id="masterTodaySummary" class="master-today-summary" aria-label="Краткое расписание мастера" hidden></section>
-    <div class="list-head"><h2 id="listTitle">Заказы на день</h2><span class="count" id="orderCount"></span></div>
+    <div class="list-head"><h2 id="listTitle">Заказы на день</h2><span class="count" id="orderCount"></span><button id="newOrderBtn" class="primary new-order" type="button" aria-label="Создать новый заказ" hidden><span class="plus" aria-hidden="true">+</span><span class="new-order-label">Новый заказ</span></button></div>
     <div id="orders"></div>
     </div>
     <section id="financePanel" hidden aria-label="Финансы">
       <div id="financeContent"></div>
     </section>
   </main>
-  <button id="newOrderBtn" class="primary new-order" type="button" aria-label="Создать новый заказ" hidden><span class="plus" aria-hidden="true">+</span><span class="new-order-label">Новый заказ</span></button>
-  <button id="newExpenseBtn" class="primary new-order" type="button" aria-label="Добавить расход" aria-haspopup="dialog" aria-controls="exDialog" hidden><span class="plus" aria-hidden="true">+</span><span class="new-order-label">Расход</span></button>
+   <button id="newExpenseBtn" class="primary new-order" type="button" aria-label="Добавить расход" aria-haspopup="dialog" aria-controls="exDialog" hidden><span class="plus" aria-hidden="true">+</span><span class="new-order-label">Расход</span></button>
 
   <dialog class="ex-dialog" id="exDialog" aria-labelledby="exDialogTitle">
     <div class="ex-dialog-heading">
@@ -3044,10 +3043,8 @@
       document.getElementById("appScreen").classList.toggle("master-mode",currentRole==="master");
       document.getElementById("appScreen").classList.toggle("rd-owner",currentRole==="owner");
       document.getElementById("appScreen").classList.toggle("rd-manager",currentRole==="manager");
-      // Only the master's floating button uses the short visible label.
-      // The accessible name continues to describe the full action.
-      document.querySelector("#newOrderBtn .new-order-label").textContent=
-        (currentRole==="master"||currentRole==="owner")?"Заказ":"Новый заказ";
+      // The inline action shares one short label and the original accessible name.
+      document.querySelector("#newOrderBtn .new-order-label").textContent="Заказ";
       const createButton=document.getElementById("newOrderBtn");
       createButton.hidden=!canCreateOrder();
       createButton.disabled=!ordersLoaded;
@@ -3491,7 +3488,7 @@
   <script src="/modules/business-settings-view.js?v=20261204-settings-back" defer></script>
   <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
   <script src="/modules/system-settings.js?v=20261204" defer></script>
-  <script src="/settings-hub.js?v=20261205-staff-card-menu" defer></script>
+  <script src="/settings-hub.js?v=20261205-home-control" defer></script>
   <script src="/profit-report.js?v=20261204-crm" defer></script>
   <script src="/order-field-report-model.js?v=20261126-sources" defer></script>
   <script src="/order-field-report.js?v=20261126-sources" defer></script>
@@ -3501,8 +3498,8 @@
   <script src="/expenses.js?v=20261204-crm" defer></script>
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261204-crm" defer></script>
-  <script src="/modules/dashboard.js?v=20261204-crm" defer></script>
-  <script src="/redesign.js?v=20261205-staff-card-menu" defer></script>
+  <script src="/modules/dashboard.js?v=20261205-home-control" defer></script>
+  <script src="/redesign.js?v=20261205-home-control" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261203-module-visibility" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>

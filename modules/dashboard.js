@@ -3,7 +3,7 @@
  function createDashboardView({root,makeNode,uiIcon,stats,isActive,getRole,getOrders,todayMoscow,
    parseDate,dateLong,cash,normalizePhone,customerAmount,getSlotSnapshot,findSlots,openSlots,
    bookSlot,openDashboardOrders,openAssignOrder,createOrder,createLead,openCalendar,
-   isOrdersLoaded=()=>true,canOpenOrders=()=>true,canOpenLeads=()=>false,overdueOrders=()=>[]}){
+   isOrdersLoaded=()=>true,canOpenOrders=()=>true,canOpenLeads=()=>false,overdueOrders=()=>[],openControl}){
   const document=root.ownerDocument;
   const boxText=(tag,text,className)=>makeNode(tag,className||"",text);
   const smText=value=>String(value||"").trim();
@@ -236,8 +236,7 @@
    root.dataset.date=today;
    const showOrderActions=canOpenOrders();
    const inProgress=orders.filter(o=>o.status==="В работе");
-   const unpaid=orders.filter(o=>o.status==="Выполнен"&&!o.paid);
-   const noMaster=role==="master"?[]:orders.filter(o=>!smText(o.master)&&o.status!=="Выполнен");
+    const noMaster=role==="master"?[]:orders.filter(o=>!smText(o.master)&&o.status!=="Выполнен");
    const overdue=overdueOrders(orders);
    const todayCount=orders.filter(o=>o.date===today).length;
    const summary=panel("home","Оперативная сводка");
@@ -245,19 +244,16 @@
    const metrics=makeNode("div","rd-home-metrics");
    metrics.append(
     dashboardMetric("Заказы сегодня",loaded?todayCount:"—",{date:today}),
-    dashboardMetric("В работе",loaded?inProgress.length:"—",{filter:"progress"}),
-    dashboardMetric("Ожидают оплаты",loaded?unpaid.length:"—",{filter:"unpaid"})
+    dashboardMetric("В работе",loaded?inProgress.length:"—",{filter:"progress"})
    );
    summary.append(metrics);root.append(summary);
    let attention=null;
-   if(loaded&&(overdue.length||unpaid.length||noMaster.length)){
+   if(loaded&&(overdue.length||noMaster.length)){
     attention=panel("alert","Требуют внимания");
     attention.classList.add("rd-home-attention","rd-home-primary-panel");
     if(overdue.length)rowEntry(attention,"Просроченные заказы","Проверьте статус или перенесите выезд",
      String(overdue.length),()=>openDashboardOrders({filter:"overdue"}));
-    if(unpaid.length)rowEntry(attention,"Неоплаченные заказы","Нужно получить или проверить оплату",String(unpaid.length),
-     ()=>openDashboardOrders({filter:"unpaid"}));
-    if(noMaster.length){
+     if(noMaster.length){
      const first=[...noMaster].sort((a,b)=>
       String(a.date||"9999-12-31").localeCompare(String(b.date||"9999-12-31"))||
       String(a.time||"").localeCompare(String(b.time||"")))[0];
@@ -269,9 +265,29 @@
        if(!openAssignOrder(first.id))openDashboardOrders({filter:"unassigned"});
       });
     }
-   }else if(loaded){
-    attention=makeNode("div","rd-home-all-clear");
-    attention.append(uiIcon("check"),boxText("span","Нет заказов, требующих внимания"));
+   }
+   // The owner's home is a control center; all operational actions remain in their modules.
+   if(role==="owner"){
+    if(attention)root.append(attention);
+    const control=panel("chart","Контроль бизнеса");
+    control.classList.add("rd-home-control-panel","rd-home-primary-panel");
+    const rows=makeNode("div","rd-home-control-rows");
+    function item(icon,title,description,action){
+     const button=makeNode("button","rd-home-control-row");button.type="button";
+     button.setAttribute("aria-label",title);
+     const iconBox=makeNode("span","rd-home-control-icon");iconBox.append(uiIcon(icon));
+     const copy=makeNode("span","rd-home-control-copy");copy.append(boxText("strong",title),boxText("span",description));
+     const arrow=boxText("span","›","rd-home-control-arrow");arrow.setAttribute("aria-hidden","true");
+     button.append(iconBox,copy,arrow);button.addEventListener("click",action);rows.append(button);
+    }
+    if(showOrderActions)item("orders","Контроль заказов","Расписание, статусы и незавершённые работы",()=>openDashboardOrders({}));
+    if(canOpenLeads()&&openControl)item("leads","Контроль продаж","Заявки и напоминания",()=>openControl("leads"));
+    if(openControl){
+     item("wallet","Финансы","Выручка, расходы и чистая прибыль",()=>openControl("finance"));
+     item("clients","Сотрудники","Команда, права и рабочие показатели",()=>openControl("staff"));
+    }
+    if(rows.children.length){control.append(rows);root.append(control);}
+    return;
    }
    const nowMoscow=new Date().toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Europe/Moscow"});
    const future=orders.filter(o=>o.status!=="Выполнен"&&o.date&&

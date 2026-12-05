@@ -12,7 +12,7 @@ body.rd #appScreen.rd-unified-orders #orders>.rd-list-columns{display:none!impor
 body.rd #appScreen.rd-unified-orders [hidden]{display:none!important}
 
 /* Search, view and filter controls stay with the orders content. */
-body.rd #appScreen.rd-unified-orders #owTools{min-width:0;margin:0 0 10px}
+body.rd #appScreen.rd-unified-orders #owTools{min-width:0;margin:0 0 8px}
 body.rd #appScreen.rd-unified-orders #owTools .ow-toolbar{display:flex;align-items:center;gap:6px;min-width:0}
 body.rd #appScreen.rd-unified-orders #owTools .ow-icon-button{
   display:inline-flex;align-items:center;justify-content:center;
@@ -75,13 +75,13 @@ body.rd #appScreen.rd-unified-orders.rd-view-orders > #syncStatus.sync-error{
 
 /* Retain the native horizontal strip and its seven-cell geometry. */
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact{
-  box-sizing:border-box;width:100%;min-width:0;padding:11px 10px 10px;
-  margin:0 0 10px;border:1px solid var(--ow-border);border-radius:17px;
+  box-sizing:border-box;width:100%;min-width:0;padding:8px;
+  margin:0 0 8px;border:1px solid var(--ow-border);border-radius:17px;
   background:#fcfdff;box-shadow:none;
 }
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .panel-top{
   display:grid;grid-template-columns:28px minmax(0,1fr) 28px auto;
-  align-items:center;gap:5px;margin:0 0 10px;min-width:0;
+  align-items:center;gap:5px;margin:0 0 6px;min-width:0;
 }
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .panel-top h2{grid-column:4;grid-row:1;margin:0;min-width:0}
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .nav{display:contents}
@@ -94,15 +94,15 @@ body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-man
 }
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .master-calendar-date-trigger{
   grid-column:2;grid-row:1;justify-content:center;gap:4px;
-  min-width:0;width:100%;height:38px;min-height:38px;padding:0 2px;
+  min-width:0;width:100%;height:44px;min-height:44px;padding:0 2px;
   background:transparent;border:0;border-radius:8px;color:#20345a;
   font-size:14px;font-weight:780;
 }
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel #masterCalendarDateText{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel .master-calendar-date-chevron{color:#355ed3;font-size:17px}
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel #goToday.master-calendar-title-button{
-  justify-content:center;box-sizing:border-box;min-width:55px;min-height:36px;
-  height:36px;margin:0;padding:0 8px;border:1px solid #dae4fa;border-radius:10px;
+  justify-content:center;box-sizing:border-box;min-width:55px;min-height:44px;
+  height:44px;margin:0;padding:0 8px;border:1px solid #dae4fa;border-radius:10px;
   background:#edf2ff;color:#315cc8;font-size:12px;font-weight:750;white-space:nowrap;
 }
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel #goToday .master-calendar-icon{display:none}
@@ -111,12 +111,12 @@ body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-man
 }
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel #weekDays>.day{
   position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  box-sizing:border-box;min-width:0;min-height:61px;height:61px;max-height:61px;
-  padding:7px 1px;gap:3px;border:1px solid var(--rd-day-edge,#dce5f7);border-radius:11px;
+  box-sizing:border-box;min-width:0;min-height:52px;height:52px;max-height:52px;
+  padding:4px 1px;gap:2px;border:1px solid var(--rd-day-edge,#dce5f7);border-radius:11px;
   background:var(--rd-day-fill,#fff);color:var(--rd-day-ink,#273857);box-shadow:none;
 }
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel #weekDays>.day .weekday{font-size:11px;line-height:1.1;color:inherit}
-body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel #weekDays>.day strong{font-size:18px;line-height:1.1;font-weight:780;color:inherit}
+body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel #weekDays>.day strong{font-size:16px;line-height:1.1;font-weight:700;color:inherit}
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel #weekDays>.day.active{
   border:2px solid #294ed6;background:var(--rd-day-fill,#e9efff);
   color:var(--rd-day-ink,#244bcc);box-shadow:inset 0 0 0 2px #fff;
@@ -127,12 +127,12 @@ body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-man
 
 /* Nearest visit and compact list heading. */
 body.rd #appScreen.rd-unified-orders #masterTodaySummary{
-  min-width:0;width:100%;margin:0 0 12px;padding:0;background:none;border:0;box-shadow:none;
+  min-width:0;width:100%;margin:0 0 8px;padding:0;background:none;border:0;box-shadow:none;
 }
 body.rd #appScreen.rd-unified-orders #masterTodaySummary .master-next-jump{
   position:relative;display:flex;align-items:center;justify-content:flex-start;gap:6px;
-  box-sizing:border-box;width:100%;min-height:43px;height:auto;margin:0;
-  padding:10px 25px 10px 31px;border:0;border-radius:12px;
+  box-sizing:border-box;width:100%;min-height:44px;height:auto;margin:0;
+  padding:7px 25px 7px 31px;border:0;border-radius:12px;
   background:#e7efff;color:#315aab;text-align:left;box-shadow:none;
 }
 body.rd #appScreen.rd-unified-orders #masterTodaySummary .master-next-jump:before{
@@ -143,18 +143,18 @@ body.rd #appScreen.rd-unified-orders #masterTodaySummary .master-next-jump:after
 body.rd #appScreen.rd-unified-orders #masterTodaySummary .master-next-caption{flex:none;font-size:11px;line-height:1.3;color:#71819c}
 body.rd #appScreen.rd-unified-orders #masterTodaySummary .master-next-value{flex:1 1 auto;min-width:0;font-size:12px;line-height:1.35;font-weight:750;color:#2c55ac;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.rd #appScreen.rd-unified-orders #ordersArea>.list-head{
-  display:flex;align-items:center;justify-content:space-between;gap:7px;
-  min-height:32px;margin:9px 0 7px;padding:0;min-width:0;
+  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title add" "count add";
+  align-items:center;gap:2px 8px;min-height:44px;margin:6px 0 8px;padding:0;min-width:0;
 }
 body.rd #appScreen.rd-unified-orders #ordersArea>.list-head #listTitle{
-  display:block!important;flex:1 1 auto;min-width:0;margin:0;font-size:17px;
-  line-height:1.25;font-weight:800;letter-spacing:-.25px;color:var(--ow-ink);
+  grid-area:title;display:block!important;min-width:0;margin:0;font-size:16px;
+  line-height:1.25;font-weight:700;letter-spacing:-.25px;color:var(--ow-ink);
 }
-body.rd #appScreen.rd-unified-orders #ordersArea>.list-head #orderCount{flex:none;margin:0;padding:0;background:transparent;color:#7b89a1;font-size:11px;white-space:nowrap;font-weight:500}
+body.rd #appScreen.rd-unified-orders #ordersArea>.list-head #orderCount{grid-area:count;justify-self:start;margin:0;padding:0;background:transparent;color:#7b89a1;font-size:11px;white-space:nowrap;font-weight:500}
 body.rd #appScreen.rd-unified-orders #ordersArea>.list-head .rd-orders-list-actions{display:contents}
 
 /* Both roles retain their original actionable DOM, styled to one geometry. */
-body.rd #appScreen.rd-unified-orders #orders{display:flex;flex-direction:column;gap:9px;margin:0;min-width:0}
+body.rd #appScreen.rd-unified-orders #orders{display:flex;flex-direction:column;gap:8px;margin:0;min-width:0}
 body.rd #appScreen.rd-unified-orders .ow-list-pages{
   display:flex;align-items:center;justify-content:center;gap:12px;padding:5px 0;
   color:var(--ow-muted);font-size:13px;font-variant-numeric:tabular-nums;
@@ -168,10 +168,10 @@ body.rd #appScreen.rd-unified-orders #orders :is(.master-schedule-card,.rd-list-
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-card .master-schedule-toggle,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-row .rd-list-toggle{
-  display:grid;grid-template-columns:77px minmax(0,1fr) 16px;
-  grid-template-areas:"time who arrow" "address address address" "work work work" "state price price" "note note note";
-  align-items:center;gap:6px 8px;box-sizing:border-box;width:100%;min-width:0;
-  min-height:0;height:auto;margin:0;padding:12px;border:0;border-radius:0;
+  display:grid;grid-template-columns:74px minmax(0,1fr) minmax(0,34%) 12px;
+  grid-template-areas:"time who who arrow" "address address address address" "work work work work" "state note price price";
+  align-items:center;gap:4px 6px;box-sizing:border-box;width:100%;min-width:0;
+  min-height:0;height:auto;margin:0;padding:10px;border:0;border-radius:0;
   color:var(--ow-ink);background:transparent;box-shadow:none;text-align:left;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle :is(.master-schedule-main,.master-schedule-identity),
@@ -183,8 +183,8 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-price>smal
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-time,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-when>small{
   grid-area:time;justify-self:start;display:inline-flex;align-items:center;gap:4px;min-width:0;padding:0;margin:0;
-  color:#192d50;font-size:17px;line-height:1.25;font-weight:800;letter-spacing:-.15px;
-  font-variant-numeric:tabular-nums;white-space:nowrap;
+  color:#3155ad;font-size:16px;line-height:1.25;font-weight:700;letter-spacing:-.15px;
+  font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-time:before,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-when>small:before{
@@ -193,13 +193,13 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-when>small
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-name,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-name{
-  grid-area:who;display:block;min-width:0;font-size:17px;line-height:1.25;font-weight:800;
+  grid-area:who;display:block;min-width:0;font-size:16px;line-height:1.25;font-weight:700;
   color:#1a2a46;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-address,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-address{
   grid-area:address;position:relative;display:block;min-width:0;max-width:100%;margin:1px 0 0;padding-left:18px;
-  color:#7a89a3;font-size:12px;line-height:1.4;font-weight:400;
+  color:#63728b;font-size:13px;line-height:1.3;font-weight:400;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-address:before,
@@ -210,7 +210,7 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-address:be
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-work,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .owner-list-work{
   grid-area:work;position:relative;display:block;min-width:0;max-width:100%;padding:0 0 0 20px;margin:0;
-  color:#637793;font-size:12px;line-height:1.4;font-weight:500;
+  color:#63728b;font-size:12px;line-height:1.3;font-weight:500;
   white-space:normal;overflow-wrap:anywhere;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-work:not(:empty):before,
@@ -223,20 +223,20 @@ body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-sch
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-state{grid-area:state;justify-self:start;display:flex;min-width:0;padding:0;margin:1px 0 0}
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .status-badge,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-status{
-  min-height:22px;margin:0;padding:3px 7px;border:0;border-radius:8px;
-  font-size:10px;line-height:1.3;font-weight:750;white-space:nowrap;
+  min-height:20px;margin:0;padding:3px 5px;border:0;border-radius:7px;
+  font-size:11px;line-height:1.2;font-weight:650;white-space:normal;overflow-wrap:anywhere;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-price,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-price{
   grid-area:price;justify-self:end;display:block!important;min-width:0;max-width:100%;
-  margin:1px 0 0;padding:0;color:#192b49;font-size:15px;font-weight:800;
+  margin:0;padding:0;color:#192b49;font-size:16px;font-weight:700;
   line-height:1.3;text-align:right;white-space:normal;overflow-wrap:anywhere;
 }
-body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-price strong{color:inherit;font-size:15px;line-height:1.3;font-weight:800;white-space:normal}
+body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-price strong{color:inherit;font-size:16px;line-height:1.25;font-weight:700;white-space:normal}
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-chevron,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-arrow{grid-area:arrow;justify-self:end;font-size:23px;line-height:1;color:#7c8da9}
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-money-note,
-body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-paid{grid-area:note;justify-self:start;min-width:0;margin:0;padding:0;font-size:11px;color:#7e8da5;background:transparent}
+body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-paid{grid-area:note;justify-self:start;min-width:0;margin:0;padding:0;font-size:11px;line-height:1.25;color:#63728b;background:transparent;overflow-wrap:anywhere}
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-paid[aria-hidden="true"]{display:none!important}
 body.rd #appScreen.rd-unified-orders #orders :is(.master-schedule-card,.order-card.rd-list-row)[data-status="Выполнен"]{background:#f2f4f8;border-color:#dde3ed;box-shadow:none}
 body.rd #appScreen.rd-unified-orders #orders [data-status="Выполнен"] :is(.status-badge,.rd-list-status){background:#e1e6ee;color:#6c7b91}
@@ -264,7 +264,7 @@ body.rd > #orderOverlay:not(.master-quick){z-index:110}
   body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel #goToday.master-calendar-title-button{min-width:50px;padding:0 6px;font-size:11px}
   body.rd #appScreen.rd-unified-orders #ordersArea>.list-head #listTitle{font-size:15px}
   body.rd #appScreen.rd-unified-orders #orders .master-schedule-card .master-schedule-toggle,
-  body.rd #appScreen.rd-unified-orders #orders .rd-list-row .rd-list-toggle{grid-template-columns:70px minmax(0,1fr) 13px;padding:10px;column-gap:6px}
+  body.rd #appScreen.rd-unified-orders #orders .rd-list-row .rd-list-toggle{grid-template-columns:68px minmax(0,1fr) minmax(0,34%) 12px;padding:9px;column-gap:5px}
   body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-name,
   body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-name{font-size:16px}
   body.rd #appScreen.rd-unified-orders #masterTodaySummary .master-next-caption{font-size:10px}
@@ -303,3 +303,22 @@ body.rd #appScreen.rd-unified-orders :is(button,input,select):focus-visible{outl
     grid-column:1;justify-content:flex-start;padding-inline:4px;
   }
 }
+
+/* The original order button now lives beside the list title, never over a card. */
+body.rd #appScreen.rd-unified-orders #ordersArea > .list-head #newOrderBtn:not([hidden]) {
+ grid-area:add;position:static;display:inline-flex;align-items:center;justify-content:center;
+ gap:5px;box-sizing:border-box;width:auto;min-width:44px;min-height:44px;height:auto;
+ margin:0;padding:8px 12px;border:0;border-radius:12px;
+ background:linear-gradient(110deg,#4079f3,#603be9);color:#fff;
+ font-size:14px;line-height:1.2;font-weight:650;white-space:nowrap;box-shadow:none;
+}
+body.rd #appScreen.rd-unified-orders #ordersArea > .list-head #newOrderBtn .plus {margin:0;font-size:20px;line-height:1}
+body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-pay {
+ min-height:20px;padding:3px 5px;font-size:11px;line-height:1.2;font-weight:650;
+ white-space:normal;overflow-wrap:anywhere;text-align:left;
+}
+body.rd #appScreen.rd-unified-orders #owCalendarActions {gap:6px;margin-top:6px}
+body.rd #appScreen.rd-unified-orders #owCalendarActions :is(#owFindSlots,#owWorkload summary) {
+ min-height:44px;padding:8px 6px;font-size:12px;font-weight:650;line-height:1.25;
+}
+body.rd #appScreen.rd-unified-orders #owCalendarActions #owWorkload summary {box-sizing:border-box;padding-block:13px}
