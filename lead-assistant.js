@@ -1173,7 +1173,11 @@
     if(final)return group("la-dialog-context la-dialog-final-price",quoteView);
     const details=node("details","la-dialog-context");
     const trigger=node("summary","la-dialog-context-trigger");
-    trigger.append(quoteView,node("span","la-dialog-details-label","Детали"));
+    const detailsLabel=node("span","la-dialog-details-label","Детали");
+    if(q==="radiators"||q==="loops"){
+      details.className+=" la-count-quote";
+      trigger.append(quoteView,group("la-count-quote-action",workspaceIcon("calculator","la-need-icon"),detailsLabel));
+    }else trigger.append(quoteView,detailsLabel);
     details.append(trigger);
     const body=node("div","la-dialog-details-body");body.id="laDialogDetails";
     details.append(body);return details;
@@ -1184,12 +1188,16 @@
     const counts=[r,l].every(n=>n===null||Number.isInteger(n)&&n>=0&&n<=999);
     const provisional=counts&&r>0&&draft.material!=="Чугунные"&&window.__rdBusinessSettings?.ready?.("pricing")?calc(r,l??0):null;
     const brief=[r===null?"":r+" рад.",l===null?"":l+" конт."].filter(Boolean).join(" · ");
-    const caption=p.saved?"Согласовано":"Предварительно";
+    const counter=q==="radiators"||q==="loops";
+    const caption=counter?(p.saved?"Согласованная стоимость":"Предварительная стоимость"):p.saved?"Согласовано":"Предварительно";
     // At the actual price decision, never substitute a rough estimate for a
     // blocked quote (technical approval / diagnosis / floor-only).
     const allowProvisional=q!=="price"&&q!=="review"&&q!=="done";
     const amount=p.agreement?money(p.amount):allowProvisional&&provisional!==null?(l===null?"от ":"")+money(provisional):"Уточняется";
-    out.replaceChildren(node("span","la-dialog-eyebrow",[brief,caption].filter(Boolean).join(" · ")),node("strong","la-dialog-total",amount));
+    const currentCount=q==="radiators"?r:l;
+    const emptyCounter=counter&&(currentCount===null||currentCount===0)&&provisional===null&&!p.agreement;
+    const total=node("strong","la-dialog-total"+(emptyCounter?" la-count-placeholder":""),emptyCounter?"Укажите количество":amount);
+    out.replaceChildren(node("span","la-dialog-eyebrow",counter?caption:[brief,caption].filter(Boolean).join(" · ")),total);
     if(p.agreement)out.append(node("small","la-dialog-meta"+(p.free?" la-dialog-free":""),p.free?"Выезд бесплатный":p.travel!==null?"Дорога: "+money(p.travel)+" · итого: "+money(p.amount+p.travel):"Дорогу уточнить"));
     else if(allowProvisional&&provisional!==null)out.append(node("small","la-dialog-meta","Ориентир, не согласован"));
     const body=$("laDialogDetails");if(!body)return;
@@ -1215,6 +1223,9 @@
     const box=node("div","la-dialog-counter");
     const inputLabel=field(label,key,"number",placeholder);
     const input=inputLabel.querySelector("input");
+    inputLabel.className+=" la-count-field";
+    input.setAttribute("aria-label",label);
+    inputLabel.querySelector("span").textContent=key==="radiators"?"Радиаторов":"Контуров";
     input.setAttribute("inputmode","numeric");
     const row=group("la-dialog-counter-row",
       btn("−","la-neutral",()=>change(Math.max(0,(number(draft[key])||0)-1))),
@@ -1226,7 +1237,20 @@
     const quick=group("la-dialog-quick",...values.map(n=>btn(String(n),"la-neutral",()=>change(n))));
     function refreshCounter(){advance.disabled=!valid();for(const b of quick.children)b.setAttribute("aria-pressed",String(number(draft[key])===Number(b.textContent)));}
     input.addEventListener("input",refreshCounter);input.addEventListener("change",refreshCounter);refreshCounter();
-    box.append(row,quick,advance);return box;
+    box.append(row,quick,dialogueContext(key==="radiators"?"radiators":"loops"),advance);return box;
+  }
+  function counterAlternatives(items){
+    const choices=node("div","la-need-grid la-count-alternatives");
+    choices.setAttribute("role","group");
+    choices.setAttribute("aria-label","Другие варианты ответа");
+    for(const [label,description,icon,action] of items){
+      const choice=btn("","la-need-choice",action);
+      choice.setAttribute("aria-label",description);
+      choice.setAttribute("title",description);
+      choice.append(workspaceIcon(icon,"la-need-icon"),node("span","la-need-label",label));
+      choices.append(choice);
+    }
+    return choices;
   }
   function callTypeScreen(wrap){
     wrap.className+=" la-call-type";
@@ -1260,12 +1284,14 @@
     const q=draft.consultationQuestion||"callType",stage=dialogDisplayStage(q);
     if(q==="callType")return callTypeScreen(wrap);
     if(q==="need")wrap.className+=" la-need-screen";
+    const counterScreen=q==="radiators"||q==="loops";
+    if(counterScreen)wrap.className+=" la-counter-screen";
     const titles={greeting:"Начало разговора",need:"Что беспокоит клиента?",radiators:"Количество радиаторов",countHelp:"Клиент не знает количество",material:"Тип радиаторов",floor:"Тёплый пол",loops:"Количество контуров",loopHelp:"Уточнение контуров",heating:"Тип отопления",zone:"Где находится клиент?",price:"Согласование стоимости",budget:"Возражение: дорого",budgetProblem:"Уточнение проблемы",budgetFloor:"Как работает тёплый пол?",partialOffer:"Варианты решения",objections:"Ответы на возражения",guarantee:"Если промывка не поможет?",discount:"Клиент просит скидку",pending:"Нужно уточнение",followup:"Повторный контакт",stop:"Завершение консультации",contact:"Данные клиента",object:"Тип объекта",address:"Адрес клиента",slots:"Подбор времени",review:"Подтверждение заказа",done:"Тест завершён"};
     const heading=node("h2","la-dialog-heading",titles[q]||"Консультация");heading.id="laQuestionHeading";heading.setAttribute("tabindex","-1");
     const progress=node("progress","la-consultation-progress");progress.max=5;progress.value=stage;progress.setAttribute("aria-label","Этап консультации");
-    wrap.append(group("la-dialog-top",node("span","la-dialog-eyebrow",(q==="need"?"":"Этап ")+stage+" из 5"),node("span","la-dialog-eyebrow",consultationPreview()?"Тест · без записи":openId?"Лид сохранён":"")),progress,heading);
-    if(q==="need")heading.className+=" la-need-heading";
-    if(!["greeting","need","budget","partialOffer","stop","followup","pending","done"].includes(q)||q==="done"&&draft.status==="ready")wrap.append(dialogueContext(q));
+    wrap.append(group("la-dialog-top",node("span","la-dialog-eyebrow",(q==="need"||counterScreen?"":"Этап ")+stage+" из 5"),node("span","la-dialog-eyebrow",consultationPreview()?"Тест · без записи":openId?"Лид сохранён":"")),progress,heading);
+    if(q==="need"||counterScreen)heading.className+=" la-need-heading";
+    if((!counterScreen&&!["greeting","need","budget","partialOffer","stop","followup","pending","done"].includes(q))||q==="done"&&draft.status==="ready")wrap.append(dialogueContext(q));
     if(notice&&notice!=="Шаг сохранён в общей базе."){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message);}
     const script=content=>group("la-advisor la-dialog-script",node("strong","la-advisor-title","Что сказать клиенту"),node("p","",content));
     const ask=(content,items)=>{wrap.append(script(content),node("p","la-dialog-eyebrow","Что ответил клиент?"),dialogChoices(items));};
@@ -1312,9 +1338,9 @@
       }
       wrap.append(choices);
     }else if(q==="radiators"){
-      wrap.append(script(tariff+"Подскажите, сколько у вас батарей?"),
+      wrap.append(script(tariff+"Сколько у вас батарей?"),
         dialogCounter("radiators","Количество радиаторов","Количество",[3,5,8,10,15],()=>goQuestion("material")),
-        dialogChoices([["У клиента только тёплый пол",()=>{setField("radiators","0");setField("material","");return goQuestion("loops");}],["Клиент не знает количество радиаторов",()=>goQuestion("countHelp")]]));
+        counterAlternatives([["Только тёплый пол","У клиента только тёплый пол","floorHeat",()=>{setField("radiators","0");setField("material","");return goQuestion("loops");}],["Не знает количество","Клиент не знает количество радиаторов","circleHelp",()=>goQuestion("countHelp")]]));
     }else if(q==="countHelp"){
       ask("Ничего страшного. Сможете примерно посчитать все батареи, подключённые к системе? Секции считать не нужно.",[
         ["Да, сейчас посчитаю",()=>goQuestion("radiators"),true],["Я сейчас не дома",followUp],["Перезвоните мне позже",followUp],["Не удалось посчитать",()=>openPending("Нужно уточнить количество радиаторов.")]
@@ -1333,9 +1359,9 @@
         ["Не знаю",setFloor("unknown","","loopHelp")]
       ]);
     }else if(q==="loops"){
-      wrap.append(script((ready?"Промывка контура тёплого пола — "+money(prices.loopPrice)+". ":"")+"Сколько у вас контуров тёплого пола?"),
+      wrap.append(script((ready?"Один контур тёплого пола — "+money(prices.loopPrice)+". ":"")+"Сколько у вас контуров?"),
         dialogCounter("loops","Количество контуров","Количество",[2,3,4,5,10],()=>{draft.consultationFloorState="yes";return goQuestion("heating");}),
-        dialogChoices([["Клиент не знает количество контуров",()=>goQuestion("loopHelp")],["Тёплый пол промывать не нужно",setFloor("excluded","0","heating")]]));
+        counterAlternatives([["Не промывать пол","Тёплый пол промывать не нужно","floorSkip",setFloor("excluded","0","heating")],["Не знает количество","Клиент не знает количество контуров","circleHelp",()=>goQuestion("loopHelp")]]));
     }else if(q==="loopHelp"){
       ask("Сможете посмотреть, сколько выходов на коллекторе, или прислать фотографию коллектора?",[
         ["Да, сейчас посчитаю",()=>goQuestion("loops"),true],["Пришлю фото позже",()=>openPending("Нужно получить фото коллектора и уточнить количество контуров.")],["Перезвоните позже",followUp],["Тёплый пол промывать не нужно",setFloor("excluded","0","heating")]
@@ -1470,7 +1496,7 @@
       nav.append(btn("Назад","la-dialog-back la-neutral",backQuestion));
       const saveButton=btn("Сохранить","la-dialog-save la-neutral",()=>saveDialogue());
       saveButton.setAttribute("aria-label","Сохранить консультацию");
-      if(q==="need"){
+      if(q==="need"||counterScreen){
         saveButton.replaceChildren(workspaceIcon("save","la-need-save-icon"),node("span","","Сохранить"));
       }
       nav.append(saveButton);

@@ -765,7 +765,7 @@ test("preview lead directory permits viewing existing records but prevents ordin
 });
 
 
-test("compact dialogue keeps one estimate above the answer, hides details and updates amounts while counting",async()=>{
+test("compact dialogue keeps one estimate below the counter, hides details and updates amounts while counting",async()=>{
   const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
   await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
   await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,"Узнать цену");await answer(f,"8");
@@ -773,7 +773,10 @@ test("compact dialogue keeps one estimate above the answer, hides details and up
   assert.ok(editor);assert.ok(quote);
   assert.match(quote.textContent,/16[\s\u00a0]000/);
   const context=f.root.querySelector(".la-dialog-context");assert.ok(context);assert.ok(!context.open);
-  assert.ok(editor.children.indexOf(context)<editor.children.indexOf(f.root.querySelector(".la-dialog-script")));
+  const counter=f.root.querySelector(".la-dialog-counter");
+  assert.ok(editor.children.indexOf(counter)>editor.children.indexOf(f.root.querySelector(".la-dialog-script")));
+  assert.ok(counter.children.indexOf(context)>counter.children.indexOf(f.root.querySelector(".la-dialog-quick")));
+  assert.ok(counter.children.indexOf(context)<counter.children.indexOf(f.button("Далее")));
   await answer(f,"Далее");await answer(f,"Алюминиевые");await answer(f,"Да, есть тёплый пол");await answer(f,"4");
   assert.match(f.root.querySelector("#laDialogEstimate").textContent,/20[\s\u00a0]000/);
   assert.equal(f.root.querySelectorAll("#laDialogEstimate").length,1);
@@ -845,4 +848,47 @@ test("need screen has seven compact choices with unchanged scenario keys and tra
     await answer(f,"Назад");
     assert.ok(f.root.querySelector(".la-need-screen"));
   }
+});
+
+
+test("compact quantity screens retain existing controls, validation and alternative branches",async()=>{
+  const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
+  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
+  await answer(f,"Клиент звонит сам");await answer(f,"Узнать цену");
+  assert.ok(f.root.querySelector(".la-counter-screen"));
+  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/Укажите количество/);
+  assert.equal(f.button("Далее").disabled,true);
+  await answer(f,"3");assert.match(f.root.querySelector("#laDialogEstimate").textContent,/10[\s\u00a0]000/);
+  await answer(f,"8");assert.match(f.root.querySelector("#laDialogEstimate").textContent,/16[\s\u00a0]000/);
+  await answer(f,"+");assert.equal(f.field("Количество").value,"9");
+  await answer(f,"−");assert.equal(f.field("Количество").value,"8");
+  await f.type("Количество","1.5");assert.equal(f.button("Далее").disabled,true);
+  await f.type("Количество","1000");assert.equal(f.button("Далее").disabled,true);
+  await f.type("Количество","8");assert.equal(f.button("Далее").disabled,false);
+  assert.equal(f.root.querySelectorAll(".la-count-alternatives").length,1);
+  await answer(f,"Клиент не знает количество радиаторов");assert.match(f.root.textContent,/Клиент не знает количество/);
+  await answer(f,"Да, сейчас посчитаю");
+  assert.equal(f.field("Количество").value,"8");
+  await answer(f,"Далее");await answer(f,"Алюминиевые");await answer(f,"Да, есть тёплый пол");
+  assert.ok(f.root.querySelector(".la-counter-screen"));
+  assert.equal(f.root.querySelectorAll("#laDialogEstimate").length,1);
+  await answer(f,"4");assert.match(f.root.querySelector("#laDialogEstimate").textContent,/20[\s\u00a0]000/);
+  await answer(f,"Клиент не знает количество контуров");assert.match(f.root.textContent,/Уточнение контуров/);
+  await answer(f,"Да, сейчас посчитаю");assert.equal(f.field("Количество").value,"4");
+  await answer(f,"Тёплый пол промывать не нужно");assert.match(f.root.textContent,/Тип отопления/);
+  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/16[\s\u00a0]000/);
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+});
+test("compact floor-only branch does not promise an unapproved price",async()=>{
+  const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
+  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
+  await answer(f,"Клиент звонит сам");await answer(f,"Тёплый пол");
+  await answer(f,"У клиента только тёплый пол");
+  assert.ok(f.root.querySelector(".la-counter-screen"));
+  await answer(f,"4");
+  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/Уточняется/);
+  await answer(f,"Далее");await answer(f,"Индивидуальное — свой котёл");await answer(f,"Во Владикавказе");
+  assert.match(f.root.textContent,/Только тёплый пол: подтвердите минимальную стоимость/);
+  assert.equal(f.button("Да, давайте запишемся"),undefined);
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
 });

@@ -70,6 +70,8 @@ const iconPaths={
  thermometerSnow:'<path d="M10 14.5V5a3 3 0 0 0-6 0v9.5a5 5 0 1 0 6 0ZM7 13v4"/><circle cx="7" cy="18" r="1.5"/><path d="M18 3v12m-5-9 10 6m-10 0 10-6"/>',
  thermometerSun:'<path d="M10 14.5V5a3 3 0 0 0-6 0v9.5a5 5 0 1 0 6 0ZM7 6v11"/><circle cx="7" cy="18" r="1.5"/><circle cx="18" cy="8" r="2.5"/><path d="M18 2v1m0 10v1m-6-6h1m10 0h1m-2-4-.7.7m-6.6 6.6-.7.7m8 0-.7-.7m-6.6-6.6-.7-.7"/>',
  floorHeat:'<path d="m3 13 9 5 9-5M3 17l9 5 9-5M5 10c-2-2 2-4 0-6m7 6c-2-2 2-4 0-6m7 6c-2-2 2-4 0-6"/>',
+ floorSkip:'<path d="m3 13 9 5 9-5M3 17l9 5 9-5M5 10c-2-2 2-4 0-6m7 6c-2-2 2-4 0-6m7 6c-2-2 2-4 0-6M3 3l18 18"/>',
+ circleHelp:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1.2-1 2.2m0 3h.01"/>',
  calculator:'<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8 6h8v3H8zM8 13h1m3 0h1m3 0h.1M8 17h1m3 0h1m3 0h.1"/>',
  shieldCheck:'<path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
  save:'<path d="M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-8h8v8"/>',
