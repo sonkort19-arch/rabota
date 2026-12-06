@@ -75,7 +75,9 @@
   function creatorRow(order,previous){
     if(currentRole!=="owner")return null;
     const id=order.createdBy;
-    const generation=accessGeneration,actor=currentUser?.id;
+    const connection=window.__rdSettingsConnection;
+    const getActor=()=>window.__rdAccountSettings?.getUserId?.();
+    const generation=connection?.getScope?.(),actor=getActor();
     if(id&&previous?.dataset.creatorId===id&&previous.__rdCreatorScope===generation&&
        previous.__rdCreatorActor===actor)return previous;
     const row=labeledRow("Создал заказ",id?"Загрузка…":"Не указан");
@@ -85,10 +87,14 @@
     row.__rdCreatorScope=generation;
     row.__rdCreatorActor=actor;
     const value=row.querySelector(".rd-order-detail-value");
-    const stillOwner=()=>generation===accessGeneration&&currentRole==="owner"&&currentUser?.id===actor;
-    void sharedServices.withRequestDeadline(signal=>dbRequest(
+    if(!actor||!connection?.request||!connection?.getScope){
+      value.textContent="Не удалось загрузить";
+      return row;
+    }
+    const stillOwner=()=>generation===connection.getScope()&&currentRole==="owner"&&getActor()===actor;
+    void connection.request(
       "rabota_members?select=user_id,full_name,master_name,role&user_id=eq."+encodeURIComponent(id)+"&limit=1",
-      "GET",undefined,{signal}),6000,"Не удалось загрузить автора заказа.").then(rows=>{
+      "GET").then(rows=>{
       if(!stillOwner())return;
       const member=Array.isArray(rows)&&rows.length===1&&rows[0]?.user_id===id?rows[0]:null;
       const name=String(member?.full_name||"").trim()||String(member?.master_name||"").trim();
