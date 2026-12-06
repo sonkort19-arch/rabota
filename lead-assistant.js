@@ -386,7 +386,7 @@
     clean.history=[...draft.history,...(contact?[{...contact.record,actorId:context().userId}]:[]),{at:new Date().toISOString(),
       event:clean.id?"Карточка обновлена":"Лид создан",status:clean.status,
       pricingAgreement:clean.pricingAgreement,
-      ...(consulting?{consultationStep:step,consultation:true,consultationSlot:draft.consultationSlot||null}:{}),
+      ...(consulting?{consultationStep:step,consultation:true,consultationSlot:draft.consultationSlot||null,consultationBudget:validBudget(draft.consultationBudget),consultationActorId:context().userId}:{}),
       ...(note&&note!==previous?.notes?{note}:{})}];
     if(clean.id&&!clean.updatedAt){notice="Этот лид не найден в общей базе. Обновите список.";render();return}
     if(!cloudReady){notice="Нет соединения с общей базой. Обновите список лидов.";render();return}
@@ -554,6 +554,7 @@
     const details=$("laPriceDetails");if(details)details.textContent=pricingDescription();
     updateConsultationPrice();
     updateConsultationAdvice();
+    updateBudgetPreview();
   }
   function missing(){
     return [{key:"radiators",label:"число радиаторов"},{key:"material",label:"тип радиаторов"},{key:"loops",label:"контуры тёплого пола"},
@@ -661,6 +662,7 @@
     const progress=draft.history.findLast(item=>item?.consultation===true);
     consultationStep=Number.isInteger(progress?.consultationStep)&&progress.consultationStep>=0&&progress.consultationStep<consultationSteps.length?progress.consultationStep:0;
     draft.consultationSlot=validConsultationSlot(progress?.consultationSlot)?progress.consultationSlot:null;
+    draft.consultationBudget=validBudget(progress?.consultationBudget)??"";
   }
   function consultationNotes(){
     const extra=[draft.consultationObject,draft.consultationHeating,draft.consultationZone,draft.consultationNeed].some(Boolean);
@@ -672,6 +674,7 @@
     if(notes.length>4000){notice="Сократите заметку перед выходом из консультации.";render();return;}
     draft.notes=notes;consultationStep=null;notice="";render();
   }
+  function validBudget(value){const n=number(value);return n!==null&&Number.isFinite(n)&&n>=0&&n<=10000000?Math.round(n*100)/100:null;}
   function consultationPricing(){
     const r=number(draft.radiators),l=number(draft.loops);
     const store=window.__rdBusinessSettings;
@@ -874,6 +877,34 @@
     }
     panel.append(body);return panel;
   }
+  function updateBudgetPreview(){
+    const out=$("laBudgetPreview");if(!out)return;
+    const budget=validBudget(draft.consultationBudget),p=consultationPricing();
+    out.replaceChildren();
+    if(budget===null){out.append(node("p","la-muted","Укажите сумму, на которую рассчитывал клиент."));return;}
+    if(!p.agreement){out.append(node("p","la-warn","Сначала уточните параметры и техническую возможность работ. Не обещайте цену."));return;}
+    const diff=Math.round((p.amount-budget)*100)/100;
+    out.append(node("p","", "Работы: "+money(p.amount)+" · бюджет: "+money(budget)+". "+(diff>0?"Разница: "+money(diff)+".":"Стоимость работ укладывается в бюджет.")));
+    if(diff>0&&number(draft.radiators)>0&&number(draft.loops)>0){
+      const partial=calc(draft.radiators,0);
+      if(partial!==null)out.append(node("p","","Только радиаторы: "+money(partial)+". Без тёплого пола, стоимость дороги уточнить заново."),
+        node("p","la-warn","Альтернатива допустима только если тёплый пол не требует промывки и мастер подтвердил техническую возможность. Расчёт предложения и количество контуров не изменены."));
+    }
+    out.append(node("p","la-muted","Спросите, что именно беспокоит клиента: бюджет, результат или стоимость у других исполнителей. Скидка — только с разрешения владельца. Суммы указаны без отдельной стоимости дороги."));
+  }
+  function budgetPanel(){
+    const panel=node("details","la-extra");
+    panel.append(node("summary","","Возражение «Дорого» — сравнить варианты"));
+    const body=node("div","la-extra-body"),label=node("label","la-field");
+    label.append(node("span","","Бюджет клиента, ₽"));
+    const input=node("input","la-input");input.type="number";input.min="0";input.max="10000000";input.step="1";input.placeholder="15000";input.value=draft.consultationBudget??"";
+    input.addEventListener("input",()=>{draft.consultationBudget=input.value;updateBudgetPreview();});
+    input.addEventListener("change",()=>{draft.consultationBudget=input.value;updateBudgetPreview();});
+    label.append(input);
+    const preview=node("div","la-extra-body");preview.id="laBudgetPreview";
+    body.append(label,preview);
+    panel.append(body);return panel;
+  }
   function consultationHelp(){
     const box=node("details","la-extra");
     box.append(node("summary","","Ответы на возражения"));
@@ -922,7 +953,7 @@
       const amount=node("strong");amount.id="laConsultationAmount";
       const travel=node("small");travel.id="laConsultationTravel";
       const duration=node("small");duration.id="laConsultationDuration";
-      wrap.append(group("la-price",caption,amount,travel,duration),hint,tick("Клиент согласовал стоимость работ","priceAgreed"),consultationHelp());
+      wrap.append(group("la-price",caption,amount,travel,duration),hint,tick("Клиент согласовал стоимость работ","priceAgreed"),budgetPanel(),consultationHelp());
       const p=consultationPricing();
       if(!p.agreement&&!draft.priceAgreed)wrap.querySelector("#laPriceAgreed").disabled=true;
       caption.textContent=p.saved?"Согласованная стоимость работ":"Предварительная стоимость работ";
@@ -1219,7 +1250,7 @@
     }
     root.replaceChildren();
     root.append(editing?editor():leadsList());
-    if(editing&&consultationStep!==null){updateConsultationPrice();updateConsultationAdvice();}
+    if(editing&&consultationStep!==null){updateConsultationPrice();updateConsultationAdvice();updateBudgetPreview();}
     if(!editing)filterVisible();
     syncNav();
   }
