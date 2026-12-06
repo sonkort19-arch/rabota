@@ -114,7 +114,7 @@
   let editing=false,cloudReady=false,read=null,write=null,loadError="",lastFetch=0,searchTerm="",filtersOpen=false;
   let cachedUserId=null,accountVersion=0,cacheVersion=0,lastDueKey="",listScroll=0;
   const usesScreenHeader=()=>typeof window.__rdSetScreenHeader==="function";
-  let consultationStep=null;
+  let consultationStep=null,consultationCalendarView=null,consultationBookingCheck=null;
   const editorTitle=()=>consultationStep!==null?"Консультация":openId?"Карточка лида":"Новый лид";
   const notified=new Set();
   const context=()=>window.__rdLeadContext?.()||{};
@@ -147,6 +147,7 @@
     lastFetch=0;searchTerm="";activeFilter="all";activeView="leads";page=0;lastDueKey="";listScroll=0;
     editing=false;openId=null;notice="";draft=blank();consultationStep=null;notified.clear();filtersOpen=false;
     const search=parkSearch();if(search)search.value="";
+    consultationCalendarView?.destroy();consultationCalendarView=null;consultationBookingCheck=null;
     $("rdLeadsMount")?.replaceChildren();
   }
   const load=()=>leadCache;
@@ -762,9 +763,9 @@
   // Planning only. The existing order form and server recheck the booking.
   // Reuse the authoritative schedule model and overlap estimator, including
   // existing jobs crossing midnight. No separate calendar or writes.
-  function consultationSlotPlanner(lead,zone){
+  function consultationSlotPlanner(lead,zone,suppliedSnapshot=null){
     const store=window.__rdBusinessSettings,calendar=window.__rdCalendarLoad,timeline=window.__rdBookingTimeline;
-    const quick=window.__rdQuickSlots?.core,snapshot=window.__rdConsultationSchedule?.();
+    const quick=window.__rdQuickSlots?.core,snapshot=suppliedSnapshot??window.__rdConsultationSchedule?.();
     const r=number(lead.radiators),l=number(lead.loops);
     if(!accountId()||!canOpenOrders()||!snapshot?.ready||!store?.ready?.("schedule")||
       !quick||!timeline||!calendar||!Array.isArray(snapshot.orders)||!Array.isArray(snapshot.masters)||
@@ -786,48 +787,164 @@
       return minute!==null&&absolute!==null&&absolute>now+20&&minute>=start&&minute+duration<=end&&
         checkers.get(slot.master)(slot.date,slot.time)==="available";
     };
-    const suggest=()=>{
+    const forDate=(date,master)=>{
+      if(!names.includes(master)||date<clock.today||!validConsultationSlot({date,time:"10:00",master}))return [];
       const slots=[];
-      for(let d=0;d<14&&slots.length<6;d++){
-        const date=quick.addDay(clock.today,d);
-        let last=-Infinity;
-        for(let min=start;min+duration<=end&&slots.length<6;min+=30){
-          if(min-last<60)continue;
-          const time=String(Math.floor(min/60)).padStart(2,"0")+":"+String(min%60).padStart(2,"0");
-          const master=names.find(master=>check({date,time,master}));
-          if(master){slots.push({date,time,master});last=min;}
-        }
+      let last=-Infinity;
+      for(let min=start;min+duration<=end;min+=30){
+        if(min-last<60)continue;
+        const time=String(Math.floor(min/60)).padStart(2,"0")+":"+String(min%60).padStart(2,"0");
+        const slot={date,time,master};
+        if(check(slot)){slots.push(slot);last=min;}
       }
       return slots;
     };
-    return {check,suggest,duration};
+    return {check,forDate,duration,work,names,clock};
   }
   window.__rdConsultationSlotAvailable=(lead,slot,zone)=>consultationSlotPlanner(lead,zone)?.check(slot)===true;
+  // The preview calendar uses only fabricated orders. It runs the same load and
+  // availability models as production; never reads a real schedule for its tiles.
+  function demoConsultationSchedule(){
+    const base=today(),master="Рауль (тест)";
+    const row=(d,r,loops,time,status="Записан")=>({id:"demo-"+d+"-"+time,date:shifted(base,d),time,master,radiators:r,floorLoops:loops,address:"город",status});
+    return {ready:true,masters:[master],orders:[
+      row(0,7,0,"10:00"),row(2,7,0,"10:00"),row(3,14,0,"10:00"),row(3,7,0,"15:30"),
+      row(4,2,0,"10:00"),row(5,5,0,"10:00","Выполнен"),row(6,7,0,"10:00"),row(7,5,2,"10:00")
+    ]};
+  }
   function consultationSlots(){
-    const wrap=node("section","la-box la-slots");
-    wrap.append(node("strong","","Подбор времени по длительности заказа"),
-      node("p","la-muted","Учитываются существующие записи, объём работ, дорога и рабочие часы. Свободное окно — предварительное, не бронь."));
-    const p=consultationPricing(),planner=p.agreement?consultationSlotPlanner(draft,draft.consultationZone):null;
-    const choices=planner?.suggest()||[];
-    if(draft.consultationSlot&&!planner?.check(draft.consultationSlot))draft.consultationSlot=null;
-    if(draft.consultationSlot)wrap.append(node("p","la-message","Выбрано: "+humanDate(draft.consultationSlot.date)+" · "+draft.consultationSlot.time+" · "+draft.consultationSlot.master));
-    const out=node("div","la-slot-list");
-    for(const slot of choices){
-      const selected=draft.consultationSlot?.date===slot.date&&draft.consultationSlot?.time===slot.time&&draft.consultationSlot?.master===slot.master;
-      const b=btn(humanDate(slot.date)+" · "+slot.time+" · "+slot.master,selected?"la-primary":"la-slot",()=>{
-        if(!consultationSlotPlanner(draft,draft.consultationZone)?.check(slot)){notice="Окно больше не доступно. Выберите другое.";render();return;}
-        draft.consultationSlot=slot;return goQuestion("review");
-      });
-      b.setAttribute("aria-pressed",String(selected));out.append(b);
+    const preview=consultationPreview(),calendar=window.__rdCalendarLoad,utils=window.__rdCalendarUtils;
+    const wrap=node("section","la-consultation-calendar");wrap.id="laConsultationCalendar";
+    const source=()=>preview?demoConsultationSchedule():window.__rdConsultationSchedule?.();
+    let snapshot=source(),planner=consultationPricing().agreement?consultationSlotPlanner(draft,draft.consultationZone,snapshot):null;
+    let selected=draft.consultationSlot?.date||draft.consultationCalendarDate||(preview?shifted(today(),1):today());
+    let selectedMaster=draft.consultationSlot?.master||draft.consultationCalendarMaster||planner?.names[0]||"";
+    if(!planner?.names.includes(selectedMaster))selectedMaster=planner?.names[0]||"";
+    const month=node("div","oa-week-month"),strip=node("div","oa-week-strip");
+    strip.setAttribute("role","group");strip.setAttribute("aria-label","Загруженность мастера по датам");
+    const detail=node("div","la-calendar-detail"),times=node("div","la-calendar-times");
+    const feedback=node("p","la-muted");feedback.setAttribute("role","status");
+    let byDay=new Map(),native=null,active=true,refreshing=false;
+    const owner=accountVersion,original=draft;
+    const current=()=>active&&ownsAccount(owner)&&draft===original&&draft.consultationQuestion==="slots";
+    const monthText=date=>{
+      const value=new Date(date+"T12:00:00Z").toLocaleDateString("ru-RU",{month:"long",year:"numeric",timeZone:"UTC"}).replace(/\\s*г\\.?$/i,"").trim();
+      return value.charAt(0).toUpperCase()+value.slice(1);
+    };
+    const masterKey=value=>text(value).toLocaleLowerCase("ru");
+    function indexOrders(){
+      byDay=new Map();
+      for(const row of snapshot?.orders||[]){
+        if(masterKey(row.master)!==masterKey(selectedMaster)||!row.date)continue;
+        if(!byDay.has(row.date))byDay.set(row.date,[]);
+        byDay.get(row.date).push(row);
+      }
     }
-    if(!choices.length)wrap.append(node("p","la-muted","Нет подходящих подтверждённых вариантов в расчётном графике. Уточните адрес, объём, зону выезда или проверьте календарь вручную."));
-    wrap.append(out);
-    if(draft.consultationSlot)wrap.append(btn("Снять выбор","la-neutral",()=>{draft.consultationSlot=null;render();}));
-    if(typeof window.__rdQuickSlotsRead==="function")wrap.append(btn("Обновить расписание","la-neutral la-wide",async()=>{
-      const account=accountVersion,original=draft,step=consultationStep;
-      try{await window.__rdQuickSlotsRead();if(ownsAccount(account)&&draft===original&&consultationStep===step&&!write){notice="Расписание обновлено.";render();}}
-      catch{if(ownsAccount(account)&&draft===original&&consultationStep===step&&!write){notice="Не удалось обновить расписание. Не подтверждайте время.";render();}}
-    }));
+    function loadFor(date){
+      if(!snapshot?.ready||!selectedMaster||!calendar||!window.__rdBusinessSettings?.ready?.("schedule"))return null;
+      return calendar.estimateDay(byDay.get(date)||[],date,window.__rdBusinessSettings.value("schedule"));
+    }
+    function paint(button,date,chosen){
+      const load=loadFor(date);
+      button.className="oa-week-day oa-week-"+(load?.level||"unknown")+(date===chosen?" is-selected":"");
+      button.setAttribute("aria-pressed",String(date===chosen));
+      button.setAttribute("aria-label",humanDate(date)+". "+(load?.label||"Загрузка не определена"));
+      button.disabled=Boolean(write)||refreshing;
+    }
+    function tile(date,chosen){
+      const day=new Date(date+"T12:00:00Z"),button=btn("","oa-week-day",()=>selectDay(date));
+      button.dataset.date=date;
+      button.append(node("span","oa-week-name",["Вс","Пн","Вт","Ср","Чт","Пт","Сб"][day.getUTCDay()]),node("strong","oa-week-number",day.getUTCDate()));
+      paint(button,date,chosen);return button;
+    }
+    function selectDay(date){
+      if(!current()||refreshing||write)return;
+      selected=date;draft.consultationCalendarDate=date;draft.consultationSlot=null;
+      native?.render(selected);
+      paintTimes();
+    }
+    function displayDuration(min){
+      return (Math.floor(min/60)?Math.floor(min/60)+" ч ":"")+(min%60?min%60+" мин":"").trim()||"0 мин";
+    }
+    function pick(slot){
+      if(!current()||refreshing||write)return false;
+      const latest=consultationSlotPlanner(draft,draft.consultationZone,source());
+      if(!latest?.check(slot)){
+        draft.consultationSlot=null;feedback.textContent="Окно больше не доступно. Обновите расписание.";paintTimes();return false;
+      }
+      draft.consultationSlot=slot;return goQuestion("review");
+    }
+    function paintTimes(){
+      detail.replaceChildren(node("strong","",humanDate(selected)),node("span","la-muted",selectedMaster||"Мастер не выбран"));
+      const load=loadFor(selected);
+      if(load)detail.append(node("small","la-muted",load.label));
+      times.replaceChildren();
+      if(refreshing){times.append(node("p","la-muted","Проверяем расписание…"));return;}
+      if(!planner){times.append(node("p","la-warn","Расписание пока недоступно. Уточните адрес, объём работ или обновите данные."));return;}
+      const slots=planner.forDate(selected,selectedMaster);
+      if(!slots.length){
+        times.append(node("p","la-calendar-empty",selected<planner.clock.today?"Эта дата уже прошла. Выберите другой день.":"Нет подходящего свободного окна для этого заказа. Выберите другую дату."));
+        return;
+      }
+      times.append(node("p","la-dialog-eyebrow","Свободные окна"));
+      for(const slot of slots){
+        const time=btn(slot.time+" · "+slot.master,"la-dialog-choice la-dialog-answer la-calendar-time",()=>pick(slot));
+        time.append(node("small","la-calendar-time-detail","Промывка и дорога: "+displayDuration(planner.duration)));
+        time.disabled=Boolean(write);
+        times.append(time);
+      }
+    }
+    function repaint(dataChanged=false){
+      if(!current())return;
+      month.textContent=monthText(selected);
+      native?.render(selected,dataChanged);
+      paintTimes();
+    }
+    function refresh(){
+      if(preview||refreshing||!current()||write||typeof window.__rdQuickSlotsRead!=="function")return;
+      refreshing=true;feedback.textContent="";repaint(true);
+      return (async()=>{
+        try{
+          await window.__rdQuickSlotsRead();
+          if(!current())return;
+          snapshot=source();planner=consultationPricing().agreement?consultationSlotPlanner(draft,draft.consultationZone,snapshot):null;
+          if(!planner?.names.includes(selectedMaster))selectedMaster=planner?.names[0]||"";
+          indexOrders();feedback.textContent="Расписание обновлено.";
+        }catch{
+          if(!current())return;
+          planner=null;snapshot=null;indexOrders();feedback.textContent="Не удалось обновить расписание. Не подтверждайте время.";
+        }finally{if(current()){refreshing=false;repaint(true);}}
+      })();
+    }
+    indexOrders();
+    if(planner?.names.length>1){
+      const label=node("label","la-field"),select=node("select","la-input");
+      label.append(node("span","","Мастер"));
+      for(const master of planner.names){const option=node("option","",master);option.value=master;select.append(option);}
+      select.value=selectedMaster;
+      select.addEventListener("change",()=>{
+        if(!current()||refreshing||write)return;
+        selectedMaster=select.value;draft.consultationCalendarMaster=selectedMaster;draft.consultationSlot=null;indexOrders();repaint(true);
+      });
+      label.append(select);wrap.append(label);
+    }
+    if(planner)wrap.append(group("la-calendar-duration",node("span","la-muted","Ориентир промывки"),node("strong","",displayDuration(planner.work)),node("small","la-muted","С дорогой: "+displayDuration(planner.duration))));
+    if(utils?.createNativeDateStrip){
+      native=utils.createNativeDateStrip({element:strip,createTile:tile,paintTile:paint,getSelectedDate:()=>selected,
+        isEnabled:current,isActive:current,onViewport:date=>{if(date){month.textContent=monthText(date);draft.consultationViewportDate=date;}}});
+      wrap.append(group("la-calendar-month-row",month,node("span","la-muted","Листайте пальцем")),strip);
+    }else wrap.append(node("p","la-warn","Лента дат недоступна. Обновите страницу."));
+    wrap.append(detail,times,feedback);
+    if(!preview&&typeof window.__rdQuickSlotsRead==="function")wrap.append(btn("Обновить расписание","la-neutral la-dialog-answer",refresh));
+    if(preview)wrap.append(node("p","la-muted","Демонстрационное расписание. Реальный календарь не изменяется."));
+    else wrap.append(node("p","la-muted","Цвет — общая загрузка дня, время — подходящий интервал для этого заказа. Запись предварительная."));
+    consultationCalendarView={mount(){
+      if(!current())return;
+      native?.bind();
+      const anchor=draft.consultationViewportDate;
+      if(anchor)native?.requestDate(anchor);
+      repaint(true);
+    },destroy(){active=false;native?.destroy();}};
     return wrap;
   }
   const knownContact=()=>Boolean(text(draft.name)&&phoneKey(draft.phone));
@@ -894,14 +1011,26 @@
     draft.consultationPending=reason;
     return goQuestion("pending");
   }
-  function finishBooking(){
+  async function finishBooking(){
     const p=consultationPricing();
     if(!p.agreement||!draft.priceAgreed||!draft.pricingAgreement||!knownContact()||!text(draft.address)||
        !["Город","За городом"].includes(draft.consultationZone)){
       notice="Проверьте контакт, адрес, зону выезда и согласованную цену.";render();return false;
     }
-    if(!consultationPreview()&&draft.consultationSlot&&!consultationSlotPlanner(draft,draft.consultationZone)?.check(draft.consultationSlot)){
-      draft.consultationSlot=null;notice="Время больше не доступно. Выберите другое.";render();return false;
+    if(!consultationPreview()&&draft.consultationSlot){
+      if(consultationBookingCheck)return false;
+      const original=draft,account=accountVersion,ticket={};consultationBookingCheck=ticket;
+      try{
+        if(typeof window.__rdQuickSlotsRead!=="function")throw Error("Расписание недоступно.");
+        await window.__rdQuickSlotsRead();
+        if(!ownsAccount(account)||draft!==original||draft.consultationQuestion!=="review")return false;
+        if(!consultationSlotPlanner(draft,draft.consultationZone)?.check(draft.consultationSlot)){
+          draft.consultationSlot=null;notice="Время больше не доступно. Выберите другое.";render();return false;
+        }
+      }catch{
+        if(ownsAccount(account)&&draft===original){notice="Не удалось проверить расписание. Повторите проверку перед записью.";render();}
+        return false;
+      }finally{if(consultationBookingCheck===ticket)consultationBookingCheck=null;}
     }
     draft.status="ready";
     if(consultationPreview())return goQuestion("done");
@@ -1051,14 +1180,6 @@
     function refreshCounter(){advance.disabled=!valid();for(const b of quick.children)b.setAttribute("aria-pressed",String(number(draft[key])===Number(b.textContent)));}
     input.addEventListener("input",refreshCounter);input.addEventListener("change",refreshCounter);refreshCounter();
     box.append(row,quick,advance);return box;
-  }
-  function dialogueSlots(){
-    if(!consultationPreview())return consultationSlots();
-    const demo=[{date:shifted(today(),1),time:"10:00",master:"Рауль (тест)"},{date:shifted(today(),2),time:"14:00",master:"Рауль (тест)"}];
-    const out=node("div","la-dialog-choices");
-    out.append(node("p","la-muted","Демонстрационные окна. Реальный календарь не изменяется."));
-    for(const slot of demo)out.append(btn(humanDate(slot.date)+" · "+slot.time+" · "+slot.master,"la-dialog-choice la-dialog-answer",()=>{draft.consultationSlot=slot;return goQuestion("review");}));
-    return out;
   }
   function consultationEditor(){
     const wrap=node("section","la-box la-editor la-consultation la-dialogue");
@@ -1231,7 +1352,7 @@
           return goQuestion("slots");
         },true]]));
     }else if(q==="slots"){
-      wrap.append(script("Предложите клиенту подходящие свободные окна. Подтвердите время только после повторной проверки."),dialogueSlots());
+      wrap.append(script("Какой день вам удобнее? Выберите дату и предложите подходящее свободное время."),consultationSlots());
       if(!consultationPreview())wrap.append(btn("Выбрать время в форме заказа","la-neutral la-dialog-answer",()=>{draft.consultationSlot=null;return goQuestion("review");}));
     }else if(q==="review"){
       const p=consultationPricing(),slot=draft.consultationSlot;
@@ -1520,8 +1641,10 @@
       if(editing)window.__rdSetScreenHeader(editorTitle(),()=>{if(consultationStep!==null&&!window.confirm("Выйти из консультации? Несохранённые изменения могут быть потеряны."))return;listView();},"Назад к списку лидов");
       else window.__rdSetScreenHeader("Продажи");
     }
+    consultationCalendarView?.destroy();consultationCalendarView=null;
     root.replaceChildren();
     root.append(editing?editor():leadsList());
+    consultationCalendarView?.mount();
     if(editing&&consultationStep!==null){updateConsultationPrice();updateConsultationAdvice();updateBudgetPreview();updateDialogueEstimate();}
     if(!editing)filterVisible();
     syncNav();
