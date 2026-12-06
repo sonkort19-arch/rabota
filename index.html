@@ -350,7 +350,7 @@
   <link rel="stylesheet" href="/orders-list.css?v=20261125-travel">
   <link rel="stylesheet" href="/finance-payroll.css?v=20261205-helper-role">
   <link rel="stylesheet" href="/helper.css?v=20261205-helper-role">
-  <link rel="stylesheet" href="/lead-assistant.css?v=20261206-consultation">
+  <link rel="stylesheet" href="/lead-assistant.css?v=20261206-consultation-v2">
   <link rel="stylesheet" href="/ui-alignment.css?v=20261124-stability">
   <link rel="stylesheet" href="/ui-alignment-orders.css?v=20261113-stage8">
   <link rel="stylesheet" href="/ui-alignment-home-calendar.css?v=20261205-shared-home">
@@ -946,7 +946,7 @@
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261124-stable-reads"></script>
   <script src="/order-model.js?v=20261206-creator"></script>
-  <script src="/modules/business-settings.js?v=20261206-shared-order-form"></script>
+  <script src="/modules/business-settings.js?v=20261206-consultation-v2"></script>
   <script src="/calendar-load.js?v=20261204-crm"></script>
    <script src="/calendar-model.js?v=20261205-booking-date-scroll"></script>
   <script src="/finance-model.js?v=20261205-manager-payroll"></script>
@@ -2808,6 +2808,16 @@
       hostname:()=>window.location.hostname
     });
     window.__rdLeadContext=()=>canShowModule("leads")?leadAIBridge.context():{};
+    window.__rdConsultationSchedule=()=>{
+      if(!["owner","manager"].includes(currentRole)||!canShowModule("leads")||!canShowModule("orders")||!ordersLoaded)return {ready:false,masters:[],orders:[]};
+      return {ready:true,masters:assignableMasterNames(),orders:getOrders().map(o=>({
+        id:o.id,date:o.date,time:o.time,master:o.master,assignedUserId:o.assignedUserId,status:o.status,
+        radiators:o.radiators,floorLoops:o.floorLoops,
+        address:window.__rdCalendarLoad.isOutOfTown(o.address)?"за городом":"город"
+      }))};
+    };
+    window.__rdConsultationOwnerOrders=()=>currentRole==="owner"&&canShowModule("leads")&&ordersLoaded?
+      getOrders().map(o=>({leadId:o.leadId,status:o.status,paid:o.paid})):null;
     // Phone-call booking: reuse the live calendar checks and the original order editor.
     // Selection only pre-fills an unsaved order. No direct database write.
     window.__rdQuickSlotsSnapshot=()=>{
@@ -2848,6 +2858,21 @@
     window.__rdLeadOpenOrder=lead=>{
       if(!canShowModule("orders")||!canShowModule("leads"))return false;
       const result=leadAIBridge.openLeadOrder(lead);
+      const booking=lead?.consultationBooking;
+      if(booking&&lead.priceAgreed===true&&Number.isFinite(lead.price)&&lead.price>=0&&window.__rdBusinessSettings.ready("pricing")){
+        const prices=window.__rdBusinessSettings.value("pricing"),model=window.__rdBusinessSettingsModel;
+        const fare=lead.price>=model.freeTravelThreshold(prices)?0:
+          ["Город","За городом"].includes(booking.zone)?model.estimateTravel(lead.price,booking.zone==="За городом",prices):null;
+        if(fare!==null&&fare>=0&&lead.price+fare<=10000000)controls.travelAmount.value=String(fare);
+        const slot=booking.preferredSlot;
+        if(slot&&window.__rdConsultationSlotAvailable?.(lead,slot,booking.zone)){
+          controls.date.value=slot.date;controls.time.value=slot.time;controls.master.value=slot.master;
+          window.__rdOrderAvailability?.refresh(getOrders());
+          controls.master.dispatchEvent(new Event("change",{bubbles:true}));
+          controls.time.dispatchEvent(new Event("change",{bubbles:true}));
+        }else if(slot){formStatus.textContent+=" Выбранное окно больше не подтверждается. Выберите время заново.";}
+        if(fare===null)formStatus.textContent+=" Стоимость дороги не согласована. Уточните перед сохранением.";
+      }
       syncOrderTravelFields();
       return result;
     };
@@ -3578,7 +3603,7 @@
   <script src="/whatsapp-order.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-client.js?v=20261128-contacts" defer></script>
   <script src="/whatsapp-settings.js?v=20261204-crm" defer></script>
-  <script src="/modules/business-settings-view.js?v=20261204-settings-back" defer></script>
+  <script src="/modules/business-settings-view.js?v=20261206-consultation-v2" defer></script>
   <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
   <script src="/modules/system-settings.js?v=20261204" defer></script>
   <script src="/settings-hub.js?v=20261205-home-control" defer></script>
@@ -3596,7 +3621,7 @@
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261206-creator" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
-  <script src="/lead-assistant.js?v=20261206-consultation" defer></script>
+  <script src="/lead-assistant.js?v=20261206-consultation-v2" defer></script>
   <script src="/orders-workspace.js?v=20261206-clean-status" defer></script>
   <script src="/modules/helper.js?v=20261205-helper-role" defer></script>
   <script src="/app-start.js?v=20261206-android-handoff" defer></script>

@@ -269,3 +269,7 @@ body.rd #rdLeadsMount .la-consultation>.la-advisor{margin:10px 0 16px}
 body.rd #rdLeadsMount .la-consultation-nav{display:flex;gap:8px;margin:16px 0 8px}
 body.rd #rdLeadsMount .la-consultation-nav>button{flex:1;min-height:44px}
 body.rd #rdLeadsMount .la-consultation .la-extra-body{overflow-wrap:anywhere;line-height:1.55}
+
+body.rd #rdLeadsMount .la-consultation .la-link-call{display:block;min-height:44px;padding:12px;border-radius:10px;text-align:center;background:#f4f6ff;color:#3158c8;font-weight:700;text-decoration:none}
+body.rd #rdLeadsMount .la-consultation .la-slot-list>*{flex:1 1 135px}
+body.rd #rdLeadsMount .la-consultation .la-message{overflow-wrap:anywhere}

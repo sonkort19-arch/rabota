@@ -5,7 +5,12 @@ const {estimateDay,travelMinutes}=require("../calendar-load.js");
 
 test("settings preserve baseline and apply precise future estimates",()=>{
   for(const [section,value] of Object.entries(defaults))assert.equal(validate(section,value),true);
-  assert.equal(estimatePrice(1,1),10000);
+  assert.equal(estimatePrice(1,1),11000);
+  assert.equal(estimatePrice(3,3),13000);
+  assert.equal(estimatePrice(0,4),10000);
+  assert.equal(estimatePrice(9,3),21000);
+  assert.equal(estimateTravel(19999,true),null);
+  assert.equal(estimateTravel(20000,true),0);
   assert.equal(estimatePrice(6,1),13000);
   const pricing={...defaults.pricing,radiatorPrice:1250.85,minimumPrice:8000,cityFare:300,outsideFare:850,freeTravelFrom:9000};
   assert.equal(estimatePrice(7,2,pricing),10755.95);

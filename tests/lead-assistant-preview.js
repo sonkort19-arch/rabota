@@ -423,7 +423,8 @@ test("guided consultation uses shared tariff, saves one lead, then opens existin
   assert.match(f.root.textContent,/21[\s\u00a0]000/);
   assert.match(f.root.textContent,/Выезд бесплатный/);
   assert.match(f.root.textContent,/3 ч 30 мин/);
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+  assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
+  assert.equal(f.calls.filter(c=>c.method==="PATCH").length,1);
   const checkbox=f.root.querySelector("#laPriceAgreed");
   assert.equal(Boolean(checkbox.disabled),false);
   checkbox.checked=true;await checkbox.fire("change");
@@ -435,14 +436,16 @@ test("guided consultation uses shared tariff, saves one lead, then opens existin
   assert.match(f.rows[0].notes,/Объект: Частный дом/);
   assert.equal(emitted.length,1);assert.equal(emitted[0].id,f.rows[0].id);assert.equal(emitted[0].price,21000);
 });
-test("guided consultation does not agree a quote when the radiator minimum conflicts with the shared formula",async()=>{
+test("guided consultation applies radiator package minimum before adding loops",async()=>{
   const f=consultationSetup();
   await f.window.__rdLeadsRender();await fillConsultation(f,3,1);
-  assert.match(f.root.textContent,/дают разные суммы/);
-  assert.equal(f.root.querySelector("#laPriceAgreed").disabled,true);
+  assert.match(f.root.textContent,/11[\s\u00a0]000/);
+  assert.equal(Boolean(f.root.querySelector("#laPriceAgreed").disabled),false);
+  assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
   await f.button("Далее").click();await chooseConsultation(f,"ready");
   await f.button("Сохранить и перейти к заказу").click();
-  assert.equal(f.calls.filter(c=>c.method==="POST").length,0);
+  assert.match(f.root.textContent,/отметьте согласованную стоимость/);
+  assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
 });
 test("client consultation opens an existing matching lead without creating a duplicate",async()=>{
   const f=consultationSetup({initialRows:[row("existing","Тестовый клиент","79990001234")]});
@@ -476,4 +479,41 @@ test("consultation reopens saved context and retains previous notes",async()=>{
   assert.equal(object.value,"Квартира");
   await f.button("Сохранить консультацию").click();
   assert.equal(f.rows[0].notes,notes);
+});
+
+test("consultation checkpoint resumes at the saved step after account reload",async()=>{
+  const f=consultationSetup();await f.window.__rdLeadsRender();await fillConsultation(f,3,1);
+  assert.equal(f.rows[0].history.at(-1).consultationStep,2);
+  f.window.__rdResetLeads();
+  await f.window.__rdLeadsRender();
+  assert.equal(await f.window.__rdOpenConsultation({name:"Тест консультации",phone:"89990001000"}),true);
+  assert.match(f.root.textContent,/Шаг 3 из 4/);
+  assert.match(f.root.textContent,/11[\s\u00a0]000/);
+});
+test("consultation offers diagnostic guidance instead of approving a full flush for one cold radiator",async()=>{
+  const f=consultationSetup();
+  await f.window.__rdLeadsRender();
+  assert.equal(await f.window.__rdOpenConsultation(),true);
+  await f.type("Имя клиента","Тест консультации");await f.type("+7...","89990001000");
+  await chooseConsultation(f,"Индивидуальное");await chooseConsultation(f,"Одна батарея");
+  assert.match(f.root.textContent,/Предложите сначала диагностику/);
+  await f.button("Далее").click();await f.type("5","5");await f.type("0","0");
+  await chooseConsultation(f,"Алюминиевые");await f.button("Далее").click();
+  assert.match(f.root.textContent,/Начните с диагностики/);
+  assert.equal(f.root.querySelector("#laPriceAgreed").disabled,true);
+});
+test("a legacy agreed lead without stored quote keeps its old minimum calculation",async()=>{
+  const f=consultationSetup({initialRows:[{...row("legacy","Старый лид"),status:"ready",radiators:3,loops:1,material:"Алюминиевые",price_agreed:true}]});
+  const emitted=[];f.window.__rdLeadOpenOrder=lead=>emitted.push(lead);
+  await f.window.__rdLeadsRender();await f.button("В заказ").click();
+  assert.equal(emitted[0].price,10000);
+});
+test("preview consultation can inspect steps without creating a real lead",async()=>{
+  const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
+  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
+  await f.type("Имя клиента","Тест");await f.type("+7...","89990001000");
+  await f.button("Далее").click();assert.match(f.root.textContent,/Шаг 2 из 4/);
+  await f.button("Сохранить консультацию").click();
+  assert.match(f.root.textContent,/запись в рабочую базу отключена/);
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
 });
