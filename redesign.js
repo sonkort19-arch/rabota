@@ -386,6 +386,8 @@ function build(){
   },
   canOpenLead:()=>canOpen("leads")&&typeof window.__rdOpenLinkedLead==="function",
   openLead:id=>window.__rdOpenLinkedLead(id),
+  canOpenConsultation:()=>canOpen("leads")&&typeof window.__rdOpenConsultation==="function",
+  openConsultation:contact=>window.__rdOpenConsultation(contact),
   setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
   focusHeaderBack:()=>$("rdScreenBack")?.focus({preventScroll:true}),
   verticalScrollPosition,restoreVerticalScroll,customerAmount,dateLong,cash

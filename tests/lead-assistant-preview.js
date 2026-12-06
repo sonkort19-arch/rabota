@@ -386,3 +386,94 @@ test("stored lead quote survives tariff revision and history retains original no
   await f.button("В заказ").click();
   assert.equal(quotes.at(-1),18002,"updating a tariff does not reprice a confirmed lead");
 });
+
+
+function consultationSetup(options={}){
+  const f=setup(options);
+  const prices={...businessSettings.defaults.pricing,cityFare:0,outsideFare:1000,freeTravelFrom:20000};
+  f.window.__rdBusinessSettings={ready:()=>true,value:section=>section==="pricing"?prices:businessSettings.defaults[section],revision:()=>1};
+  f.window.__rdCurrentPage="clients";
+  f.window.__rdGoToLeads=()=>{f.window.__rdCurrentPage="leads";return true;};
+  return f;
+}
+async function chooseConsultation(f,value){
+  const select=f.root.querySelectorAll("select").find(el=>el.children.some(option=>option.value===value));
+  assert.ok(select,"missing choice "+value);
+  select.value=value;await select.fire("change");
+}
+async function fillConsultation(f,r,l){
+  assert.equal(await f.window.__rdOpenConsultation(),true);
+  await f.type("Имя клиента","Тест консультации");
+  await f.type("+7...","89990001000");
+  await chooseConsultation(f,"Частный дом");
+  await chooseConsultation(f,"Индивидуальное");
+  await f.button("Далее").click();
+  await f.type("5",String(r));
+  await f.type("0",String(l));
+  await chooseConsultation(f,"Алюминиевые");
+  await chooseConsultation(f,"За городом");
+  await f.type("Улица, дом, квартира, этаж","Тестовый адрес");
+  await f.button("Далее").click();
+}
+test("guided consultation uses shared tariff, saves one lead, then opens existing order form",async()=>{
+  const f=consultationSetup();const emitted=[];
+  f.window.__rdLeadOpenOrder=lead=>emitted.push(lead);
+  await f.window.__rdLeadsRender();
+  await fillConsultation(f,9,3);
+  assert.match(f.root.textContent,/21[\s\u00a0]000/);
+  assert.match(f.root.textContent,/Выезд бесплатный/);
+  assert.match(f.root.textContent,/3 ч 30 мин/);
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+  const checkbox=f.root.querySelector("#laPriceAgreed");
+  assert.equal(Boolean(checkbox.disabled),false);
+  checkbox.checked=true;await checkbox.fire("change");
+  await f.button("Далее").click();await chooseConsultation(f,"ready");
+  await f.button("Сохранить и перейти к заказу").click();
+  assert.equal(f.rows.length,1);
+  assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
+  assert.equal(f.rows[0].radiators,9);assert.equal(f.rows[0].loops,3);
+  assert.match(f.rows[0].notes,/Объект: Частный дом/);
+  assert.equal(emitted.length,1);assert.equal(emitted[0].id,f.rows[0].id);assert.equal(emitted[0].price,21000);
+});
+test("guided consultation does not agree a quote when the radiator minimum conflicts with the shared formula",async()=>{
+  const f=consultationSetup();
+  await f.window.__rdLeadsRender();await fillConsultation(f,3,1);
+  assert.match(f.root.textContent,/дают разные суммы/);
+  assert.equal(f.root.querySelector("#laPriceAgreed").disabled,true);
+  await f.button("Далее").click();await chooseConsultation(f,"ready");
+  await f.button("Сохранить и перейти к заказу").click();
+  assert.equal(f.calls.filter(c=>c.method==="POST").length,0);
+});
+test("client consultation opens an existing matching lead without creating a duplicate",async()=>{
+  const f=consultationSetup({initialRows:[row("existing","Тестовый клиент","79990001234")]});
+  assert.equal(await f.window.__rdOpenConsultation({name:"Тестовый клиент",phone:"89990001234",address:"Другой адрес"}),true);
+  assert.match(f.root.textContent,/Шаг 1 из 4/);
+  assert.equal(f.field("Имя клиента").value,"Тестовый клиент");
+  await f.button("Сохранить консультацию").click();
+  assert.equal(f.calls.filter(c=>c.method==="POST").length,0);
+  assert.equal(f.calls.filter(c=>c.method==="PATCH").length,1);
+});
+test("client consultation refuses a shared phone belonging to a different name",async()=>{
+  const f=consultationSetup({initialRows:[row("existing","Другой клиент","79990001234")]});
+  assert.equal(await f.window.__rdOpenConsultation({name:"Тестовый клиент",phone:"89990001234"}),false);
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+});
+test("master and account change cannot access or retain consultation draft",async()=>{
+  const f=consultationSetup({role:"master"});
+  assert.equal(await f.window.__rdOpenConsultation(),false);
+  assert.equal(f.getLeads().length,0);
+  f.setRole("manager");await f.window.__rdLeadsRender();
+  assert.equal(await f.window.__rdOpenConsultation(),true);
+  await f.type("Имя клиента","Не переносить между аккаунтами");
+  f.setUser("manager-b");await f.window.__rdLeadsRender();
+  assert.doesNotMatch(f.root.textContent,/Не переносить между аккаунтами|Шаг 1 из 4/);
+});
+test("consultation reopens saved context and retains previous notes",async()=>{
+  const notes="[Консультация]\nОбъект: Квартира\nОтопление: Индивидуальное\nВыезд: Город\n[/Консультация]\nНеравномерный нагрев";
+  const f=consultationSetup({initialRows:[{...row("existing","Тестовый клиент","79990001234"),notes}]});
+  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation({name:"Тестовый клиент",phone:"79990001234"}),true);
+  const object=f.root.querySelectorAll("select").find(el=>el.children.some(option=>option.value==="Квартира"));
+  assert.equal(object.value,"Квартира");
+  await f.button("Сохранить консультацию").click();
+  assert.equal(f.rows[0].notes,notes);
+});

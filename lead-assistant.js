@@ -108,7 +108,8 @@
   let editing=false,cloudReady=false,read=null,write=null,loadError="",lastFetch=0,searchTerm="",filtersOpen=false;
   let cachedUserId=null,accountVersion=0,cacheVersion=0,lastDueKey="",listScroll=0;
   const usesScreenHeader=()=>typeof window.__rdSetScreenHeader==="function";
-  const editorTitle=()=>openId?"Карточка лида":"Новый лид";
+  let consultationStep=null;
+  const editorTitle=()=>consultationStep!==null?"Консультация":openId?"Карточка лида":"Новый лид";
   const notified=new Set();
   const context=()=>window.__rdLeadContext?.()||{};
   const canOpenOrders=()=>window.__rdCanShowModule?.("orders")!==false;
@@ -138,7 +139,7 @@
     if(!force&&id===cachedUserId)return;
     accountVersion++;cacheVersion++;cachedUserId=id;leadCache=[];cloudReady=false;read=null;write=null;loadError="";
     lastFetch=0;searchTerm="";activeFilter="all";activeView="leads";page=0;lastDueKey="";listScroll=0;
-    editing=false;openId=null;notice="";draft=blank();notified.clear();filtersOpen=false;
+    editing=false;openId=null;notice="";draft=blank();consultationStep=null;notified.clear();filtersOpen=false;
     const search=parkSearch();if(search)search.value="";
     $("rdLeadsMount")?.replaceChildren();
   }
@@ -220,7 +221,7 @@
     })().catch(error=>{
       if(!ownsAccount(account)||version!==cacheVersion)return;
       if([401,403].includes(error.status)||error.code==="42501"){
-        leadCache=[];cloudReady=false;draft=blank();openId=null;editing=false;
+        leadCache=[];cloudReady=false;draft=blank();openId=null;editing=false;consultationStep=null;
       }
       const message=error.message||String(error);
       if(loadError!==message){
@@ -253,13 +254,20 @@
       }
     }
   }
-  function selectLead(id){
-    if(write||!cachedUserId)return false;
+  function selectLead(id,consult=false,seed=null){
+    if(write||!cachedUserId||!accountId())return false;
     const match=load().find(l=>l.id===id);
     if(id&&!match)return false;
     draft=match?{...blank(),...match}:blank();
+    consultationStep=null;
+    if(!match&&seed){draft.name=cap(seed.name,100);draft.phone=cap(seed.phone,30);draft.address=cap(seed.address,240);}
     listScroll=window.__rdViewportScroll?.position()??0;
-    openId=match?.id||null;editing=true;notice="";render();
+    openId=match?.id||null;editing=true;notice="";
+    if(consult){
+      if(canConsult(draft))beginConsultation();
+      else notice="Обращение уже завершено. Для повторного визита оформите новый заказ обычным способом.";
+    }
+    render();
     if(usesScreenHeader()){
       window.__rdViewportScroll?.restore(0);
       $("rdScreenBack")?.focus({preventScroll:true});
@@ -268,16 +276,24 @@
   }
   function listView(){
     if(write)return;
-    editing=false;openId=null;draft=blank();render();
+    editing=false;openId=null;draft=blank();consultationStep=null;render();
     if(usesScreenHeader()){
       window.__rdViewportScroll?.restore(listScroll);
       ($("rdLeadsMount")?.querySelector(".la-compact-heading button")||$("rdLeadsMount")?.querySelector(".la-views .is-active"))?.focus({preventScroll:true});
     }
     refresh();
   }
-  async function save(){
+  async function save(openOrder=false){
     if(write)return;
     const clean={...blank(),...draft};
+    const booking=openOrder===true;
+    if(consultationStep!==null){
+      clean.notes=consultationNotes();
+      if(clean.notes.length>4000){notice="Сократите заметку: вместе с данными консультации она должна содержать не более 4000 символов.";render();return;}
+    }
+    if(booking&&(!canOpenOrders()||consultationStep===null||clean.status!=="ready"||!text(clean.address)||!consultationPricing().agreement||!clean.priceAgreed||!clean.pricingAgreement||clean.pricingAgreement.terms!==quoteTerms(clean))){
+      notice="Для перехода к заказу укажите адрес, проверьте расчёт, отметьте согласованную стоимость и выберите «Согласился». Нестандартные работы согласуйте отдельно.";render();return;
+    }
     if(!text(clean.name)||!phoneKey(clean.phone)){notice="Укажите имя и правильный телефон (10–11 цифр).";render();return}
     if([clean.radiators,clean.loops].some(value=>{
       const count=number(value);
@@ -304,7 +320,9 @@
       ...(note&&note!==previous?.notes?{note}:{})}];
     if(clean.id&&!clean.updatedAt){notice="Этот лид не найден в общей базе. Обновите список.";render();return}
     if(!cloudReady){notice="Нет соединения с общей базой. Обновите список лидов.";render();return}
-    return mutate(async isCurrent=>{
+    const account=accountVersion;
+    let savedRecord=null;
+    await mutate(async isCurrent=>{
       notice="Сохранение в общей базе…";render();
       const data=toRow(clean);
       const rows=await dbRequest(clean.id?versionedLeadPath(clean):"rabota_leads",clean.id?"PATCH":"POST",data);
@@ -313,8 +331,10 @@
       cacheChanged();
       const record=fromRow(rows[0]);leadCache=[record,...leadCache.filter(l=>l.id!==record.id)];
       if(!clean.id){activeView="leads";activeFilter="all";page=0;}
-      notice="Лид сохранён в общей базе.";editing=false;openId=null;draft=blank();
+      savedRecord=record;
+      notice="Лид сохранён в общей базе.";editing=false;openId=null;draft=blank();consultationStep=null;
     });
+    if(booking&&savedRecord&&ownsAccount(account)&&window.__rdCurrentPage==="leads"&&canOpenOrders())convertToOrder(savedRecord);
   }
   function versionedLeadPath(lead){
     return "rabota_leads?id=eq."+encodeURIComponent(lead.id)+"&updated_at=eq."+encodeURIComponent(lead.updatedAt);
@@ -327,7 +347,7 @@
       if(!Array.isArray(rows)||rows.length!==1)throw new Error("Карточка изменилась. Вернитесь к списку и обновите данные.");
       cacheChanged();
       leadCache=leadCache.filter(l=>l.id!==lead.id);notice="Лид удалён из общей базы.";
-      editing=false;openId=null;
+      editing=false;openId=null;consultationStep=null;
     });
   }
   async function contacted(lead){
@@ -432,7 +452,7 @@
     if(key==="priceAgreed")input.id="laPriceAgreed";
     input.addEventListener("change",()=>{
       if(key==="priceAgreed"){
-        draft.pricingAgreement=input.checked?quote(draft):null;
+        draft.pricingAgreement=input.checked?(consultationStep===null?quote(draft):consultationPricing().agreement):null;
         draft.priceAgreed=Boolean(draft.pricingAgreement);
       }else draft[key]=input.checked;
       updatePreview();
@@ -445,7 +465,7 @@
   function updatePreview(){
     const agreement=$("laPriceAgreed");if(agreement){
       agreement.checked=draft.priceAgreed;
-      agreement.disabled=!draft.priceAgreed&&!quote(draft);
+      agreement.disabled=!draft.priceAgreed&&!(consultationStep===null?quote(draft):consultationPricing().agreement);
     }
     const container=$("laAdvisor");if(container)fillAdvisor(container);
     const preview=$("laPrice");if(preview){
@@ -453,6 +473,7 @@
     }
     const rate=$("laPriceCaption");if(rate)rate.textContent=draft.pricingAgreement?"Согласованная стоимость":"Предварительная стоимость";
     const details=$("laPriceDetails");if(details)details.textContent=pricingDescription();
+    updateConsultationPrice();
   }
   function missing(){
     return [{key:"radiators",label:"число радиаторов"},{key:"material",label:"тип радиаторов"},{key:"loops",label:"контуры тёплого пола"},
@@ -534,13 +555,170 @@
     history.append(records.length?list:node("p","la-extra-body la-muted","Событий пока нет."));
     return history;
   }
+
+  // A consultation is a different view of the existing lead draft, not a second
+  // record or a separate order form. Only the established save path writes data.
+  const consultationObjects={"":"Не уточнено","Частный дом":"Частный дом","Квартира":"Квартира","Коммерческий объект":"Коммерческий объект"};
+  const consultationHeating={"":"Не уточнено","Индивидуальное":"Индивидуальное (свой котёл)","Центральное":"Центральное"};
+  const consultationZones={"":"Уточнить","Город":"Владикавказ","За городом":"За пределами города"};
+  const consultationSteps=["Потребность","Отопление","Расчёт","Запись"];
+  const canConsult=lead=>!["booked","lost"].includes(lead.status);
+  const knownOption=(options,value)=>Object.hasOwn(options,value)?value:"";
+  function beginConsultation(){
+    // Optional structured context is encoded in the existing lead note. Unknown
+    // old notes are retained verbatim; nothing is written until explicit save.
+    const previous=/^\[Консультация\]\nОбъект: ([^\n]*)\nОтопление: ([^\n]*)\nВыезд: ([^\n]*)\n\[\/Консультация\]\n/.exec(String(draft.notes||""));
+    draft.consultationObject=knownOption(consultationObjects,previous?.[1]||"");
+    draft.consultationHeating=knownOption(consultationHeating,previous?.[2]||"");
+    draft.consultationZone=knownOption(consultationZones,previous?.[3]||"");
+    if(previous)draft.notes=String(draft.notes).slice(previous[0].length);
+    consultationStep=0;
+  }
+  function consultationNotes(){
+    const extra=[draft.consultationObject,draft.consultationHeating,draft.consultationZone].some(Boolean);
+    return (extra?"[Консультация]\nОбъект: "+(draft.consultationObject||"")+"\nОтопление: "+(draft.consultationHeating||"")+
+      "\nВыезд: "+(draft.consultationZone||"")+"\n[/Консультация]\n":"")+String(draft.notes||"");
+  }
+  function exitConsultation(){
+    const notes=consultationNotes();
+    if(notes.length>4000){notice="Сократите заметку перед выходом из консультации.";render();return;}
+    draft.notes=notes;consultationStep=null;notice="";render();
+  }
+  function consultationPricing(){
+    const r=number(draft.radiators),l=number(draft.loops);
+    const store=window.__rdBusinessSettings;
+    const pending=warning=>({agreement:null,warning});
+    if(!store?.ready?.("pricing"))return pending("Актуальный прайс ещё не загружен. Не подтверждайте цену.");
+    if(r===null||l===null||![r,l].every(n=>Number.isInteger(n)&&n>=0&&n<=999)||r+l===0)
+      return pending("Укажите фактическое количество радиаторов и контуров. Если их нет, укажите 0.");
+    if(r>0&&!["Алюминиевые","Биметаллические"].includes(draft.material))
+      return pending("Тип радиаторов или способ подключения требует согласования с мастером. Цену не обещайте.");
+    if(draft.consultationHeating==="Центральное")return pending("Согласуйте возможность работ с мастером для центрального отопления.");
+    if(r===0)return pending("Только тёплый пол: подтвердите минимальную стоимость у руководителя. Автоматическое согласование отключено.");
+    const prices=pricing(),agreement=quote(draft,prices,store.revision("pricing"));
+    if(!agreement)return pending("Уточните объём работ.");
+    // Do not silently change the legacy shared minimum formula. The confirmed
+    // sales rule applies the radiator minimum before adding the floor circuits.
+    const expected=(Math.max(Math.round(prices.minimumPrice*100),r*Math.round(prices.radiatorPrice*100))+l*Math.round(prices.loopPrice*100))/100;
+    if(agreement.amount!==expected)return pending("Тариф CRM и правило минимальной стоимости радиаторов дают разные суммы. Уточните цену у руководителя; автоматическое согласование недоступно.");
+    const saved=draft.priceAgreed&&draft.pricingAgreement?.terms===quoteTerms(draft)?draft.pricingAgreement:null;
+    const amount=saved?.amount??agreement.amount;
+    const free=prices.freeTravelFrom!==null&&amount>=prices.freeTravelFrom;
+    const travel=free?0:draft.consultationZone==="Город"?prices.cityFare:draft.consultationZone==="За городом"?prices.outsideFare:null;
+    return {agreement,amount,saved,travel,free,threshold:prices.freeTravelFrom};
+  }
+  function updateConsultationPrice(){
+    const out=$("laConsultationAmount");if(!out)return;
+    const p=consultationPricing();
+    out.textContent=p.agreement?money(p.amount):"Требуется уточнение";
+    const caption=$("laConsultationCaption");
+    if(caption)caption.textContent=p.saved?"Согласованная стоимость работ":"Предварительная стоимость работ";
+    const travel=$("laConsultationTravel");
+    if(travel)travel.textContent=!p.agreement?p.warning:
+      (p.free?"Выезд бесплатный.":p.travel!==null?"Дорога: "+money(p.travel)+". Итого: "+money(p.amount+p.travel)+".":"Стоимость дороги уточнить до записи.")+
+      (p.threshold===null?" Порог бесплатного выезда не задан в настройках CRM.":" Бесплатный выезд от "+money(p.threshold)+".");
+    const duration=$("laConsultationDuration"),store=window.__rdBusinessSettings;
+    if(duration){
+      const r=number(draft.radiators),l=number(draft.loops);
+      if(store?.ready?.("schedule")&&r!==null&&l!==null&&[r,l].every(n=>Number.isInteger(n)&&n>=0&&n<=999)&&r+l>0){
+        const s=store.value("schedule"),m=r*s.radiatorMinutes+l*s.loopMinutes;
+        duration.textContent="Ориентир промывки: "+Math.floor(m/60)+" ч "+m%60+" мин. Без дороги, подключения и проверки.";
+      }else duration.textContent="Время уточняется после загрузки расписания и ввода объёма.";
+    }
+  }
+  const consultationObjections=[
+    ["Дорого","Понимаю вас. На какую стоимость вы рассчитывали? Давайте уточним объём работ: возможно, полная промывка не нужна."],
+    ["У других дешевле","Сравните, какие именно работы входят в цену, какое оборудование используют и проверяют ли систему после работ."],
+    ["Я подумаю","Конечно. Остались вопросы по стоимости или эффективности? Когда будет удобно вернуться к разговору? Повторный звонок — только с согласия."],
+    ["А если не поможет?","Если причина в загрязнении, промывка может помочь. При сомнениях лучше начать с диагностики: причина может быть в циркуляции, насосе или подключении."],
+    ["Почему так стоит при небольшом числе батарей?","Есть минимальная стоимость комплексной промывки с выездом оборудования. При локальной проблеме можно начать с диагностики."],
+    ["Скидка","Могу уточнить возможность индивидуального предложения у руководителя."],
+    ["Не дозвонились","Здравствуйте! Это Амалия, компания «МоБаТеК». Вы оставляли номер для консультации. Подскажите, когда будет удобно поговорить?"]
+  ];
+  function consultationHelp(){
+    const box=node("details","la-extra");
+    box.append(node("summary","","Ответы на возражения"));
+    const body=node("div","la-extra-body");
+    for(const [title,answer] of consultationObjections){
+      const item=node("details","la-extra");
+      item.append(node("summary","",title),node("p","la-extra-body",answer));
+      body.append(item);
+    }
+    box.append(body);return box;
+  }
+  function consultationEditor(){
+    const wrap=node("section","la-box la-editor la-consultation");
+    wrap.setAttribute("aria-label","Пошаговая консультация");
+    const heading=node("h2","la-consultation-heading",consultationSteps[consultationStep]);
+    const progress=node("progress","la-consultation-progress");progress.max=consultationSteps.length;progress.value=consultationStep+1;
+    progress.setAttribute("aria-label","Шаг консультации");
+    wrap.append(node("p","la-muted","Шаг "+(consultationStep+1)+" из "+consultationSteps.length),heading,progress);
+    if(notice){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message);}
+    const script=content=>group("la-advisor",node("strong","la-advisor-title","Что сказать клиенту"),node("p","",content));
+    if(consultationStep===0){
+      wrap.append(script("Здравствуйте! Меня зовут Амалия, компания «МоБаТеК». Вы интересовались промывкой отопления. Удобно сейчас говорить? Расскажите, что вас беспокоит."),
+        group("la-field-grid",field("Имя клиента *","name","text","Имя клиента"),field("Телефон *","phone","tel","+7...")),
+        group("la-field-grid",field("Тип объекта","consultationObject","select","",consultationObjects),field("Тип отопления","consultationHeating","select","",consultationHeating)),
+        field("Проблема клиента и заметки","notes","textarea","Что греет плохо? Когда возникла проблема?"),
+        node("p","la-muted","Выслушайте клиента. Если плохо греет только одна батарея, сначала предложите диагностику; не обещайте результат промывки."));
+    }else if(consultationStep===1){
+      wrap.append(script("Чтобы правильно рассчитать стоимость, уточню количество и материал батарей, наличие тёплого пола и адрес."),
+        group("la-field-grid",field("Радиаторов","radiators","number","5"),
+          field("Материал","material","select","",{"":"Неизвестно","Алюминиевые":"Алюминиевые","Биметаллические":"Биметаллические","Чугунные":"Чугунные","Стальные":"Стальные","Другие":"Другие"}),
+          field("Контуров тёплого пола","loops","number","0"),field("Выезд","consultationZone","select","",consultationZones)),
+        field("Адрес / населённый пункт","address","text","Улица, дом, квартира, этаж"),
+        node("p","la-muted","Если тёплого пола нет, укажите 0. Если клиент не знает число контуров — попросите фото коллектора. Чугун, центральное отопление и нестандартное подключение согласуйте с мастером."));
+    }else if(consultationStep===2){
+      wrap.append(script("По вашим данным стоимость работ составляет указанную сумму. Если причина плохого нагрева в загрязнениях, промывка может улучшить циркуляцию. При сомнениях сначала разберёмся в причине."));
+      const caption=node("span");caption.id="laConsultationCaption";
+      const amount=node("strong");amount.id="laConsultationAmount";
+      const travel=node("small");travel.id="laConsultationTravel";
+      const duration=node("small");duration.id="laConsultationDuration";
+      wrap.append(group("la-price",caption,amount,travel,duration),tick("Клиент согласовал стоимость работ","priceAgreed"),consultationHelp());
+      const p=consultationPricing();
+      if(!p.agreement&&!draft.priceAgreed)wrap.querySelector("#laPriceAgreed").disabled=true;
+      caption.textContent=p.saved?"Согласованная стоимость работ":"Предварительная стоимость работ";
+      amount.textContent=p.agreement?money(p.amount):"Требуется уточнение";
+      travel.textContent=p.agreement?"Расчёт дороги обновится по действующим настройкам.":p.warning;
+    }else{
+      wrap.append(script("Если стоимость устраивает, давайте подберём удобное время. Предложите два проверенных окна и подтвердите запись только после создания заказа."),
+        field("Полный адрес","address","text","Улица, дом, квартира, этаж"),
+        field("Результат разговора","status","select","",Object.fromEntries(Object.entries(statuses).filter(([key])=>key!=="booked"))));
+      if(["waiting","callback"].includes(draft.status)){
+        wrap.append(field("Причина","reason","select","",reasons),
+          group("la-field-grid",field("Дата перезвона","followUpDate","date"),field("Время (МСК)","followUpTime","time")),
+          tick("Клиент разрешил повторный звонок","consent"),tick("Клиент сам обещал позвонить","clientWillCall"));
+      }
+      if(draft.status==="ready"&&canOpenOrders()){
+        wrap.append(previewSlots());
+        const open=btn("Сохранить и перейти к заказу","la-primary la-wide",()=>save(true));
+        open.disabled=Boolean(write)||!cloudReady;wrap.append(open,
+          node("p","la-muted","После сохранения лида откроется действующая форма заказа. В ней подтвердите мастера, время и стоимость дороги. До сохранения заказа запись не подтверждена."));
+      }
+      wrap.append(consultationHelp());
+    }
+    const nav=group("la-consultation-nav");
+    if(consultationStep>0)nav.append(btn("Назад","la-neutral",()=>{consultationStep--;notice="";render();}));
+    if(consultationStep<consultationSteps.length-1)nav.append(btn("Далее","la-primary",()=>{consultationStep++;notice="";render();}));
+    wrap.append(nav);
+    const saveButton=btn(write?"Сохраняем…":"Сохранить консультацию","la-neutral la-wide",()=>save());
+    saveButton.disabled=Boolean(write)||!cloudReady;
+    wrap.append(saveButton,btn("Обычная карточка лида","la-neutral la-wide",exitConsultation),
+      node("p","la-muted","Данные сохраняются в общей карточке лида по кнопке сохранения. Несохранённые изменения могут быть потеряны при закрытии приложения."));
+    if(!cloudReady)appendLoadStatus(wrap);
+    if(write)for(const control of wrap.querySelectorAll("button,input,select,textarea"))control.disabled=true;
+    return wrap;
+  }
+
   function editor(){
+    if(consultationStep!==null)return consultationEditor();
     const wrap=node("section","la-box la-editor");
     if(!usesScreenHeader()){
       const back=btn("← К списку","la-neutral",listView);
       wrap.append(group("la-title",node("h2","",editorTitle()),back));
     }else wrap.setAttribute("aria-label",editorTitle());
     if(notice){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message)}
+    if(canConsult(draft))wrap.append(btn("Начать консультацию","la-primary la-wide",()=>{beginConsultation();notice="";render();}));
     const contact=node("div","la-field-grid");
     contact.append(field("Имя клиента *","name","text","Имя клиента"),
       field("Номер телефона *","phone","tel","+7..."));
@@ -711,7 +889,7 @@
   }
   function leadsList(){
     const wrap=node("section","la-box la-list");
-    if(activeView==="leads")wrap.append(group("la-title la-compact-heading",btn("+ Новый лид","la-primary",()=>selectLead(null))));
+    if(activeView==="leads")wrap.append(group("la-title la-compact-heading",btn("Новая консультация","la-neutral",()=>selectLead(null,true)),btn("+ Новый лид","la-primary",()=>selectLead(null))));
     if(notice){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message)}
     appendLoadStatus(wrap);
     const all=load(),due=dueLeads(all);
@@ -775,6 +953,7 @@
     }
     root.replaceChildren();
     root.append(editing?editor():leadsList());
+    if(editing&&consultationStep!==null)updateConsultationPrice();
     if(!editing)filterVisible();
     syncNav();
   }
@@ -782,7 +961,7 @@
   window.__rdLeadsRefresh=async()=>{
     // The linked order is already stored atomically; close the stale lead editor.
     resetForAccount();
-    editing=false;openId=null;draft=blank();
+    editing=false;openId=null;draft=blank();consultationStep=null;
     cacheChanged();
     if(!$("rdLeads")?.hidden)render();
     return refresh(true);
@@ -801,6 +980,25 @@
     resetForAccount();
     if(!cachedUserId||write||!window.__rdGoToLeads?.())return false;
     activeView="leads";activeFilter="all";page=0;return selectLead(null);
+  };
+  window.__rdOpenConsultation=async contact=>{
+    resetForAccount();
+    if(!cachedUserId||write)return false;
+    const account=accountVersion,from=window.__rdCurrentPage;
+    let match=null;
+    if(contact){
+      const phone=phoneKey(contact.phone);
+      if(!phone)return false;
+      await refresh(true);
+      if(!ownsAccount(account)||write||!cloudReady||loadError||window.__rdCurrentPage!==from)return false;
+      match=load().find(lead=>phoneKey(lead.phone)===phone)||null;
+      // A shared household number must not automatically attach to another name.
+      const normalizeName=value=>text(value).replace(/\s+/g," ").toLocaleLowerCase("ru");
+      if(match&&normalizeName(match.name)!==normalizeName(contact.name))return false;
+    }
+    if(!ownsAccount(account)||write||window.__rdGoToLeads?.()!==true)return false;
+    activeView="leads";activeFilter="all";page=0;
+    return selectLead(match?.id||null,true,match?null:contact);
   };
   window.__rdOpenLinkedLead=async id=>{
     resetForAccount();
