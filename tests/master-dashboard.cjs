@@ -213,19 +213,21 @@ test("the accessible workspace follows the shared title, back, notifications and
  assert.doesNotMatch(html,/id="masterBrand"|class="master-header-info"/);
 });
 
-test("the shared profile retains Raul's photo and accessible account control",()=>{
+test("the shared profile displays the MoBaTeK logo and keeps the accessible account control",()=>{
  const start=html.indexOf('<div class="rd-profile" id="rdProfile"');
  const end=html.indexOf('<div class="rd-profile-menu"',start);
  assert.ok(start>=0&&end>start,"profile trigger is present");
  const profile=html.slice(start,end);
  assert.ok(profile.includes('id="rdProfileTrigger"'),"original trigger ID kept");
  assert.ok(profile.includes('aria-controls="rdProfileMenu"'),"dropdown remains wired");
- assert.match(profile,/class="rd-profile-photo" hidden src="\/icons\/raul-profile-avatar-20261114\.jpg"/);
+ assert.match(profile,/class="rd-profile-photo" src="\/icons\/mobatek-profile-20261206\.webp"/);
  assert.ok(profile.includes('<svg viewBox="0 0 24 24"'),"original SVG fallback kept");
- const avatar=fs.readFileSync(path.join(root,"icons/raul-profile-avatar-20261114.jpg"));
+ const avatar=fs.readFileSync(path.join(root,"icons/mobatek-profile-20261206.webp"));
  assert.ok(avatar.length>1000&&avatar.length<10000,"small local image exists");
- assert.deepEqual([...avatar.subarray(0,3)],[0xff,0xd8,0xff],"valid JPEG signature");
- assert.match(html,/querySelector\("#rdProfileTrigger \.rd-profile-photo"\)\.hidden=!\(currentRole==="master"/);
+ assert.equal(avatar.toString("ascii",0,4),"RIFF","valid WebP container");
+ assert.equal(avatar.toString("ascii",8,12),"WEBP","valid WebP signature");
+ assert.doesNotMatch(html,/raul-profile-avatar|querySelector\("#rdProfileTrigger \.rd-profile-photo"\)\.hidden/);
+ assert.match(html,/profileLogo\.addEventListener\("error",hideFailedProfileLogo\)/);
  assert.ok(html.includes('const profileTrigger=document.getElementById("rdProfileTrigger")'),
   "original profile click handler stays available");
 });

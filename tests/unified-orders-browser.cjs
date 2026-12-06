@@ -207,6 +207,10 @@ async function session(browser, role, width, writeFixture = null) {
   await page.goto("https://crm.test/");
   await page.locator("#appScreen.rd-unified-orders").waitFor({ state: "visible" });
   await page.locator("#owViewSwitch").waitFor({ state: "visible" });
+  await page.waitForFunction(()=>{
+    const logo=document.querySelector("#rdProfileTrigger .rd-profile-photo");
+    return logo&&!logo.hidden&&logo.complete&&logo.naturalWidth===104&&logo.getAttribute("src")==="/icons/mobatek-profile-20261206.webp";
+  });
   await page.locator(CARD_SELECTOR).filter({ hasText: "Клиент Сегодня" }).first().waitFor();
   return {
     page, context, role, width, writes, unexpected, errors, missing,

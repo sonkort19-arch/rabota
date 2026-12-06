@@ -580,7 +580,7 @@
           <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="8" r="3.7"/><path d="M4.5 20v-1.6a7.5 7.5 0 0 1 15 0V20H4.5Z"/>
           </svg>
-          <img class="rd-profile-photo" hidden src="/icons/raul-profile-avatar-20261114.jpg" width="104" height="104" alt="" aria-hidden="true" decoding="async">
+          <img class="rd-profile-photo" src="/icons/mobatek-profile-20261206.webp" width="104" height="104" alt="" aria-hidden="true" decoding="async">
         </button>
         <div class="rd-profile-menu" id="rdProfileMenu" role="dialog" hidden aria-label="Меню профиля">
           <div class="rd-profile-identity">
@@ -3057,7 +3057,6 @@
       if(member.role==="helper"){
         currentRole="helper";currentMasterName="";
         document.getElementById("rdProfileRole").textContent="Помощник";
-        document.querySelector("#rdProfileTrigger .rd-profile-photo").hidden=true;
         document.getElementById("masterPushPanel").hidden=true;
         document.getElementById("newOrderBtn").hidden=true;
         document.getElementById("newExpenseBtn").hidden=true;
@@ -3098,8 +3097,6 @@
         currentRole==="master"?"Мастер":"Менеджер";
       window.__rdCloseHeaderMenus();
       window.__rdSetScreenHeader("Заказы");
-      document.querySelector("#rdProfileTrigger .rd-profile-photo").hidden=!(currentRole==="master"&&
-        currentMasterName.trim().toLocaleLowerCase("ru-RU")==="рауль");
       document.querySelector('[data-tab="all"]').textContent=currentRole==="master"?"Расписание":"Все заказы";
       document.querySelector('[data-tab="calendar"]').textContent="По дням";
       document.getElementById("appScreen").classList.toggle("master-mode",currentRole==="master");
@@ -3438,6 +3435,10 @@
     // The original logout routine remains the single sign-out path.
     const profileRoot=document.getElementById("rdProfile");
     const profileTrigger=document.getElementById("rdProfileTrigger");
+    const profileLogo=profileTrigger.querySelector(".rd-profile-photo");
+    const hideFailedProfileLogo=()=>{profileLogo.hidden=true;};
+    profileLogo.addEventListener("error",hideFailedProfileLogo);
+    if(profileLogo.complete&&!profileLogo.naturalWidth)hideFailedProfileLogo();
     const profileMenu=document.getElementById("rdProfileMenu");
     function closeProfileMenu(focusTrigger=false){
       if(profileMenu.hidden)return;
