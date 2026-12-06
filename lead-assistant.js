@@ -171,11 +171,62 @@
       consent:Boolean(lead.consent),price_agreed:Boolean(lead.priceAgreed),
       history:lead.history||[]};
   }
+  // Persist follow-up outcomes in the existing lead history. No new lead table.
+  function contactState(history=[]){
+    let calls=0,messages=0,stopped="",checkReply=false;
+    for(const entry of history||[]){
+      switch(entry?.contactAction){
+        case "received": calls=0;messages=0;stopped="";checkReply=false;break;
+        case "missed": calls++;checkReply=false;break;
+        case "message": messages++;checkReply=true;break;
+        case "noResponse": stopped="noResponse";checkReply=false;break;
+        case "optOut": stopped="optOut";checkReply=false;break;
+        case "unavailable": checkReply=false;break;
+      }
+    }
+    return {calls,messages,stopped,checkReply};
+  }
+  function contactTransition(lead,action,options={}){
+    const state=contactState(lead.history),date=options.date||today();
+    const fail=error=>({error});
+    if(lead.status==="booked")return fail("Заказ уже оформлен. Общайтесь через карточку заказа.");
+    if(state.stopped==="optOut"&&action!=="received")return fail("Клиент попросил не связываться.");
+    if(state.stopped==="noResponse"&&action!=="received"&&action!=="optOut")return fail("Дождитесь нового обращения клиента.");
+    if(lead.status==="lost"&&!state.stopped&&action!=="optOut")return fail("Обращение закрыто.");
+    const patch={followUpDate:"",dateApprox:false};
+    let event="",note="";
+    if(action==="received"){
+      if(state.stopped==="optOut"&&!options.confirmed)return fail("Нужно новое обращение клиента и подтверждение возобновления общения.");
+      Object.assign(patch,{status:"hot",clientWillCall:false,consent:state.stopped?false:lead.consent});
+      event="Клиент вышел на связь";
+    }else if(action==="optOut"||action==="noResponse"){
+      Object.assign(patch,{status:"lost",consent:false,clientWillCall:false,reason:"other"});
+      event=action==="optOut"?"Клиент просит не связываться":"Обращение закрыто: нет ответа";
+    }else if(action==="missed"){
+      if(!lead.consent||lead.clientWillCall)return fail("Нет согласия на повторный звонок.");
+      if(state.calls>=2)return fail("Лимит двух повторных звонков достигнут.");
+      Object.assign(patch,{status:state.calls+1<2?"callback":"waiting",followUpDate:shifted(date,1),followUpTime:"12:00"});
+      event="Повторный звонок без ответа";
+    }else if(action==="message"){
+      if(!options.confirmed||!text(options.message))return fail("Подтвердите фактическую отправку и разрешение клиента на сообщение.");
+      if(state.messages>=1)return fail("Повторное сообщение уже отправлено. Дождитесь ответа.");
+      Object.assign(patch,{status:"waiting",followUpDate:shifted(date,1),followUpTime:"12:00"});
+      event="Сообщение отправлено (отмечено менеджером)";note=cap(options.message,1000);
+    }else if(action==="unavailable"){
+      Object.assign(patch,{status:"waiting",followUpDate:shifted(date,1),followUpTime:"12:00"});
+      event="WhatsApp недоступен";
+    }else return fail("Неизвестный результат контакта.");
+    return {patch,record:{at:new Date().toISOString(),event,status:patch.status,contactAction:action,...(note?{note}:{})}};
+  }
   const isOpen=lead=>!["ready","booked","lost"].includes(lead.status);
-  const hasReminder=lead=>isOpen(lead)&&lead.consent===true&&!lead.clientWillCall&&!!lead.followUpDate;
+  const hasReminder=lead=>{
+    const state=contactState(lead.history);
+    return isOpen(lead)&&!state.stopped&&!!lead.followUpDate&&
+      (state.checkReply||(lead.consent===true&&!lead.clientWillCall&&state.calls<2));
+  };
   const needsCall=(lead,day=today(),clock=nowClock())=>hasReminder(lead)&&
     (lead.followUpDate<day||(lead.followUpDate===day&&clock>=(lead.followUpTime||"18:00")));
-  window.__rdLeadLogic={today,shifted,nextMonth,weekday,dueFromText,parseNotes,calc,phoneKey,needsCall};
+  window.__rdLeadLogic={today,shifted,nextMonth,weekday,dueFromText,parseNotes,calc,phoneKey,needsCall,contactState,contactTransition};
   function dueLeads(leads=load()){
     const instant=new Date();
     const day=today(instant),clock=nowClock(instant);
@@ -289,10 +340,18 @@
     }
     refresh();
   }
-  async function save(openOrder=false,checkpoint=null){
+  async function save(openOrder=false,checkpoint=null,contact=null){
     if(write)return false;
     if(consultationStep!==null&&consultationPreview()){notice="Тестовая версия: запись в рабочую базу отключена.";render();return false;}
     const clean={...blank(),...draft};
+    if(contact)Object.assign(clean,contact.patch);
+    const contactStatus=contactState(contact?[...draft.history,contact.record]:draft.history);
+    if(contactStatus.stopped){
+      clean.followUpDate="";clean.consent=false;clean.clientWillCall=false;clean.status="lost";
+    }
+    if(["callback","waiting"].includes(clean.status)&&!contactStatus.checkReply&&contactStatus.calls>=2&&clean.consent){
+      clean.consent=false;clean.status="waiting";
+    }
     const booking=openOrder===true;
     const consulting=consultationStep!==null,step=checkpoint??consultationStep;
     const bookingOptions=booking?{preferredSlot:draft.consultationSlot||null,zone:draft.consultationZone||""}:null;
@@ -323,7 +382,7 @@
     if(dupe){notice="Телефон уже принадлежит лиду «"+dupe.name+"». Откройте его карточку.";render();return}
     const previous=load().find(lead=>lead.id===clean.id&&lead.updatedAt===clean.updatedAt);
     const note=cap(clean.notes,4000);
-    clean.history=[...draft.history,{at:new Date().toISOString(),
+    clean.history=[...draft.history,...(contact?[{...contact.record,actorId:context().userId}]:[]),{at:new Date().toISOString(),
       event:clean.id?"Карточка обновлена":"Лид создан",status:clean.status,
       pricingAgreement:clean.pricingAgreement,
       ...(consulting?{consultationStep:step,consultation:true,consultationSlot:draft.consultationSlot||null}:{}),
@@ -368,10 +427,10 @@
     });
   }
   async function contacted(lead){
-    if(write||!window.confirm("Отметить повторный контакт? Напоминание будет снято."))return;
+    if(consultationPreview()||write||contactState(lead.history).stopped||!window.confirm("Отметить успешный повторный контакт? Напоминание будет снято."))return;
     return mutate(async isCurrent=>{
       const updated={...lead,followUpDate:"",dateApprox:false,status:"hot"};
-      updated.history=[...lead.history,{at:new Date().toISOString(),event:"Связались повторно",status:"hot",
+      updated.history=[...lead.history,{at:new Date().toISOString(),event:"Связались повторно",status:"hot",contactAction:"received",actorId:context().userId,
         pricingAgreement:lead.pricingAgreement}];
       const rows=await dbRequest(versionedLeadPath(lead),"PATCH",toRow(updated));
       if(!isCurrent())return;
@@ -435,7 +494,7 @@
       if(notified.has(marker))continue;
       notified.add(marker);
       try{
-        const title="Пора связаться с клиентом";
+        const title=contactState(lead.history).checkReply?"Проверьте ответ клиента":"Пора связаться с клиентом";
         const options={body:humanDate(lead.followUpDate)+" · "+lead.followUpTime+" МСК",tag:"lead-"+lead.id,
           data:{url:"/?view=leads"}};
         const registration=await navigator.serviceWorker?.getRegistration?.();
@@ -582,7 +641,7 @@
   const consultationObjects={"":"Не уточнено","Частный дом":"Частный дом","Квартира":"Квартира","Коммерческий объект":"Коммерческий объект"};
   const consultationHeating={"":"Не уточнено","Индивидуальное":"Индивидуальное (свой котёл)","Центральное":"Центральное"};
   const consultationZones={"":"Уточнить","Город":"Владикавказ","За городом":"За пределами города"};
-  const consultationNeeds={"":"Не уточнено","Несколько радиаторов":"Плохо греют несколько батарей","Одна батарея":"Плохо греет одна батарея","Тёплый пол":"Плохо греет тёплый пол","Профилактика":"Профилактическая промывка","Диагностика":"Причина неясна / нужна диагностика"};
+  const consultationNeeds={"":"Не уточнено","Цена":"Хочет узнать стоимость","Все радиаторы":"Все батареи плохо греют","Несколько радиаторов":"Плохо греют несколько батарей","Одна батарея":"Плохо греет одна батарея","Тёплый пол":"Плохо греет тёплый пол","Профилактика":"Профилактическая промывка","Диагностика":"Причина неясна / нужна диагностика"};
   const consultationSteps=["Потребность","Отопление","Расчёт","Запись"];
   // The preview uses the same project connection. Do not write real lead
   // records during a preview consultation, including automatic checkpoints.
@@ -660,7 +719,9 @@
     switch(draft.consultationNeed){
       case "Одна батарея":return "Остальные батареи хорошо греют? Причина может быть в циркуляции, а не загрязнении всей системы. Предложите сначала диагностику.";
       case "Диагностика":return "Предложите диагностику по Владикавказу за 1 000 ₽. За городом уточните стоимость выезда у руководителя. Не обещайте устранение причины.";
-      case "Несколько радиаторов":return "Все батареи греют одинаково или только сверху? Когда отопление стало хуже? Промывка может помочь, если причина в загрязнении.";
+      case "Все радиаторы":return "Уточните, как работает тёплый пол, есть ли проблема с циркуляцией и когда она появилась. Не гарантируйте результат до проверки причины.";
+       case "Цена":return "Уточните количество и материал радиаторов, контуры и населённый пункт, затем рассчитайте цену.";
+       case "Несколько радиаторов":return "Все батареи греют одинаково или только сверху? Когда отопление стало хуже? Промывка может помочь, если причина в загрязнении.";
       case "Тёплый пол":return "Уточните число контуров и есть ли коллектор. Если клиент не знает, попросите фотографию коллектора. Проверьте, все ли контуры греют.";
       case "Профилактика":return "Уточните, когда последний раз обслуживали отопление. Объясните, что промывка удаляет загрязнения, но не нужна без показаний.";
       default:return "Выслушайте клиента. Уточните, что именно плохо греет, прежде чем рекомендовать промывку.";
@@ -763,6 +824,54 @@
     ["Скидка","Могу уточнить возможность индивидуального предложения у руководителя."],
     ["Не дозвонились","Здравствуйте! Это Амалия, компания «МоБаТеК». Вы оставляли номер для консультации. Подскажите, когда будет удобно поговорить?"]
   ];
+  function contactPanel(){
+    const state=contactState(draft.history);
+    const panel=node("details","la-extra");
+    panel.append(node("summary","","Повторный контакт · "+state.calls+"/2 звонка · "+state.messages+"/1 сообщение"));
+    const body=node("div","la-extra-body");
+    body.append(node("p","la-muted","Две попытки повторного звонка с согласия клиента и одно сообщение. Если клиент просит не связываться, обращения прекращаются."));
+    const record=async(action,options={})=>{
+      const result=contactTransition(draft,action,options);
+      if(result.error){notice=result.error;render();return false;}
+      if(consultationPreview()){notice="Тестовая версия: запись результата контакта в рабочую базу отключена.";render();return false;}
+      return save(false,consultationStep,result);
+    };
+    if(state.stopped){
+      body.append(node("p","la-warn",state.stopped==="optOut"?"Клиент просит не связываться.":"Попытки связи завершены: нет ответа."),
+        btn("Клиент сам обратился снова","la-neutral la-wide",()=>{if(window.confirm("Клиент действительно сам обратился и хочет продолжить консультацию?"))return record("received",{confirmed:true});}));
+    }else if(draft.status!=="booked"&&draft.status!=="lost"){
+      const received=btn("Клиент вышел на связь","la-neutral la-wide",()=>record("received"));
+      const missed=btn("Не дозвонились","la-neutral la-wide",()=>record("missed"));
+      missed.disabled=state.calls>=2||!draft.consent||draft.clientWillCall;
+      // The checkbox is explicit consent; it does not place the call.
+      const consent=tick("Клиент разрешил повторный звонок","consent");
+      consent.querySelector("input").addEventListener("change",()=>{missed.disabled=state.calls>=2||!draft.consent||draft.clientWillCall;});
+      body.append(consent,received,missed);
+      const message=node("textarea","la-input");message.rows=4;message.maxLength=1000;
+      message.value=(draft.name?draft.name+", добрый день! ":"Добрый день! ")+"Компания «МоБаТеК». Ранее мы обсуждали промывку отопления. Подскажите, вопрос ещё актуален?";
+      const permission=node("input");permission.type="checkbox";
+      const permissionLabel=node("label","la-check");permissionLabel.append(permission,node("span","","Клиент разрешил связаться в WhatsApp или сам запросил сообщение"));
+      const phone=phoneKey(draft.phone);
+      const open=btn("Открыть черновик WhatsApp","la-neutral la-wide",()=>{
+        if(consultationPreview()||!permission.checked||!text(message.value)||!phone)return;
+        window.open?.("https://wa.me/"+phone+"?text="+encodeURIComponent(message.value),"_blank","noopener,noreferrer");
+      });
+      const sent=btn("Подтвердить отправку сообщения","la-primary la-wide",()=>{
+        if(!permission.checked||!phone||!text(message.value))return;
+        if(window.confirm("Сообщение действительно отправлено?"))return record("message",{confirmed:true,message:message.value});
+      });
+      if(state.messages<1){
+        open.disabled=sent.disabled=true;
+        const enable=()=>{open.disabled=sent.disabled=!permission.checked||!phone||!text(message.value);};
+        permission.addEventListener("change",enable);message.addEventListener("input",enable);
+        body.append(node("p","la-muted","Подготовить текст. Отправка выполняется в WhatsApp вручную."),message,permissionLabel,open,sent,
+          btn("WhatsApp недоступен","la-neutral la-wide",()=>record("unavailable")));
+      }
+      body.append(btn("Закрыть: нет ответа","la-neutral la-wide",()=>{if(window.confirm("Завершить попытки связи? История останется."))return record("noResponse");}),
+        btn("Клиент просит не связываться","la-text-danger",()=>{if(window.confirm("Отменить повторные обращения к клиенту?"))return record("optOut");}));
+    }
+    panel.append(body);return panel;
+  }
   function consultationHelp(){
     const box=node("details","la-extra");
     box.append(node("summary","","Ответы на возражения"));
@@ -781,6 +890,13 @@
     const progress=node("progress","la-consultation-progress");progress.max=consultationSteps.length;progress.value=consultationStep+1;
     progress.setAttribute("aria-label","Шаг консультации");
     wrap.append(node("p","la-muted","Шаг "+(consultationStep+1)+" из "+consultationSteps.length),heading,progress);
+    const stepNav=group("la-shortcuts");
+    consultationSteps.forEach((label,index)=>{
+      const step=btn(label,"la-chip",()=>moveConsultation(index-consultationStep));
+      step.disabled=index===consultationStep;step.setAttribute("aria-current",index===consultationStep?"step":"false");
+      stepNav.append(step);
+    });
+    wrap.append(stepNav);
     if(notice){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message);}
     const script=content=>group("la-advisor",node("strong","la-advisor-title","Что сказать клиенту"),node("p","",content));
     const hint=node("p","la-muted",consultationAdvice());hint.id="laConsultationAdvice";
@@ -828,6 +944,7 @@
       wrap.append(consultationHelp());
     }
     const nav=group("la-consultation-nav");
+    if(openId)wrap.append(contactPanel(),communicationHistory(draft));
     if(consultationStep>0)nav.append(btn("Назад","la-neutral",()=>moveConsultation(-1)));
     if(consultationStep<consultationSteps.length-1)nav.append(btn("Далее","la-primary",()=>moveConsultation(1)));
     wrap.append(nav);
@@ -903,7 +1020,7 @@
       extraBody.append(previewSlots());
     }
     extras.append(extraBody);wrap.append(extras);
-    if(openId)wrap.append(communicationHistory(draft));
+    if(openId)wrap.append(contactPanel(),communicationHistory(draft));
     const action=btn(write?"Сохраняем…":openId?"Сохранить изменения":"Сохранить лид",
       "la-primary la-wide",save);action.disabled=Boolean(write)||!cloudReady;wrap.append(action);
     if(!cloudReady)appendLoadStatus(wrap);
@@ -946,11 +1063,11 @@
     card.append(open);
     const actions=node("div","la-actions");
     const phone=phoneKey(lead.phone);
-    if(phone){
+    if(phone&&!contactState(lead.history).stopped){
       actions.append(link("Позвонить","la-link-call","tel:+"+phone));
       const wa=link("WhatsApp","la-link-wa","https://wa.me/"+phone);wa.target="_blank";wa.rel="noopener noreferrer";actions.append(wa);
     }
-     if(overdue)actions.append(btn("Связались","la-chip",()=>contacted(lead)));
+     if(overdue)actions.append(btn("Связались","la-chip",()=>contacted(lead)),btn("Результат контакта","la-chip",()=>selectLead(lead.id)));
     if(lead.status==="ready"&&canOpenOrders())actions.append(btn("В заказ","la-chip",()=>convertToOrder(lead)));
     if(actions.children.length)card.append(actions);return card;
   }
