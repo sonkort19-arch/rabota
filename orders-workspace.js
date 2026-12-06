@@ -2,9 +2,6 @@
  * dialogs, permissions and persistence remain in their original modules. */
 "use strict";
 (()=>{
-  const orderWorkspaceStatuses=[
-    ["В работе","В работе"],["Выполнен","Выполненные"],["Отменён","Отменённые"]
-  ];
   function isOrderOverdue(order,now,timeMinutes){
     if(!order.date||order.date>now.date||!["Записан","В работе"].includes(order.status))return false;
     if(order.date<now.date)return true;
@@ -248,16 +245,6 @@
     const filter=button("owFilterToggle","Фильтры заказов","filter",openFilters);
     filter.setAttribute("aria-controls","owFilters");filter.setAttribute("aria-expanded","false");
     toolbar.append(modes,searchToggle,search,filter);
-    const statuses=node("div","ow-statuses");statuses.id="owStatuses";statuses.hidden=true;
-    statuses.setAttribute("role","group");statuses.setAttribute("aria-label","Быстрые фильтры по статусу");
-    for(const [value,title] of orderWorkspaceStatuses){
-      const shortcut=node("button","secondary",title);shortcut.type="button";shortcut.dataset.status=value;
-      shortcut.addEventListener("click",()=>{
-        state.status=state.status===value?"":value;
-        state.quick="";state.listPage=0;closeFilters();render();
-      });
-      statuses.append(shortcut);
-    }
     const summary=node("div","ow-filter-summary");summary.id="owFilterSummary";summary.hidden=true;
     const panel=node("section");panel.id="owFilters";panel.hidden=true;
     panel.setAttribute("aria-labelledby","owFilterTitle");
@@ -273,7 +260,7 @@
     reset.addEventListener("click",()=>{status.input.value="";master.input.value="";date.input.value="";});
     const apply=node("button","primary","Применить");apply.id="owFilterApply";apply.type="submit";
     actions.append(reset,apply);form.append(top,status.label,master.label,date.label,actions);panel.append(form);
-    tools.append(toolbar,statuses,panel,summary);area.insertBefore(tools,calendar);
+    tools.append(toolbar,panel,summary);area.insertBefore(tools,calendar);
     form.addEventListener("submit",event=>{
       event.preventDefault();state.status=status.input.value;state.master=currentRole==="master"?"":master.input.value;
       state.date=currentTab==="calendar"||state.searchOpen?"":date.input.value;state.quick="";state.listPage=0;closeFilters(true);render();
@@ -331,9 +318,6 @@
     mount();beforeRender();
     $("owSearchToggle").hidden=state.searchOpen;$("owSearchToggle").setAttribute("aria-expanded",String(state.searchOpen));
     $("owSearch").hidden=!state.searchOpen;$("owViewSwitch").hidden=state.searchOpen;
-    const showStatuses=currentTab==="all"&&!state.searchOpen;
-    const statuses=$("owStatuses");statuses.hidden=!showStatuses;
-    for(const shortcut of statuses.children)shortcut.setAttribute("aria-pressed",String(shortcut.dataset.status===state.status));
     for(const tab of $("owViewSwitch").querySelectorAll("button")){
       const selected=tab.dataset.owMode===(currentTab==="calendar"?"calendar":"all");
       tab.setAttribute("aria-selected",String(selected));tab.tabIndex=selected?0:-1;
@@ -345,11 +329,10 @@
       // must not replace the month currently being browsed with the selected month.
       $("listTitle").textContent=masterDayLabel(selectedDate);
     }else $("listTitle").textContent=state.searchOpen?"Результаты поиска":"Все заказы";
-    const shortcutSelected=showStatuses&&orderWorkspaceStatuses.some(([status])=>status===state.status);
     const quickNames={active:"Активные заказы",unassigned:"Без мастера",overdue:"Просроченные заказы"};
-    const filters=[quickNames[state.quick],shortcutSelected?"":state.status==="unpaid"?"Ожидают оплаты":state.status,
+    const filters=[quickNames[state.quick],state.status==="unpaid"?"Ожидают оплаты":state.status,
       state.master,currentTab!=="calendar"&&!state.searchOpen&&state.date?formatDate(state.date):""].filter(Boolean);
-    const hasFilters=filters.length+Number(shortcutSelected);
+    const hasFilters=filters.length;
     const summary=$("owFilterSummary");summary.hidden=!filters.length;summary.replaceChildren();
     if(filters.length){
       summary.append(node("span","",filters.join(" · ")));
