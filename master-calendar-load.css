@@ -1,19 +1,19 @@
 /* One workload palette for both native date strips, independent of selection.
    Existing calendar-load.js remains the source of each day's workload level. */
-:where(#weekDays>.day.workload-free,#orderForm .oa-week-day.oa-week-free){
+:where(#weekDays>.day.workload-free,#orderForm .oa-week-day.oa-week-free,#laConsultationCalendar .oa-week-day.oa-week-free){
   --rd-day-fill:#24b36b;--rd-day-edge:#15965a;--rd-day-ink:#fff;
 }
-:where(#weekDays>.day.workload-light,#weekDays>.day.workload-yellow,#orderForm .oa-week-day.oa-week-light){
+:where(#weekDays>.day.workload-light,#weekDays>.day.workload-yellow,#orderForm .oa-week-day.oa-week-light,#laConsultationCalendar .oa-week-day.oa-week-light){
   --rd-day-fill:#c4b5fd;--rd-day-edge:#8b5cf6;--rd-day-ink:#3b1a72;
 }
-:where(#weekDays>.day.workload-busy,#weekDays>.day.workload-orange,#orderForm .oa-week-day.oa-week-busy){
+:where(#weekDays>.day.workload-busy,#weekDays>.day.workload-orange,#orderForm .oa-week-day.oa-week-busy,#laConsultationCalendar .oa-week-day.oa-week-busy){
   --rd-day-fill:#ee8a2b;--rd-day-edge:#d16d12;--rd-day-ink:#fff;
 }
-:where(#weekDays>.day.workload-full,#weekDays>.day.workload-red,#orderForm .oa-week-day.oa-week-full){
+:where(#weekDays>.day.workload-full,#weekDays>.day.workload-red,#orderForm .oa-week-day.oa-week-full,#laConsultationCalendar .oa-week-day.oa-week-full){
   --rd-day-fill:#dd4d4d;--rd-day-edge:#bd3737;--rd-day-ink:#fff;
 }
 /* Grey: completed-only dates; cancelled bookings do not occupy a day. */
-:where(#weekDays>.day.workload-completed,#weekDays>.day.workload-gray,#orderForm .oa-week-day.oa-week-completed){
+:where(#weekDays>.day.workload-completed,#weekDays>.day.workload-gray,#orderForm .oa-week-day.oa-week-completed,#laConsultationCalendar .oa-week-day.oa-week-completed){
   --rd-day-fill:#D6DCE5;--rd-day-edge:#BAC3D1;--rd-day-ink:#475569;
 }
 body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day[class*="workload-"]{
