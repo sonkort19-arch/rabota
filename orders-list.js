@@ -70,6 +70,35 @@
       text("span",value,"rd-order-detail-value"+(variant?" "+variant:"")));
     return row;
   }
+  // Show the immutable creator only in the owner's detail view. Never infer
+  // authorship from the assigned master, the current user, or the last edit.
+  function creatorRow(order,previous){
+    if(currentRole!=="owner")return null;
+    const id=order.createdBy;
+    const generation=accessGeneration,actor=currentUser?.id;
+    if(id&&previous?.dataset.creatorId===id&&previous.__rdCreatorScope===generation&&
+       previous.__rdCreatorActor===actor)return previous;
+    const row=labeledRow("Создал заказ",id?"Загрузка…":"Не указан");
+    row.classList.add("rd-order-creator");
+    if(!id)return row;
+    row.dataset.creatorId=id;
+    row.__rdCreatorScope=generation;
+    row.__rdCreatorActor=actor;
+    const value=row.querySelector(".rd-order-detail-value");
+    const stillOwner=()=>generation===accessGeneration&&currentRole==="owner"&&currentUser?.id===actor;
+    void sharedServices.withRequestDeadline(signal=>dbRequest(
+      "rabota_members?select=user_id,full_name,master_name,role&user_id=eq."+encodeURIComponent(id)+"&limit=1",
+      "GET",undefined,{signal}),6000,"Не удалось загрузить автора заказа.").then(rows=>{
+      if(!stillOwner())return;
+      const member=Array.isArray(rows)&&rows.length===1&&rows[0]?.user_id===id?rows[0]:null;
+      const name=String(member?.full_name||"").trim()||String(member?.master_name||"").trim();
+      const roles={owner:"Владелец",manager:"Менеджер",master:"Мастер",helper:"Помощник"};
+      value.textContent=name||(member?(roles[member.role]||"Сотрудник")+" (имя не указано)":"Не найден");
+    }).catch(()=>{
+      if(stillOwner())value.textContent="Не удалось загрузить";
+    });
+    return row;
+  }
   function paymentCaption(order){
     const snapshot=window.__rdPayrollSnapshot?.();
     const refund=(snapshot?.accounting?.refunds??snapshot?.refunds)?.find(record=>record.orderId===String(order.id));
@@ -94,6 +123,7 @@
     const payload=row.__rdActions;
     const inside=activeDialog.querySelector(".rd-order-content");
     if(!order||!inside)return;
+    const previousCreator=inside.querySelector(".rd-order-creator");
     const previousHistory=inside.querySelector(".rd-reschedule-history");
     const previousHelper=inside.querySelector(".rd-helper-assignment");
     const historyOpened=!resetScroll&&Boolean(previousHistory?.open);
@@ -133,7 +163,8 @@
       labeledRow("Адрес",order.address),
       labeledRow("Радиаторы",radiator),
       labeledRow("Тёплый пол",order.floorLoops!==""&&order.floorLoops!=null?order.floorLoops+" контур(ов)":""),
-      labeledRow("Мастер",order.master)
+      labeledRow("Мастер",order.master),
+      creatorRow(order,previousCreator)
     ];
     attrs.filter(Boolean).forEach(item=>entries.append(item));
     inside.append(entries);
