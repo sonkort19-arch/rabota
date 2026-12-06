@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#fbfcff">
   <meta name="referrer" content="no-referrer">
-  <script src="/staff-invite.js?v=20261205-helper-role"></script>
+  <link rel="preload" as="script" href="/staff-invite.js?v=20261205-helper-role">
   <link rel="preconnect" href="https://yedzfmibceboncrytbqz.supabase.co" crossorigin>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/rabota-soft-blue-192.png">
@@ -19,6 +19,15 @@
   <title>Работа — промывка отопления</title>
   <script>
     {
+      // Android launchers own the native splash. Only installed Android uses
+      // the matching web handoff; keep the existing iPhone/browser art intact.
+      const android = /\bAndroid\b/i.test(navigator.userAgent);
+      const installed = ["standalone", "fullscreen", "minimal-ui"].some(mode =>
+        window.matchMedia("(display-mode: " + mode + ")").matches);
+      if (android && installed) {
+        document.documentElement.dataset.rdAndroidLaunch = "";
+        document.querySelector('link[rel="icon"]').href = "/icons/rabota-android-192-v1.png";
+      }
       const timeout = setTimeout(() => {
         const recovery = document.getElementById("bootstrapRecovery");
         if (!recovery) return;
@@ -305,6 +314,27 @@
       .rd-startup-flow{stroke-dashoffset:0;opacity:.7}
       .rd-startup-content::before{opacity:.65}
     }
+    /* Match the native Android canvas and the existing icon's blue water track.
+       Use a stable first frame: only the water highlight and glint move.
+       The size is tuned to the supplied Samsung recording, not an OS guarantee. */
+    html[data-rd-android-launch]:not(:has(#startupScreen[hidden])),
+    html[data-rd-android-launch]:not(:has(#startupScreen[hidden])) body{
+      background:#fbfcff;color-scheme:light;
+    }
+    html[data-rd-android-launch] .rd-startup{background:#fbfcff}
+    html[data-rd-android-launch] .rd-startup-content::before{display:none}
+    html[data-rd-android-launch] .rd-startup-radiator{
+      width:min(240px,60vw);filter:none;animation:none;
+    }
+    html[data-rd-android-launch] .rd-startup-bar{opacity:1;animation:none}
+    html[data-rd-android-launch] .rd-startup-droplet{animation:none}
+    html[data-rd-android-launch] .rd-startup-track{
+      stroke:url(#rd-startup-blue-flow);stroke-width:6;
+    }
+    html[data-rd-android-launch] .rd-startup-flow{stroke:#d5f7ff;stroke-width:3}
+    @media(prefers-reduced-motion:reduce){
+      html[data-rd-android-launch] .rd-startup-flow{opacity:0}
+    }
   </style>
   <link rel="stylesheet" href="/redesign.css?v=20261204-crm">
   <link rel="stylesheet" href="/light-theme.css?v=20261113-clean-v3">
@@ -490,7 +520,7 @@
           <path d="M118 69c-10 15-20 28-20 41a20 20 0 0 0 40 0c0-13-11-27-20-41Z" fill="url(#rd-startup-blue-drop)"/>
           <path class="rd-startup-glint" d="M108 104c1-7 5-13 8-18" stroke="#d5f7ff" stroke-width="4" stroke-linecap="round" opacity=".9" fill="none"/>
         </g>
-        <path d="M25 163C81 157 180 133 207 98C231 66 197 45 158 44" fill="none" stroke="#e4ecfe" stroke-width="9" stroke-linecap="round"/>
+        <path class="rd-startup-track" d="M25 163C81 157 180 133 207 98C231 66 197 45 158 44" fill="none" stroke="#e4ecfe" stroke-width="9" stroke-linecap="round"/>
         <path class="rd-startup-flow" d="M25 163C81 157 180 133 207 98C231 66 197 45 158 44" pathLength="320" fill="none" stroke="url(#rd-startup-blue-flow)" stroke-width="6" stroke-linecap="round"/>
       </svg>
       <div class="rd-startup-schedule" id="bootstrapRecovery" hidden>
@@ -910,6 +940,9 @@
     </section>
   </div>
 
+  <!-- Start the invitation code after the recovery controls exist, but before all
+       dependent scripts. Its early preload preserves parallel downloading. -->
+  <script src="/staff-invite.js?v=20261205-helper-role"></script>
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261124-stable-reads"></script>
   <script src="/order-model.js?v=20261206-creator"></script>
@@ -3566,7 +3599,7 @@
   <script src="/lead-assistant.js?v=20261205-sales-priority" defer></script>
   <script src="/orders-workspace.js?v=20261206-clean-status" defer></script>
   <script src="/modules/helper.js?v=20261205-helper-role" defer></script>
-  <script src="/app-start.js?v=20261203-settings-hub" defer></script>
+  <script src="/app-start.js?v=20261206-android-handoff" defer></script>
   <script src="/finance-payroll.js?v=20261205-helper-role" defer></script>
   <script src="/money-workspace.js?v=20261205-manager-payroll-access" defer></script>
 </body>

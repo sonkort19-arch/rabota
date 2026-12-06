@@ -20,11 +20,13 @@ async function session(browser, {role = "master", active = true, delayModule = "
   mode = "safari", width = 390, safeArea = null, failEssentialBundle = false, jwtSubject = "",
   hiddenModules = [], shownModules = [], editModuleVisibility = false, legacyVisibilitySchema = false,
   includeForeignOrder = false} = {}) {
-  const device = devices["iPhone 13"];
+  const androidMode = mode.startsWith("android-");
+  const device = androidMode ? (devices["Pixel 7"] || devices["Pixel 5"]) : devices["iPhone 13"];
   const inAppUserAgent = device.userAgent.replace(/\sVersion\/[^\s]+|\sSafari\/[^\s]+/g, "") + " Telegram";
   const context = await browser.newContext({
     ...device, viewport: {...device.viewport, width}, screen: {...device.screen, width},
     ...(mode === "embedded" ? {userAgent: inAppUserAgent} : {}),
+    ...(mode === "android-samsung" ? {userAgent: device.userAgent + " SamsungBrowser/27.0"} : {}),
     timezoneId: "Europe/Moscow", reducedMotion: "reduce", serviceWorkers: "block",
   });
   const page = await context.newPage();
@@ -69,8 +71,8 @@ async function session(browser, {role = "master", active = true, delayModule = "
   const token = jwtSubject ? "fixture." + Buffer.from(JSON.stringify({sub: jwtSubject, session_id: "fixture-id"})).toString("base64url") + ".fixture" : "fixture";
   await context.addInitScript(({loginManually,expired,mode,token}) => {
     window.fixtureDocument = crypto.randomUUID();
-    if (mode === "standalone") {
-      Object.defineProperty(navigator, "standalone", {value: true});
+    if (mode === "standalone" || mode === "android-chrome" || mode === "android-samsung") {
+      if(mode === "standalone")Object.defineProperty(navigator, "standalone", {value: true});
       const match = window.matchMedia.bind(window);
       window.matchMedia = query => {
         const result = match(query);
@@ -308,8 +310,8 @@ async function lateModule(browser) {
   } finally { await s.close(); }
 }
 
-async function stalledBundleOffersRetry(browser, path) {
-  const s = await session(browser, {role: "manager", delayModule: path, view: "orders"});
+async function stalledBundleOffersRetry(browser, path, mode="safari") {
+  const s = await session(browser, {role: "manager", delayModule: path, view: "orders", mode});
   try {
     await s.moduleRequested.promise;
     const recovery = s.page.locator("#bootstrapRecovery");
@@ -838,6 +840,53 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
   } finally { await s.close(); }
 }
 
+async function androidSplashHandoff(browser, mode) {
+  const s = await session(browser, {role:"manager", mode, hangFirstOrders:"success"});
+  try {
+    await s.firstOrdersRequested.promise;
+    await s.page.locator("#startupScreen").waitFor();
+    const art = await s.page.evaluate(() => {
+      const root=document.documentElement;
+      const splash=document.getElementById("startupScreen");
+      const svg=splash.querySelector(".rd-startup-radiator");
+      const track=svg.querySelector(".rd-startup-track");
+      const rect=svg.getBoundingClientRect(), screen=splash.getBoundingClientRect();
+      return {android:root.hasAttribute("data-rd-android-launch"),
+        bg:getComputedStyle(splash).backgroundColor, rootBg:getComputedStyle(root).backgroundColor,
+        width:rect.width, screenWidth:screen.width,
+        centerError:Math.abs(rect.x+rect.width/2-(screen.x+screen.width/2)),
+        animation:getComputedStyle(svg).animationName, track:getComputedStyle(track).stroke,
+        highlightOpacity:getComputedStyle(svg.querySelector(".rd-startup-flow")).opacity,
+        favicon:document.querySelector('link[rel="icon"]').getAttribute("href")};
+    });
+    const installed=mode!=="android-tab";
+    assert.equal(art.android, installed);
+    if(installed){
+      assert.equal(art.bg, "rgb(251, 252, 255)");
+      assert.equal(art.rootBg, art.bg);
+      assert.ok(Math.abs(art.width-Math.min(240,art.screenWidth*.60))<1.5, JSON.stringify(art));
+      assert.ok(art.centerError<2, JSON.stringify(art));
+      assert.equal(art.animation,"none");
+      assert.match(art.track,/rd-startup-blue-flow/);
+      assert.equal(art.highlightOpacity,"0");
+      assert.equal(art.favicon,"/icons/rabota-android-192-v1.png");
+    }else{
+      assert.equal(art.favicon,"/icons/rabota-soft-blue-192.png");
+    }
+    assert.equal(await s.page.locator("#appScreen").isVisible(), false);
+    s.ordersGate.release();
+    s.finance.release();s.notices.release();
+    await s.page.locator("#appScreen").waitFor();
+    await s.page.getByText("Тестовый выезд",{exact:true}).first().waitFor();
+    assert.equal(await s.page.locator("#startupScreen").isVisible(),false);
+    await s.page.reload({waitUntil:"commit"});
+    await s.page.locator("#appScreen").waitFor();
+    await s.page.getByText("Тестовый выезд",{exact:true}).first().waitFor();
+    assert.equal(await s.page.locator("#startupScreen").isVisible(),false);
+  } finally { await s.close(); }
+}
+
+
 (async () => {
   const type=process.env.TEST_BROWSER==="webkit"?webkit:chromium;
   const browser = await type.launch({executablePath: process.env.TEST_BROWSER_PATH||process.env.CHROMIUM_PATH,
@@ -852,6 +901,11 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
       stalledBundleOffersRetry(browser, "/redesign.css"),
       failedEssentialBundleOffersRetry(browser),
     ]);
+    if(type===chromium) {
+      await Promise.all(["android-chrome","android-samsung","android-tab"].map(mode=>androidSplashHandoff(browser,mode)));
+      await stalledBundleOffersRetry(browser,"/staff-invite.js","android-chrome");
+      console.log("Passed Android Chrome and Samsung UA handoff, cold/reload, and early bundle recovery (browser emulation)");
+    }
     await accessBoundaries(browser);
     await reconnectAndSignOutAcrossTabs(browser);
     await logoutHidesBothTabsBeforeServerResponse(browser);

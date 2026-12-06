@@ -143,3 +143,29 @@ test("Android native launch icons use the exact splash background and a safe mas
   }
   assert.match(html, /rel="apple-touch-icon" sizes="180x180" href="\/icons\/rabota-soft-blue-180\.png"/);
 });
+
+test("Android installed splash matches the native canvas with a stable first frame; iOS art is unchanged", () => {
+  assert.match(html, /dataset\.rdAndroidLaunch = ""/);
+  assert.match(html, /android && installed/);
+  assert.match(html, /\["standalone", "fullscreen", "minimal-ui"\]/);
+  assert.match(html, /html\[data-rd-android-launch\] \.rd-startup\{background:#fbfcff\}/);
+  assert.match(html, /html\[data-rd-android-launch\] \.rd-startup-radiator\{\s*width:min\(240px,60vw\);filter:none;animation:none;/);
+  assert.match(html, /html\[data-rd-android-launch\] \.rd-startup-track\{\s*stroke:url\(#rd-startup-blue-flow\);stroke-width:6;/);
+  assert.match(splash, /class="rd-startup-track"/);
+  assert.match(html, /html\[data-rd-android-launch\] \.rd-startup-flow\{opacity:0\}/);
+  assert.match(html, /\.rd-startup-radiator\{[\s\S]*?width:min\(260px,72vw\)/);
+});
+
+test("bootstrap watchdog and recovery exist before the first blocking external script", () => {
+  const script = '<script src="/staff-invite.js?v=20261205-helper-role">';
+  const index = html.indexOf(script);
+  assert.ok(index > html.indexOf('id="bootstrapRecovery"'));
+  assert.ok(index > html.indexOf("const timeout = setTimeout"));
+  assert.ok(index < html.indexOf('<script src="/order-notes.js'));
+  assert.match(html, /rel="preload" as="script" href="\/staff-invite\.js\?/);
+  const externalBlocking = [...html.matchAll(/<script\b[^>]*\bsrc="[^"]+"[^>]*>/g)]
+    .filter(([tag]) => !/\b(?:async|defer)\b/.test(tag));
+  assert.equal(externalBlocking[0].index, index);
+  const boot = fs.readFileSync(path.join(__dirname,"..","app-start.js"), "utf8");
+  assert.match(boot, /window\.__rdOrdersWorkspace && window\.__rdStaffInvitation/);
+});
