@@ -393,7 +393,7 @@
     clean.history=[...draft.history,...(contact?[{...contact.record,actorId:context().userId}]:[]),{at:new Date().toISOString(),
       event:clean.id?"Карточка обновлена":"Лид создан",status:clean.status,
       pricingAgreement:clean.pricingAgreement,
-      ...(consulting?{consultationStep:step,consultation:true,consultationSlot:draft.consultationSlot||null,consultationBudget:validBudget(draft.consultationBudget),consultationQuestion:question,consultationTrail:trail.slice(-24),consultationContactNext:draft.consultationContactNext||"object",consultationResume:draft.consultationResume||"",consultationPending:cap(draft.consultationPending,500),consultationFloorState:draft.consultationFloorState||"",consultationActorId:context().userId}:{}),
+      ...(consulting?{consultationStep:step,consultation:true,consultationSlot:draft.consultationSlot||null,consultationBudget:validBudget(draft.consultationBudget),consultationQuestion:question,consultationTrail:trail.slice(-24),consultationContactNext:draft.consultationContactNext||"object",consultationResume:draft.consultationResume||"",consultationPending:cap(draft.consultationPending,500),consultationFloorState:draft.consultationFloorState||"",consultationDirection:draft.consultationDirection||"",consultationActorId:context().userId}:{}),
       ...(note&&note!==previous?.notes?{note}:{})}];
     if(clean.id&&!clean.updatedAt){notice="Этот лид не найден в общей базе. Обновите список.";render();return}
     if(!cloudReady){notice="Нет соединения с общей базой. Обновите список лидов.";render();return}
@@ -655,7 +655,7 @@
   const consultationNeeds={"":"Не уточнено","Цена":"Хочет узнать стоимость","Все радиаторы":"Все батареи плохо греют","Несколько радиаторов":"Плохо греют несколько батарей","Одна батарея":"Плохо греет одна батарея","Тёплый пол":"Плохо греет тёплый пол","Профилактика":"Профилактическая промывка","Диагностика":"Причина неясна / нужна диагностика"};
   const consultationSteps=["Потребность","Отопление","Расчёт","Запись"];
   const dialogQuestions={
-    greeting:0,need:0,radiators:1,countHelp:1,material:1,floor:1,loops:1,loopHelp:1,heating:1,zone:1,
+    callType:0,greeting:0,need:0,radiators:1,countHelp:1,material:1,floor:1,loops:1,loopHelp:1,heating:1,zone:1,
     price:2,budget:2,budgetProblem:2,budgetFloor:2,partialOffer:2,objections:2,guarantee:2,discount:2,
     pending:3,followup:3,stop:3,contact:3,object:3,address:3,slots:3,review:3,done:3
   };
@@ -681,7 +681,9 @@
     draft.consultationSlot=validConsultationSlot(progress?.consultationSlot)?progress.consultationSlot:null;
     draft.consultationBudget=validBudget(progress?.consultationBudget)??"";
     const legacyQuestion=["greeting","radiators","price",draft.status==="waiting"||draft.status==="callback"?"followup":"contact"][consultationStep];
-    draft.consultationQuestion=validQuestion(progress?.consultationQuestion)&&progress.consultationQuestion!=="done"?progress.consultationQuestion:legacyQuestion;
+    draft.consultationQuestion=!progress?"callType":validQuestion(progress.consultationQuestion)&&progress.consultationQuestion!=="done"?progress.consultationQuestion:legacyQuestion;
+    draft.consultationDirection=["incoming","outgoing"].includes(progress?.consultationDirection)?progress.consultationDirection:
+      draft.consultationQuestion==="greeting"?"outgoing":"";
     consultationStep=dialogStage(draft.consultationQuestion);
     draft.consultationTrail=Array.isArray(progress?.consultationTrail)?progress.consultationTrail.filter(q=>validQuestion(q)&&q!=="done").slice(-24):[];
     draft.consultationContactNext=["object","followup","save","lost"].includes(progress?.consultationContactNext)?progress.consultationContactNext:"object";
@@ -980,7 +982,7 @@
   }
   function backQuestion(){
     const trail=draft.consultationTrail||[];
-    const fallback={need:"greeting",radiators:"need",countHelp:"radiators",material:"radiators",floor:"material",loops:"floor",loopHelp:"loops",heating:"floor",zone:"heating",price:"zone",budget:"price",budgetProblem:"budget",budgetFloor:"budgetProblem",partialOffer:"budgetFloor",objections:"price",guarantee:"price",discount:"price",pending:"price",followup:"price",stop:"greeting",contact:"price",object:"contact",address:"object",slots:"address",review:"slots"};
+    const fallback={greeting:"callType",need:draft.consultationDirection==="incoming"?"callType":"greeting",radiators:"need",countHelp:"radiators",material:"radiators",floor:"material",loops:"floor",loopHelp:"loops",heating:"floor",zone:"heating",price:"zone",budget:"price",budgetProblem:"budget",budgetFloor:"budgetProblem",partialOffer:"budgetFloor",objections:"price",guarantee:"price",discount:"price",pending:"price",followup:"price",stop:"greeting",contact:"price",object:"contact",address:"object",slots:"address",review:"slots"};
     const previous=trail.at(-1)||fallback[draft.consultationQuestion];
     if(previous)return goQuestion(previous,true);
   }
@@ -1226,10 +1228,37 @@
     input.addEventListener("input",refreshCounter);input.addEventListener("change",refreshCounter);refreshCounter();
     box.append(row,quick,advance);return box;
   }
+  function callTypeScreen(wrap){
+    wrap.className+=" la-call-type";
+    const title=node("h2","la-dialog-heading","Начало разговора");
+    title.id="laQuestionHeading";title.setAttribute("tabindex","-1");
+    wrap.append(title,node("p","la-muted","Выберите тип звонка"));
+    if(notice&&notice!=="Шаг сохранён в общей базе."){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message);}
+    const options=node("div","la-call-options");
+    for(const [direction,icon,label,description,next] of [
+      ["incoming","phoneIncoming","Клиент звонит сам","Входящий звонок","need"],
+      ["outgoing","phoneOutgoing","Я звоню клиенту","Исходящий звонок","greeting"]
+    ]){
+      const choice=btn("","la-call-choice",()=>{
+        if(write)return false;
+        draft.consultationDirection=direction;
+        return goQuestion(next);
+      });
+      choice.setAttribute("aria-label",label);
+      choice.append(workspaceIcon(icon,"la-call-icon"),
+        group("la-call-copy",node("strong","",label),node("small","",description)),node("span","la-call-chevron","›"));
+      choice.disabled=Boolean(write);options.append(choice);
+    }
+    wrap.append(options);
+    if(knownContact())wrap.append(node("p","la-muted","Клиент: "+draft.name));
+    if(!cloudReady&&!consultationPreview())appendLoadStatus(wrap);
+    return wrap;
+  }
   function consultationEditor(){
     const wrap=node("section","la-box la-editor la-consultation la-dialogue la-dialog-compact");
     wrap.setAttribute("aria-label","Пошаговая консультация");
-    const q=draft.consultationQuestion||"greeting",stage=dialogDisplayStage(q);
+    const q=draft.consultationQuestion||"callType",stage=dialogDisplayStage(q);
+    if(q==="callType")return callTypeScreen(wrap);
     const titles={greeting:"Начало разговора",need:"Что беспокоит клиента?",radiators:"Количество радиаторов",countHelp:"Клиент не знает количество",material:"Тип радиаторов",floor:"Тёплый пол",loops:"Количество контуров",loopHelp:"Уточнение контуров",heating:"Тип отопления",zone:"Где находится клиент?",price:"Согласование стоимости",budget:"Возражение: дорого",budgetProblem:"Уточнение проблемы",budgetFloor:"Как работает тёплый пол?",partialOffer:"Варианты решения",objections:"Ответы на возражения",guarantee:"Если промывка не поможет?",discount:"Клиент просит скидку",pending:"Нужно уточнение",followup:"Повторный контакт",stop:"Завершение консультации",contact:"Данные клиента",object:"Тип объекта",address:"Адрес клиента",slots:"Подбор времени",review:"Подтверждение заказа",done:"Тест завершён"};
     const heading=node("h2","la-dialog-heading",titles[q]||"Консультация");heading.id="laQuestionHeading";heading.setAttribute("tabindex","-1");
     const progress=node("progress","la-consultation-progress");progress.max=5;progress.value=stage;progress.setAttribute("aria-label","Этап консультации");
@@ -1259,7 +1288,7 @@
       if(knownContact())wrap.append(node("p","la-muted",draft.name+" · "+draft.phone));
       else wrap.append(btn("Указать данные клиента","la-neutral la-dialog-answer",()=>startContact("save","greeting")));
     }else if(q==="need"){
-      ask("Расскажите, пожалуйста, что вас беспокоит в работе отопления?",[
+      ask((draft.consultationDirection==="incoming"?"Здравствуйте! Компания «МоБаТеК». ":"")+"Расскажите, пожалуйста, что вас беспокоит в работе отопления?",[
         ["Все батареи плохо греют",pickNeed("Все радиаторы")],
         ["Некоторые батареи не греют",pickNeed("Несколько радиаторов")],
         ["Одна батарея плохо греет",pickNeed("Одна батарея")],
@@ -1424,7 +1453,7 @@
       if(openId)wrap.append(contactPanel(),communicationHistory(draft));
       if(!knownContact()&&!consultationPreview())wrap.append(node("p","la-muted","Для сохранения нужен контакт клиента."));
       const nav=group("la-dialog-footer");
-      if(q!=="greeting")nav.append(btn("Назад","la-dialog-back la-neutral",backQuestion));
+      nav.append(btn("Назад","la-dialog-back la-neutral",backQuestion));
       const saveButton=btn("Сохранить","la-dialog-save la-neutral",()=>saveDialogue());
       saveButton.setAttribute("aria-label","Сохранить консультацию");
       nav.append(saveButton);

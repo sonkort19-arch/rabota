@@ -418,7 +418,7 @@ async function answer(f,label){
 }
 async function fillConsultation(f,r,l,{seed=true,need="Хочу узнать стоимость"}={}){
   assert.equal(await f.window.__rdOpenConsultation(seed?{name:"Тест консультации",phone:"89990001000"}:undefined),true);
-  await answer(f,"Да, удобно");await answer(f,need);
+  await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,need);
   await f.type("Количество",String(r));await answer(f,"Далее");
   await answer(f,"Алюминиевые");
   if(l>0){await answer(f,"Да, есть тёплый пол");await f.type("Количество",String(l));await answer(f,"Далее");}
@@ -458,9 +458,10 @@ test("client consultation opens an existing matching lead without creating a dup
   const f=consultationSetup({initialRows:[row("existing","Тестовый клиент","79990001234")]});
   assert.equal(await f.window.__rdOpenConsultation({name:"Тестовый клиент",phone:"89990001234",address:"Другой адрес"}),true);
   assert.match(f.root.textContent,/Начало разговора/);assert.match(f.root.textContent,/Тестовый клиент/);
-  await answer(f,"Сохранить консультацию");
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+  await answer(f,"Я звоню клиенту");await answer(f,"Сохранить консультацию");
   assert.equal(f.calls.filter(c=>c.method==="POST").length,0);
-  assert.equal(f.calls.filter(c=>c.method==="PATCH").length,1);
+  assert.equal(f.calls.filter(c=>c.method==="PATCH").length,2);
 });
 test("client consultation refuses a shared phone belonging to a different name",async()=>{
   const f=consultationSetup({initialRows:[row("existing","Другой клиент","79990001234")]});
@@ -473,7 +474,7 @@ test("master and account change cannot access or retain dialogue draft",async()=
   assert.equal(f.getLeads().length,0);
   f.setRole("manager");await f.window.__rdLeadsRender();
   assert.equal(await f.window.__rdOpenConsultation(),true);
-  await answer(f,"Указать данные клиента");
+  await answer(f,"Я звоню клиенту");await answer(f,"Указать данные клиента");
   await f.type("Имя клиента","Не переносить между аккаунтами");
   f.setUser("manager-b");await f.window.__rdLeadsRender();
   assert.doesNotMatch(f.root.textContent,/Не переносить между аккаунтами|Начало разговора|Данные клиента/);
@@ -482,7 +483,7 @@ test("consultation reopens saved context and retains previous notes",async()=>{
   const notes="[Консультация]\nОбъект: Квартира\nОтопление: Индивидуальное\nВыезд: Город\n[/Консультация]\nНеравномерный нагрев";
   const f=consultationSetup({initialRows:[{...row("existing","Тестовый клиент","79990001234"),notes}]});
   await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation({name:"Тестовый клиент",phone:"79990001234"}),true);
-  await answer(f,"Сохранить консультацию");
+  await answer(f,"Я звоню клиенту");await answer(f,"Сохранить консультацию");
   assert.equal(f.rows[0].notes,notes);
 });
 test("dialogue checkpoint resumes at the saved question after account reload",async()=>{
@@ -511,7 +512,7 @@ test("preview dialogue from greeting through booking never creates a real lead o
   let orders=0;f.window.__rdLeadOpenOrder=()=>orders++;
   await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
   assert.equal(f.root.querySelectorAll("select").length,0);
-  await answer(f,"Да, удобно");await answer(f,"Хочу узнать стоимость");
+  await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,"Хочу узнать стоимость");
   await answer(f,"Клиент не знает количество радиаторов");await answer(f,"Да, сейчас посчитаю");
   await answer(f,"8");await answer(f,"Далее");await answer(f,"Алюминиевые");
   await answer(f,"Да, есть тёплый пол");await answer(f,"4");await answer(f,"Далее");
@@ -634,7 +635,7 @@ test("follow-up preview never writes contact results to shared database",async()
 test("dialogue has one question per screen and back returns to the previous answer",async()=>{
   const f=consultationSetup();await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
   assert.equal(f.root.querySelectorAll("input").length,0);
-  await answer(f,"Да, удобно");assert.match(f.root.textContent,/Что беспокоит клиента/);
+  await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");assert.match(f.root.textContent,/Что беспокоит клиента/);
   await answer(f,"Хочу узнать стоимость");assert.equal(f.root.querySelectorAll("input").length,1);
   await answer(f,"8");await answer(f,"Далее");
   assert.match(f.root.textContent,/Тип радиаторов/);
@@ -767,7 +768,7 @@ test("preview lead directory permits viewing existing records but prevents ordin
 test("compact dialogue keeps one estimate above the answer, hides details and updates amounts while counting",async()=>{
   const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
   await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
-  await answer(f,"Да, удобно");await answer(f,"Хочу узнать стоимость");await answer(f,"8");
+  await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,"Хочу узнать стоимость");await answer(f,"8");
   const editor=f.root.querySelector(".la-dialog-compact"),quote=f.root.querySelector("#laDialogEstimate");
   assert.ok(editor);assert.ok(quote);
   assert.match(quote.textContent,/16[\s\u00a0]000/);
@@ -786,4 +787,40 @@ test("compact dialogue keeps one estimate above the answer, hides details and up
   await f.type("+7...","89990001000");assert.equal(f.button("Далее").disabled,false);
   await answer(f,"Далее");
   assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+});
+
+
+test("new consultation starts with only two call choices and incoming skips availability greeting",async()=>{
+  const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
+  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
+  assert.ok(f.root.querySelector(".la-call-type"));
+  assert.equal(f.root.querySelectorAll(".la-call-choice").length,2);
+  assert.equal(f.root.querySelectorAll("progress,input").length,0);
+  assert.equal(f.root.querySelectorAll(".la-dialog-footer").length,0);
+  assert.doesNotMatch(f.root.textContent,/Указать данные клиента|Сохранить|Удобно сейчас говорить/);
+  await answer(f,"Клиент звонит сам");
+  assert.match(f.root.textContent,/Что беспокоит клиента/);
+  assert.match(f.root.textContent,/Здравствуйте! Компания/);
+  assert.doesNotMatch(f.root.textContent,/Удобно сейчас говорить|Да, удобно/);
+  await answer(f,"Назад");assert.ok(f.root.querySelector(".la-call-type"));
+  await answer(f,"Я звоню клиенту");assert.match(f.root.textContent,/Удобно сейчас говорить/);
+  await answer(f,"Да, удобно");assert.match(f.root.textContent,/Что беспокоит клиента/);
+  await answer(f,"Назад");assert.match(f.root.textContent,/Удобно сейчас говорить/);
+  await answer(f,"Назад");assert.ok(f.root.querySelector(".la-call-type"));
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+});
+test("outgoing retains inconvenient and refusal branches; incoming direction resumes from saved history",async()=>{
+  const f=consultationSetup();
+  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation({name:"Тест",phone:"89990001000"}),true);
+  await answer(f,"Клиент звонит сам");
+  assert.equal(f.rows[0].history.at(-1).consultationQuestion,"need");
+  assert.equal(f.rows[0].history.at(-1).consultationDirection,"incoming");
+  f.window.__rdResetLeads();await f.window.__rdLeadsRender();
+  assert.equal(await f.window.__rdOpenConsultation({name:"Тест",phone:"89990001000"}),true);
+  assert.match(f.root.textContent,/Что беспокоит клиента/);
+  assert.match(f.root.textContent,/Здравствуйте! Компания/);
+  await answer(f,"Назад");await answer(f,"Я звоню клиенту");await answer(f,"Сейчас неудобно");
+  assert.match(f.root.textContent,/Повторный контакт/);
+  await answer(f,"Назад");await answer(f,"Уже не актуально");assert.match(f.root.textContent,/Завершение консультации/);
+  assert.equal(f.rows.length,1);
 });
