@@ -636,6 +636,7 @@
       const details=[statuses[item.status],Number.isFinite(when.getTime())?humanDate(today(when))+" · "+nowClock(when)+" МСК":""].filter(Boolean);
       if(details.length)row.append(node("small","",details.join(" · ")));
       if(typeof item.note==="string"&&item.note)row.append(node("p","",item.note));
+      if(item.consultationQuestion==="pending"&&typeof item.consultationPending==="string"&&item.consultationPending)row.append(node("p","",item.consultationPending));
       list.append(row);
     }
     history.append(records.length?list:node("p","la-extra-body la-muted","Событий пока нет."));
@@ -1076,7 +1077,7 @@
     const setFloor=(value,count,next)=>()=>{draft.consultationFloorState=value;setField("loops",count);return goQuestion(next);};
     const prices=pricing();
     const ready=window.__rdBusinessSettings?.ready?.("pricing");
-    const tariff=ready?"До пяти радиаторов по текущему тарифу — "+money(prices.minimumPrice)+", каждый дополнительный — "+money(prices.radiatorPrice)+". ":"Стоимость зависит от количества радиаторов. ";
+    const tariff=ready?"Минимальный пакет радиаторов — "+money(prices.minimumPrice)+", стоимость радиатора по тарифу — "+money(prices.radiatorPrice)+". ":"Стоимость зависит от количества радиаторов. ";
     const summary=dialogSummary();
     if(summary&&["material","floor","loops","heating","zone","price","budget","partialOffer","contact","slots","review","done"].includes(q))wrap.append(summary);
     if(q==="greeting"){
@@ -1087,6 +1088,7 @@
         ["Уже не актуально",()=>goQuestion("stop")]
       ]);
       if(knownContact())wrap.append(node("p","la-muted",draft.name+" · "+draft.phone));
+      else wrap.append(btn("Указать данные клиента","la-neutral la-dialog-answer",()=>startContact("save","greeting")));
     }else if(q==="need"){
       ask("Расскажите, пожалуйста, что именно вас беспокоит в работе отопления?",[
         ["Все батареи плохо греют",pickNeed("Все радиаторы")],
@@ -1192,7 +1194,7 @@
       ]);
     }else if(q==="pending"){
       wrap.append(script(draft.consultationPending||"Нужно уточнить возможность работ."),node("p","la-warn","Согласование пока выполняется вне этого интерфейса. Запрос не отправляется мастеру автоматически; заказ не создаётся."),
-        field("Комментарий для согласования","notes","textarea","Что необходимо уточнить"),dialogChoices([["Назначить повторный контакт",followUp,true],["Сохранить консультацию",()=>saveDialogue("pending")],["Вернуться к расчёту",()=>goQuestion("price")]]));
+        field("Комментарий для согласования","notes","textarea","Что необходимо уточнить"),dialogChoices([["Назначить повторный контакт",followUp,true],["Вернуться к расчёту",()=>goQuestion("price")]]));
     }else if(q==="followup"){
       wrap.append(script("Когда вам будет удобно вернуться к разговору? Можно ли вам перезвонить?"),
         group("la-field-grid",field("Дата","followUpDate","date"),field("Время (МСК)","followUpTime","time")),
@@ -1243,7 +1245,7 @@
       wrap.append(node("p","la-message",draft.status==="ready"?"Тестовый заказ подтверждён. Реальная запись, отправка и начисление зарплаты не выполнялись.":"Тестовый результат консультации зафиксирован только на экране."),
         btn("Вернуться к продажам","la-primary la-dialog-answer",listView));
     }
-    if(!["greeting","need","stop","followup","pending","done"].includes(q)){
+    if(!["greeting","need","stop","followup","pending","done","price","budget","partialOffer"].includes(q)){
       const estimate=node("div","la-dialog-estimate");estimate.id="laDialogEstimate";wrap.append(estimate);
     }
     if(q!=="done"){
