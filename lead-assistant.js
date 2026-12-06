@@ -592,7 +592,7 @@
   function beginConsultation(){
     // Optional structured context is encoded in the existing lead note. Unknown
     // old notes are retained verbatim; nothing is written until explicit save.
-    const previous=/^\[Консультация\]\nОбъект: ([^\n]*)\nОтопление: ([^\n]*)\nВыезд: ([^\n]*)(?:\nПотребность: ([^\n]*))?\n\[\/Консультация\]\n/.exec(String(draft.notes||""));
+    const previous=/^\[Консультация\]\nОбъект: ([^\n]*)\nОтопление: ([^\n]*)\nВыезд: ([^\n]*)(?:\nПотребность: ([^\n]*))?\n\[\/Консультация\](?:\n|$)/.exec(String(draft.notes||""));
     draft.consultationObject=knownOption(consultationObjects,previous?.[1]||"");
     draft.consultationHeating=knownOption(consultationHeating,previous?.[2]||"");
     draft.consultationZone=knownOption(consultationZones,previous?.[3]||"");

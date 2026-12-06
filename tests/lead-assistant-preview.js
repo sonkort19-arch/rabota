@@ -517,3 +517,18 @@ test("preview consultation can inspect steps without creating a real lead",async
   assert.match(f.root.textContent,/запись в рабочую базу отключена/);
   assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
 });
+
+test("consultation metadata survives trimming when the client's note is empty",async()=>{
+  const f=consultationSetup();await f.window.__rdLeadsRender();
+  assert.equal(await f.window.__rdOpenConsultation(),true);
+  await f.type("Имя клиента","Тест консультации");await f.type("+7...","89990001000");
+  await chooseConsultation(f,"Частный дом");await chooseConsultation(f,"Индивидуальное");await chooseConsultation(f,"Профилактика");
+  await f.button("Далее").click();
+  assert.match(f.rows[0].notes,/Отопление: Индивидуальное/);
+  assert.match(f.rows[0].notes,/\[\/Консультация\]$/);
+  await f.button("Назад").click();
+  const inputs=f.root.querySelectorAll("select");
+  assert.ok(inputs.some(el=>el.value==="Индивидуальное"));
+  assert.ok(inputs.some(el=>el.value==="Профилактика"));
+  assert.equal(f.rows.length,1);
+});
