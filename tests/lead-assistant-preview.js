@@ -7,16 +7,29 @@ const vm=require("node:vm");
 const path=require("node:path");
 const {normalizeRussianPhone}=require("../app-services.js");
 const businessSettings=require("../modules/business-settings.js");
+const calendarUtils=require("../calendar-model.js");
+const calendarLoad=require("../calendar-load.js");
+const bookingTimeline=require("../booking-timeline.js");
+const quickSlots=require("../quick-slots.js");
 const source=fs.readFileSync(path.join(__dirname,"../lead-assistant.js"),"utf8");
 class Element {
   constructor(tag){
     this.tagName=tag.toUpperCase();this.children=[];this.events={};this.className="";this._text="";
-    this.dataset={};this.attrs={};this.value="";this.checked=false;this.hidden=false;this.type="";this.id="";
+    this.dataset={};this.attrs={};this.value="";this.checked=false;this.hidden=false;this.type="";this.id="";this.scrollLeft=0;
   }
   set textContent(value){this._text=String(value);this.children=[];}
   get textContent(){return this._text+this.children.map(child=>child.textContent).join("");}
-  append(...children){this.children.push(...children);}
-  replaceChildren(...children){this.children=children;}
+  append(...children){for(const child of children)child.parent=this;this.children.push(...children);}
+  prepend(...children){for(const child of children)child.parent=this;this.children.unshift(...children);}
+  replaceChildren(...children){for(const child of this.children)child.parent=null;this.children=[];this.append(...children);}
+  remove(){if(this.parent){this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null;}}
+  get firstElementChild(){return this.children[0];}
+  get lastElementChild(){return this.children.at(-1);}
+  get offsetLeft(){return this.parent?this.parent.children.indexOf(this)*50:0;}
+  get offsetWidth(){return 45;}
+  get clientWidth(){return this.className==="oa-week-strip"?350:0;}
+  get scrollWidth(){return this.children.length*50;}
+  removeEventListener(key,fn){this.events[key]=(this.events[key]||[]).filter(f=>f!==fn);}
   setAttribute(key,value){this.attrs[key]=String(value);}
   getAttribute(key){return this.attrs[key]??null;}
   addEventListener(key,fn){(this.events[key]??=[]).push(fn);}
@@ -392,6 +405,8 @@ function consultationSetup(options={}){
   const f=setup(options);
   const prices={...businessSettings.defaults.pricing,cityFare:0,outsideFare:1000,freeTravelFrom:20000};
   f.window.__rdBusinessSettings={ready:()=>true,value:section=>section==="pricing"?prices:businessSettings.defaults[section],revision:()=>1};
+  f.window.__rdCalendarUtils=calendarUtils;f.window.__rdCalendarLoad=calendarLoad;
+  f.window.__rdBookingTimeline=bookingTimeline;f.window.__rdQuickSlots={core:quickSlots};
   f.window.__rdCurrentPage="clients";
   f.window.__rdGoToLeads=()=>{f.window.__rdCurrentPage="leads";return true;};
   return f;
@@ -505,6 +520,12 @@ test("preview dialogue from greeting through booking never creates a real lead o
   await f.type("Имя клиента","Тест");await f.type("+7...","89990001000");await answer(f,"Далее");
   await answer(f,"Частный дом");await f.type("Населённый пункт, улица, дом, квартира, этаж","Тестовый адрес");
   await answer(f,"Подобрать свободное время");
+  const strip=f.root.querySelector(".oa-week-strip");assert.ok(strip);
+  const tomorrow=logic.shifted(logic.today(),1),nextDay=logic.shifted(logic.today(),2);
+  const tile=date=>strip.children.find(b=>b.dataset.date===date);
+  assert.match(tile(tomorrow).className,/oa-week-free/);
+  assert.match(tile(nextDay).className,/oa-week-busy/);
+  assert.equal(tile(tomorrow).getAttribute("aria-pressed"),"true");
   const demo=f.root.querySelectorAll("button").find(b=>/10:00.*Рауль \(тест\)/.test(b.textContent));
   assert.ok(demo);await demo.click();
   await answer(f,"Подтвердить и перейти к заказу");
@@ -639,4 +660,45 @@ test("budget objection compares full and partial service without changing price 
   await answer(f,"Промыть только радиаторы");
   assert.match(f.root.textContent,/Согласование пока выполняется вне этого интерфейса/);
   assert.equal(f.rows[0].loops,3);assert.equal(f.rows[0].price_agreed,false);
+});
+
+test("consultation calendar uses shared date colours, keeps swipe separate from selection and filters by selected date",async()=>{
+  const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
+  await f.window.__rdLeadsRender();await fillConsultation(f,5,3,{seed:false});
+  await answer(f,"Да, давайте запишемся");await f.type("Имя клиента","Тест");await f.type("+7...","89990001000");await answer(f,"Далее");
+  await answer(f,"Частный дом");await f.type("Населённый пункт, улица, дом, квартира, этаж","Тестовый адрес");
+  await answer(f,"Подобрать свободное время");
+  const strip=f.root.querySelector(".oa-week-strip"),date=logic.shifted(logic.today(),1),busy=logic.shifted(logic.today(),2),full=logic.shifted(logic.today(),3);
+  assert.ok(strip);
+  const tile=d=>strip.children.find(b=>b.dataset.date===d);
+  assert.equal(tile(date).getAttribute("aria-pressed"),"true");
+  assert.match(tile(busy).className,/oa-week-busy/);
+  assert.match(tile(full).className,/oa-week-full/);
+  strip.scrollLeft+=350;await strip.fire("scroll");
+  assert.equal(tile(date).getAttribute("aria-pressed"),"true","scrolling is not date selection");
+  assert.ok(f.root.querySelectorAll(".la-calendar-time").length>0);
+  await tile(busy).click();
+  assert.equal(f.root.querySelector(".oa-week-strip"),strip,"selecting a date preserves the strip DOM");
+  assert.equal(tile(busy).getAttribute("aria-pressed"),"true");
+  assert.equal(tile(date).getAttribute("aria-pressed"),"false");
+  assert.ok(f.root.querySelectorAll(".la-calendar-time").length>0);
+  assert.ok(!f.root.querySelectorAll(".la-calendar-time").some(b=>/^10:00/.test(b.textContent)),"busy starts excluded");
+  await tile(full).click();assert.equal(f.root.querySelectorAll(".la-calendar-time").length,0);
+  assert.match(f.root.textContent,/Нет подходящего свободного окна/);
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+});
+test("consultation calendar rechecks chosen live slot against refreshed schedule before opening order form",async()=>{
+  const f=consultationSetup(),master="Тест мастер",date=logic.shifted(logic.today(),1);let bookings=[],reads=0,opened=0;
+  f.window.__rdConsultationSchedule=()=>({ready:true,masters:[master],orders:bookings});
+  f.window.__rdQuickSlotsRead=async()=>{reads++;bookings=[{id:"conflict",date,time:"10:00",master,radiators:10,floorLoops:0,address:"город",status:"Записан"}];};
+  f.window.__rdLeadOpenOrder=()=>opened++;
+  await f.window.__rdLeadsRender();await fillConsultation(f,5,3);
+  await answer(f,"Да, давайте запишемся");await answer(f,"Частный дом");
+  await f.type("Населённый пункт, улица, дом, квартира, этаж","Тестовый адрес");await answer(f,"Подобрать свободное время");
+  const strip=f.root.querySelector(".oa-week-strip");await strip.children.find(b=>b.dataset.date===date).click();
+  const slot=f.root.querySelectorAll(".la-calendar-time").find(b=>/^10:00/.test(b.textContent));assert.ok(slot);
+  await slot.click();assert.match(f.root.textContent,/Подтверждение заказа/);
+  await answer(f,"Подтвердить и перейти к заказу");
+  assert.equal(reads,1);assert.equal(opened,0);assert.match(f.root.textContent,/Время больше не доступно/);
+  assert.notEqual(f.rows[0].status,"booked");
 });
