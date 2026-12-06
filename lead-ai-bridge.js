@@ -17,7 +17,7 @@
       !deps.form||!deps.formStatus||!deps.controls||!deps.aiChatLink||
       typeof deps.hostname!=="function")throw new TypeError("Неверные зависимости лидов и ИИ");
     const {getRole,getUserId,getOrders,openForm,refreshAvailability,
-      getCurrentPage,form,formStatus,controls,aiChatLink,hostname}=deps;
+      getCurrentPage,form,formStatus,controls,aiChatLink,hostname,prefillConsultation}=deps;
     function context(){
       return {
         role:getRole(),userId:getUserId()||null,
@@ -43,9 +43,10 @@
       controls.time.value="";
       refreshAvailability(getOrders());
       if(needsMaster)formStatus.textContent="Чугунные радиаторы. Стоимость уточните после консультации мастера.";
+      if(!needsMaster&&id&&lead.consultationBooking&&lead.priceAgreed===true&&Number.isFinite(lead.price)&&lead.price>=0&&typeof prefillConsultation==="function")prefillConsultation(lead);
       if(PREVIEW_HOST.test(hostname())){
         form.dataset.leadPreview="1";
-        formStatus.textContent=(needsMaster?formStatus.textContent+" ":"")+
+        formStatus.textContent=(formStatus.textContent?formStatus.textContent+" ":"")+
           "Черновик из лида. В Preview запись заказа отключена.";
       }
     }

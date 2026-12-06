@@ -951,7 +951,7 @@
    <script src="/calendar-model.js?v=20261205-booking-date-scroll"></script>
   <script src="/finance-model.js?v=20261205-manager-payroll"></script>
   <script src="/master-ui.js?v=20261125-travel"></script>
-  <script src="/lead-ai-bridge.js?v=20261125-agreed-price"></script>
+  <script src="/lead-ai-bridge.js?v=20261206-consultation-v3"></script>
   <script src="/app-services.js?v=20261128-contacts"></script>
   <script src="/order-reschedule.js?v=20261125-reschedule"></script>
   <script src="/modules/staff.js?v=20261205-helper-role"></script>
@@ -2799,13 +2799,30 @@
     function refreshRabotaNotifications(){return window.__rdRefreshMasterNotices?.();}
 
     // Separate bridge for lead previews, the existing order form, and owner AI navigation.
+    function prefillConsultationOrder(lead){
+      const booking=lead?.consultationBooking;
+      if(booking&&lead.priceAgreed===true&&Number.isFinite(lead.price)&&lead.price>=0&&window.__rdBusinessSettings.ready("pricing")){
+        const prices=window.__rdBusinessSettings.value("pricing"),model=window.__rdBusinessSettingsModel;
+        const fare=lead.price>=model.freeTravelThreshold(prices)?0:
+          ["Город","За городом"].includes(booking.zone)?model.estimateTravel(lead.price,booking.zone==="За городом",prices):null;
+        if(fare!==null&&fare>=0&&lead.price+fare<=10000000)controls.travelAmount.value=String(fare);
+        const slot=booking.preferredSlot;
+        if(slot&&window.__rdConsultationSlotAvailable?.(lead,slot,booking.zone)){
+          controls.date.value=slot.date;controls.time.value=slot.time;controls.master.value=slot.master;
+          window.__rdOrderAvailability?.refresh(getOrders());
+          controls.master.dispatchEvent(new Event("change",{bubbles:true}));
+          controls.time.dispatchEvent(new Event("change",{bubbles:true}));
+        }else if(slot){formStatus.textContent+=" Выбранное окно больше не подтверждается. Выберите время заново.";}
+        if(fare===null)formStatus.textContent+=" Стоимость дороги не согласована. Уточните перед сохранением.";
+      }
+    }
     const leadAIBridge=window.__rdCreateLeadAIBridge({
       getRole:()=>currentRole,getUserId:()=>currentUser?.id||null,
       getOrders:()=>getOrders(),openForm:()=>openForm(),
       refreshAvailability:orders=>window.__rdOrderAvailability?.refresh(orders),
       getCurrentPage:()=>window.__rdCurrentPage,
       form,formStatus,controls,aiChatLink:document.getElementById("aiChatLink"),
-      hostname:()=>window.location.hostname
+      hostname:()=>window.location.hostname,prefillConsultation:prefillConsultationOrder
     });
     window.__rdLeadContext=()=>canShowModule("leads")?leadAIBridge.context():{};
     window.__rdConsultationSchedule=()=>{
@@ -2858,21 +2875,6 @@
     window.__rdLeadOpenOrder=lead=>{
       if(!canShowModule("orders")||!canShowModule("leads"))return false;
       const result=leadAIBridge.openLeadOrder(lead);
-      const booking=lead?.consultationBooking;
-      if(booking&&lead.priceAgreed===true&&Number.isFinite(lead.price)&&lead.price>=0&&window.__rdBusinessSettings.ready("pricing")){
-        const prices=window.__rdBusinessSettings.value("pricing"),model=window.__rdBusinessSettingsModel;
-        const fare=lead.price>=model.freeTravelThreshold(prices)?0:
-          ["Город","За городом"].includes(booking.zone)?model.estimateTravel(lead.price,booking.zone==="За городом",prices):null;
-        if(fare!==null&&fare>=0&&lead.price+fare<=10000000)controls.travelAmount.value=String(fare);
-        const slot=booking.preferredSlot;
-        if(slot&&window.__rdConsultationSlotAvailable?.(lead,slot,booking.zone)){
-          controls.date.value=slot.date;controls.time.value=slot.time;controls.master.value=slot.master;
-          window.__rdOrderAvailability?.refresh(getOrders());
-          controls.master.dispatchEvent(new Event("change",{bubbles:true}));
-          controls.time.dispatchEvent(new Event("change",{bubbles:true}));
-        }else if(slot){formStatus.textContent+=" Выбранное окно больше не подтверждается. Выберите время заново.";}
-        if(fare===null)formStatus.textContent+=" Стоимость дороги не согласована. Уточните перед сохранением.";
-      }
       syncOrderTravelFields();
       return result;
     };
