@@ -344,3 +344,30 @@ body.rd #rdLeadsMount .la-calendar-time::after{grid-column:2;grid-row:1/3}
 body.rd #rdLeadsMount .la-calendar-empty{padding:12px;margin:0;border-radius:10px;background:#f4f6fb;color:#526378;font-size:14px;line-height:1.4}
 body.rd #rdLeadsMount .la-consultation-calendar .oa-week-strip{margin:0}
 @media(max-width:370px){body.rd #rdLeadsMount .la-consultation-calendar{padding:8px}}
+
+/* Consultation workspace and shared lead directory. No duplicate data views. */
+body.rd #rdLeadsMount .la-consultation-home{display:grid;gap:12px;width:100%;max-width:640px;margin:0 auto}
+body.rd #rdLeadsMount .la-consult-hero{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:11px;width:100%;min-height:180px;padding:24px 16px;border:0;border-radius:20px;background:var(--rd-brand,#4649ed);color:#fff;text-align:center;white-space:normal;box-sizing:border-box}
+body.rd #rdLeadsMount .la-consult-hero strong{font-size:21px;line-height:1.25;font-weight:800;color:#fff}
+body.rd #rdLeadsMount .la-consult-hero>span:last-child{font-size:14px;line-height:1.4;color:#fff}
+body.rd #rdLeadsMount .la-hero-icon{display:grid;place-items:center;width:52px;height:52px}
+body.rd #rdLeadsMount .la-hero-icon svg{width:48px;height:48px}
+body.rd #rdLeadsMount .la-workspace-shortcut{display:grid;grid-template-columns:44px minmax(0,1fr) auto 12px;align-items:center;gap:10px;width:100%;min-height:76px;padding:12px;border:1px solid var(--rd-line,#dbe4f3);border-radius:15px;background:var(--rd-paper,#fff);color:var(--rd-ink,#26364e);text-align:left;white-space:normal;box-sizing:border-box}
+body.rd #rdLeadsMount .la-workspace-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#edf0ff;color:var(--rd-brand,#4649ed)}
+body.rd #rdLeadsMount .la-workspace-icon svg{width:24px;height:24px}
+body.rd #rdLeadsMount .la-workspace-copy{display:grid;gap:4px;min-width:0}
+body.rd #rdLeadsMount .la-workspace-copy strong{font-size:15px;line-height:1.25;font-weight:750;overflow-wrap:anywhere}
+body.rd #rdLeadsMount .la-workspace-copy small{font-size:12px;line-height:1.3;color:var(--rd-secondary,#526378)}
+body.rd #rdLeadsMount .la-workspace-count{font-size:18px;font-weight:750;font-variant-numeric:tabular-nums}
+body.rd #rdLeadsMount .la-workspace-chevron{font-size:23px;color:var(--rd-secondary,#526378)}
+body.rd #rdLeadsMount .la-workspace-heading{font-size:18px;margin:12px 0;color:var(--rd-ink,#26364e)}
+body.rd #rdLeadsMount .la-lead .la-consult-link{border-color:#cdd8ff;background:#edf0ff;color:var(--rd-brand,#4649ed)}
+body.rd #rdClientTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0 0 12px;padding:4px;border-radius:13px;background:#f0f3f9}
+body.rd #rdClientTabs[hidden],body.rd #rdClientContent[hidden],body.rd #rdLeads[hidden]{display:none!important}
+body.rd #rdClientTabs .rd-client-tab{min-height:44px;min-width:0;border:1px solid transparent;border-radius:10px;padding:8px;font-size:15px;font-weight:700;color:var(--rd-secondary,#526378);background:transparent}
+body.rd #rdClientTabs .rd-client-tab[aria-pressed="true"]{background:#e2e8ff;color:var(--rd-brand,#4649ed);border-color:#cdd8ff}
+body.rd #rdClients #rdLeads{padding:0;margin:0;max-width:none;min-width:0}
+body.rd #rdClientContent{min-width:0}
+body.rd #rdClientToolbar .rd-new-client-note{flex:0 0 100%;font-size:12px;margin:0}
+body.rd #rdClientToolbar .rd-new-client-note[hidden]{display:none}
+@media(max-width:370px){body.rd #rdLeadsMount .la-workspace-shortcut{grid-template-columns:38px minmax(0,1fr) auto 8px;gap:7px;padding:10px}body.rd #rdLeadsMount .la-workspace-icon{width:38px;height:38px}}

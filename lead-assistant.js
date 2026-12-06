@@ -110,7 +110,7 @@
     return o;
   }
   const PAGE_SIZE=100;
-  let draft=blank(),activeFilter="all",activeView="leads",page=0,openId=null,notice="",leadCache=[];
+  let draft=blank(),activeFilter="all",activeView="leads",leadSurface="directory",page=0,openId=null,notice="",leadCache=[];
   let editing=false,cloudReady=false,read=null,write=null,loadError="",lastFetch=0,searchTerm="",filtersOpen=false;
   let cachedUserId=null,accountVersion=0,cacheVersion=0,lastDueKey="",listScroll=0;
   const usesScreenHeader=()=>typeof window.__rdSetScreenHeader==="function";
@@ -144,7 +144,8 @@
     const id=force?null:accountId();
     if(!force&&id===cachedUserId)return;
     accountVersion++;cacheVersion++;cachedUserId=id;leadCache=[];cloudReady=false;read=null;write=null;loadError="";
-    lastFetch=0;searchTerm="";activeFilter="all";activeView="leads";page=0;lastDueKey="";listScroll=0;
+    leadSurface=window.__rdLeadSurface?.()||"directory";
+    lastFetch=0;searchTerm="";activeFilter="all";activeView=leadSurface==="consultation"?"home":"leads";page=0;lastDueKey="";listScroll=0;
     editing=false;openId=null;notice="";draft=blank();consultationStep=null;notified.clear();filtersOpen=false;
     const search=parkSearch();if(search)search.value="";
     consultationCalendarView?.destroy();consultationCalendarView=null;consultationBookingCheck=null;
@@ -240,9 +241,10 @@
     const count=countDue();
     document.querySelectorAll(".rd-nav-btn[data-page=leads]").forEach(b=>{
       const spans=b.querySelectorAll("span"),label=spans[spans.length-1];
-      const caption="Продажи"+(count?" · "+count:"");
+      const caption="Консультация";
       if(label&&label.textContent!==caption)label.textContent=caption;
-      const accessibleLabel=count?"Продажи, нужно связаться: "+count:"Продажи";
+      b.dataset.dueCount=count?String(count):"";
+      const accessibleLabel=count?"Консультация, нужно связаться: "+count:"Консультация";
       if(b.getAttribute("aria-label")!==accessibleLabel)b.setAttribute("aria-label",accessibleLabel);
     });
   }
@@ -298,6 +300,7 @@
   async function mutate(action){
     resetForAccount();
     if(!cachedUserId||write||!cloudReady)return;
+    if(consultationPreview()){notice="Тестовая версия: запись в рабочую базу отключена.";render();return false;}
     const account=accountVersion;
     const ticket={isCurrent:()=>ownsAccount(account)};
     write=ticket;
@@ -344,7 +347,7 @@
   }
   async function save(openOrder=false,checkpoint=null,contact=null,dialogue=null){
     if(write)return false;
-    if(consultationStep!==null&&consultationPreview()){notice="Тестовая версия: запись в рабочую базу отключена.";render();return false;}
+    if(consultationPreview()){notice="Тестовая версия: запись в рабочую базу отключена.";render();return false;}
     const clean={...blank(),...draft};
     if(contact)Object.assign(clean,contact.patch);
     const contactStatus=contactState(contact?[...draft.history,contact.record]:draft.history);
@@ -404,7 +407,7 @@
       if(!Array.isArray(rows)||rows.length!==1)throw new Error("Карточка изменилась на другом устройстве. Вернитесь к списку и обновите данные.");
       cacheChanged();
       const record=fromRow(rows[0]);leadCache=[record,...leadCache.filter(l=>l.id!==record.id)];
-      if(!clean.id){activeView="leads";activeFilter="all";page=0;}
+      if(!clean.id){activeView=leadSurface==="consultation"?"home":"leads";activeFilter="all";page=0;}
       savedRecord=record;
       if(checkpoint!==null&&consulting&&canConsult(record)){
         draft={...blank(),...record};openId=record.id;editing=true;
@@ -1391,7 +1394,10 @@
       wrap.append(group("la-title",node("h2","",editorTitle()),back));
     }else wrap.setAttribute("aria-label",editorTitle());
     if(notice){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message)}
-    if(canConsult(draft))wrap.append(btn("Начать консультацию","la-primary la-wide",()=>{beginConsultation();notice="";render();}));
+    if(canConsult(draft))wrap.append(btn("Начать консультацию","la-primary la-wide",()=>{
+      if(window.__rdGoToLeads&&window.__rdGoToLeads(true)!==true)return;
+      beginConsultation();notice="";render();
+    }));
     const contact=node("div","la-field-grid");
     contact.append(field("Имя клиента *","name","text","Имя клиента"),
       field("Номер телефона *","phone","tel","+7..."));
@@ -1462,11 +1468,17 @@
     return wrap;
   }
   const link=(label,cls,href)=>{const a=node("a",cls,label);a.href=href;return a};
+  const isDraftConsultation=lead=>canConsult(lead)&&lead.history.some(entry=>entry?.consultation===true);
+  function openLeadConsultation(lead){
+    if(!cachedUserId||write||!canConsult(lead))return false;
+    if(window.__rdGoToLeads&&window.__rdGoToLeads()!==true)return false;
+    return selectLead(lead.id,true);
+  }
   function leadCard(lead,overdue){
     const card=node("article","la-lead"+(overdue?" la-overdue":""));
     card.dataset.leadStatus=lead.status;
     const name=lead.name||"Без имени",status=statuses[lead.status]||"Лид";
-    const open=btn("","la-lead-open",()=>selectLead(lead.id));
+    const open=btn("","la-lead-open",()=>activeView==="drafts"?openLeadConsultation(lead):selectLead(lead.id));
     open.setAttribute("aria-label","Открыть лид: "+name+", "+status);
     const header=node("span","la-lead-head"),avatar=node("span","la-avatar",Array.from(name)[0]?.toLocaleUpperCase("ru")||"?");
     avatar.setAttribute("aria-hidden","true");
@@ -1490,7 +1502,7 @@
     const actions=node("div","la-actions");
     const phone=phoneKey(lead.phone);
     const contact=contactState(lead.history);
-    if(phone&&!contact.stopped&&lead.status!=="lost"){
+    if(phone&&!contact.stopped&&lead.status!=="lost"&&!consultationPreview()){
       if(contact.calls<2)actions.append(link("Позвонить","la-link-call","tel:+"+phone));
       if(contact.messages<1&&!contact.unavailable){
         const wa=link("WhatsApp","la-link-wa","https://wa.me/"+phone);wa.target="_blank";wa.rel="noopener noreferrer";actions.append(wa);
@@ -1498,6 +1510,7 @@
     }
      if(overdue)actions.append(btn("Связались","la-chip",()=>contacted(lead)),btn("Результат контакта","la-chip",()=>selectLead(lead.id)));
     if(lead.status==="ready"&&canOpenOrders())actions.append(btn("В заказ","la-chip",()=>convertToOrder(lead)));
+    if(canConsult(lead))actions.append(btn(activeView==="drafts"?"Продолжить консультацию":"Начать консультацию","la-chip la-consult-link",()=>openLeadConsultation(lead)));
     if(actions.children.length)card.append(actions);return card;
   }
   function filterVisible(){
@@ -1507,6 +1520,7 @@
     const due=new Set(dueLeads().map(lead=>lead.id));
     const items=load().filter(lead=>{
       const matchesFilter=activeView==="leads"?activeFilter==="all"||(activeFilter==="due"?due.has(lead.id):lead.status===activeFilter):
+        activeView==="drafts"?isDraftConsultation(lead):
         hasReminder(lead)&&(activeFilter==="all"||due.has(lead.id)===(activeFilter==="due"));
       const searchText=(lead.name+" "+lead.phone+" "+lead.address).toLocaleLowerCase("ru");
       return matchesFilter&&(searchText.includes(query)||digits&&phoneKey(lead.phone).includes(digits));
@@ -1528,14 +1542,14 @@
     for(const lead of items.slice(offset,offset+PAGE_SIZE)){
       const urgent=due.has(lead.id);
       if(urgent!==lastGroup){
-        if(urgent||anyDue)cards.push(node("h3","la-priority-heading"+(urgent?" la-priority-due":""),urgent?"Требуют внимания":"Остальные "+(activeView==="leads"?"лиды":"напоминания")));
+        if(urgent||anyDue)cards.push(node("h3","la-priority-heading"+(urgent?" la-priority-due":""),urgent?"Требуют внимания":"Остальные "+(activeView==="leads"?"лиды":activeView==="drafts"?"консультации":"напоминания")));
         lastGroup=urgent;
       }
       cards.push(leadCard(lead,urgent));
     }
     container.replaceChildren(...cards);
     if(!items.length&&cloudReady)container.append(node("div","la-empty",query?"По этому запросу лиды не найдены.":activeFilter==="all"?
-      activeView==="leads"?"Пока нет лидов. Нажмите «+ Новый лид», чтобы сохранить обращение.":"Нет согласованных напоминаний.":"В этой категории пока нет записей."));
+      activeView==="leads"?"Пока нет лидов. Нажмите «+ Новый лид», чтобы сохранить обращение.":activeView==="drafts"?"Нет незавершённых консультаций.":"Нет согласованных напоминаний.":"В этой категории пока нет записей."));
     if(pages>1){
       const changePage=step=>{
         page+=step;filterVisible();
@@ -1551,7 +1565,7 @@
     const count=$("laListCount");
     if(count)count.textContent=pages>1?(page===0?"Показаны первые "+PAGE_SIZE:
       "Показаны "+(offset+1)+"–"+Math.min(offset+PAGE_SIZE,items.length))+" из "+items.length+" лидов.":
-      query?"Найдено: "+items.length:cloudReady?(activeView==="leads"?leadFilters[activeFilter]:reminderFilters[activeFilter])+" · "+items.length:"";
+      query?"Найдено: "+items.length:cloudReady?(activeView==="leads"?leadFilters[activeFilter]:activeView==="drafts"?"Незавершённые":reminderFilters[activeFilter])+" · "+items.length:"";
   }
   function appendLoadStatus(wrap){
     if(loadError){
@@ -1576,24 +1590,55 @@
       node("p","la-muted","Снимок текущих лидов, а не историческая конверсия конкретного сотрудника. Оплата учитывается только по связанному заказу."));
     wrap.append(body);return wrap;
   }
+  function setLeadView(view){
+    if(!cachedUserId||write)return false;
+    activeView=view;activeFilter="all";page=0;filtersOpen=false;searchTerm="";
+    const search=$("rdLeadSearch");if(search)search.value="";
+    render();window.__rdViewportScroll?.restore(0);return true;
+  }
+  function workspaceIcon(name,cls){
+    const box=node("span",cls);
+    box.setAttribute("aria-hidden","true");
+    const icon=window.__rdLeadWorkspaceIcon?.(name);if(icon)box.append(icon);
+    return box;
+  }
+  function consultationHome(){
+    const wrap=node("section","la-consultation-home");
+    wrap.setAttribute("aria-label","Рабочее место консультации");
+    if(notice){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message);}
+    const hero=btn("","la-consult-hero",()=>selectLead(null,true));
+    hero.setAttribute("aria-label","Начать консультацию");
+    hero.append(workspaceIcon("leads","la-hero-icon"),node("strong","","Начать консультацию"),
+      node("span","","Общение с клиентом и расчёт стоимости"));
+    wrap.append(hero);
+    appendLoadStatus(wrap);
+    const all=load(),drafts=all.filter(isDraftConsultation),reminders=all.filter(hasReminder),due=dueLeads(all);
+    lastDueKey=due.map(lead=>lead.id).join("|");
+    function shortcut(icon,title,description,count,view,urgent=false){
+      const button=btn("","la-workspace-shortcut",()=>setLeadView(view));
+      button.setAttribute("aria-label",title+(cloudReady?", "+count:""));
+      button.append(workspaceIcon(icon,"la-workspace-icon"),group("la-workspace-copy",node("strong","",title),node("small","",description)),
+        node("strong","la-workspace-count"+(urgent?" la-alert":""),cloudReady?count:"—"),node("span","la-workspace-chevron","›"));
+      return button;
+    }
+    wrap.append(shortcut("orders","Незавершённые","Продолжить консультацию",drafts.length,"drafts"),
+      shortcut("phone","Повторные звонки","Запланированные контакты",reminders.length,"reminders",due.length>0));
+    // Employees whose Clients module was already hidden keep access to leads.
+    if(window.__rdLeadDirectoryAvailable?.()===false)wrap.append(shortcut("clients","Лиды","Все обращения",all.length,"leads"));
+    if(context().role==="owner"&&cloudReady)wrap.append(consultationSummary(all));
+    return wrap;
+  }
   function leadsList(){
+    if(activeView==="home")return consultationHome();
     const wrap=node("section","la-box la-list");
-    if(activeView==="leads")wrap.append(group("la-title la-compact-heading",btn("Новая консультация","la-neutral",()=>selectLead(null,true)),btn("+ Новый лид","la-primary",()=>selectLead(null))));
+    if(leadSurface==="consultation")wrap.append(btn("← К консультациям","la-neutral la-wide",()=>setLeadView("home")));
+    if(activeView==="drafts")wrap.append(node("h2","la-workspace-heading","Незавершённые консультации"));
+    if(activeView==="reminders")wrap.append(node("h2","la-workspace-heading","Повторные звонки"));
+    if(activeView==="leads")wrap.append(group("la-title la-compact-heading",btn("+ Новый лид","la-primary",()=>selectLead(null))));
     if(notice){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message)}
     appendLoadStatus(wrap);
     const all=load(),due=dueLeads(all);
-    if(activeView==="leads"&&context().role==="owner"&&cloudReady)wrap.append(consultationSummary(all));
     lastDueKey=due.map(lead=>lead.id).join("|");
-    const views=node("div","la-views");views.setAttribute("role","group");views.setAttribute("aria-label","Разделы продаж");
-    for(const [key,label] of [["leads","Лиды"],["reminders","Напоминания"+(due.length?" · "+due.length:"")]]){
-      const b=btn(label,"la-chip"+(activeView===key?" is-active":""),()=>{
-        activeView=key;activeFilter="all";page=0;filtersOpen=false;render();
-        $("rdLeadsMount")?.querySelector(".la-views .is-active")?.focus?.({preventScroll:true});
-      });
-      b.setAttribute("aria-pressed",String(activeView===key));
-      views.append(b);
-    }
-    wrap.append(views);
     const searchRow=node("div","la-search-row"),search=$("rdLeadSearch");
     if(search)searchRow.append(search);else searchRow.className+=" la-search-row-no-input";
     const filters=node("div","la-filter-panel");filters.id="laFilterPanel";filters.hidden=!filtersOpen;
@@ -1622,7 +1667,9 @@
     filters.append(btn("Сбросить фильтр","la-neutral",()=>applyFilter("all")));
     filters.addEventListener("keydown",event=>{if(event.key==="Escape"){setFilterOpen(false);toggle.focus?.();event.preventDefault();}});
     toggle.addEventListener("keydown",event=>{if(event.key==="Escape"&&filtersOpen){setFilterOpen(false);event.preventDefault();}});
-    setFilterOpen(filtersOpen);searchRow.append(toggle);wrap.append(searchRow,filters);
+    setFilterOpen(filtersOpen);
+    if(activeView!=="drafts")searchRow.append(toggle);
+    wrap.append(searchRow);if(activeView!=="drafts")wrap.append(filters);
     const list=node("div","la-lead-list");list.id="laLeadList";
     list.tabIndex=-1;
     const count=node("small","la-muted la-list-count");count.id="laListCount";wrap.append(count,list);
@@ -1636,10 +1683,11 @@
   function render(){
     resetForAccount();
     const root=$("rdLeadsMount");if(!root||!cachedUserId)return;
-    const search=parkSearch();if(search)search.hidden=editing;
-    if(usesScreenHeader()&&window.__rdCurrentPage==="leads"&&!$("appScreen")?.hidden){
-      if(editing)window.__rdSetScreenHeader(editorTitle(),()=>{if(consultationStep!==null&&!window.confirm("Выйти из консультации? Несохранённые изменения могут быть потеряны."))return;listView();},"Назад к списку лидов");
-      else window.__rdSetScreenHeader("Продажи");
+    const search=parkSearch();if(search)search.hidden=editing||activeView==="home";
+    if(usesScreenHeader()&&!$("rdLeads")?.hidden&&!$("appScreen")?.hidden&&
+       (window.__rdCurrentPage==="leads"||window.__rdCurrentPage==="clients")){
+      if(editing)window.__rdSetScreenHeader(editorTitle(),()=>{if(consultationStep!==null&&!window.confirm("Выйти из консультации? Несохранённые изменения могут быть потеряны."))return;listView();},"Назад");
+      else window.__rdSetScreenHeader(window.__rdCurrentPage==="clients"?"Клиенты":"Консультация");
     }
     consultationCalendarView?.destroy();consultationCalendarView=null;
     root.replaceChildren();
@@ -1649,6 +1697,21 @@
     if(!editing)filterVisible();
     syncNav();
   }
+  window.__rdLeadsCanSwitch=surface=>{
+    resetForAccount();
+    return !write&&(surface===leadSurface||!editing||window.confirm("Перейти в другой раздел? Несохранённые изменения могут быть потеряны."));
+  };
+  window.__rdLeadsEnter=(surface,preserveEditor=false)=>{
+    resetForAccount();
+    if(!cachedUserId||!["consultation","directory"].includes(surface))return false;
+    if(surface===leadSurface)return true;
+    if(write)return false;
+    leadSurface=surface;activeView=surface==="consultation"?"home":"leads";
+    activeFilter="all";page=0;filtersOpen=false;searchTerm="";notice="";
+    if(!preserveEditor){editing=false;openId=null;draft=blank();consultationStep=null;}
+    render();return true;
+  };
+  window.__rdLeadsShowDirectory=()=>{resetForAccount();return setLeadView("leads");};
   window.__rdLeadsRender=()=>{resetForAccount();render();return refresh()};
   window.__rdLeadsRefresh=async()=>{
     // The linked order is already stored atomically; close the stale lead editor.
@@ -1670,7 +1733,7 @@
   };
   window.__rdOpenNewLead=()=>{
     resetForAccount();
-    if(!cachedUserId||write||!window.__rdGoToLeads?.())return false;
+    if(!cachedUserId||write||!(window.__rdGoToLeadDirectory||window.__rdGoToLeads)?.())return false;
     activeView="leads";activeFilter="all";page=0;return selectLead(null);
   };
   window.__rdOpenConsultation=async contact=>{
@@ -1689,7 +1752,7 @@
       if(match&&normalizeName(match.name)!==normalizeName(contact.name))return false;
     }
     if(!ownsAccount(account)||write||window.__rdGoToLeads?.()!==true)return false;
-    activeView="leads";activeFilter="all";page=0;
+    activeView=leadSurface==="consultation"?"home":"leads";activeFilter="all";page=0;
     return selectLead(match?.id||null,true,match?null:contact);
   };
   window.__rdOpenLinkedLead=async id=>{
@@ -1698,7 +1761,7 @@
     const account=accountVersion,from=window.__rdCurrentPage;
     if(!load().some(lead=>lead.id===id))await refresh(true);
     if(!ownsAccount(account)||write||window.__rdCurrentPage!==from||!load().some(lead=>lead.id===id))return false;
-    return window.__rdGoToLeads?.()===true&&selectLead(id);
+    return (window.__rdGoToLeadDirectory||window.__rdGoToLeads)?.()===true&&selectLead(id);
   };
   window.__rdLeadsSyncNav=syncNav;
   window.__rdLeadDueCount=()=>{resetForAccount();return countDue()};

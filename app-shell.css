@@ -475,3 +475,8 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
 .rd-system-status > div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px}
 .rd-system-status dt {font-weight:650}
 .rd-system-status dd {margin:0;max-width:100%;overflow-wrap:anywhere}
+
+/* Keep the longer consultation title readable in the existing mobile dock. */
+body.rd #rdMobileNav .rd-nav-btn[data-page="leads"]>span:last-child{font-size:clamp(8px,2.1vw,10px);white-space:normal;overflow-wrap:anywhere;line-height:1.05}
+body.rd #rdMobileNav .rd-nav-btn[data-page="leads"] .rd-icon{position:relative}
+body.rd #rdMobileNav .rd-nav-btn[data-page="leads"][data-due-count]:not([data-due-count=""]) .rd-icon::after{content:"";position:absolute;right:-3px;top:-2px;width:7px;height:7px;background:#c13b34;border:1px solid #fff;border-radius:50%}

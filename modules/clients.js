@@ -85,7 +85,7 @@
     action.disabled=true;consultationNotice.hidden=true;
     try{
      if(!await openConsultation(contact)){
-      consultationNotice.textContent="Не удалось открыть консультацию. Проверьте доступ, связь и совпадение имени с существующим лидом в «Продажах».";
+      consultationNotice.textContent="Не удалось открыть консультацию. Проверьте доступ, связь и совпадение имени с существующим лидом во вкладке «Лиды».";
       consultationNotice.hidden=false;
      }
     }catch(error){
@@ -95,8 +95,11 @@
    });
    return action;
   }
-  const newConsultation=consultationButton(null,"Новая консультация");
-  clientsToolbar.append(clientsInput,newConsultation);
+  const newConsultation=consultationButton(null,"+ Новый клиент");
+  // Clients remain order-derived; a new contact starts in the existing lead flow.
+  newConsultation.setAttribute("title","Новое обращение сохраняется в лидах до оформления заказа");
+  const newClientNote=textNode("p","Новый контакт сохраняется в лидах до оформления заказа.","rd-muted rd-new-client-note");
+  clientsToolbar.append(newConsultation,clientsInput,newClientNote);
   const clientsList=makeNode("div","rd-client-list");
   clientsList.id="rdClientsList";clientsList.tabIndex=-1;
   const pager=makeNode("nav","rd-toolbar rd-client-pages");
@@ -160,7 +163,7 @@
     clientHistory.append(card);
    }
   }
-  function renderList(values){
+  function renderList(values,showConsultations){
    for(const group of values.slice(page*pageSize,(page+1)*pageSize)){
     const card=makeNode("article","rd-client");
     card.append(textNode("strong",group.name||"Без имени"),textNode("span",group.phone||"Телефон не указан"));
@@ -173,6 +176,7 @@
        restoreVerticalScroll(0);
        focusHeaderBack();
       },""));
+    if(showConsultations&&normalizePhone(group.phone))card.append(consultationButton({name:group.name,phone:group.phone,address:group.address},"Начать консультацию"));
     clientsList.append(card);
    }
    const pages=Math.ceil(values.length/pageSize);
@@ -199,7 +203,7 @@
    else setHeader(title);
    const local=clientsInput.value,global=getSearch(),showOrderActions=canOpenOrder(),showLeadLinks=canOpenLead();
    const loaded=hasLoadedOrders(),showConsultations=canOpenConsultation();
-   newConsultation.hidden=!showConsultations;
+   newConsultation.hidden=!showConsultations;newClientNote.hidden=!showConsultations;
    if(lastRender?.index===clientIndex&&lastRender.selected===selected&&lastRender.page===page&&
       lastRender.local===local&&lastRender.global===global&&lastRender.showOrderActions===showOrderActions&&
       lastRender.showLeadLinks===showLeadLinks&&lastRender.showConsultations===showConsultations&&lastRender.loaded===loaded)return;
@@ -211,7 +215,7 @@
     const values=clientIndex.suggested.filter(group=>matchClient(group,local,normalizePhone)&&matchClient(group,global,normalizePhone));
     page=Math.min(page,Math.max(0,Math.ceil(values.length/pageSize)-1));
     if(!values.length)clientsList.append(textNode("div","Клиенты не найдены","rd-empty"));
-    else renderList(values);
+    else renderList(values,showConsultations);
    }
    lastRender={index:clientIndex,selected,local,global,page,showOrderActions,showLeadLinks,showConsultations,loaded};
   }
