@@ -127,7 +127,7 @@ function mountOwnerPayroll(root){
  });
 }
 window.__rdResetClientView=()=>clientsView?.reset();
-let leadsSearchTerm="";
+
 let calendarWeekCache="",calendarDetailCache="",calendarMastersCache="";
 let calendarFiltersOpen=false;
 const calendarExpandedOrders=new Set();
@@ -368,8 +368,7 @@ function build(){
  leadSearch.id="rdLeadSearch";leadSearch.type="search";leadSearch.placeholder="Поиск по лидам";
  leadSearch.setAttribute("aria-label","Поиск лидов");
  leadSearch.addEventListener("input",()=>{
-   leadsSearchTerm=leadSearch.value;
-   window.__rdLeadsSearch?.(leadsSearchTerm);
+   window.__rdLeadsSearch?.(leadSearch.value);
  });
  leads.append(leadSearch);
  const leadsRoot=makeNode("div","rd-leads-mount");leadsRoot.id="rdLeadsMount";leads.append(leadsRoot);
@@ -399,6 +398,7 @@ function build(){
   openLead:id=>window.__rdOpenLinkedLead(id),
   canOpenConsultation:()=>canOpen("leads")&&typeof window.__rdOpenConsultation==="function",
   openConsultation:contact=>window.__rdOpenConsultation(contact),
+  openNewClient:()=>window.__rdOpenNewLead?.()===true,
   setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
   focusHeaderBack:()=>$("rdScreenBack")?.focus({preventScroll:true}),
   verticalScrollPosition,restoreVerticalScroll,customerAmount,dateLong,cash
@@ -880,7 +880,7 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
   render(); // Legacy render triggers __rdRefresh, which rebuilds the selected view.
  }else if(key==="home"){dashboardView?.draw();void window.__rdLoadTeam?.();}
  else if(key==="clients"&&clientTab==="clients")clientsView?.draw();
- else if(currentLeadSurface()){window.__rdLeadsRender?.();window.__rdLeadsSearch?.(leadsSearchTerm);}
+ else if(currentLeadSurface()){window.__rdLeadsRender?.();window.__rdLeadsSearch?.($("rdLeadSearch")?.value||"");}
  else if(key==="reports")analyticsWorkspace?.activate(new URLSearchParams(window.location.search).get("section"));
  else if(key==="salary"&&currentRole==="manager"){
    const root=$("rdManagerSalary");
@@ -919,7 +919,7 @@ window.__rdResetOwnerModules=()=>{
  settingsHub?.deactivate();
  settingsHub?.reset();
  sectionScroll.clear();
- leadsSearchTerm="";clientTab="clients";
+ clientTab="clients";
  if($("rdLeadSearch"))$("rdLeadSearch").value="";
  if($("rdOrderSearch"))$("rdOrderSearch").value="";
  window.__rdCloseHeaderMenus?.();

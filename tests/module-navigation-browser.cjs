@@ -45,7 +45,7 @@ const sectionsByRole = {
 };
 const sectionTitles = {
   home: "Главная", orders: "Заказы", calendar: "Заказы", expenses: "Финансы", growth: "Развитие MOBA",
-  finance: "Финансы", payments: "Платежи", reports: "Аналитика и отчёты", leads: "Продажи", clients: "Клиенты", settings: "Настройки",salary:"Зарплата",
+  finance: "Финансы", payments: "Платежи", reports: "Аналитика и отчёты", leads: "Консультация", clients: "Клиенты", settings: "Настройки",salary:"Зарплата",
 };
 const slowReads = { owner: ["operations", "growth"], manager: ["rabota_leads"], master: ["payroll"] };
 
@@ -1368,6 +1368,11 @@ async function clientsAndStaff(browser) {
     const history=page.getByRole("region",{name:"История заказов клиента"});
     await history.waitFor();
     assert.equal(await history.getByRole("heading",{name:"Связанные обращения"}).count(),0);
+    assert.equal(await page.locator("#rdClientTabs").isVisible(),false,"No lead tab without the existing leads permission");
+    assert.equal(await page.locator('#rdMobileNav [data-page="leads"]').isVisible(),false);
+    await page.goto(origin+"/?view=clients&section=leads");
+    await page.locator("#rdClientsList .rd-client").first().waitFor();
+    assert.equal(await page.locator("#rdLeads").isVisible(),false);
     assert.equal(restricted.requests.includes("rabota_leads"),false,"Client history never requests hidden Sales data");
   }finally{await restricted.close();}
 }
@@ -1574,11 +1579,23 @@ async function salesAndGrowthStatus(browser) {
     const { page } = f;
     try {
       await page.goto(origin + "/?view=leads");
+      await page.getByRole("button",{name:"Начать консультацию",exact:true}).waitFor();
+      assert.equal(await page.locator("#rdLeadsMount .la-lead").count(),0);
+      assert.equal(await page.locator("#rdLeadSearch").isVisible(),false);
+      await page.evaluate(()=>window.fixtureLeadMount=document.getElementById("rdLeadsMount"));
+      if(width<700)await go(page,"clients");
+      else await page.locator('#rdSideNav [data-page="clients"]').click();
+      await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
       await page.getByText(leads[0].name, {exact:true}).waitFor();
+      assert.equal(await page.locator("#rdClients #rdLeadsMount").count(),1);
+      assert.equal(await page.evaluate(()=>window.fixtureLeadMount===document.getElementById("rdLeadsMount")),true);
+      assert.equal(await page.locator("#rdClientContent").isVisible(),false);
       await page.getByRole("button", {name:"Фильтры",exact:true}).click();
       await page.getByRole("combobox",{name:"Статус лида",exact:true}).selectOption("hot");
       await page.getByText("В этой категории пока нет записей.").waitFor();
-      await page.getByRole("button", {name:"Напоминания",exact:true}).click();
+      if(width<700)await go(page,"leads");
+      else await page.locator('#rdSideNav [data-page="leads"]').click();
+      await page.getByRole("button",{name:/^Повторные звонки/}).click();
       await page.getByText("Нет согласованных напоминаний.").waitFor();
       assert.equal(await page.locator("#rdLeads").evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
 

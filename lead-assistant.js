@@ -1367,7 +1367,7 @@
         node("p","la-muted",consultationPreview()?"Это демонстрация. Реальный заказ не создаётся.":"Откроется действующая форма заказа. Запись создаётся только после её подтверждения."));
     }else if(q==="done"){
       wrap.append(node("p","la-message",draft.status==="ready"?"Тестовый заказ подтверждён. Реальная запись, отправка и начисление зарплаты не выполнялись.":"Тестовый результат консультации зафиксирован только на экране."),
-        btn("Вернуться к продажам","la-primary la-dialog-answer",listView));
+        btn("Вернуться к консультациям","la-primary la-dialog-answer",listView));
     }
     if(!["greeting","need","stop","followup","pending","done","price","budget","partialOffer"].includes(q)){
       const estimate=node("div","la-dialog-estimate");estimate.id="laDialogEstimate";wrap.append(estimate);
@@ -1591,7 +1591,7 @@
     wrap.append(body);return wrap;
   }
   function setLeadView(view){
-    if(!cachedUserId||write)return false;
+    if(!cachedUserId||write||editing)return false;
     activeView=view;activeFilter="all";page=0;filtersOpen=false;searchTerm="";
     const search=$("rdLeadSearch");if(search)search.value="";
     render();window.__rdViewportScroll?.restore(0);return true;
@@ -1708,10 +1708,17 @@
     if(write)return false;
     leadSurface=surface;activeView=surface==="consultation"?"home":"leads";
     activeFilter="all";page=0;filtersOpen=false;searchTerm="";notice="";
+    const search=$("rdLeadSearch");if(search)search.value="";
     if(!preserveEditor){editing=false;openId=null;draft=blank();consultationStep=null;}
     render();return true;
   };
-  window.__rdLeadsShowDirectory=()=>{resetForAccount();return setLeadView("leads");};
+  window.__rdLeadsShowDirectory=()=>{
+    resetForAccount();
+    if(!cachedUserId||write)return false;
+    if(editing&&!window.confirm("Выйти из карточки? Несохранённые изменения могут быть потеряны."))return false;
+    editing=false;openId=null;draft=blank();consultationStep=null;
+    return setLeadView("leads");
+  };
   window.__rdLeadsRender=()=>{resetForAccount();render();return refresh()};
   window.__rdLeadsRefresh=async()=>{
     // The linked order is already stored atomically; close the stale lead editor.

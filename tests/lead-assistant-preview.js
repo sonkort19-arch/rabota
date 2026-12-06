@@ -338,7 +338,8 @@ test("Sales separates lead status from reminders and requires callback consent",
   assert.doesNotMatch(f.root.textContent,/Новый контакт|Закрытый контакт/);
   {const select=f.root.querySelector("#laStatusFilter");select.value="lost";await select.fire("change");}
   assert.match(f.root.textContent,/Закрытый контакт/);
-  await f.button("Напоминания · 1").click();
+  assert.equal(f.window.__rdLeadsEnter("consultation"),true);
+  await f.root.querySelectorAll(".la-workspace-shortcut").find(b=>b.getAttribute("aria-label")==="Повторные звонки, 2").click();
   assert.match(f.root.textContent,/Позвонить сегодня/);
   assert.match(f.root.textContent,/Позвонить в будущем/);
   assert.doesNotMatch(f.root.textContent,/Позвонит сам|Нет согласия/);
@@ -701,4 +702,63 @@ test("consultation calendar rechecks chosen live slot against refreshed schedule
   await answer(f,"Подтвердить и перейти к заказу");
   assert.equal(reads,1);assert.equal(opened,0);assert.match(f.root.textContent,/Время больше не доступно/);
   assert.notEqual(f.rows[0].status,"booked");
+});
+
+
+test("consultation workspace uses real shared counts and separate lead directory",async()=>{
+  const unfinished={...row("unfinished","Незавершённый разговор","79990001001"),status:"hot",radiators:8,material:"Алюминиевые",
+    history:[{at:stamp,event:"Карточка обновлена",consultation:true,consultationQuestion:"material",consultationStep:1}]};
+  const rows=[unfinished,
+    {...row("callback","Повторный звонок","79990001002"),status:"callback",consent:true,follow_up_date:"2000-01-01"},
+    {...row("booked","Уже записан","79990001003"),status:"booked",history:[{consultation:true}]},
+    row("new","Обычный лид","79990001004")];
+  const f=consultationSetup({initialRows:rows});f.window.__rdLeadDirectoryAvailable=()=>true;
+  f.window.__rdGoToLeads=preserve=>{f.window.__rdCurrentPage="leads";return f.window.__rdLeadsEnter("consultation",preserve);};
+  f.window.__rdGoToLeadDirectory=()=>{f.window.__rdCurrentPage="clients";return f.window.__rdLeadsEnter("directory");};
+  await f.window.__rdLeadsRender();
+  assert.equal(f.window.__rdLeadsEnter("consultation"),true);
+  assert.ok(f.root.querySelector(".la-consult-hero"));
+  assert.equal(f.root.querySelectorAll(".la-lead").length,0,"home is not the full leads list");
+  const shortcut=label=>f.root.querySelectorAll(".la-workspace-shortcut").find(b=>b.getAttribute("aria-label")===label);
+  assert.ok(shortcut("Незавершённые, 1"));assert.ok(shortcut("Повторные звонки, 1"));
+  await shortcut("Незавершённые, 1").click();
+  assert.equal(f.root.querySelectorAll(".la-lead").length,1);
+  await f.root.querySelector(".la-lead-open").click();
+  assert.match(f.root.textContent,/Тип радиаторов/);
+  assert.ok(f.window.__rdLeadsCanSwitch("directory"));
+  assert.equal(f.window.__rdGoToLeadDirectory(),true);
+  assert.ok(f.button("+ Новый лид"));assert.equal(f.root.querySelectorAll(".la-lead").length,4);
+  assert.equal(await f.window.__rdOpenLinkedLead("new"),true);
+  assert.equal(f.field("Имя клиента").value,"Обычный лид");
+  await f.button("Начать консультацию").click();
+  assert.match(f.root.textContent,/Начало разговора/);
+  assert.match(f.root.textContent,/Обычный лид/);
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+});
+test("hidden Clients keeps lead directory available; hidden Leads or master cannot open it",async()=>{
+  const f=consultationSetup({initialRows:[row("a","Тестовый лид")]});
+  f.window.__rdLeadDirectoryAvailable=()=>false;
+  await f.window.__rdLeadsRender();f.window.__rdLeadsEnter("consultation");
+  const directory=f.root.querySelectorAll(".la-workspace-shortcut").find(b=>b.getAttribute("aria-label")==="Лиды, 1");
+  assert.ok(directory);await directory.click();assert.equal(f.root.querySelectorAll(".la-lead").length,1);
+  f.window.__rdCanShowModule=key=>key!=="leads";
+  assert.equal(f.window.__rdLeadsEnter("directory"),false);
+  assert.equal(await f.window.__rdOpenConsultation(),false);
+  assert.equal(f.window.__rdOpenNewLead(),false);assert.equal(f.root.textContent,"");
+  f.window.__rdCanShowModule=()=>true;f.setRole("master");
+  assert.equal(f.window.__rdLeadsEnter("consultation"),false);
+  assert.equal(await f.window.__rdOpenLinkedLead("a"),false);
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+});
+test("preview lead directory permits viewing existing records but prevents ordinary lead writes and deletion",async()=>{
+  const f=consultationSetup({initialRows:[row("existing","Тестовая запись")]});
+  f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
+  await f.window.__rdLeadsRender();
+  await f.root.querySelector(".la-lead-open").click();
+  await f.type("Имя клиента","Изменённый тест");
+  await f.button("Сохранить изменения").click();
+  assert.match(f.root.textContent,/запись в рабочую базу отключена/);
+  await f.button("Удалить лид").click();
+  assert.equal(f.rows[0].name,"Тестовая запись");
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
 });

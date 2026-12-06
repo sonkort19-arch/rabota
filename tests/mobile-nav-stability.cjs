@@ -233,7 +233,11 @@ async function runOne(browser,label,device){
     if(section==="calendar")assert.equal(await page.locator("#calendarPanel").isVisible(),true,label+": calendar remains accessible within Orders");
     await assertDocked(page,label+" "+section+" with shared header");
   }
-  assert.equal(await page.locator("#rdLeads #rdLeadSearch").isVisible(),true,label+": leads retain their own search");
+  assert.equal(await page.locator("#rdLeads #rdLeadSearch").isVisible(),false,label+": consultation home has no lead directory search");
+  await goSection(page,"clients");
+  await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
+  assert.equal(await page.locator("#rdClients #rdLeads #rdLeadSearch").isVisible(),true,label+": leads retain their own search inside Clients");
+  await assertDocked(page,label+" leads within Clients");
   await page.locator('#rdMobileNav [data-page="orders"]').click();
   await page.locator("#owSearchToggle").click();
   assert.equal(await page.locator("#owSearchInput").isVisible(),true,label+": orders search remains");

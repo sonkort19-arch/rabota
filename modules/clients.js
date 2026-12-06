@@ -60,7 +60,7 @@
 
  function createClientsView({section,title,makeNode,getOrders,hasLoadedOrders,isActive,getSearch,normalizePhone,
    canOpenOrder,openOrder,canOpenLead,openLead,setHeader,focusHeaderBack,verticalScrollPosition,restoreVerticalScroll,
-   customerAmount,dateLong,cash,canOpenConsultation=()=>false,openConsultation=()=>false}){
+   customerAmount,dateLong,cash,canOpenConsultation=()=>false,openConsultation=()=>false,openNewClient=()=>false}){
   const textNode=(tag,content,className="")=>makeNode(tag,className,content);
   const button=(label,action,className="secondary")=>{
    const result=textNode("button",label,className);
@@ -95,8 +95,13 @@
    });
    return action;
   }
-  const newConsultation=consultationButton(null,"+ Новый клиент");
-  // Clients remain order-derived; a new contact starts in the existing lead flow.
+  const newConsultation=button("+ Новый клиент",()=>{
+   if(canOpenConsultation()&&!openNewClient()){
+    consultationNotice.textContent="Не удалось открыть карточку нового контакта.";
+    consultationNotice.hidden=false;
+   }
+  },"rd-client-new");
+  // Clients remain order-derived; a new contact uses the existing lead editor.
   newConsultation.setAttribute("title","Новое обращение сохраняется в лидах до оформления заказа");
   const newClientNote=textNode("p","Новый контакт сохраняется в лидах до оформления заказа.","rd-muted rd-new-client-note");
   clientsToolbar.append(newConsultation,clientsInput,newClientNote);
