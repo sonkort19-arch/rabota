@@ -82,6 +82,16 @@ test("database row maps to UI model with numeric price and HH:MM time",()=>{
  assert.equal(value.paid,false);
  assert.equal(value.master,"Рауль");
 });
+test("creator is read from the database, never written back by the client",()=>{
+ const {model}=setup();
+ const order=model.readOrder({...base,created_by:"manager1"});
+ assert.equal(order.createdBy,"manager1");
+ assert.equal(model.readOrder(base).createdBy,null);
+ assert.equal(model.readOrder({...base,created_by:null}).createdBy,null);
+ const record=model.serializeOrder({...order,createdBy:"owner1"});
+ assert.equal(Object.hasOwn(record,"created_by"),false);
+ assert.equal(Object.hasOwn(record,"createdBy"),false);
+});
 test("paid order serializes payment fields without dropping client data",()=>{
  const {model}=setup();
  const record=model.serializeOrder({
