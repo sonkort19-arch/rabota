@@ -24,8 +24,8 @@ const COMPLETED_DAY = "2026-12-05";
 const CARD_SELECTOR = "#orders .master-schedule-card:visible, #orders .rd-list-row:visible";
 
 const MEMBERS = [
-  { user_id: "fixture-owner", role: "owner", active: true, email: "owner@example.invalid" },
-  { user_id: "fixture-manager", role: "manager", active: true, email: "manager@example.invalid" },
+  { user_id: "fixture-owner", role: "owner", active: true, full_name: "Тестовый владелец", email: "owner@example.invalid" },
+  { user_id: "fixture-manager", role: "manager", active: true, full_name: "Тестовый менеджер", email: "manager@example.invalid" },
   { user_id: "fixture-raul", role: "master", active: true, master_name: "Рауль", email: "raul@example.invalid" },
   { user_id: "fixture-other", role: "master", active: true, master_name: "Другой мастер", email: "other@example.invalid" },
 ];
@@ -45,10 +45,10 @@ function order(id, name, date, time, status = "Записан", extra = {}) {
 }
 
 const ORDERS = [
-  order(1, "Клиент Сегодня", TODAY, "10:00:00"),
+  order(1, "Клиент Сегодня", TODAY, "10:00:00", "Записан", { created_by: "fixture-owner" }),
   order(2, "Работа Сегодня", TODAY, "15:00:00", "В работе"),
   order(3, "Готовый Сегодня", TODAY, "08:00:00", "Выполнен"),
-  order(4, "Отмена Сегодня", TODAY, "13:00:00", "Отменён"),
+  order(4, "Отмена Сегодня", TODAY, "13:00:00", "Отменён", { created_by: "fixture-manager" }),
   order(5, "Клиент Завтра", TOMORROW, "12:00:00"),
   order(6, "Архив Завершён", "2026-11-21", "11:00:00", "Выполнен", { paid: false }),
   order(7, "Архив Отмена", "2026-11-11", "14:00:00", "Отменён"),
@@ -443,6 +443,11 @@ async function checkInteraction(s) {
   const existingDialog = page.locator(role === "master" ? ".master-order-sheet" : ".rd-order-dialog");
   await existingDialog.waitFor({ state: "visible" });
   assert.match(await existingDialog.innerText(), /Отмена Сегодня/);
+  if (role === "owner") {
+    const creator=existingDialog.locator(".rd-order-creator");
+    await creator.filter({hasText:"Тестовый менеджер"}).waitFor({state:"visible"});
+    assert.match(await creator.innerText(),/Создал заказ/);
+  } else assert.equal(await existingDialog.locator(".rd-order-creator").count(),0,"creator lookup remains owner-only");
   await existingDialog.getByRole("button", { name: "Закрыть заказ", exact: true }).click();
   await cancelled.click();
   assert.equal(await page.locator(".ow-cancelled-body").isVisible(), false);
@@ -450,6 +455,11 @@ async function checkInteraction(s) {
   await chooseDay(page, TOMORROW);
   await namesInclude(page, ["Клиент Завтра"]);
   assert.equal(await cards(page).count(), 1);
+  if (role === "owner") {
+    await cards(page).filter({hasText:"Клиент Завтра"}).locator("button").first().click();
+    await existingDialog.locator(".rd-order-creator").filter({hasText:"Не указан"}).waitFor({state:"visible"});
+    await existingDialog.getByRole("button",{name:"Закрыть заказ",exact:true}).click();
+  }
   await chooseMode(page, "all");
   await namesInclude(page, ["Клиент Сегодня", "Клиент Завтра", "Архив Завершён", "Архив Отмена"]);
   await capture(page, role + "-all-390");
@@ -538,6 +548,9 @@ async function checkInteraction(s) {
   await cards(page).filter({ hasText: "Клиент Сегодня" }).locator("button").first().click();
   await existingDialog.waitFor({ state: "visible" });
   assert.match(await existingDialog.innerText(), /Клиент Сегодня/, "original order dialog remains accessible");
+  if (role === "owner") {
+    await existingDialog.locator(".rd-order-creator").filter({hasText:"Тестовый владелец"}).waitFor({state:"visible"});
+  } else assert.equal(await existingDialog.locator(".rd-order-creator").count(),0);
   if (role === "master") assert.equal(await existingDialog.locator(".action.edit").count(), 0, "master gains no edit control");
   else assert.equal(await existingDialog.locator(".action.edit").count(), 1, "owner/manager original edit action is retained");
   await existingDialog.getByRole("button", { name: "Закрыть заказ", exact: true }).click();

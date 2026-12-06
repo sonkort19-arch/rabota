@@ -105,7 +105,7 @@
 function readOrder(row) {
       return {
         id: row.id, orderNumber:row.order_number??null,
-        referenceCode:orderReference.code(row.order_number), createdAt: row.created_at, leadId:row.lead_id||null,
+        referenceCode:orderReference.code(row.order_number), createdAt: row.created_at, createdBy:row.created_by||null, leadId:row.lead_id||null,
         updatedAt:row.updated_at,
         completedAt: row.completed_at, legacyId: row.legacy_id,
         name:row.name || "",phone:row.phone || "",address:row.address || "",
