@@ -182,18 +182,25 @@
       stripViewportDate=null;stripViewportFraction=0;stripWidth=0;stripUnit=0;
       stripTargetAction=false;extending=false;
     }
-    let bound=false;
+    let bound=false,observer=null;
+    const onScroll=()=>{
+      if(!bound||extending||!isActive())return;
+      rememberViewport();extendStrip();
+    };
     function bind(){
       if(bound)return;bound=true;
-      weekDays.addEventListener("scroll",()=>{
-        if(extending||!isActive())return;
-        rememberViewport();extendStrip();
-      },{passive:true});
+      weekDays.addEventListener("scroll",onScroll,{passive:true});
       const Resize=options.ResizeObserver||root?.ResizeObserver;
-      if(Resize){const observer=new Resize(observeStripResize);observer.observe(weekDays);}
-      else if(typeof options.requestAnimationFrame==="function")options.requestAnimationFrame(observeStripResize);
+      if(Resize){observer=new Resize(()=>{if(bound)observeStripResize();});observer.observe(weekDays);}
+      else if(typeof options.requestAnimationFrame==="function")options.requestAnimationFrame(()=>{if(bound)observeStripResize();});
     }
-    return {render:renderStrip,requestDate:requestStripDate,reset,bind};
+    // A transient view (consultation) can detach without leaking an observer.
+    // Persistent calendar and order form continue to use reset as before.
+    function destroy(){
+      bound=false;weekDays.removeEventListener?.("scroll",onScroll);
+      observer?.disconnect?.();observer=null;reset();
+    }
+    return {render:renderStrip,requestDate:requestStripDate,reset,bind,destroy};
   }
   function createCalendarModule(deps){
     if(!deps||typeof deps.make!=="function"||typeof deps.getOrders!=="function"||
