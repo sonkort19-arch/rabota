@@ -84,3 +84,62 @@ test("iOS Home Screen launch images are pixel-exact PNGs and linked in HTML",()=
   assert.match(html,/function showScreen\(which\)/);
   assert.match(html,/document\.getElementById\(id\)\.hidden = \(id !== which\)/);
 });
+
+test("Android native launch icons use the exact splash background and a safe maskable logo", () => {
+  const { inflateSync } = require("node:zlib");
+  const root = path.join(__dirname, "..");
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
+  assert.equal(manifest.id, "/");
+  assert.equal(manifest.start_url, "/");
+  const expected = [[192, "any"], [512, "any"], [512, "maskable"]];
+  assert.equal(manifest.icons.length, expected.length);
+  for (const [size, purpose] of expected) {
+    const icon = manifest.icons.find(i => i.sizes === size + "x" + size && i.purpose === purpose);
+    assert.ok(icon, purpose + " " + size);
+    assert.equal(icon.type, "image/png");
+    assert.match(icon.src, /^\/icons\/rabota-android-.*-v1\.png$/);
+    const png = fs.readFileSync(path.join(root, icon.src.slice(1)));
+    assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
+    assert.deepEqual([...png.subarray(24, 29)], [8, 2, 0, 0, 0]); // opaque RGB
+    let pos = 8;
+    const idat = [];
+    while (pos + 12 <= png.length) {
+      const length = png.readUInt32BE(pos);
+      const type = png.toString("ascii", pos + 4, pos + 8);
+      if (type === "IDAT") idat.push(png.subarray(pos + 8, pos + 8 + length));
+      pos += length + 12;
+    }
+    const raw = inflateSync(Buffer.concat(idat));
+    const stride = size * 3;
+    assert.equal(raw.length, size * (stride + 1));
+    const rgb = Buffer.alloc(size * stride);
+    const paeth = (a,b,c) => {
+      const p=a+b-c, pa=Math.abs(p-a), pb=Math.abs(p-b), pc=Math.abs(p-c);
+      return pa<=pb && pa<=pc ? a : pb<=pc ? b : c;
+    };
+    for (let y=0;y<size;y++) {
+      const row=y*(stride+1), filter=raw[row];
+      assert.ok(filter>=0 && filter<=4);
+      for (let x=0;x<stride;x++) {
+        const k=y*stride+x, a=x>=3?rgb[k-3]:0, b=y?rgb[k-stride]:0, c=y&&x>=3?rgb[k-stride-3]:0;
+        const predictor=[0,a,b,Math.floor((a+b)/2),paeth(a,b,c)][filter];
+        rgb[k]=(raw[row+1+x]+predictor)&255;
+      }
+    }
+    const bg=Buffer.from(manifest.background_color.slice(1),"hex");
+    let colored=0;
+    for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
+      const p=(y*size+x)*3;
+      const isBackground=rgb[p]===bg[0]&&rgb[p+1]===bg[1]&&rgb[p+2]===bg[2];
+      if (x===0||y===0||x===size-1||y===size-1) assert.ok(isBackground, "no contrasting edge");
+      if (!isBackground) {
+        colored++;
+        if (purpose==="maskable") assert.ok(Math.hypot(x+.5-size/2,y+.5-size/2)<=size*.4, "logo outside maskable safe zone");
+      }
+    }
+    assert.ok(colored>size*size*.10, "visible logo");
+  }
+  assert.match(html, /rel="apple-touch-icon" sizes="180x180" href="\/icons\/rabota-soft-blue-180\.png"/);
+});
