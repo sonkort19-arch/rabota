@@ -273,3 +273,58 @@ body.rd #rdLeadsMount .la-consultation .la-extra-body{overflow-wrap:anywhere;lin
 body.rd #rdLeadsMount .la-consultation .la-link-call{display:block;min-height:44px;padding:12px;border-radius:10px;text-align:center;background:#f4f6ff;color:#3158c8;font-weight:700;text-decoration:none}
 body.rd #rdLeadsMount .la-consultation .la-slot-list>*{flex:1 1 135px}
 body.rd #rdLeadsMount .la-consultation .la-message{overflow-wrap:anywhere}
+
+/* One-question dialogue; uses the existing CRM shell and card tokens. */
+body.rd #rdLeadsMount .la-dialogue{display:grid;gap:12px;max-width:640px;margin:0 auto;padding:16px;align-content:start}
+body.rd #rdLeadsMount .la-dialogue>*{min-width:0;margin:0}
+body.rd #rdLeadsMount .la-dialog-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+body.rd #rdLeadsMount .la-dialog-eyebrow{font-size:12px;font-weight:650;line-height:1.35;color:var(--rd-secondary,#526378)}
+body.rd #rdLeadsMount .la-dialogue .la-consultation-progress{height:5px;margin:0}
+body.rd #rdLeadsMount .la-dialog-heading{color:var(--rd-ink,#26364e);font-size:21px;font-weight:800;line-height:1.25;overflow-wrap:anywhere;outline:none}
+body.rd #rdLeadsMount .la-dialogue>.la-dialog-script{padding:12px 14px;margin:0;border:1px solid var(--rd-line,#dbe4f3);border-radius:12px;background:#f5f7fc}
+body.rd #rdLeadsMount .la-dialog-script .la-advisor-title{display:block;color:#546782;font-size:12px;font-weight:700}
+body.rd #rdLeadsMount .la-dialog-script p{font-size:15px;line-height:1.45;color:#26364e;margin:6px 0 0}
+body.rd #rdLeadsMount .la-dialog-choices{display:grid;gap:7px}
+body.rd #rdLeadsMount .la-dialog-answer{box-sizing:border-box;width:100%;min-height:44px;margin:0;padding:10px 12px;font-size:15px;font-weight:650;line-height:1.3;white-space:normal;overflow-wrap:anywhere;border-radius:12px}
+body.rd #rdLeadsMount .la-dialog-choice{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;background:var(--rd-paper,#fff);border:1px solid var(--rd-line,#dbe4f3);color:var(--rd-ink,#26364e)}
+body.rd #rdLeadsMount .la-dialog-choice::after{content:"›";flex:none;color:#8090a9;font-size:22px;line-height:1}
+body.rd #rdLeadsMount .la-dialog-choice:hover,body.rd #rdLeadsMount .la-dialog-choice:focus-visible{background:#edf2ff;border-color:#aabff5}
+body.rd #rdLeadsMount .la-dialogue .la-primary{background:var(--rd-brand,#4169e4);border-color:var(--rd-brand,#4169e4)}
+body.rd #rdLeadsMount .la-dialog-summary{display:grid;gap:5px;padding:10px 12px;background:var(--rd-paper,#fff);border:1px solid var(--rd-line,#e2e9f3);border-radius:12px}
+body.rd #rdLeadsMount .la-dialog-summary-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+body.rd #rdLeadsMount .la-dialog-summary-row span{color:var(--rd-secondary,#526378)}
+body.rd #rdLeadsMount .la-dialog-summary-row strong{text-align:right;font-weight:650;color:var(--rd-ink,#26364e)}
+body.rd #rdLeadsMount .la-dialog-estimate{display:grid;gap:3px;padding:11px 12px;border-top:1px solid var(--rd-line,#e2e9f3)}
+body.rd #rdLeadsMount .la-dialog-total{font-size:25px;line-height:1.2;color:var(--rd-ink,#26364e);font-variant-numeric:tabular-nums}
+body.rd #rdLeadsMount .la-dialog-meta{font-size:12px;line-height:1.4;color:#526378}
+body.rd #rdLeadsMount .la-dialog-counter{display:grid;gap:9px}
+body.rd #rdLeadsMount .la-dialog-counter-row{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:end;gap:8px}
+body.rd #rdLeadsMount .la-dialog-counter-row .la-field{margin:0;text-align:center}
+body.rd #rdLeadsMount .la-dialog-counter-row input{text-align:center;font-size:21px;min-height:48px;font-variant-numeric:tabular-nums}
+body.rd #rdLeadsMount .la-dialog-counter-row button{font-size:23px;min-height:48px;padding:0}
+body.rd #rdLeadsMount .la-dialog-quick{display:flex;gap:6px;flex-wrap:wrap}
+body.rd #rdLeadsMount .la-dialog-quick button{flex:1 1 36px;min-width:0;min-height:44px;margin:0;padding:6px 8px;font-size:14px}
+body.rd #rdLeadsMount .la-dialog-quick button[aria-pressed="true"]{background:var(--rd-brand,#4169e4);color:#fff;border-color:var(--rd-brand,#4169e4)}
+body.rd #rdLeadsMount .la-dialog-footer{display:flex;gap:8px;border-top:1px solid var(--rd-line,#e2e9f3);padding-top:10px}
+body.rd #rdLeadsMount .la-dialog-footer button{flex:1;min-height:44px;font-size:13px;padding:8px;white-space:normal}
+body.rd #rdLeadsMount .la-dialogue .la-field{margin:0}
+body.rd #rdLeadsMount .la-dialogue .la-input{font-size:16px}
+body.rd #rdLeadsMount .la-dialogue textarea.la-input{min-height:65px}
+body.rd #rdLeadsMount .la-dialogue .la-field-grid{gap:8px}
+body.rd #rdLeadsMount .la-dialogue .la-price{padding:12px 14px;margin:0}
+body.rd #rdLeadsMount .la-dialogue .la-muted{font-size:12px;line-height:1.4;margin:0}
+body.rd #rdLeadsMount .la-dialogue .la-slots{padding-top:0;border:0;margin:0}
+body.rd #rdLeadsMount .la-dialogue .la-slot-list{display:grid;gap:7px}
+body.rd #rdLeadsMount .la-dialogue .la-slot-list button{min-height:44px;text-align:left;font-size:14px}
+@media(max-width:600px){
+ body.rd #rdLeadsMount .la-dialogue{padding:12px;gap:10px}
+ body.rd #rdLeadsMount .la-dialog-heading{font-size:20px}
+ body.rd #rdLeadsMount .la-dialogue .la-dialog-script{padding:10px 12px}
+ body.rd #rdLeadsMount .la-dialog-answer{font-size:14px;min-height:46px}
+ body.rd #rdLeadsMount .la-dialogue .la-field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:350px){
+ body.rd #rdLeadsMount .la-dialogue{padding:10px}
+ body.rd #rdLeadsMount .la-dialog-counter-row{grid-template-columns:44px minmax(0,1fr) 44px}
+ body.rd #rdLeadsMount .la-dialog-quick button{flex-basis:32px;padding:5px}
+}
