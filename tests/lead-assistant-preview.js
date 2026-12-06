@@ -463,7 +463,7 @@ test("master and account change cannot access or retain dialogue draft",async()=
   assert.doesNotMatch(f.root.textContent,/Не переносить между аккаунтами|Начало разговора|Данные клиента/);
 });
 test("consultation reopens saved context and retains previous notes",async()=>{
-  const notes="[Консультация]\\nОбъект: Квартира\\nОтопление: Индивидуальное\\nВыезд: Город\\n[/Консультация]\\nНеравномерный нагрев";
+  const notes="[Консультация]\nОбъект: Квартира\nОтопление: Индивидуальное\nВыезд: Город\n[/Консультация]\nНеравномерный нагрев";
   const f=consultationSetup({initialRows:[{...row("existing","Тестовый клиент","79990001234"),notes}]});
   await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation({name:"Тестовый клиент",phone:"79990001234"}),true);
   await answer(f,"Сохранить консультацию");
