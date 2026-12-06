@@ -173,18 +173,18 @@
   }
   // Persist follow-up outcomes in the existing lead history. No new lead table.
   function contactState(history=[]){
-    let calls=0,messages=0,stopped="",checkReply=false;
+    let calls=0,messages=0,stopped="",checkReply=false,unavailable=false;
     for(const entry of history||[]){
       switch(entry?.contactAction){
-        case "received": calls=0;messages=0;stopped="";checkReply=false;break;
-        case "missed": calls++;checkReply=false;break;
+        case "received": calls=0;messages=0;stopped="";checkReply=false;unavailable=false;break;
+        case "missed": calls++;checkReply=calls>=2||messages>=1;break;
         case "message": messages++;checkReply=true;break;
         case "noResponse": stopped="noResponse";checkReply=false;break;
         case "optOut": stopped="optOut";checkReply=false;break;
-        case "unavailable": checkReply=false;break;
+        case "unavailable": unavailable=true;checkReply=true;break;
       }
     }
-    return {calls,messages,stopped,checkReply};
+    return {calls,messages,stopped,checkReply,unavailable};
   }
   function contactTransition(lead,action,options={}){
     const state=contactState(lead.history),date=options.date||today();
@@ -209,10 +209,11 @@
       event="Повторный звонок без ответа";
     }else if(action==="message"){
       if(!options.confirmed||!text(options.message))return fail("Подтвердите фактическую отправку и разрешение клиента на сообщение.");
-      if(state.messages>=1)return fail("Повторное сообщение уже отправлено. Дождитесь ответа.");
+      if(state.messages>=1||state.unavailable)return fail("Повторное сообщение уже отправлено или WhatsApp недоступен. Дождитесь ответа.");
       Object.assign(patch,{status:"waiting",followUpDate:shifted(date,1),followUpTime:"12:00"});
       event="Сообщение отправлено (отмечено менеджером)";note=cap(options.message,1000);
     }else if(action==="unavailable"){
+      if(state.unavailable||state.messages>=1)return fail("Результат по WhatsApp уже зафиксирован.");
       Object.assign(patch,{status:"waiting",followUpDate:shifted(date,1),followUpTime:"12:00"});
       event="WhatsApp недоступен";
     }else return fail("Неизвестный результат контакта.");
@@ -349,7 +350,7 @@
     if(contactStatus.stopped){
       clean.followUpDate="";clean.consent=false;clean.clientWillCall=false;clean.status="lost";
     }
-    if(["callback","waiting"].includes(clean.status)&&!contactStatus.checkReply&&contactStatus.calls>=2&&clean.consent){
+    if(["callback","waiting"].includes(clean.status)&&contactStatus.calls>=2&&clean.consent){
       clean.consent=false;clean.status="waiting";
     }
     const booking=openOrder===true;
@@ -840,6 +841,7 @@
       body.append(node("p","la-warn",state.stopped==="optOut"?"Клиент просит не связываться.":"Попытки связи завершены: нет ответа."),
         btn("Клиент сам обратился снова","la-neutral la-wide",()=>{if(window.confirm("Клиент действительно сам обратился и хочет продолжить консультацию?"))return record("received",{confirmed:true});}));
     }else if(draft.status!=="booked"&&draft.status!=="lost"){
+      if(state.checkReply)body.append(node("p","la-muted","Следующее напоминание — проверить ответ, а не обязательно звонить. Если клиент не ответил и больше связываться нельзя, завершите обращение."));
       const received=btn("Клиент вышел на связь","la-neutral la-wide",()=>record("received"));
       const missed=btn("Не дозвонились","la-neutral la-wide",()=>record("missed"));
       missed.disabled=state.calls>=2||!draft.consent||draft.clientWillCall;
@@ -860,7 +862,7 @@
         if(!permission.checked||!phone||!text(message.value))return;
         if(window.confirm("Сообщение действительно отправлено?"))return record("message",{confirmed:true,message:message.value});
       });
-      if(state.messages<1){
+      if(state.messages<1&&!state.unavailable){
         open.disabled=sent.disabled=true;
         const enable=()=>{open.disabled=sent.disabled=!permission.checked||!phone||!text(message.value);};
         permission.addEventListener("change",enable);message.addEventListener("input",enable);
@@ -906,7 +908,7 @@
         group("la-field-grid",field("Тип объекта","consultationObject","select","",consultationObjects),field("Тип отопления","consultationHeating","select","",consultationHeating)),
         field("Причина обращения","consultationNeed","select","",consultationNeeds),
         field("Проблема клиента и заметки","notes","textarea","Что греет плохо? Когда возникла проблема?"),hint);
-      if(phoneKey(draft.phone))wrap.append(link("Позвонить клиенту","la-link-call","tel:+"+phoneKey(draft.phone)));
+      if(phoneKey(draft.phone)&&contactState(draft.history).calls<2&&!contactState(draft.history).stopped)wrap.append(link("Позвонить клиенту","la-link-call","tel:+"+phoneKey(draft.phone)));
     }else if(consultationStep===1){
       wrap.append(script("Чтобы правильно рассчитать стоимость, уточню количество и материал батарей, наличие тёплого пола и адрес."),
         group("la-field-grid",field("Радиаторов","radiators","number","5"),
@@ -1056,16 +1058,19 @@
     if(brief.length)open.append(node("span","la-lead-meta",brief.join(" · ")));
     if(lead.followUpDate){
       const late=overdue&&(lead.followUpDate<today()||lead.followUpTime<nowClock());
-      const prefix=late?"Просрочено · ":overdue?"Пора связаться · ":hasReminder(lead)?"Перезвон · ":"Контроль · ";
+      const prefix=late?"Просрочено · ":contactState(lead.history).checkReply?"Проверить ответ · ":overdue?"Пора связаться · ":hasReminder(lead)?"Перезвон · ":"Контроль · ";
       open.append(node("span","la-follow"+(overdue?" la-alert":""),prefix+humanDate(lead.followUpDate)+", "+(lead.followUpTime||"18:00")));
     }
     if(lead.reason&&lead.reason!=="none")open.append(node("span","la-reason",reasons[lead.reason]||lead.reason));
     card.append(open);
     const actions=node("div","la-actions");
     const phone=phoneKey(lead.phone);
-    if(phone&&!contactState(lead.history).stopped){
-      actions.append(link("Позвонить","la-link-call","tel:+"+phone));
-      const wa=link("WhatsApp","la-link-wa","https://wa.me/"+phone);wa.target="_blank";wa.rel="noopener noreferrer";actions.append(wa);
+    const contact=contactState(lead.history);
+    if(phone&&!contact.stopped&&lead.status!=="lost"){
+      if(contact.calls<2)actions.append(link("Позвонить","la-link-call","tel:+"+phone));
+      if(contact.messages<1&&!contact.unavailable){
+        const wa=link("WhatsApp","la-link-wa","https://wa.me/"+phone);wa.target="_blank";wa.rel="noopener noreferrer";actions.append(wa);
+      }
     }
      if(overdue)actions.append(btn("Связались","la-chip",()=>contacted(lead)),btn("Результат контакта","la-chip",()=>selectLead(lead.id)));
     if(lead.status==="ready"&&canOpenOrders())actions.append(btn("В заказ","la-chip",()=>convertToOrder(lead)));
