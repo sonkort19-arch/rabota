@@ -532,3 +532,98 @@ test("consultation metadata survives trimming when the client's note is empty",a
   assert.ok(inputs.some(el=>el.value==="Профилактика"));
   assert.equal(f.rows.length,1);
 });
+
+
+test("follow-up: two unanswered callbacks and internal review without additional consented calls",()=>{
+  let lead={status:"waiting",consent:true,history:[]};
+  const apply=(action,options={})=>{
+    const t=logic.contactTransition(lead,action,{date:"2026-12-07",...options});
+    assert.ok(t.patch,t.error);lead={...lead,...t.patch,history:[...lead.history,t.record]};
+  };
+  apply("missed");
+  assert.equal(lead.status,"callback");assert.equal(lead.followUpDate,"2026-12-08");
+  assert.equal(logic.contactState(lead.history).calls,1);
+  apply("missed");
+  assert.equal(logic.contactState(lead.history).calls,2);
+  assert.match(logic.contactTransition(lead,"missed").error,/Лимит/);
+  assert.equal(logic.needsCall({...lead,consent:false},"2026-12-08","12:00"),true,"internal review is not an outgoing call");
+  apply("noResponse");
+  assert.equal(lead.status,"lost");assert.equal(lead.followUpDate,"");
+  assert.equal(logic.needsCall(lead,"2026-12-08","12:00"),false);
+  assert.ok(logic.contactTransition(lead,"missed").error);
+  apply("received");
+  assert.equal(lead.status,"hot");assert.equal(logic.contactState(lead.history).calls,0);
+});
+test("follow-up: only one explicitly confirmed WhatsApp message; inbound reply clears reminder",()=>{
+  const lead={status:"waiting",consent:false,history:[]};
+  assert.ok(logic.contactTransition(lead,"message",{message:"Тест"}).error);
+  assert.ok(logic.contactTransition(lead,"message",{confirmed:true,message:""}).error);
+  const t=logic.contactTransition(lead,"message",{confirmed:true,message:"Тестовый черновик",date:"2026-12-07"});
+  assert.equal(t.record.contactAction,"message");assert.equal(t.record.note,"Тестовый черновик");
+  const waiting={...lead,...t.patch,history:[t.record]};
+  assert.equal(logic.needsCall(waiting,"2026-12-08","12:00"),true);
+  assert.ok(logic.contactTransition(waiting,"message",{confirmed:true,message:"Повтор"}).error);
+  const received=logic.contactTransition(waiting,"received");
+  assert.equal(received.patch.status,"hot");assert.equal(received.patch.followUpDate,"");
+  assert.equal(logic.contactState([t.record,received.record]).messages,0);
+});
+test("follow-up: opt-out and no consent stop further outgoing contacts",()=>{
+  const lead={status:"waiting",consent:false,history:[]};
+  assert.ok(logic.contactTransition(lead,"missed").error);
+  assert.ok(logic.contactTransition({...lead,consent:true,clientWillCall:true},"missed").error);
+  const t=logic.contactTransition(lead,"optOut");
+  const closed={...lead,...t.patch,history:[t.record]};
+  assert.equal(closed.status,"lost");assert.equal(closed.consent,false);
+  assert.ok(logic.contactTransition(closed,"message",{confirmed:true,message:"Тест"}).error);
+  assert.ok(logic.contactTransition(closed,"received").error);
+  assert.equal(logic.contactTransition(closed,"received",{confirmed:true}).patch.status,"hot");
+  assert.equal(logic.contactTransition(closed,"received",{confirmed:true}).patch.consent,false);
+});
+test("follow-up: WhatsApp unavailable leaves internal review and never records a send",()=>{
+  const lead={status:"waiting",consent:false,history:[]};
+  const t=logic.contactTransition(lead,"unavailable",{date:"2026-12-07"});
+  const next={...lead,...t.patch,history:[t.record]};
+  assert.equal(logic.contactState(next.history).messages,0);
+  assert.equal(logic.contactState(next.history).unavailable,true);
+  assert.equal(logic.needsCall(next,"2026-12-08","12:00"),true);
+  assert.ok(logic.contactTransition(next,"message",{confirmed:true,message:"Тест"}).error);
+  assert.ok(logic.contactTransition(next,"unavailable").error);
+});
+test("follow-up results are persisted in existing history, not in new leads",async()=>{
+  const f=consultationSetup({initialRows:[{...row("existing","Тестовый клиент","79990001234"),status:"waiting",consent:true,follow_up_date:"2000-01-01"}]});
+  await f.window.__rdLeadsRender();
+  await f.button("Результат контакта").click();
+  await f.button("Не дозвонились").click();
+  assert.equal(f.rows.length,1);
+  assert.equal(f.rows[0].status,"callback");
+  assert.equal(f.rows[0].history.filter(e=>e.contactAction==="missed").length,1);
+  assert.equal(f.calls.filter(c=>c.method==="POST").length,0);
+  await f.root.querySelector(".la-lead-open").click();
+  await f.button("Клиент просит не связываться").click();
+  assert.equal(f.rows[0].status,"lost");assert.equal(f.rows[0].follow_up_date,null);
+  assert.equal(f.rows[0].consent,false);
+  assert.equal(f.rows[0].history.filter(e=>e.contactAction==="optOut").length,1);
+  await f.root.querySelector(".la-lead-open").click();
+  await f.button("Клиент сам обратился снова").click();
+  assert.equal(f.rows[0].status,"hot");assert.equal(f.rows[0].consent,false);
+});
+test("follow-up preview never writes contact results to shared database",async()=>{
+  const f=consultationSetup({initialRows:[{...row("existing","Тестовый клиент","79990001234"),status:"waiting",consent:true,follow_up_date:"2000-01-01"}]});
+  f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
+  await f.window.__rdLeadsRender();
+  await f.button("Результат контакта").click();
+  await f.button("Не дозвонились").click();
+  assert.match(f.root.textContent,/запись результата контакта в рабочую базу отключена/);
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+});
+test("consultation supports jumping directly from need to pricing while saving one checkpoint",async()=>{
+  const f=consultationSetup();
+  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
+  await f.type("Имя клиента","Тест консультации");await f.type("+7...","89990001000");
+  await chooseConsultation(f,"Индивидуальное");await chooseConsultation(f,"Цена");
+  await f.button("Расчёт").click();
+  assert.match(f.root.textContent,/Шаг 3 из 4/);
+  assert.equal(f.rows.length,1);
+  assert.equal(f.rows[0].history.at(-1).consultationStep,2);
+  assert.equal(f.root.querySelector("#laPriceAgreed").disabled,true);
+});
