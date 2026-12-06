@@ -366,13 +366,7 @@ async function checkFilters(s) {
   const { page, role } = s;
   await chooseMode(page, "all");
   const original = await cards(page).count();
-  const completedShortcut = page.locator('#owStatuses [data-status="Выполнен"]');
-  await completedShortcut.click();
-  await namesInclude(page, ["Готовый Сегодня", "Архив Завершён", "Только Выполнен"]);
-  assert.equal(await completedShortcut.getAttribute("aria-pressed"), "true");
-  assert.equal(await cards(page).count(), role === "master" ? 3 : 4);
-  await completedShortcut.click();
-  assert.equal(await cards(page).count(), original, "Selecting the active shortcut clears it");
+  assert.equal(await page.locator("#owStatuses, .ow-statuses").count(), 0, "all-orders status shortcuts are removed for every role");
   const toggle = page.locator("#ordersArea #owTools #owFilterToggle");
   await toggle.click();
   assert.equal(await page.locator("#ordersArea #owTools #owFilters").isVisible(), true);
@@ -390,6 +384,8 @@ async function checkFilters(s) {
   assert.equal(await cards(page).count(), role === "master" ? 3 : 4);
   const statuses = await cards(page).evaluateAll(rows => rows.map(row => row.dataset.status));
   assert.ok(statuses.every(status => status === "Выполнен"), "applied status filter is accurate");
+  assert.equal(await page.locator("#owFilterSummary").isVisible(), true, "applied status is shown in the filter summary");
+  assert.match(await page.locator("#owFilterSummary").innerText(), /Выполнен/);
   // Completed cards must use neutral styling rather than a green completion fill.
   const completedStyle = await cards(page).first().evaluate(card => {
     const badge = card.querySelector(".status-badge, .rd-list-state") || card;
@@ -405,6 +401,15 @@ async function checkFilters(s) {
   assert.equal(await cards(page).count(), role === "master" ? 3 : 4, "cancelled reset does not apply");
   await resetFilters(page);
   assert.equal(await cards(page).count(), original, "Reset/Apply restores all results");
+  for (const status of ["В работе", "Отменён"]) {
+    await page.locator("#owFilterToggle").click();
+    await page.locator("#owFilterStatus").selectOption(status);
+    await page.locator("#owFilterApply").click();
+    const filteredStatuses = await cards(page).evaluateAll(rows => rows.map(row => row.dataset.status));
+    assert.ok(filteredStatuses.length > 0 && filteredStatuses.every(value => value === status), "status filter remains available: " + status);
+    await page.locator("#owFilterSummary button").click();
+    assert.equal(await cards(page).count(), original, "summary reset restores all results");
+  }
 
   await page.locator("#owFilterToggle").click();
   await page.locator("#owFilterDate").fill(TOMORROW);
