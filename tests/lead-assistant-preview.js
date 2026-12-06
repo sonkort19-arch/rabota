@@ -413,7 +413,7 @@ function consultationSetup(options={}){
   return f;
 }
 async function answer(f,label){
-  const button=f.button(label);assert.ok(button,"missing answer "+label);assert.equal(Boolean(button.disabled),false,label+" disabled");
+  const button=f.button(label)||f.root.querySelectorAll("button").find(b=>b.getAttribute("aria-label")===label);assert.ok(button,"missing answer "+label);assert.equal(Boolean(button.disabled),false,label+" disabled");
   await button.click();
 }
 async function fillConsultation(f,r,l,{seed=true,need="Хочу узнать стоимость"}={}){
@@ -527,7 +527,7 @@ test("preview dialogue from greeting through booking never creates a real lead o
   assert.match(tile(tomorrow).className,/oa-week-free/);
   assert.match(tile(nextDay).className,/oa-week-busy/);
   assert.equal(tile(tomorrow).getAttribute("aria-pressed"),"true");
-  const demo=f.root.querySelectorAll("button").find(b=>/10:00.*Рауль \(тест\)/.test(b.textContent));
+  const demo=f.root.querySelectorAll("button").find(b=>/10:00.*Рауль \(тест\)/.test(b.getAttribute("aria-label")||""));
   assert.ok(demo);await demo.click();
   await answer(f,"Подтвердить и перейти к заказу");
   assert.match(f.root.textContent,/Тестовый заказ подтверждён/);
@@ -760,5 +760,30 @@ test("preview lead directory permits viewing existing records but prevents ordin
   assert.match(f.root.textContent,/запись в рабочую базу отключена/);
   await f.button("Удалить лид").click();
   assert.equal(f.rows[0].name,"Тестовая запись");
+  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+});
+
+
+test("compact dialogue keeps one estimate above the answer, hides details and updates amounts while counting",async()=>{
+  const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
+  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
+  await answer(f,"Да, удобно");await answer(f,"Хочу узнать стоимость");await answer(f,"8");
+  const editor=f.root.querySelector(".la-dialog-compact"),quote=f.root.querySelector("#laDialogEstimate");
+  assert.ok(editor);assert.ok(quote);
+  assert.match(quote.textContent,/16[\s\u00a0]000/);
+  const context=f.root.querySelector(".la-dialog-context");assert.ok(context);assert.ok(!context.open);
+  assert.ok(editor.children.indexOf(context)<editor.children.indexOf(f.root.querySelector(".la-dialog-script")));
+  await answer(f,"Далее");await answer(f,"Алюминиевые");await answer(f,"Да, есть тёплый пол");await answer(f,"4");
+  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/20[\s\u00a0]000/);
+  assert.equal(f.root.querySelectorAll("#laDialogEstimate").length,1);
+  await answer(f,"Далее");await answer(f,"Индивидуальное — свой котёл");await answer(f,"Во Владикавказе");
+  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/Выезд бесплатный/);
+  assert.match(f.root.querySelector("#laDialogDetails").textContent,/3 ч 20 мин/);
+  await answer(f,"Да, давайте запишемся");
+  await f.type("Имя клиента","Тест");await f.type("+7...","8558181");
+  assert.equal(f.button("Далее").disabled,true);
+  assert.match(f.root.textContent,/Введите полный номер/);
+  await f.type("+7...","89990001000");assert.equal(f.button("Далее").disabled,false);
+  await answer(f,"Далее");
   assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
 });
