@@ -442,7 +442,7 @@ body.rd #rdLeadsMount .la-dialog-compact .la-consultation-calendar .oa-week-day{
 
 
 /* First screen: choose a call direction without an empty form or progress. */
-body.rd #rdLeadsMount .la-dialogue.la-call-type{padding:16px 12px;gap:8px}
+body.rd #rdLeadsMount .la-dialogue.la-dialog-compact.la-call-type{padding:12px 0 0;gap:8px;background:transparent;border:0;border-radius:0;box-shadow:none}
 body.rd #rdLeadsMount .la-call-type .la-dialog-heading{font-size:21px;margin:0}
 body.rd #rdLeadsMount .la-call-options{display:grid;gap:10px;margin-top:8px}
 body.rd #rdLeadsMount .la-call-choice{display:grid;grid-template-columns:48px minmax(0,1fr) 12px;align-items:center;gap:12px;width:100%;min-height:84px;padding:12px;box-sizing:border-box;border:1px solid var(--rd-line,#dbe4f3);border-radius:14px;background:var(--rd-paper,#fff);color:var(--rd-ink,#26364e);text-align:left;white-space:normal}
