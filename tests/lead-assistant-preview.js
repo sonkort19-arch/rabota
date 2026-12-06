@@ -416,7 +416,7 @@ async function answer(f,label){
   const button=f.button(label)||f.root.querySelectorAll("button").find(b=>b.getAttribute("aria-label")===label);assert.ok(button,"missing answer "+label);assert.equal(Boolean(button.disabled),false,label+" disabled");
   await button.click();
 }
-async function fillConsultation(f,r,l,{seed=true,need="Хочу узнать стоимость"}={}){
+async function fillConsultation(f,r,l,{seed=true,need="Узнать цену"}={}){
   assert.equal(await f.window.__rdOpenConsultation(seed?{name:"Тест консультации",phone:"89990001000"}:undefined),true);
   await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,need);
   await f.type("Количество",String(r));await answer(f,"Далее");
@@ -496,7 +496,7 @@ test("dialogue checkpoint resumes at the saved question after account reload",as
   assert.match(f.root.textContent,/11[\s\u00a0]000/);
 });
 test("dialogue offers diagnostic guidance instead of approving a full flush for one cold radiator",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();await fillConsultation(f,5,0,{need:"Одна батарея плохо греет"});
+  const f=consultationSetup();await f.window.__rdLeadsRender();await fillConsultation(f,5,0,{need:"Одна батарея"});
   assert.match(f.root.textContent,/Начните с диагностики/);
   assert.equal(f.button("Да, давайте запишемся"),undefined);
   assert.ok(f.button("Сохранить для согласования"));
@@ -512,7 +512,7 @@ test("preview dialogue from greeting through booking never creates a real lead o
   let orders=0;f.window.__rdLeadOpenOrder=()=>orders++;
   await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
   assert.equal(f.root.querySelectorAll("select").length,0);
-  await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,"Хочу узнать стоимость");
+  await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,"Узнать цену");
   await answer(f,"Клиент не знает количество радиаторов");await answer(f,"Да, сейчас посчитаю");
   await answer(f,"8");await answer(f,"Далее");await answer(f,"Алюминиевые");
   await answer(f,"Да, есть тёплый пол");await answer(f,"4");await answer(f,"Далее");
@@ -535,7 +535,7 @@ test("preview dialogue from greeting through booking never creates a real lead o
   assert.equal(orders,0);assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
 });
 test("dialogue metadata survives trimming when client's note is empty",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();await fillConsultation(f,5,0,{need:"Хочу промыть для профилактики"});
+  const f=consultationSetup();await f.window.__rdLeadsRender();await fillConsultation(f,5,0,{need:"Профилактика"});
   assert.match(f.rows[0].notes,/Отопление: Индивидуальное/);
   assert.match(f.rows[0].notes,/\[\/Консультация\]$/);
   await answer(f,"Назад");assert.match(f.root.textContent,/Где находится клиент/);
@@ -636,7 +636,7 @@ test("dialogue has one question per screen and back returns to the previous answ
   const f=consultationSetup();await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
   assert.equal(f.root.querySelectorAll("input").length,0);
   await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");assert.match(f.root.textContent,/Что беспокоит клиента/);
-  await answer(f,"Хочу узнать стоимость");assert.equal(f.root.querySelectorAll("input").length,1);
+  await answer(f,"Узнать цену");assert.equal(f.root.querySelectorAll("input").length,1);
   await answer(f,"8");await answer(f,"Далее");
   assert.match(f.root.textContent,/Тип радиаторов/);
   await answer(f,"Назад");assert.equal(String(f.field("Количество").value),"8");
@@ -768,7 +768,7 @@ test("preview lead directory permits viewing existing records but prevents ordin
 test("compact dialogue keeps one estimate above the answer, hides details and updates amounts while counting",async()=>{
   const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
   await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
-  await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,"Хочу узнать стоимость");await answer(f,"8");
+  await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,"Узнать цену");await answer(f,"8");
   const editor=f.root.querySelector(".la-dialog-compact"),quote=f.root.querySelector("#laDialogEstimate");
   assert.ok(editor);assert.ok(quote);
   assert.match(quote.textContent,/16[\s\u00a0]000/);
@@ -823,4 +823,26 @@ test("outgoing retains inconvenient and refusal branches; incoming direction res
   assert.match(f.root.textContent,/Повторный контакт/);
   await answer(f,"Назад");await answer(f,"Уже не актуально");assert.match(f.root.textContent,/Завершение консультации/);
   assert.equal(f.rows.length,1);
+});
+
+
+test("need screen has seven compact choices with unchanged scenario keys and transitions",async()=>{
+  for(const [label,need] of [["Все батареи","Все радиаторы"],["Несколько батарей","Несколько радиаторов"],["Одна батарея","Одна батарея"],["Тёплый пол","Тёплый пол"],["Узнать цену","Цена"],["Профилактика","Профилактика"],["Другая проблема","Диагностика"]]){
+    const f=consultationSetup();
+    await f.window.__rdLeadsRender();
+    assert.equal(await f.window.__rdOpenConsultation({name:"Тест",phone:"89990001000"}),true);
+    await answer(f,"Клиент звонит сам");
+    assert.ok(f.root.querySelector(".la-need-screen"));
+    assert.equal(f.root.querySelectorAll(".la-need-choice").length,7);
+    assert.equal(f.root.querySelectorAll(".la-need-other").length,1);
+    assert.ok(f.root.querySelector(".la-need-grid"));
+    await answer(f,label);
+    assert.match(f.root.textContent,/Количество радиаторов/);
+    assert.equal(f.rows.length,1);
+    assert.equal(f.rows[0].history.at(-1).consultationQuestion,"radiators");
+    assert.ok(f.rows[0].notes.includes("Потребность: "+need));
+    assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
+    await answer(f,"Назад");
+    assert.ok(f.root.querySelector(".la-need-screen"));
+  }
 });
