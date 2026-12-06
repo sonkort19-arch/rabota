@@ -627,3 +627,21 @@ test("consultation supports jumping directly from need to pricing while saving o
   assert.equal(f.rows[0].history.at(-1).consultationStep,2);
   assert.equal(f.root.querySelector("#laPriceAgreed").disabled,true);
 });
+
+
+test("budget objection compares full and partial service without changing price or volume",async()=>{
+  const f=consultationSetup();await f.window.__rdLeadsRender();await fillConsultation(f,9,3);
+  await f.type("15000","15000");
+  const output=f.root.querySelector("#laBudgetPreview");
+  assert.match(output.textContent,/21[\s\u00a0]000/);
+  assert.match(output.textContent,/15[\s\u00a0]000/);
+  assert.match(output.textContent,/6[\s\u00a0]000/);
+  assert.match(output.textContent,/18[\s\u00a0]000/);
+  assert.match(output.textContent,/мастер подтвердил/);
+  await f.button("Далее").click();
+  assert.equal(f.rows[0].radiators,9);assert.equal(f.rows[0].loops,3);
+  assert.equal(f.rows[0].history.at(-1).consultationBudget,15000);
+  assert.equal(f.rows[0].price_agreed,false);
+  await f.button("Назад").click();
+  assert.equal(String(f.field("15000").value),"15000");
+});
