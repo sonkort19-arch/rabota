@@ -502,6 +502,12 @@ async function checkInteraction(s) {
   assert.equal(await page.locator("#orderDate").inputValue(), TOMORROW, "create form uses the selected date");
   const bookingStrip=page.locator("#oaWeekStrip");
   if(role!=="master")await page.locator("#master").fill("Рауль");
+  const sharedOverlay=page.locator("#orderOverlay");
+  assert.equal(await sharedOverlay.evaluate(node=>node.classList.contains("master-quick")),false,"one owner-style form for all roles");
+  assert.equal(await sharedOverlay.locator("[data-mq-step]").count(),0,"retired stepper layout is removed");
+  assert.equal(await sharedOverlay.locator("#orderMasterField").isVisible(),true,"master field uses the same layout");
+  assert.deepEqual(await sharedOverlay.locator("#oaSlotSuggestions .oa-slot strong").allTextContents(),["10:00","15:00","18:00"]);
+  assert.match(await sharedOverlay.locator("#orderAdvanced > summary").innerText(),/Дополнительные параметры/);
   await assertWorkloadPalette(page,"#oaWeekStrip .oa-week-day","oa-week-","is-selected",role+" booking");
   await bookingStrip.scrollIntoViewIfNeeded();
   const timeInput=page.locator("#orderTime");
@@ -973,8 +979,8 @@ async function checkMidnightBooking(browser){
     await chooseDay(page,TOMORROW);
     await page.locator("#newOrderBtn").click();
     assert.equal(await page.locator("#orderDate").inputValue(),TOMORROW);
-    const timeline=page.locator(".oa-busy-summary");
-    assert.match(await timeline.innerText(),/Вечерний выезд.*1 декабря.*23:00–02:50/s);
+    const timeline=page.locator("#oaExistingBookings");
+    assert.match(await timeline.innerText(),/1 декабря.*23:00–02:50.*Вечерний выезд/s);
     await page.locator("#clientName").fill("После полуночи");
     await page.locator("#clientPhone").fill("+79990000087");
     await page.locator("#clientSource").selectOption("unknown");
@@ -983,7 +989,7 @@ async function checkMidnightBooking(browser){
     await page.locator("#formStatus").filter({hasText:"По расчёту мастер занят"}).waitFor();
     assert.match(await page.locator("#formStatus").innerText(),/1 дек.*23:00–02:50.*Вечерний выезд/);
     assert.equal(await page.locator("#orderOverlay").isVisible(),true);
-    assert.deepEqual(writes,[],"an estimated overlap prevents the quick form write");
+    assert.deepEqual(writes,[],"the existing master scheduling guard still prevents an estimated overlap");
   }finally{await s.close();}
 }
 

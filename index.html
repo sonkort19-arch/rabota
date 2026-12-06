@@ -311,7 +311,7 @@
   <link rel="stylesheet" href="/polished-v2.css?v=20261128-ui-tokens">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
-  <link rel="stylesheet" href="/mobile-order-form.css?v=20261205-booking-date-scroll">
+  <link rel="stylesheet" href="/mobile-order-form.css?v=20261206-shared-order-form">
   <link rel="stylesheet" href="/order-availability.css?v=20261205-shared-date-colors">
   <link rel="stylesheet" href="/quick-slots.css?v=20261126-pwa">
   <link rel="stylesheet" href="/order-reschedule.css?v=20261125-reschedule">
@@ -331,8 +331,6 @@
   <link rel="stylesheet" href="/master-completed-day.css?v=20261117-v1">
   <link rel="stylesheet" href="/money-workspace.css?v=20261203-all-employee-modules">
   <link rel="stylesheet" href="/master-order-sheet.css?v=20261125-travel">
-  <link rel="stylesheet" href="/master-quick-order.css?v=20261205-booking-date-scroll">
-  <link rel="stylesheet" href="/master-quick-premium.css?v=20261205-booking-date-scroll">
   <!-- Compact calendar for Raul: preserve native date picker and existing navigation IDs. -->
   <style id="master-calendar-compact-20261114">
     body.rd #calendarPanel.master-calendar-compact .panel-top h2{
@@ -445,7 +443,7 @@
   </style>
   <link rel="stylesheet" href="/master-calendar-load.css?v=20261205-distinct-light-color">
   <link rel="stylesheet" href="/whatsapp-settings.css?v=20261203-settings-hub">
-  <link rel="stylesheet" href="/client-source.css?v=20261118-v1">
+  <link rel="stylesheet" href="/client-source.css?v=20261206-shared-order-form">
   <!-- Reports inherit the final light CRM palette, including on dark-mode iPhones. -->
   <link rel="stylesheet" href="/profit-report.css?v=20261201-profit-filters">
   <link rel="stylesheet" href="/finance-analytics.css?v=20261204-workspace">
@@ -455,8 +453,8 @@
   <link rel="stylesheet" href="/staff.css?v=20261205-staff-card-menu">
   <link rel="stylesheet" href="/expenses.css?v=20261204-crm">
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
-  <link rel="stylesheet" href="/orders-workspace.css?v=20261205-home-control">
-  <link rel="stylesheet" href="/app-shell.css?v=20261205-payroll-nav">
+  <link rel="stylesheet" href="/orders-workspace.css?v=20261206-shared-order-form">
+  <link rel="stylesheet" href="/app-shell.css?v=20261206-shared-order-form">
   <script src="/app-viewport.js?v=20261126-ios" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -757,24 +755,18 @@
       </div>
       <form id="orderForm">
         <div class="order-form-scroll" id="orderFormScroll" tabindex="0" role="region" aria-label="Поля заказа">
-          <div class="mq-section-heading mq-master-only mq-client-heading"><span class="mq-heading-icon mq-icon-people" aria-hidden="true"></span>Клиент</div>
           <div class="mq-client-fields">
             <div class="mq-client-field mq-client-name">
-              <span class="mq-field-icon mq-icon-person mq-master-only" aria-hidden="true"></span>
               <label for="clientName">Имя клиента *</label>
               <input id="clientName" name="name" type="text" maxlength="100" autocomplete="name" placeholder="Введите имя" required>
             </div>
             <div class="mq-client-field mq-client-phone">
-              <span class="mq-field-icon mq-icon-phone mq-master-only" aria-hidden="true"></span>
               <label for="clientPhone">Номер телефона *</label>
               <input id="clientPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="8 9XX XXX-XX-XX" required>
-              <span class="mq-trailing-icon mq-icon-phone mq-master-only" aria-hidden="true"></span>
             </div>
             <div class="mq-client-field mq-client-address">
-              <span class="mq-field-icon mq-icon-pin mq-master-only" aria-hidden="true"></span>
               <label for="clientAddress">Адрес</label>
               <input id="clientAddress" name="address" type="text" maxlength="240" placeholder="Улица, дом, квартира">
-              <span class="mq-trailing-icon mq-icon-pin mq-master-only" aria-hidden="true"></span>
             </div>
             <div class="mq-client-source">
               <label for="clientSource">Откуда узнали о нас</label>
@@ -796,49 +788,41 @@
               </select>
             </div>
           </div>
-          <div class="form-title mq-section-heading mq-work-heading"><span class="mq-heading-icon mq-icon-work mq-master-only" aria-hidden="true"></span><span class="mq-master-only">Работы</span><span class="mq-owner-only">Система отопления</span></div>
+          <div class="form-title">Система отопления</div>
           <div class="form-grid order-core-grid">
             <div class="field mq-quantity-field">
-              <div class="mq-quantity-caption"><span class="mq-quantity-icon mq-icon-radiator mq-master-only" aria-hidden="true"></span><label for="radiators">Радиаторы (шт.)</label></div>
+              <div class="mq-quantity-caption"><label for="radiators">Радиаторы (шт.)</label></div>
               <div class="mq-number-controls">
-                <button class="mq-step mq-master-only" type="button" data-mq-step="-1" data-mq-target="radiators" aria-label="Уменьшить количество радиаторов">−</button>
                 <input id="radiators" name="radiators" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
-                <button class="mq-step mq-master-only" type="button" data-mq-step="1" data-mq-target="radiators" aria-label="Увеличить количество радиаторов">+</button>
               </div>
             </div>
             <div class="field mq-quantity-field">
-              <div class="mq-quantity-caption"><span class="mq-quantity-icon mq-icon-floor mq-master-only" aria-hidden="true"></span><label for="floorLoops">Тёплый пол (контуры)</label></div>
+              <div class="mq-quantity-caption"><label for="floorLoops">Тёплый пол (контуры)</label></div>
               <div class="mq-number-controls">
-                <button class="mq-step mq-master-only" type="button" data-mq-step="-1" data-mq-target="floorLoops" aria-label="Уменьшить количество контуров">−</button>
                 <input id="floorLoops" name="floorLoops" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
-                <button class="mq-step mq-master-only" type="button" data-mq-step="1" data-mq-target="floorLoops" aria-label="Увеличить количество контуров">+</button>
               </div>
             </div>
             <div class="field" id="orderMasterField"><label for="master">Мастер</label><input id="master" name="master" type="text" maxlength="100" list="masterNames"></div>
             <div class="field mq-price-field" id="orderPriceField">
               <div class="mq-price-wrap">
-                <span class="mq-price-icon mq-icon-coins mq-master-only" aria-hidden="true"></span>
                 <label for="price">Промывка, ₽</label>
                 <input id="price" name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0">
-                <span class="mq-price-ruble mq-master-only" aria-hidden="true">₽</span>
               </div>
             </div>
             <div class="field mq-price-field">
               <div class="mq-price-wrap">
-                <span class="mq-price-icon mq-icon-coins mq-master-only" aria-hidden="true"></span>
                 <label for="orderTravelAmount">Дорога, ₽</label>
                 <input id="orderTravelAmount" name="travelAmount" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" placeholder="0" value="0">
-                <span class="mq-price-ruble mq-master-only" aria-hidden="true">₽</span>
               </div>
             </div>
-            <button type="button" class="secondary mq-owner-only" id="orderQuoteButton" hidden>Подставить расчёт</button>
+            <button type="button" class="secondary" id="orderQuoteButton" hidden>Подставить расчёт</button>
             <div class="order-customer-total" id="orderCustomerTotalRow" hidden>
               <span>Итого для клиента</span>
               <output id="orderCustomerTotal" for="price orderTravelAmount" aria-label="Итого для клиента">—</output>
             </div>
           </div>
           <datalist id="masterNames"></datalist>
-          <div class="form-title mq-section-heading mq-booking-heading"><span class="mq-heading-icon mq-icon-calendar mq-master-only" aria-hidden="true"></span>Запись</div>
+          <div class="form-title">Запись</div>
           <input id="orderDate" name="orderDate" type="hidden">
           <section id="oaCalendar" class="oa-calendar" aria-label="Выбор даты и занятость мастера">
             <div class="oa-top">
@@ -929,7 +913,7 @@
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261124-stable-reads"></script>
   <script src="/order-model.js?v=20261206-creator"></script>
-  <script src="/modules/business-settings.js?v=20261204"></script>
+  <script src="/modules/business-settings.js?v=20261206-shared-order-form"></script>
   <script src="/calendar-load.js?v=20261204-crm"></script>
    <script src="/calendar-model.js?v=20261205-booking-date-scroll"></script>
   <script src="/finance-model.js?v=20261205-manager-payroll"></script>
@@ -2198,10 +2182,8 @@
       form.reset();delete form.dataset.leadPreview;delete form.dataset.leadId;formStatus.textContent="";formStatus.classList.remove("is-saving");
       formPaymentChoice=null;
       const advanced=document.getElementById("orderAdvanced");advanced.open=false;
-      // Raul's create form is compact; keep all inputs and backend validation intact.
-      overlay.classList.toggle("master-quick",raulCreating);
-      advanced.querySelector("summary").firstChild.nodeValue=
-        raulCreating?"Ещё ":"Дополнительные параметры ";
+      // Every authorized creator uses the same order form. Role restrictions
+      // below govern allowed fields/actions, not its visual layout.
       editingId=id===undefined?null:String(id);
       orderFormDraft={original:existing};
       updateMasters();
@@ -2251,7 +2233,7 @@
       syncOrderTravelFields();
       overlay.hidden=false;
       updateOrderQuote();
-      window.__rdOrderAvailability?.open(getOrders(),editingId);
+      window.__rdOrderAvailability?.open(getOrders(),editingId,{rejectEstimatedOverlap:raulCreating});
       document.getElementById("orderFormScroll").scrollTop=0;
       // На iPhone автоматический фокус открывал клавиатуру и сдвигал форму.
       const dialog=overlay.querySelector('[role="dialog"]');
@@ -2261,7 +2243,7 @@
     function closeForm(force,restoreFocus=true) {
       // Запретить закрытие до завершения сохранения: результат запроса ещё неизвестен.
       if(orderSaving && force!==true)return;
-      overlay.hidden=true;overlay.classList.remove("master-quick");window.__rdOrderAvailability?.close();form.reset();delete form.dataset.leadPreview;delete form.dataset.leadId;editingId=null;
+      overlay.hidden=true;window.__rdOrderAvailability?.close();form.reset();delete form.dataset.leadPreview;delete form.dataset.leadId;editingId=null;
       orderFormDraft=null;
       releaseOrderFocus?.(restoreFocus);releaseOrderFocus=null;
       formPaymentChoice=null;formStatus.textContent="";
@@ -3557,8 +3539,7 @@
   </script>
   <script src="/order-payment.js?v=20261204-crm" defer></script>
   <script src="/booking-timeline.js?v=20261204-crm" defer></script>
-  <script src="/order-availability.js?v=20261205-mobile-date-nav" defer></script>
-  <script src="/master-quick-order.js?v=20261117-mock-v1" defer></script>
+  <script src="/order-availability.js?v=20261206-shared-order-form" defer></script>
   <script src="/quick-slots.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-order.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-client.js?v=20261128-contacts" defer></script>

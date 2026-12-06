@@ -268,7 +268,7 @@ html.rd-app-open:has(#exMain:not([hidden])) body.rd[data-rd-role="owner"] > #new
 
 body.rd > :is(#newOrderBtn,#newExpenseBtn) .plus {margin:0;font-size:23px;line-height:1}
 body.rd > :is(#newOrderBtn,#newExpenseBtn):active {translate:0 1px}
-body.rd > #orderOverlay:not(.master-quick) {z-index:110}
+body.rd > #orderOverlay {z-index:110}
 
 body.rd #rdScreenHeader :is(#pushBellBtn,#rdProfileTrigger,#rdScreenBack) {
   position:relative;

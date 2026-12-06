@@ -58,8 +58,8 @@
     if(pricing.freeTravelFrom!==null&&price!==null&&price>=pricing.freeTravelFrom)return 0;
     return outside?pricing.outsideFare:pricing.cityFare;
   }
-  function suggestedTimes(schedule=defaults.schedule,compact=false){
-    const preferred=compact?["10:00","12:30","15:00","18:00"]:["10:00","15:00","18:00"];
+  function suggestedTimes(schedule=defaults.schedule){
+    const preferred=["10:00","15:00","18:00"];
     return [...new Set([schedule.start,...preferred.filter(time=>time>schedule.start&&time<schedule.end),schedule.end])];
   }
   function bookingGapMinutes(schedule=defaults.schedule){
