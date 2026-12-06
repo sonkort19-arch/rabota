@@ -21,7 +21,7 @@ test("schedule validates working hours and updates estimates without changing re
   assert.equal(validate("schedule",schedule),true);
   assert.equal(validate("schedule",{...schedule,end:schedule.start}),false);
   assert.deepEqual(suggestedTimes(schedule),["08:30","10:00","15:00","17:30"]);
-  assert.deepEqual(suggestedTimes(defaults.schedule,true),["10:00","12:30","15:00","18:00"]);
+  assert.deepEqual(suggestedTimes(defaults.schedule),["10:00","15:00","18:00"]);
   const order={date:"2026-12-10",time:"11:00",radiators:2,floorLoops:3,address:"село Дальнее"};
   const estimate=estimateDay([order],order.date,schedule);
   assert.equal(estimate.workMinutes,120);

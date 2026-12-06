@@ -77,5 +77,5 @@ test("Source UI is wired to persistence, preview and new-order validation",()=>{
  assert.match(settings,/wa\(\)\.REVIEW_SOURCE_KEYS/);
  assert.match(settings,/reviewUrls:Object\.fromEntries/);
  assert.match(settings,/wa\(\)\.reviewText/);
- assert.match(html,/client-source\.css\?v=20261118-v1/);
+ assert.match(html,/client-source\.css\?v=20261206-shared-order-form/);
 });

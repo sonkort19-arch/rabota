@@ -13,13 +13,3 @@
 #orderOverlay #orderForm .mq-client-source select:focus-visible{
   outline:2px solid #6a96e8;outline-offset:1px;
 }
-body.rd #orderOverlay.master-quick #orderForm .mq-client-source{
-  grid-column:1/-1;margin:0;gap:3px;
-}
-body.rd #orderOverlay.master-quick #orderForm .mq-client-source label{
-  font-size:11px;font-weight:680;
-}
-body.rd #orderOverlay.master-quick #orderForm .mq-client-source select{
-  height:44px;min-height:44px;padding:8px 31px 8px 11px;font-size:15px;
-  background:#f9fbff;border-color:#cfdbf5;
-}

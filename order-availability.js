@@ -11,6 +11,7 @@
 
   const rules=()=>window.__rdBusinessSettings?.value("schedule");
   let orders=[],editingId=null,visible=false,viewYear=null,viewMonth=null;
+  let rejectEstimatedOverlap=false;
   let bookingsByDate=new Map(),renderedDate=null,weekViewport=null,weekSource=null;
 
   const masterKey=value=>String(value||"").trim().toLocaleLowerCase("ru");
@@ -204,26 +205,6 @@
     }
     grid.replaceChildren(frag);
   }
-  // Compact occupancy note inside the *single* time-selection group.
-  // Finish times remain estimated from scope and travel; do not imply certainty.
-  function renderBusySummary(blocks,date){
-    const helper=window.__rdBookingTimeline;
-    if(!blocks.length)return null;
-    const summary=el("div","oa-busy-summary");
-    summary.setAttribute("aria-label","Занятость мастера. Время окончания примерное.");
-    summary.append(el("strong","oa-busy-prefix","Занято:"));
-    for(const block of blocks){
-      const entry=el("span","oa-busy-entry");
-      const time=block.end===null?
-        "с "+helper.format(block.start)+" · конец уточняется":
-        "≈ "+(block.date===date?"":dateText(block.date)+", ")+
-        helper.format(block.start)+"–"+helper.format(block.end);
-      entry.append(el("span","oa-busy-person",block.name+" ·"),
-        el("span","oa-busy-time",time));
-      summary.append(entry);
-    }
-    return summary;
-  }
   function renderDay(){
     const date=dayInput.value;
     const master=masterInput.value;
@@ -240,22 +221,28 @@
       return;
     }
     if(!stats)return;
-    const raulQuick=document.getElementById("orderOverlay")?.classList.contains("master-quick");
     const timeline=window.__rdBookingTimeline;
-    const blocks=raulQuick&&timeline?timeline.forDay(orders,date,master,editingId,
+    const blocks=timeline?timeline.forDay(orders,date,master,editingId,
       window.__rdCalendarLoad?.travelMinutes):[];
+    const spillovers=blocks.filter(block=>block.date!==date);
     if(stats.count>0){
       message.classList.add("oa-message-partial");
       message.textContent="На день уже назначено "+stats.count+" заказ(ов). Дополнительная запись допускается, но проверьте время работы и дорогу.";
-    }else if(blocks.length){
+    }else if(spillovers.length){
       message.classList.add("oa-message-partial");
       message.textContent="Работа с предыдущей даты может закончиться в этот день.";
     }else{
       message.classList.add("oa-message-free");
       message.textContent="Записей пока нет. Выберите удобное время.";
     }
-    if(stats.all.length&&!raulQuick){
+    if(stats.all.length||spillovers.length){
       existing.append(el("div","oa-subtitle","Занято:"));
+      for(const block of spillovers){
+        const row=el("div","oa-booking-row");
+        row.append(el("strong","",dateText(block.date)+" · ≈ "+timeline.format(block.start)+"–"+timeline.format(block.end)),
+          el("span","",block.name));
+        existing.append(row);
+      }
       for(const order of stats.all){
         const row=el("div","oa-booking-row");
         row.append(el("strong","",order.time||"Время не указано"));
@@ -264,33 +251,25 @@
         existing.append(row);
       }
     }
-    slots.append(el("div","oa-subtitle",raulQuick?"Время":"Выберите время"));
-    if(raulQuick){
-      const summary=renderBusySummary(blocks,date);
-      if(summary)slots.append(summary);
-    }
+    slots.append(el("div","oa-subtitle","Выберите время"));
     let available=0;
-    // The four compact suggestions are exclusive to Raul's quick form.
-    // Each time still goes through the same busy/tight/available checks.
-    const times=window.__rdBusinessSettingsModel?.suggestedTimes(rules(),raulQuick)??
-      (raulQuick?["10:00","12:30","15:00","18:00"]:["10:00","15:00","18:00"]);
+    // The owner's configured suggestions are shared by every creator.
+    const times=window.__rdBusinessSettingsModel?.suggestedTimes(rules())??["10:00","15:00","18:00"];
     for(const time of times){
       const state=timeState(time,date,master);
-      const estimatedBusy=raulQuick?timeline?.findInDay(blocks,time):null;
+      const estimatedBusy=rejectEstimatedOverlap?timeline?.findInDay(blocks,time):null;
       const displayState=estimatedBusy?"busy":state;
-      const label=estimatedBusy?(raulQuick?"Занято":"≈ Занят"):
-        displayState==="busy"?"Занято":displayState==="tight"?(raulQuick?"Рядом":"Рядом с заказом"):
+      const label=estimatedBusy?"Занято по расчёту":
+        displayState==="busy"?"Занято":displayState==="tight"?"Рядом с заказом":
         displayState==="unknown"?"Уточнить":"Свободно";
       const selectable=!estimatedBusy&&(state==="available"||state==="tight");
       const button=el("button","oa-slot oa-slot-"+displayState+(selectable&&timeInput.value===time?" is-selected":""));
       button.type="button";
       button.disabled=!selectable;
-      button.setAttribute("aria-label",time+": "+(raulQuick&&displayState==="tight"?
-        "Рядом с заказом, уточните время перед записью":
-        raulQuick&&estimatedBusy?"Занято по расчёту, окончание примерное":label));
+      button.setAttribute("aria-label",time+": "+(estimatedBusy?"Занято по расчёту, окончание примерное":label));
       button.setAttribute("aria-pressed",String(timeInput.value===time));
       button.dataset.baseLabel=label;
-      button.append(el("strong","",time),el("small","",timeInput.value===time&&selectable?(state==="tight"?(raulQuick?"Выбрано":"Выбрано · плотно"):"Выбрано"):label));
+      button.append(el("strong","",time),el("small","",timeInput.value===time&&selectable?(state==="tight"?"Выбрано · плотно":"Выбрано"):label));
       if(!button.disabled){
         available++;
         button.addEventListener("click",()=>{
@@ -303,8 +282,7 @@
     }
     if(!available)
       slots.append(el("p","oa-no-slots","На стандартных часах есть совпадения или неизвестная занятость. Уточните время вручную."));
-    slots.append(el("p","oa-slot-note",raulQuick?
-      "Окончание примерное (работа + дорога). Жёлтый — запись рядом, проверьте время.":
+    slots.append(el("p","oa-slot-note",
       "Точное совпадение времени запрещено. Плотная запись допускается после подтверждения; проверка повторится при сохранении."));
   }
   function renderSlots(){
@@ -313,8 +291,7 @@
       button.classList.toggle("is-selected",selected);
       button.setAttribute("aria-pressed",String(selected));
       const caption=button.querySelector("small");
-      if(caption)caption.textContent=selected?(button.classList.contains("oa-slot-tight")&&
-        !document.getElementById("orderOverlay")?.classList.contains("master-quick")?
+      if(caption)caption.textContent=selected?(button.classList.contains("oa-slot-tight")?
         "Выбрано · плотно":"Выбрано"):button.dataset.baseLabel||"";
     }
   }
@@ -346,7 +323,8 @@
   timeInput.addEventListener("input",renderSlots);
   timeInput.addEventListener("change",renderSlots);
   window.__rdOrderAvailability={
-    open(rows,id){
+    open(rows,id,{rejectEstimatedOverlap:strict=false}={}){
+      rejectEstimatedOverlap=strict===true;
       setOrders(Array.isArray(rows)?rows:[]);
       editingId=id==null?null:String(id);
       nativeWeek?.reset();weekViewport=null;weekSource=null;
@@ -366,6 +344,7 @@
     },
     close(){
       visible=false;
+      rejectEstimatedOverlap=false;
       nativeWeek?.reset();weekViewport=null;weekSource=null;
       if(weekMonth)weekMonth.textContent="";
       editingId=null;
