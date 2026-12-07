@@ -1625,7 +1625,7 @@ async function assertConsultationKeyboard(page,screen,question,width){
   }finally{await simulate(null);}
 }
 async function compactConsultationLayout(browser){
-  const questions=["callType","greeting","need","radiators","countHelp","material","floor","loops","loopHelp","heating","zone","quickQuote","price","budget","budgetProblem","budgetFloor","partialOffer","objections","guarantee","discount","pending","followup","stop","contact","object","address","slots","review"];
+  const questions=["callType","greeting","need","needAll","needSeveral","needOne","needFloor","needFloorScope","needPrevention","needOther","needNext","radiators","countHelp","material","floor","loops","loopHelp","heating","zone","quickQuote","price","budget","budgetProblem","budgetFloor","partialOffer","objections","guarantee","discount","pending","followup","stop","contact","object","address","slots","review"];
   const consultationRows=questions.map((question,index)=>({
     id:"fixture-consult-"+index,name:"Тестовый диалог "+index,phone:"7999000"+String(index).padStart(4,"0"),status:"new",updated_at:stamp,
     radiators:8,loops:4,material:"Алюминиевые",address:"Тестовый адрес",price_agreed:true,
@@ -1665,7 +1665,7 @@ async function compactConsultationLayout(browser){
         }
       }
       assert.deepEqual(f.writes,[],"rendering saved consultation states never writes");
-      console.log("PASS",browserName,width,role,"28 resumable compact consultation screens");
+      console.log("PASS",browserName,width,role,"36 resumable compact consultation screens");
     }finally{await f.close();}
   }
 }

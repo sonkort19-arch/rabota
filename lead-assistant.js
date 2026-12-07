@@ -393,7 +393,7 @@
     clean.history=[...draft.history,...(contact?[{...contact.record,actorId:context().userId}]:[]),{at:new Date().toISOString(),
       event:clean.id?"Карточка обновлена":"Лид создан",status:clean.status,
       pricingAgreement:clean.pricingAgreement,
-      ...(consulting?{consultationStep:step,consultation:true,consultationSlot:draft.consultationSlot||null,consultationBudget:validBudget(draft.consultationBudget),consultationQuestion:question,consultationTrail:trail.slice(-24),consultationContactNext:draft.consultationContactNext||"object",consultationResume:draft.consultationResume||"",consultationPending:cap(draft.consultationPending,500),consultationFloorState:draft.consultationFloorState||"",consultationDirection:draft.consultationDirection||"",consultationActorId:context().userId}:{}),
+      ...(consulting?{consultationStep:step,consultation:true,consultationSlot:draft.consultationSlot||null,consultationBudget:validBudget(draft.consultationBudget),consultationQuestion:question,consultationTrail:trail.slice(-24),consultationContactNext:draft.consultationContactNext||"object",consultationResume:draft.consultationResume||"",consultationPending:cap(draft.consultationPending,500),consultationFloorState:draft.consultationFloorState||"",consultationDirection:draft.consultationDirection||"",consultationIntake:cleanIntake(draft.consultationIntake),consultationIntakePending:!!draft.consultationIntakePending,consultationActorId:context().userId}:{}),
       ...(note&&note!==previous?.notes?{note}:{})}];
     if(clean.id&&!clean.updatedAt){notice="Этот лид не найден в общей базе. Обновите список.";render();return}
     if(!cloudReady){notice="Нет соединения с общей базой. Обновите список лидов.";render();return}
@@ -644,6 +644,7 @@
       if(details.length)row.append(node("small","",details.join(" · ")));
       if(typeof item.note==="string"&&item.note)row.append(node("p","",item.note));
       if(item.consultationQuestion==="pending"&&typeof item.consultationPending==="string"&&item.consultationPending)row.append(node("p","",item.consultationPending));
+      if(item.consultation===true){const facts=intakeFacts(item.consultationIntake);if(facts.length)row.append(node("p","",facts.join(" · ")));}
       list.append(row);
     }
     history.append(records.length?list:node("p","la-extra-body la-muted","Событий пока нет."));
@@ -658,7 +659,7 @@
   const consultationNeeds={"":"Не уточнено","Цена":"Хочет узнать стоимость","Все радиаторы":"Все батареи плохо греют","Несколько радиаторов":"Плохо греют несколько батарей","Одна батарея":"Плохо греет одна батарея","Тёплый пол":"Плохо греет тёплый пол","Профилактика":"Профилактическая промывка","Диагностика":"Причина неясна / нужна диагностика"};
   const consultationSteps=["Потребность","Отопление","Расчёт","Запись"];
   const dialogQuestions={
-    callType:0,greeting:0,need:0,radiators:1,countHelp:1,material:1,floor:1,loops:1,loopHelp:1,heating:1,zone:1,quickQuote:1,
+    callType:0,greeting:0,need:0,needAll:0,needSeveral:0,needOne:0,needFloor:0,needFloorScope:0,needPrevention:0,needOther:0,needNext:0,radiators:1,countHelp:1,material:1,floor:1,loops:1,loopHelp:1,heating:1,zone:1,quickQuote:1,
     price:2,budget:2,budgetProblem:2,budgetFloor:2,partialOffer:2,objections:2,guarantee:2,discount:2,
     pending:3,followup:3,stop:3,contact:3,object:3,address:3,slots:3,review:3,done:3
   };
@@ -670,9 +671,57 @@
   const consultationPreview=()=>/^rabota-.+-sonkort19-6069s-projects\.vercel\.app$/i.test(window.location?.hostname||"");
   const canConsult=lead=>!["booked","lost"].includes(lead.status);
   const knownOption=(options,value)=>Object.hasOwn(options,value)?value:"";
+  // Intake observations are separate from the billable scope of work.
+  // Only enumerated, non-contact facts may reach the anonymous draft.
+  const intakeRoutes={"Все радиаторы":"needAll","Несколько радиаторов":"needSeveral","Одна батарея":"needOne","Тёплый пол":"needFloor","Цена":"radiators","Профилактика":"needPrevention","Диагностика":"needOther"};
+  const intakeQuestions=new Set(["needAll","needSeveral","needOne","needFloor","needFloorScope","needPrevention","needOther","needNext"]);
+  const intakeOptions={
+    all:{cold:"Полностью холодные",bottom:"Сверху горячие, снизу холодные",weak:"Слабо греют",unknown:"Не знает"},
+    several:{normal:"Остальные греют нормально",poor:"Остальные тоже плохо греют",unknown:"Не знает"},
+    one:{normal:"Остальные греют нормально",poor:"Остальные тоже плохо греют",unknown:"Не знает"},
+    floor:{all:"Весь тёплый пол",rooms:"Отдельные комнаты",unknown:"Не знает"},
+    scope:{floor:"Только тёплый пол",both:"Радиаторы и тёплый пол",unknown:"Объём не уточнён"},
+    maintenance:{never:"Никогда не промывали",year:"Больше года назад",recent:"Недавно",unknown:"Не помнит"}
+  };
+  function cleanIntake(value){
+    const out={};
+    if(!value||typeof value!=="object")return out;
+    for(const [key,options] of Object.entries(intakeOptions)){
+      if(typeof value[key]==="string"&&Object.hasOwn(options,value[key]))out[key]=value[key];
+    }
+    const affected=number(value.affected);
+    if(affected!==null&&Number.isInteger(affected)&&affected>=1&&affected<=999)out.affected=String(affected);
+    return out;
+  }
+  function intakeFacts(value){
+    const v=cleanIntake(value),labels={all:"Радиаторы",several:"Остальные батареи",one:"Остальные батареи",floor:"Тёплый пол",scope:"Объём промывки",maintenance:"Последняя промывка"};
+    const facts=[];
+    if(v.affected)facts.push("Плохо греют: "+v.affected+" шт. (со слов клиента, не объём работ)");
+    for(const key of Object.keys(intakeOptions)){
+      if(v[key]&&(key!=="one"||!v.several))facts.push(labels[key]+": "+intakeOptions[key][v[key]]);
+    }
+    return facts;
+  }
+  function setIntake(key,value){
+    const old=cleanIntake(draft.consultationIntake);
+    const next=cleanIntake({...old,[key]:value});
+    if(JSON.stringify(old)!==JSON.stringify(next)){
+      draft.consultationIntake=next;draft.priceAgreed=false;draft.pricingAgreement=null;draft.consultationSlot=null;
+    }
+    persistAnonymous();
+  }
+  function intakePendingText(need,value){
+    const v=cleanIntake(value);
+    if(need==="Одна батарея"||need==="Диагностика")return diagnosticText(need);
+    if(v.all==="cold")return "Все радиаторы полностью холодные. Сначала уточните у мастера причину и необходимость промывки; не обещайте результат.";
+    if(need==="Тёплый пол")return "Уточните у мастера причину плохого нагрева тёплого пола, число контуров и возможность работ. Не обещайте промывку до согласования.";
+    if(v.maintenance==="recent")return "Систему недавно обслуживали. Уточните у мастера, нужна ли повторная промывка.";
+    return "Уточните у мастера причину проблемы и необходимость промывки. Не обещайте результат до проверки.";
+  }
+  function openIntakePending(){return openPending(intakePendingText(draft.consultationNeed,draft.consultationIntake),true);}
   // A single short-lived, account-scoped anonymous draft. Never store contact,
   // address, notes, budget, price agreement, server IDs or booking selections.
-  const anonymousQuestions=new Set(["greeting","need","radiators","countHelp","material","floor","loops","loopHelp","heating","zone","quickQuote","price","pending"]);
+  const anonymousQuestions=new Set(["greeting","need",...intakeQuestions,"radiators","countHelp","material","floor","loops","loopHelp","heating","zone","quickQuote","price","pending"]);
   const anonymousKey=()=>accountId()&&accountId()===cachedUserId?"rabota-consultation-anonymous-v1:"+cachedUserId:null;
   function anonymousCount(value){
     const n=number(value);return n!==null&&Number.isInteger(n)&&n>=0&&n<=999?String(n):"";
@@ -680,7 +729,9 @@
   function cleanAnonymous(value){
     if(!value||!anonymousQuestions.has(value.question)||!Number.isFinite(value.savedAt)||Date.now()-value.savedAt>86400000||value.savedAt>Date.now()+60000)return null;
     const need=knownOption(consultationNeeds,value.need);
-    return {savedAt:value.savedAt,question:value.question==="pending"&&!["Одна батарея","Диагностика"].includes(need)?"price":value.question,
+    const intakePending=value.question==="pending"&&value.intakePending===true&&Boolean(need);
+    return {savedAt:value.savedAt,question:value.question==="pending"&&!intakePending&&!["Одна батарея","Диагностика"].includes(need)?"price":value.question,
+      intake:cleanIntake(value.intake),intakePending,
       direction:["incoming","outgoing"].includes(value.direction)?value.direction:"",
       need,radiators:anonymousCount(value.radiators),loops:anonymousCount(value.loops),
       material:["Алюминиевые","Биметаллические","Чугунные","Стальные","Другие"].includes(value.material)?value.material:"",
@@ -700,7 +751,8 @@
     if(!anonymousQuestions.has(q))return;
     const value=cleanAnonymous({savedAt:Date.now(),question:q,direction:draft.consultationDirection,need:draft.consultationNeed,
       radiators:draft.radiators,loops:draft.loops,material:draft.material,heating:draft.consultationHeating,
-      zone:draft.consultationZone,floor:draft.consultationFloorState,trail:draft.consultationTrail});
+      zone:draft.consultationZone,floor:draft.consultationFloorState,trail:draft.consultationTrail,
+      intake:cleanIntake(draft.consultationIntake),intakePending:!!draft.consultationIntakePending});
     try{if(value)localStorage.setItem(anonymousKey(),JSON.stringify(value));}catch{}
   }
   function diagnosticText(need){
@@ -718,7 +770,8 @@
     Object.assign(draft,{radiators:saved.radiators,loops:saved.loops,material:saved.material,
       consultationNeed:saved.need,consultationHeating:saved.heating,consultationZone:saved.zone,
       consultationFloorState:saved.floor,consultationDirection:saved.direction,consultationTrail:saved.trail,
-      consultationQuestion:saved.question,consultationPending:saved.question==="pending"?diagnosticText(saved.need):""});
+      consultationQuestion:saved.question,consultationIntake:cleanIntake(saved.intake),consultationIntakePending:saved.intakePending,
+      consultationPending:saved.question==="pending"?(saved.intakePending?intakePendingText(saved.need,saved.intake):diagnosticText(saved.need)):""});
     consultationStep=dialogStage(saved.question);notice="Черновик восстановлен. Проверьте параметры; контакты и согласование цены не сохранены.";
     render();focusQuestion();return true;
   }
@@ -744,6 +797,8 @@
     draft.consultationContactNext=["object","followup","save","lost","review"].includes(progress?.consultationContactNext)?progress.consultationContactNext:"object";
     draft.consultationResume=validQuestion(progress?.consultationResume)?progress.consultationResume:"";
     draft.consultationPending=cap(progress?.consultationPending,500);
+    draft.consultationIntake=cleanIntake(progress?.consultationIntake);
+    draft.consultationIntakePending=progress?.consultationIntakePending===true;
     draft.consultationFloorState=["yes","no","excluded","unknown"].includes(progress?.consultationFloorState)?progress.consultationFloorState:"";
   }
   function consultationNotes(){
@@ -767,6 +822,9 @@
     if(r>0&&!["Алюминиевые","Биметаллические"].includes(draft.material))
       return pending("Тип радиаторов или способ подключения требует согласования с мастером. Цену не обещайте.");
     if(draft.consultationHeating!=="Индивидуальное")return pending("Уточните тип отопления. Центральное отопление согласуйте с мастером.");
+    // A fully cold system is an explicit new red flag, not a confirmed need
+    // for a flush. The price remains a technical-review case.
+    if(draft.consultationNeed==="Все радиаторы"&&cleanIntake(draft.consultationIntake).all==="cold")return pending(intakePendingText(draft.consultationNeed,draft.consultationIntake));
     if(["Одна батарея","Диагностика"].includes(draft.consultationNeed))return pending("Начните с диагностики. Не согласовывайте полную промывку, пока не установлена необходимость работ.");
     if(r===0)return pending("Только тёплый пол: подтвердите минимальную стоимость у руководителя. Автоматическое согласование отключено.");
     const prices=pricing(),agreement=quote(draft,prices,store.revision("pricing"));
@@ -1037,7 +1095,7 @@
   }
   function backQuestion(){
     const trail=draft.consultationTrail||[];
-    const fallback={quickQuote:"need",greeting:"callType",need:draft.consultationDirection==="incoming"?"callType":"greeting",radiators:"need",countHelp:"radiators",material:"radiators",floor:"material",loops:"floor",loopHelp:"loops",heating:"floor",zone:"heating",price:"zone",budget:"price",budgetProblem:"budget",budgetFloor:"budgetProblem",partialOffer:"budgetFloor",objections:"price",guarantee:"price",discount:"price",pending:"price",followup:"price",stop:"greeting",contact:"price",object:"contact",address:"object",slots:"address",review:"slots"};
+    const fallback={needAll:"need",needSeveral:"need",needOne:"need",needFloor:"need",needFloorScope:"needFloor",needPrevention:"need",needOther:"need",needNext:intakeRoutes[draft.consultationNeed]||"need",quickQuote:"need",greeting:"callType",need:draft.consultationDirection==="incoming"?"callType":"greeting",radiators:"need",countHelp:"radiators",material:"radiators",floor:"material",loops:"floor",loopHelp:"loops",heating:"floor",zone:"heating",price:"zone",budget:"price",budgetProblem:"budget",budgetFloor:"budgetProblem",partialOffer:"budgetFloor",objections:"price",guarantee:"price",discount:"price",pending:"price",followup:"price",stop:"greeting",contact:"price",object:"contact",address:"object",slots:"address",review:"slots"};
     const previous=trail.at(-1)||fallback[draft.consultationQuestion];
     if(previous)return goQuestion(previous,true);
   }
@@ -1076,8 +1134,8 @@
     if(consultationPreview())return goQuestion("done");
     return save(false,null,null,{question:"stop",trail:draft.consultationTrail||[]});
   }
-  function openPending(reason){
-    draft.consultationPending=reason;
+  function openPending(reason,intake=false){
+    draft.consultationPending=reason;draft.consultationIntakePending=intake===true;
     return goQuestion("pending");
   }
   async function finishBooking(){
@@ -1213,6 +1271,7 @@
     if(draft.consultationHeating)rows.push(["Отопление",draft.consultationHeating]);
     if(draft.consultationObject)rows.push(["Объект",draft.consultationObject]);
     if(draft.consultationZone)rows.push(["Выезд",consultationZones[draft.consultationZone]]);
+    if(!final){const facts=intakeFacts(draft.consultationIntake);if(facts.length)rows.push(["Со слов клиента",facts.join(" · ")]);}
     if(final&&text(draft.address))rows.push(["Адрес",draft.address]);
     if(final&&draft.consultationSlot){
       rows.push(["Время",humanDate(draft.consultationSlot.date)+" · "+draft.consultationSlot.time],["Мастер",draft.consultationSlot.master]);
@@ -1318,6 +1377,12 @@
     "Пришлю фото позже":["Пришлю фото позже","message"],"Уточнить данные":["Уточнить данные","pencil"],
     "Сохранить для согласования":["Сохранить для согласования","save"],"Сохранить запрос на скидку":["Запросить скидку","save"],
     "Назначить повторный контакт":["Назначить повторный контакт","phone"],"Вернуться к расчёту":["К расчёту","calculator"],
+    "Полностью холодные":["Полностью холодные","thermometerSnow"],"Сверху горячие, снизу холодные":["Сверху горячие, снизу холодные","thermometer"],"Слабо греют":["Слабо греют","thermometerSun"],
+    "Остальные греют нормально":["Остальные греют","check"],"Остальные тоже плохо греют":["Остальные не греют","thermometerSnow"],
+    "Да":["Да","check"],"Нет":["Нет","close"],"Весь пол":["Весь пол","floorHeat"],"Отдельные комнаты":["Отдельные комнаты","home"],
+    "Только тёплый пол":["Только тёплый пол","floorHeat"],"Радиаторы и тёплый пол":["Радиаторы и пол","radiator"],"Не знаю, нужна консультация мастера":["Уточнить у мастера","circleHelp"],
+    "Никогда":["Никогда","calendar"],"Больше года назад":["Больше года назад","calendar"],"Недавно":["Недавно","clock"],"Не помню":["Не помню","circleHelp"],
+    "Уточнить у мастера":["Уточнить у мастера","phone"],"Клиент хочет узнать стоимость":["Узнать цену","calculator"],"Обсудить диагностику":["Диагностика","search"],
     "Продолжить разговор":["Продолжить разговор","message"],"Частный дом":["Частный дом","home"],"Квартира":["Квартира","building"],
     "Коммерческий объект":["Коммерческий объект","store"],"Изменить время":["Изменить время","calendar"],"Изменить адрес":["Изменить адрес","pin"]
   };
@@ -1424,6 +1489,7 @@
       "Потребность: "+(knownOption(consultationNeeds,draft.consultationNeed)||"Не уточнена"),
       "Радиаторы: "+(r===null?"не уточнено":r)+"; материал: "+(["Алюминиевые","Биметаллические","Чугунные","Стальные","Другие"].includes(draft.material)?draft.material:"не уточнён"),
       "Контуры: "+(l===null?"не уточнено":l)+"; отопление: "+(knownOption(consultationHeating,draft.consultationHeating)||"не уточнено"),
+      ...intakeFacts(draft.consultationIntake),
       "Подскажите, какие работы технически возможны и какие параметры нужно уточнить."].join("\n");
     const input=node("textarea","la-input");input.readOnly=true;input.rows=5;input.value=safeText;
     input.setAttribute("aria-label","Текст вопроса мастеру");
@@ -1444,7 +1510,7 @@
     if(q==="need")wrap.className+=" la-need-screen";
     const counterScreen=q==="radiators"||q==="loops";
     if(counterScreen)wrap.className+=" la-counter-screen";
-    const titles={quickQuote:"Быстрый расчёт стоимости",greeting:"Начало разговора",need:"Что беспокоит клиента?",radiators:"Количество радиаторов",countHelp:"Клиент не знает количество",material:"Тип радиаторов",floor:"Тёплый пол",loops:"Количество контуров",loopHelp:"Уточнение контуров",heating:"Тип отопления",zone:"Где находится клиент?",price:"Согласование стоимости",budget:"Возражение: дорого",budgetProblem:"Уточнение проблемы",budgetFloor:"Как работает тёплый пол?",partialOffer:"Варианты решения",objections:"Ответы на возражения",guarantee:"Если промывка не поможет?",discount:"Клиент просит скидку",pending:"Нужно уточнение",followup:"Повторный контакт",stop:"Завершение консультации",contact:"Данные клиента",object:"Тип объекта",address:"Адрес клиента",slots:"Подбор времени",review:"Подтверждение заказа",done:"Тест завершён"};
+    const titles={needAll:"Как греют батареи?",needSeveral:"Сколько батарей плохо греют?",needOne:"Как греют остальные батареи?",needFloor:"Где плохо греет пол?",needFloorScope:"Объём работ",needPrevention:"Последняя промывка",needOther:"Описание проблемы",needNext:"Следующий шаг",quickQuote:"Быстрый расчёт стоимости",greeting:"Начало разговора",need:"Что беспокоит клиента?",radiators:"Количество радиаторов",countHelp:"Клиент не знает количество",material:"Тип радиаторов",floor:"Тёплый пол",loops:"Количество контуров",loopHelp:"Уточнение контуров",heating:"Тип отопления",zone:"Где находится клиент?",price:"Согласование стоимости",budget:"Возражение: дорого",budgetProblem:"Уточнение проблемы",budgetFloor:"Как работает тёплый пол?",partialOffer:"Варианты решения",objections:"Ответы на возражения",guarantee:"Если промывка не поможет?",discount:"Клиент просит скидку",pending:"Нужно уточнение",followup:"Повторный контакт",stop:"Завершение консультации",contact:"Данные клиента",object:"Тип объекта",address:"Адрес клиента",slots:"Подбор времени",review:"Подтверждение заказа",done:"Тест завершён"};
     const heading=node("h2","la-dialog-heading",titles[q]||"Консультация");heading.id="laQuestionHeading";heading.setAttribute("tabindex","-1");
     const progress=node("progress","la-consultation-progress");progress.max=5;progress.value=stage;progress.setAttribute("aria-label","Этап консультации");
     const stageLabel=["Звонок","Потребность","Отопление","Цена","Запись"][stage-1];
@@ -1452,12 +1518,14 @@
     // Keep headings available to assistive technology and focus, but avoid
     // repeating a question visually when the spoken prompt already says it.
     if(!["greeting","budget","partialOffer","pending","followup","stop","review","done"].includes(q))heading.className+=" la-dialog-heading-sr";
-    if((!counterScreen&&!["greeting","need","budget","partialOffer","stop","followup","pending","done"].includes(q))||q==="done"&&draft.status==="ready")wrap.append(dialogueContext(q));
+    if((!counterScreen&&!intakeQuestions.has(q)&&!["greeting","need","budget","partialOffer","stop","followup","pending","done"].includes(q))||q==="done"&&draft.status==="ready")wrap.append(dialogueContext(q));
     if(notice&&notice!=="Шаг сохранён в общей базе."){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message);}
     const script=content=>group("la-advisor la-dialog-script",node("strong","la-advisor-title","Что сказать клиенту"),node("p","",content));
     const ask=(content,items)=>{wrap.append(script(content),node("p","la-dialog-eyebrow","Что ответил клиент?"),dialogChoices(items));};
     const choose=(key,value,next)=>()=>{setField(key,value);return goQuestion(next);};
-    const pickNeed=value=>()=>{setField("consultationNeed",value);return ["Одна батарея","Диагностика"].includes(value)?openPending(diagnosticText(value)):goQuestion("radiators");};
+    const pickNeed=value=>()=>{if(write)return false;if(draft.consultationNeed!==value){draft.consultationIntake={};draft.consultationIntakePending=false;}setField("consultationNeed",value);return goQuestion(intakeRoutes[value]||"need");};
+    const intakeChoice=(key,value,next)=>()=>{if(write)return false;setIntake(key,value);return typeof next==="function"?next():goQuestion(next);};
+    const onlyFloor=()=>{setField("radiators","0");setField("material","");draft.consultationFloorState="yes";return goQuestion("loops");};
     const pickMaterial=value=>choose("material",value,"floor");
     const setFloor=(value,count,next)=>()=>{draft.consultationFloorState=value;setField("loops",count);return goQuestion(next);};
     const prices=pricing();
@@ -1487,12 +1555,77 @@
         ["Профилактика","shieldCheck","Профилактика"],
         ["Другая проблема","","Диагностика"]
       ].map(([label,icon,value])=>({label,icon,action:pickNeed(value),wide:!icon,extra:icon?"":"la-need-other"}))));
+    }else if(q==="needAll"){
+      ask("Батареи совсем холодные, сверху горячие, а снизу холодные, или просто слабо греют?",[
+        ["Полностью холодные",intakeChoice("all","cold",openIntakePending)],
+        ["Сверху горячие, снизу холодные",intakeChoice("all","bottom","needNext")],
+        ["Слабо греют",intakeChoice("all","weak","needNext")],
+        ["Не знаю",intakeChoice("all","unknown",openIntakePending)]
+      ]);
+    }else if(q==="needSeveral"){
+      const affected=field("Сколько батарей плохо греют? (если известно)","consultationAffectedInput","number","Количество плохо греющих");
+      const input=affected.querySelector("input");
+      input.min="1";input.setAttribute("inputmode","numeric");input.value=cleanIntake(draft.consultationIntake).affected||"";
+      const remember=()=>{const n=number(input.value);if(!input.value||Number.isInteger(n)&&n>=1&&n<=999)setIntake("affected",input.value);};
+      input.addEventListener("input",remember);input.addEventListener("change",remember);
+      function answerSeveral(value){
+        const n=number(input.value);
+        if(input.value&&!(Number.isInteger(n)&&n>=1&&n<=999)){notice="Укажите целое число от 1 до 999 или оставьте поле пустым.";render();return false;}
+        setIntake("affected",input.value);setIntake("several",value);
+        if(value==="unknown")return openIntakePending();
+        if(value==="poor"){setField("consultationNeed","Все радиаторы");return goQuestion("needAll");}
+        if(n===1){setField("consultationNeed","Одна батарея");setIntake("one","normal");return openIntakePending();}
+        return goQuestion("needNext");
+      }
+      wrap.append(script("Сколько батарей плохо греют? Остальные греют нормально?"),affected,
+        node("p","la-muted","Это количество проблемных батарей, не количество для расчёта промывки."),
+        dialogChoices([["Остальные греют нормально",()=>answerSeveral("normal")],["Остальные тоже плохо греют",()=>answerSeveral("poor")],["Не знаю",()=>answerSeveral("unknown")]]));
+    }else if(q==="needOne"){
+      ask("Остальные батареи хорошо греют?",[
+        ["Да",intakeChoice("one","normal",openIntakePending)],
+        ["Нет",intakeChoice("one","poor",()=>{setField("consultationNeed","Несколько радиаторов");return goQuestion("needSeveral");})],
+        ["Не знаю",intakeChoice("one","unknown",openIntakePending)]
+      ]);
+    }else if(q==="needFloor"){
+      ask("Весь тёплый пол плохо греет или только отдельные комнаты?",[
+        ["Весь пол",intakeChoice("floor","all","needFloorScope")],
+        ["Отдельные комнаты",intakeChoice("floor","rooms","needFloorScope")],
+        ["Не знаю",intakeChoice("floor","unknown","needFloorScope")]
+      ]);
+    }else if(q==="needFloorScope"){
+      ask("Хотите проверить только тёплый пол или радиаторы тоже нуждаются в промывке?",[
+        ["Только тёплый пол",intakeChoice("scope","floor",onlyFloor)],
+        ["Радиаторы и тёплый пол",intakeChoice("scope","both","radiators")],
+        ["Не знаю, нужна консультация мастера",intakeChoice("scope","unknown",openIntakePending)]
+      ]);
+    }else if(q==="needPrevention"){
+      ask("Когда в последний раз промывали систему отопления?",[
+        ["Никогда",intakeChoice("maintenance","never","needNext")],
+        ["Больше года назад",intakeChoice("maintenance","year","needNext")],
+        ["Недавно",intakeChoice("maintenance","recent","needNext")],
+        ["Не помню",intakeChoice("maintenance","unknown","needNext")]
+      ]);
+    }else if(q==="needOther"){
+      wrap.append(script("Расскажите подробнее, что происходит с отоплением и когда появилась проблема?"),
+        field("Описание проблемы","notes","textarea","Со слов клиента"),
+        node("p","la-muted","Описание сохранится в общей базе после указания контакта. В анонимный черновик текст не попадает."),
+        dialogChoices([["Записать описание",openIntakePending,true],["Обсудить диагностику",openIntakePending]]));
+    }else if(q==="needNext"){
+      const v=cleanIntake(draft.consultationIntake),prevent=draft.consultationNeed==="Профилактика";
+      const recent=prevent&&v.maintenance==="recent";
+      const phrase=prevent?(recent?"Если систему недавно обслуживали, сначала стоит уточнить, нужна ли повторная промывка.":"Уточним состояние системы. Если обслуживание действительно нужно, можем предварительно рассчитать стоимость."):
+        "По этому признаку нельзя точно определить причину. Можем предварительно рассчитать промывку или уточнить необходимость работ у мастера.";
+      ask(phrase,recent?[
+        ["Уточнить у мастера",openIntakePending,true],["Клиент хочет узнать стоимость",()=>goQuestion("radiators")],["Перезвонить позже",followUp]
+      ]:[
+        ["Рассчитать промывку",()=>goQuestion("radiators"),true],["Уточнить у мастера",openIntakePending],["Перезвонить позже",followUp]
+      ]);
     }else if(q==="quickQuote"){
       wrap.append(script("Уточните количество радиаторов и контуров, материал, тип отопления и зону выезда."),quickQuotePanel());
     }else if(q==="radiators"){
-      wrap.append(script(tariff+"Сколько у вас батарей?"),
+      wrap.append(script((draft.consultationNeed==="Цена"?"Чтобы рассчитать стоимость, уточним количество батарей. ":"")+tariff+"Сколько батарей необходимо промыть?"),
         dialogCounter("radiators","Количество радиаторов","Количество",[3,5,8,10,15],()=>goQuestion("material")),
-        counterAlternatives([["Только тёплый пол","У клиента только тёплый пол","floorHeat",()=>{setField("radiators","0");setField("material","");return goQuestion("loops");}],["Не знает количество","Клиент не знает количество радиаторов","circleHelp",()=>goQuestion("countHelp")]]),btn("Все параметры на одном экране","la-neutral la-dialog-answer",()=>goQuestion("quickQuote")));
+        counterAlternatives([["Только тёплый пол","У клиента только тёплый пол","floorHeat",onlyFloor],["Не знает количество","Клиент не знает количество радиаторов","circleHelp",()=>goQuestion("countHelp")]]),btn("Все параметры на одном экране","la-neutral la-dialog-answer",()=>goQuestion("quickQuote")));
     }else if(q==="countHelp"){
       ask("Ничего страшного. Сможете примерно посчитать все батареи, подключённые к системе? Секции считать не нужно.",[
         ["Да, сейчас посчитаю",()=>goQuestion("radiators"),true],["Я сейчас не дома",followUp],["Перезвоните мне позже",followUp],["Не удалось посчитать",()=>openPending("Нужно уточнить количество радиаторов.")]
@@ -1582,7 +1715,9 @@
         ["Сохранить запрос на скидку",()=>openPending("Клиент просит скидку. Не менять цену без разрешения владельца.")],["Согласен с ценой",acceptQuote,true],["Я подумаю",followUp],["Отказ от услуги",()=>goQuestion("stop")]
       ]);
     }else if(q==="pending"){
-      wrap.append(script(draft.consultationPending||"Нужно уточнить возможность работ."),node("p","la-warn","Согласование пока выполняется вне этого интерфейса. Запрос не отправляется мастеру автоматически; заказ не создаётся."),
+      wrap.append(script(draft.consultationIntakePending?"Чтобы не предлагать ненужные работы, сначала уточним причину у мастера. Можно будет вернуться к разговору после уточнения.":draft.consultationPending||"Нужно уточнить возможность работ."),
+        ...(draft.consultationIntakePending?[node("p","la-warn",draft.consultationPending||intakePendingText(draft.consultationNeed,draft.consultationIntake))]:[]),
+        node("p","la-warn","Согласование пока выполняется вне этого интерфейса. Запрос не отправляется мастеру автоматически; заказ не создаётся."),
         field("Комментарий для согласования","notes","textarea","Что необходимо уточнить"),technicalHandoff(),dialogChoices([["Назначить повторный контакт",followUp,true],["Уточнить параметры",()=>goQuestion("quickQuote")]]));
     }else if(q==="followup"){
       wrap.append(script("Когда вам будет удобно вернуться к разговору? Можно ли вам перезвонить?"),
