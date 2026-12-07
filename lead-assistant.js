@@ -689,7 +689,7 @@
     for(const [key,options] of Object.entries(intakeOptions)){
       if(typeof value[key]==="string"&&Object.hasOwn(options,value[key]))out[key]=value[key];
     }
-    const affected=number(value.affected);
+    const affected=["string","number"].includes(typeof value.affected)?number(value.affected):null;
     if(affected!==null&&Number.isInteger(affected)&&affected>=1&&affected<=999)out.affected=String(affected);
     return out;
   }
@@ -707,6 +707,7 @@
     const next=cleanIntake({...old,[key]:value});
     if(JSON.stringify(old)!==JSON.stringify(next)){
       draft.consultationIntake=next;draft.priceAgreed=false;draft.pricingAgreement=null;draft.consultationSlot=null;
+      if(draft.status==="ready")draft.status="hot";
     }
     persistAnonymous();
   }
@@ -1523,7 +1524,10 @@
     const script=content=>group("la-advisor la-dialog-script",node("strong","la-advisor-title","Что сказать клиенту"),node("p","",content));
     const ask=(content,items)=>{wrap.append(script(content),node("p","la-dialog-eyebrow","Что ответил клиент?"),dialogChoices(items));};
     const choose=(key,value,next)=>()=>{setField(key,value);return goQuestion(next);};
-    const pickNeed=value=>()=>{if(write)return false;if(draft.consultationNeed!==value){draft.consultationIntake={};draft.consultationIntakePending=false;}setField("consultationNeed",value);return goQuestion(intakeRoutes[value]||"need");};
+    const pickNeed=value=>()=>{if(write)return false;if(draft.consultationNeed!==value){
+      draft.consultationIntake={};draft.consultationIntakePending=false;
+      if(draft.status==="ready")draft.status="hot";
+    }setField("consultationNeed",value);return goQuestion(intakeRoutes[value]||"need");};
     const intakeChoice=(key,value,next)=>()=>{if(write)return false;setIntake(key,value);return typeof next==="function"?next():goQuestion(next);};
     const onlyFloor=()=>{setField("radiators","0");setField("material","");draft.consultationFloorState="yes";return goQuestion("loops");};
     const pickMaterial=value=>choose("material",value,"floor");
@@ -1623,7 +1627,7 @@
     }else if(q==="quickQuote"){
       wrap.append(script("Уточните количество радиаторов и контуров, материал, тип отопления и зону выезда."),quickQuotePanel());
     }else if(q==="radiators"){
-      wrap.append(script((draft.consultationNeed==="Цена"?"Чтобы рассчитать стоимость, уточним количество батарей. ":"")+tariff+"Сколько батарей необходимо промыть?"),
+      wrap.append(script(tariff+"Сколько батарей необходимо промыть?"),
         dialogCounter("radiators","Количество радиаторов","Количество",[3,5,8,10,15],()=>goQuestion("material")),
         counterAlternatives([["Только тёплый пол","У клиента только тёплый пол","floorHeat",onlyFloor],["Не знает количество","Клиент не знает количество радиаторов","circleHelp",()=>goQuestion("countHelp")]]),btn("Все параметры на одном экране","la-neutral la-dialog-answer",()=>goQuestion("quickQuote")));
     }else if(q==="countHelp"){

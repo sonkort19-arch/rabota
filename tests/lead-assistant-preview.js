@@ -1043,3 +1043,17 @@ test("new intake anonymous checkpoint preserves only whitelisted observations an
   assert.doesNotMatch(reload.storage.get(key),/СИНТЕТИЧЕСКОЕ|notes|address|phone/);
   assert.equal(reload.calls.filter(c=>c.method!=="GET").length,0);
 });
+
+
+test("reconsidering a previously ready lead clears old agreement before technical review",async()=>{
+  const existing={...row("revisit","Тест","89990001000"),status:"ready",radiators:8,loops:4,material:"Алюминиевые",price_agreed:true,
+    notes:"[Консультация]\nОбъект: Частный дом\nОтопление: Индивидуальное\nВыезд: Город\nПотребность: Цена\n[/Консультация]\n",
+    history:[{at:stamp,event:"Карточка обновлена",consultation:true,consultationQuestion:"need",consultationDirection:"incoming"}]};
+  const f=consultationSetup({initialRows:[existing]});await f.window.__rdLeadsRender();
+  await f.window.__rdOpenConsultation({name:"Тест",phone:"89990001000"});
+  await answer(f,"Все батареи");await answer(f,"Полностью холодные");
+  assert.equal(f.rows[0].status,"hot");assert.equal(f.rows[0].price_agreed,false);
+  assert.equal(f.rows[0].history.at(-1).pricingAgreement,null);
+  assert.equal(f.rows[0].history.at(-1).consultationSlot,null);
+  assert.equal(f.calls.filter(c=>c.method==="POST").length,0);
+});

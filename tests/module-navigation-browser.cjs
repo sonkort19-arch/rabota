@@ -1656,9 +1656,9 @@ async function compactConsultationLayout(browser){
         assert.equal(layout.footers,question==="callType"?0:1,question);
         assert.ok(layout.quotes<=1,question);
         assert.ok(layout.buttons.every(b=>b.height>=43&&b.width>=43&&b.left>=layout.left-2&&b.right<=layout.right+2),width+" "+question+" readable touch targets");
-        if(width<700&&["radiators","loops","budget","contact","address","pending"].includes(question))
+        if(width<700&&["needSeveral","needOther","radiators","loops","budget","contact","address","pending"].includes(question))
           await assertConsultationKeyboard(page,screen,question,width);
-        if(question==="need"||question==="material"||question==="floor"||question==="heating"||question==="zone"||question==="object"||question==="price"){
+        if(["need","needAll","needSeveral","needOne","needFloor","needFloorScope","needPrevention","needOther","needNext","material","floor","heating","zone","object","price"].includes(question)){
           const grid=screen.locator(".la-need-grid").first();
           assert.equal(await grid.isVisible(),true,question);
           assert.equal(await grid.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length),2,question+" two columns");
