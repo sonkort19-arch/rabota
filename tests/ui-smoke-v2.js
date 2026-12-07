@@ -35,9 +35,16 @@ async function check(browser,role){
     }else{
       assert.equal(await home.locator(".rd-home-analytics").count(),0);
     }
-    await home.getByRole("button",{name:"Консультация",exact:true}).click();
-    await page.getByRole("button",{name:"Начать консультацию",exact:true}).waitFor();
-    assert.equal(await header.locator("#appTitle").innerText(),"Консультация");
+    const consultation=home.getByRole("button",{name:"Консультация",exact:true});
+    assert.match(await consultation.innerText(),/В разработке/);
+    if(role==="owner"){
+      await consultation.click();
+      await page.getByRole("button",{name:"Начать консультацию",exact:true}).waitFor();
+      assert.equal(await header.locator("#appTitle").innerText(),"Консультация");
+    }else{
+      assert.equal(await consultation.isEnabled(),false);
+      assert.equal(await page.evaluate(()=>window.__rdOpenConsultation()),false);
+    }
     await go(page,"clients");
     await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
     await page.getByRole("button",{name:"+ Новый лид",exact:true}).click();
