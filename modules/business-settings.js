@@ -51,11 +51,17 @@
     const parse=value=>value==null||value===""?0:Number(value);
     const r=parse(radiators),l=parse(loops);
     if(!Number.isInteger(r)||!Number.isInteger(l)||r<0||l<0||r+l===0)return null;
-    return Math.max(pricing.minimumPrice,
-      Math.round(r*Math.round(pricing.radiatorPrice*100)+l*Math.round(pricing.loopPrice*100))/100);
+    const radiatorCost=r*Math.round(pricing.radiatorPrice*100),loopCost=l*Math.round(pricing.loopPrice*100);
+    const minimum=Math.round(pricing.minimumPrice*100);
+    // The radiator package minimum applies before adding floor circuits.
+    // Floor-only pricing retains the existing shared minimum pending a separate policy.
+    return (r>0?Math.max(minimum,radiatorCost)+loopCost:Math.max(minimum,loopCost))/100;
   }
+  // Existing unset threshold means the company's confirmed 20,000-ruble rule.
+  // An explicitly configured owner value still takes precedence.
+  const freeTravelThreshold=pricing=>pricing.freeTravelFrom??20000;
   function estimateTravel(price,outside,pricing=defaults.pricing){
-    if(pricing.freeTravelFrom!==null&&price!==null&&price>=pricing.freeTravelFrom)return 0;
+    if(typeof price==="number"&&Number.isFinite(price)&&price>=freeTravelThreshold(pricing))return 0;
     return outside?pricing.outsideFare:pricing.cityFare;
   }
   function suggestedTimes(schedule=defaults.schedule){
@@ -127,7 +133,7 @@
       reset(){generation++;snapshot={};pending=null;}
     };
   }
-  const api={defaults,validate,estimatePrice,estimateTravel,suggestedTimes,bookingGapMinutes,createStore};
+  const api={defaults,validate,estimatePrice,estimateTravel,freeTravelThreshold,suggestedTimes,bookingGapMinutes,createStore};
   if(root)root.__rdBusinessSettingsModel=api;
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(typeof window!=="undefined"?window:null);

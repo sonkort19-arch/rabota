@@ -166,7 +166,7 @@ async function scenario(browser,device){
       await card.getByLabel("Электронная почта для подтверждения",{exact:true}).fill(email);
       await card.getByLabel("Должность",{exact:true}).selectOption(role);
       await checkLayout();
-      const checkbox=card.getByRole("checkbox",{name:role==="manager"?"Продажи":"Заказы и календарь",exact:true});
+      const checkbox=card.getByRole("checkbox",{name:role==="manager"?"Консультация и лиды":"Заказы и календарь",exact:true});
       await checkbox.uncheck();
       const save=card.getByRole("button",{name:"Создать приглашение",exact:true});
       await save.click();

@@ -60,7 +60,7 @@
 
  function createClientsView({section,title,makeNode,getOrders,hasLoadedOrders,isActive,getSearch,normalizePhone,
    canOpenOrder,openOrder,canOpenLead,openLead,setHeader,focusHeaderBack,verticalScrollPosition,restoreVerticalScroll,
-   customerAmount,dateLong,cash}){
+   customerAmount,dateLong,cash,canOpenConsultation=()=>false,openConsultation=()=>false,openNewClient=()=>false}){
   const textNode=(tag,content,className="")=>makeNode(tag,className,content);
   const button=(label,action,className="secondary")=>{
    const result=textNode("button",label,className);
@@ -77,19 +77,46 @@
   clientsInput.addEventListener("input",()=>{
    selectedClientKey=null;page=0;draw();
   });
-  clientsToolbar.append(clientsInput);
+  const consultationNotice=textNode("p","","rd-muted");
+  consultationNotice.hidden=true;consultationNotice.setAttribute("role","status");
+  function consultationButton(contact,label){
+   const action=button(label,async()=>{
+    if(action.disabled||!canOpenConsultation())return;
+    action.disabled=true;consultationNotice.hidden=true;
+    try{
+     if(!await openConsultation(contact)){
+      consultationNotice.textContent="Не удалось открыть консультацию. Проверьте доступ, связь и совпадение имени с существующим лидом во вкладке «Лиды».";
+      consultationNotice.hidden=false;
+     }
+    }catch(error){
+     consultationNotice.textContent="Не удалось открыть консультацию. Повторите попытку.";
+     consultationNotice.hidden=false;
+    }finally{action.disabled=false;}
+   });
+   return action;
+  }
+  const newConsultation=button("+ Новый клиент",()=>{
+   if(canOpenConsultation()&&!openNewClient()){
+    consultationNotice.textContent="Не удалось открыть карточку нового контакта.";
+    consultationNotice.hidden=false;
+   }
+  },"rd-client-new");
+  // Clients remain order-derived; a new contact uses the existing lead editor.
+  newConsultation.setAttribute("title","Новое обращение сохраняется в лидах до оформления заказа");
+  const newClientNote=textNode("p","Новый контакт сохраняется в лидах до оформления заказа.","rd-muted rd-new-client-note");
+  clientsToolbar.append(newConsultation,clientsInput,newClientNote);
   const clientsList=makeNode("div","rd-client-list");
   clientsList.id="rdClientsList";clientsList.tabIndex=-1;
   const pager=makeNode("nav","rd-toolbar rd-client-pages");
   pager.hidden=true;pager.setAttribute("aria-label","Страницы клиентов");
   const clientHistory=makeNode("section","rd-panel rd-client-history");
   clientHistory.id="rdClientHistory";clientHistory.hidden=true;
-  section.append(clientsToolbar,clientsList,pager,clientHistory);
+  section.append(clientsToolbar,consultationNotice,clientsList,pager,clientHistory);
   let clientOrders=null,clientIndex=null,lastRender=null,clientListScroll=0,selectedClientKey=null,page=0;
 
   function reset(){
    clientOrders=null;clientIndex=null;lastRender=null;selectedClientKey=null;clientListScroll=0;page=0;
-   clientsInput.value="";
+   clientsInput.value="";consultationNotice.hidden=true;consultationNotice.textContent="";
    clientsList.replaceChildren();pager.replaceChildren();clientHistory.replaceChildren();
   }
   function closeClientHistory(){
@@ -98,10 +125,11 @@
    restoreVerticalScroll(clientListScroll);
    clientsList.focus({preventScroll:true});
   }
-  function renderHistory(client,showOrderActions,showLeadLinks){
+  function renderHistory(client,showOrderActions,showLeadLinks,showConsultations){
    clientHistory.setAttribute("aria-label","История заказов клиента");
    clientHistory.append(textNode("p",client.phone||"Телефон не указан","rd-muted"),
      textNode("p",client.address||"Адрес не указан","rd-muted"));
+   if(showConsultations&&normalizePhone(client.phone))clientHistory.append(consultationButton({name:client.name,phone:client.phone,address:client.address},"Начать консультацию"));
    const summary=summarizeConfirmedOrders(client.items,customerAmount);
    const total=summary.count&&summary.missing===summary.count?"сумма не указана":cash(summary.sum);
    clientHistory.append(textNode("p","Выполненные и оплаченные заказы · "+total,"rd-client-total"));
@@ -140,7 +168,7 @@
     clientHistory.append(card);
    }
   }
-  function renderList(values){
+  function renderList(values,showConsultations){
    for(const group of values.slice(page*pageSize,(page+1)*pageSize)){
     const card=makeNode("article","rd-client");
     card.append(textNode("strong",group.name||"Без имени"),textNode("span",group.phone||"Телефон не указан"));
@@ -153,6 +181,7 @@
        restoreVerticalScroll(0);
        focusHeaderBack();
       },""));
+    if(showConsultations&&normalizePhone(group.phone))card.append(consultationButton({name:group.name,phone:group.phone,address:group.address},"Начать консультацию"));
     clientsList.append(card);
    }
    const pages=Math.ceil(values.length/pageSize);
@@ -178,21 +207,22 @@
    if(selected)setHeader(selected.name||"Карточка клиента",closeClientHistory,"Назад к клиентам");
    else setHeader(title);
    const local=clientsInput.value,global=getSearch(),showOrderActions=canOpenOrder(),showLeadLinks=canOpenLead();
-   const loaded=hasLoadedOrders();
+   const loaded=hasLoadedOrders(),showConsultations=canOpenConsultation();
+   newConsultation.hidden=!showConsultations;newClientNote.hidden=!showConsultations;
    if(lastRender?.index===clientIndex&&lastRender.selected===selected&&lastRender.page===page&&
       lastRender.local===local&&lastRender.global===global&&lastRender.showOrderActions===showOrderActions&&
-      lastRender.showLeadLinks===showLeadLinks&&lastRender.loaded===loaded)return;
+      lastRender.showLeadLinks===showLeadLinks&&lastRender.showConsultations===showConsultations&&lastRender.loaded===loaded)return;
    clientsList.replaceChildren();clientHistory.replaceChildren();pager.replaceChildren();pager.hidden=true;
    clientsList.hidden=clientsToolbar.hidden=Boolean(selected);clientHistory.hidden=!selected;
-   if(selected)renderHistory(selected,showOrderActions,showLeadLinks);
+   if(selected)renderHistory(selected,showOrderActions,showLeadLinks,showConsultations);
    else if(!loaded)clientsList.append(textNode("p","Клиентская база пока недоступна.","rd-empty"));
    else{
     const values=clientIndex.suggested.filter(group=>matchClient(group,local,normalizePhone)&&matchClient(group,global,normalizePhone));
     page=Math.min(page,Math.max(0,Math.ceil(values.length/pageSize)-1));
     if(!values.length)clientsList.append(textNode("div","Клиенты не найдены","rd-empty"));
-    else renderList(values);
+    else renderList(values,showConsultations);
    }
-   lastRender={index:clientIndex,selected,local,global,page,showOrderActions,showLeadLinks,loaded};
+   lastRender={index:clientIndex,selected,local,global,page,showOrderActions,showLeadLinks,showConsultations,loaded};
   }
   return {draw,reset};
  }

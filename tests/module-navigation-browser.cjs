@@ -45,7 +45,7 @@ const sectionsByRole = {
 };
 const sectionTitles = {
   home: "Главная", orders: "Заказы", calendar: "Заказы", expenses: "Финансы", growth: "Развитие MOBA",
-  finance: "Финансы", payments: "Платежи", reports: "Аналитика и отчёты", leads: "Продажи", clients: "Клиенты", settings: "Настройки",salary:"Зарплата",
+  finance: "Финансы", payments: "Платежи", reports: "Аналитика и отчёты", leads: "Консультация", clients: "Клиенты", settings: "Настройки",salary:"Зарплата",
 };
 const slowReads = { owner: ["operations", "growth"], manager: ["rabota_leads"], master: ["payroll"] };
 
@@ -56,7 +56,7 @@ function deferred() {
 }
 
 async function fixture(browser, source, width, role, {safeArea = null, standalone = false, height = 760, touch = true,
-  hiddenModules = [], masterName = fixtureMaster.master_name, clientLedger = false, ownerPayroll = false, masterId = fixtureMaster.user_id} = {}) {
+  hiddenModules = [], masterName = fixtureMaster.master_name, clientLedger = false, ownerPayroll = false, masterId = fixtureMaster.user_id, consultationRows = null} = {}) {
   const masterFixture={...fixtureMaster,user_id:masterId};
   const context = await browser.newContext({
     ...(touch ? devices["iPhone 13"] : {}), viewport: { width, height }, screen: { width, height },
@@ -242,7 +242,11 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
         json = [{user_id: member.user_id, hidden_modules: hiddenModules, shown_modules: [], revision: 1}];
       if (bucket === "orders") json = orders;
       if (bucket === "growth") json = role === "owner" ? state.tasks : [];
-      if (bucket === "rabota_leads" && role !== "master") json = leads;
+      if (bucket === "rabota_leads" && role !== "master") json = consultationRows||leads;
+      if (endpoint === "rabota_business_settings_v1" && consultationRows){
+        const {defaults}=require("../modules/business-settings.js");
+        json=Object.fromEntries(["pricing","schedule","payments","expenses"].map(section=>[section,{revision:1,settings:defaults[section]}]));
+      }
       if (endpoint === "rabota_ai_settings_snapshot") {
         assert.equal(role, "owner");
         json = {revision:0, instructions:"", allow_create:true, allow_move:true, history:[]};
@@ -1368,6 +1372,11 @@ async function clientsAndStaff(browser) {
     const history=page.getByRole("region",{name:"История заказов клиента"});
     await history.waitFor();
     assert.equal(await history.getByRole("heading",{name:"Связанные обращения"}).count(),0);
+    assert.equal(await page.locator("#rdClientTabs").isVisible(),false,"No lead tab without the existing leads permission");
+    assert.equal(await page.locator('#rdMobileNav [data-page="leads"]').isVisible(),false);
+    await page.goto(origin+"/?view=clients&section=leads");
+    await page.locator("#rdClientsList .rd-client").first().waitFor();
+    assert.equal(await page.locator("#rdLeads").isVisible(),false);
     assert.equal(restricted.requests.includes("rabota_leads"),false,"Client history never requests hidden Sales data");
   }finally{await restricted.close();}
 }
@@ -1568,17 +1577,72 @@ async function modalFocus(browser) {
     await orderFocus(browser, role, width);
 }
 
+async function compactConsultationLayout(browser){
+  const questions=["callType","greeting","need","radiators","countHelp","material","floor","loops","loopHelp","heating","zone","price","budget","budgetProblem","budgetFloor","partialOffer","objections","guarantee","discount","pending","followup","stop","contact","object","address","slots","review"];
+  const consultationRows=questions.map((question,index)=>({
+    id:"fixture-consult-"+index,name:"Тестовый диалог "+index,phone:"7999000"+String(index).padStart(4,"0"),status:"new",updated_at:stamp,
+    radiators:8,loops:4,material:"Алюминиевые",address:"Тестовый адрес",price_agreed:true,
+    notes:"[Консультация]\nОбъект: Частный дом\nОтопление: Индивидуальное\nВыезд: Город\nПотребность: Цена\n[/Консультация]\n",
+    history:[{at:stamp,event:"Карточка обновлена",consultation:true,consultationQuestion:question,consultationDirection:"incoming"}]
+  }));
+  for(const [width,role] of [[320,"manager"],[390,"owner"],[1280,"owner"]]){
+    const f=await fixture(browser,root,width,role,{touch:width<700,consultationRows});
+    try{
+      const {page}=f;
+      await page.goto(origin+"/?view=leads");
+      await page.getByRole("button",{name:"Начать консультацию",exact:true}).waitFor();
+      for(const [index,question] of questions.entries()){
+        const {name,phone}=consultationRows[index];
+        assert.equal(await page.evaluate(async contact=>window.__rdOpenConsultation(contact),{name,phone}),true,question);
+        const screen=page.locator('.la-dialog-compact[data-consultation-state="'+question+'"]');
+        await screen.waitFor();
+        const layout=await screen.evaluate(el=>{
+          const style=getComputedStyle(el),r=el.getBoundingClientRect();
+          const buttons=[...el.querySelectorAll(".la-need-choice,.la-dialog-answer,.la-call-choice,.la-dialog-footer button")]
+            .filter(b=>b.getClientRects().length).map(b=>{const box=b.getBoundingClientRect();return {width:box.width,height:box.height,left:box.left,right:box.right};});
+          return {background:style.backgroundColor,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,
+            left:r.left,right:r.right,buttons,footers:el.querySelectorAll(".la-dialog-footer").length,
+            quotes:el.querySelectorAll("#laDialogEstimate").length};
+        });
+        assert.equal(layout.background,"rgba(0, 0, 0, 0)",width+" "+question+" transparent outer shell");
+        assert.ok(layout.scrollWidth<=layout.clientWidth+2,width+" "+question+" horizontal overflow");
+        assert.equal(layout.footers,question==="callType"?0:1,question);
+        assert.ok(layout.quotes<=1,question);
+        assert.ok(layout.buttons.every(b=>b.height>=43&&b.width>=43&&b.left>=layout.left-2&&b.right<=layout.right+2),width+" "+question+" readable touch targets");
+        if(question==="need"||question==="material"||question==="floor"||question==="heating"||question==="zone"||question==="object"||question==="price"){
+          const grid=screen.locator(".la-need-grid").first();
+          assert.equal(await grid.isVisible(),true,question);
+          assert.equal(await grid.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length),2,question+" two columns");
+        }
+      }
+      assert.deepEqual(f.writes,[],"rendering saved consultation states never writes");
+      console.log("PASS",browserName,width,role,"27 resumable compact consultation screens");
+    }finally{await f.close();}
+  }
+}
 async function salesAndGrowthStatus(browser) {
   for (const width of [320, 390, 1280]) {
     const f = await fixture(browser, root, width, "owner", { touch: width < 700 });
     const { page } = f;
     try {
       await page.goto(origin + "/?view=leads");
+      await page.getByRole("button",{name:"Начать консультацию",exact:true}).waitFor();
+      assert.equal(await page.locator("#rdLeadsMount .la-lead").count(),0);
+      assert.equal(await page.locator("#rdLeadSearch").isVisible(),false);
+      await page.evaluate(()=>window.fixtureLeadMount=document.getElementById("rdLeadsMount"));
+      if(width<700)await go(page,"clients");
+      else await page.locator('#rdSideNav [data-page="clients"]').click();
+      await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
       await page.getByText(leads[0].name, {exact:true}).waitFor();
+      assert.equal(await page.locator("#rdClients #rdLeadsMount").count(),1);
+      assert.equal(await page.evaluate(()=>window.fixtureLeadMount===document.getElementById("rdLeadsMount")),true);
+      assert.equal(await page.locator("#rdClientContent").isVisible(),false);
       await page.getByRole("button", {name:"Фильтры",exact:true}).click();
       await page.getByRole("combobox",{name:"Статус лида",exact:true}).selectOption("hot");
       await page.getByText("В этой категории пока нет записей.").waitFor();
-      await page.getByRole("button", {name:"Напоминания",exact:true}).click();
+      if(width<700)await go(page,"leads");
+      else await page.locator('#rdSideNav [data-page="leads"]').click();
+      await page.getByRole("button",{name:/^Повторные звонки/}).click();
       await page.getByText("Нет согласованных напоминаний.").waitFor();
       assert.equal(await page.locator("#rdLeads").evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
 
@@ -1743,6 +1807,7 @@ if (require.main === module) (async () => {
     await growthRecovery(browser);
     await salesAndGrowthStatus(browser);
     console.log("PASS", browserName, "sales filters, reminders and MOBA task completion at mobile and desktop widths");
+    await compactConsultationLayout(browser);
     await modalFocus(browser);
     console.log("PASS", browserName, "cashbook and order dialog keyboard focus");
     await legacyLinks(browser);

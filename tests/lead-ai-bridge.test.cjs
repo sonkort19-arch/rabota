@@ -5,7 +5,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const {createLeadAIBridge}=require("../lead-ai-bridge.js");
 
-function fixture({role="owner",hostname="rabota.example.com",page="calendar"}={}){
+function fixture({role="owner",hostname="rabota.example.com",page="calendar",prefillConsultation}={}){
   const form={
     dataset:{},handlers:[],
     addEventListener(type,fn,capture){this.handlers.push({type,fn,capture});}
@@ -20,7 +20,7 @@ function fixture({role="owner",hostname="rabota.example.com",page="calendar"}={}
     getRole:()=>role,getUserId:()=>"user1",getOrders:()=>orders,
     openForm:()=>{opens++;form.dataset={};},
     refreshAvailability:items=>{assert.equal(items,orders);refreshes++;},
-    getCurrentPage:()=>page,form,formStatus,controls,aiChatLink:link,hostname:()=>hostname
+    getCurrentPage:()=>page,form,formStatus,controls,aiChatLink:link,hostname:()=>hostname,prefillConsultation
   });
   return {bridge,form,formStatus,controls,orders,link,
     get opens(){return opens;},get refreshes(){return refreshes;}};
@@ -135,4 +135,18 @@ test("module is loaded before app code and preserves original integrations",()=>
   assert.match(html,/href="\/ai\.html"/);
   const main=html.split("<script>\n").at(-1).split("</script>")[0];
   assert.doesNotThrow(()=>new Function(main));
+});
+
+test("consultation prefill hook only receives an eligible linked, agreed lead",()=>{
+  const seen=[];
+  const x=fixture({prefillConsultation:value=>seen.push(value)});
+  const agreed={...lead,consultationBooking:{zone:"Город",preferredSlot:null}};
+  x.bridge.openLeadOrder(agreed);
+  assert.deepEqual(seen,[agreed]);
+  for(const rejected of [{...agreed,id:"bad"},{...agreed,priceAgreed:false},{...agreed,material:"Чугунные"},{...agreed,price:-1}])x.bridge.openLeadOrder(rejected);
+  x.bridge.openLeadOrder(lead);
+  assert.equal(seen.length,1);
+  const master=fixture({role:"master",prefillConsultation:value=>seen.push(value)});
+  master.bridge.openLeadOrder(agreed);
+  assert.equal(seen.length,1);
 });

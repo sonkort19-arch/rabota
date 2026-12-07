@@ -35,11 +35,15 @@ async function check(browser,role){
     }else{
       assert.equal(await home.locator(".rd-home-analytics").count(),0);
     }
-    await home.getByRole("button",{name:"Контроль продаж",exact:true}).click();
+    await home.getByRole("button",{name:"Консультация",exact:true}).click();
+    await page.getByRole("button",{name:"Начать консультацию",exact:true}).waitFor();
+    assert.equal(await header.locator("#appTitle").innerText(),"Консультация");
+    await go(page,"clients");
+    await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
     await page.getByRole("button",{name:"+ Новый лид",exact:true}).click();
     await header.getByRole("heading",{name:"Новый лид"}).waitFor();
-    await header.getByRole("button",{name:"Назад к списку лидов"}).click();
-    assert.equal(await header.locator("#appTitle").innerText(),"Продажи");
+    await header.getByRole("button",{name:"Назад",exact:true}).click();
+    assert.equal(await header.locator("#appTitle").innerText(),"Клиенты");
 
     await go(page,"orders");
     const calendar = page.locator("#calendarPanel");
@@ -60,9 +64,10 @@ async function check(browser,role){
     await page.locator("#owFilterStatus").selectOption("В работе");
     await page.locator("#owFilterApply").click();
     assert.equal(await page.locator("#orders .rd-list-row").count(),0);
-    const activeStatus = page.locator('#owStatuses [data-status="В работе"]');
-    assert.equal(await activeStatus.getAttribute("aria-pressed"),"true");
-    await activeStatus.click();
+    const activeStatus = page.locator("#owFilterSummary");
+    assert.equal(await activeStatus.isVisible(),true);
+    assert.match(await activeStatus.innerText(),/В работе/);
+    await activeStatus.getByRole("button",{name:"Сбросить",exact:true}).click();
     assert.equal(await page.locator("#orders .rd-list-row").count(),18);
     const order = page.locator("#orders .rd-list-row").filter({hasText:"Тестовый заказ 17"});
     await order.locator(".rd-list-toggle").click();
@@ -87,18 +92,18 @@ async function check(browser,role){
     await header.getByRole("button",{name:"Назад к клиентам"}).click();
     assert.equal(await header.locator("#appTitle").innerText(),"Клиенты");
     assert.equal(await clients.count(),1,"returning keeps the client search");
-    await go(page,"leads");
-    const leadSearch=page.locator("#rdLeads #rdLeadSearch");
+    await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
+    const leadSearch=page.locator("#rdClients #rdLeads #rdLeadSearch");
     const leads=page.locator("#laLeadList .la-lead");
     await leads.first().waitFor();
     assert.equal(await leads.count(),2);
     await leadSearch.fill("8 (913) 444-55-66");
     assert.equal(await leads.count(),1);
     assert.match(await leads.innerText(),/Олег тестовый лид/);
-    await go(page,"clients");
+    await page.locator('#rdClientTabs [data-client-tab="clients"]').click();
     assert.equal(await page.locator("#rdClientSearch").inputValue(),"Тестовый заказ 17");
     assert.equal(await clients.count(),1);
-    await go(page,"leads");
+    await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
     assert.equal(await leadSearch.inputValue(),"8 (913) 444-55-66");
     assert.equal(await leads.count(),1);
     if(role==="owner"){
