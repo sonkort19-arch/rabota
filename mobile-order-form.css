@@ -343,3 +343,71 @@
   #orderOverlay #orderForm .oc-stepper input { width:34px; flex-basis:34px; }
   #orderOverlay #orderForm .oc-row label { font-size:13px; }
 }
+
+/* Preview v2: compact native controls; preserve 44px touch targets and booking palette. */
+#orderOverlay #orderForm .form-title { margin:12px 3px 6px; }
+#orderOverlay #orderForm .oc-first-title { margin-top:3px; }
+#orderOverlay #orderForm .oc-card > :is(.oc-row,.mq-client-field,.mq-client-source) { min-height:49px; padding:3px 0; }
+#orderOverlay #orderForm .oc-icon { width:32px; height:32px; flex-basis:32px; border-radius:10px; }
+#orderOverlay #orderForm .oc-icon svg { width:19px; height:19px; }
+#orderOverlay #orderForm .mq-client-fields > :is(.mq-client-field,.mq-client-source) { grid-template-columns:32px minmax(0,1fr); column-gap:9px; }
+#orderOverlay #orderForm .mq-client-fields label { font-size:11px; }
+#orderOverlay #orderForm .mq-client-fields input { min-height:30px; padding:2px 0; }
+#orderOverlay #orderForm .mq-client-fields .mq-client-source select#clientSource {
+  min-height:34px; margin:0; border:0; border-radius:4px; background-color:transparent;
+  color:var(--oc-text); font-size:16px; font-weight:500; box-shadow:none; appearance:none; -webkit-appearance:none;
+  padding:2px 24px 2px 0; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m6 3 5 5-5 5' fill='none' stroke='%23828b9b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat; background-size:16px 16px; background-position:right 2px center;
+}
+#orderOverlay #orderForm .mq-client-source select#clientSource:invalid { color:var(--oc-muted); }
+#orderOverlay #orderForm .mq-quantity-caption small { display:block; font-size:10px; font-weight:500; color:var(--oc-muted); }
+#orderOverlay #orderForm .oc-stepper { gap:0; }
+#orderOverlay #orderForm .oc-step { position:relative; isolation:isolate; background:transparent; font-size:20px; }
+#orderOverlay #orderForm .oc-step::before { content:""; position:absolute; z-index:-1; inset:6px; border-radius:10px; background:#f0f1f5; }
+#orderOverlay #orderForm .oc-step-plus::before { background:#ebedff; }
+#orderOverlay #orderForm .oc-step:active::before { filter:brightness(.91); }
+#orderOverlay #orderForm .oc-stepper input { width:36px; flex-basis:36px; }
+#orderOverlay #orderForm .oc-cost .oc-row input { min-height:44px; }
+#orderOverlay #orderForm .oc-booking-fold { margin-top:12px; min-width:0; background:var(--oc-card); border-radius:17px; overflow:hidden; }
+#orderOverlay #orderForm .oc-booking-fold > summary { display:flex; align-items:center; gap:9px; min-height:44px; padding:8px 12px; color:var(--oc-text); font-size:14px; font-weight:650; list-style:none; cursor:pointer; box-sizing:border-box; touch-action:manipulation; }
+#orderOverlay #orderForm .oc-booking-fold > summary::-webkit-details-marker,#orderOverlay #orderForm .oc-booking-info > summary::-webkit-details-marker { display:none; }
+#orderOverlay #orderForm .oc-booking-fold > summary:focus-visible,#orderOverlay #orderForm .oc-booking-info > summary:focus-visible { outline:2px solid var(--oc-accent); outline-offset:-2px; }
+#orderOverlay #orderForm .oc-booking-label { flex:0 0 auto; }
+#orderOverlay #orderForm .oc-booking-summary { flex:1 1 auto; min-width:0; text-align:right; font-size:12px; font-weight:500; color:var(--oc-muted); overflow-wrap:anywhere; }
+#orderOverlay #orderForm .oc-booking-fold[open] .oc-booking-summary { visibility:hidden; }
+#orderOverlay #orderForm .oc-fold-chevron { margin-left:auto; flex:0 0 7px; width:7px; height:7px; border-right:2px solid #8791a1; border-bottom:2px solid #8791a1; transform:rotate(45deg); }
+#orderOverlay #orderForm .oc-booking-fold[open] .oc-fold-chevron { transform:rotate(225deg); }
+#orderOverlay #orderForm .oc-booking-fold .oa-calendar { margin:0; border-radius:0; padding:0 11px 5px; box-sizing:border-box; }
+#orderOverlay #orderForm .oc-booking-fold .oa-toggle { min-height:44px; padding:5px 0; border-radius:0; border-top:1px solid var(--oc-line); gap:8px; }
+#orderOverlay #orderForm .oc-booking-fold .oa-date-symbol { width:18px; height:18px; flex-basis:18px; }
+#orderOverlay #orderForm .oc-booking-fold .oa-toggle .oa-date-label strong { font-size:14px; }
+#orderOverlay #orderForm .oc-booking-fold .oa-week-month { margin:3px 1px 0; font-size:11px; }
+#orderOverlay #orderForm .oc-booking-fold .oa-week-strip { margin:2px 0 4px; }
+#orderOverlay #orderForm .oc-booking-fold .oa-week-day { min-height:48px; gap:1px; border-radius:9px; padding:3px 1px; }
+#orderOverlay #orderForm .oc-booking-fold .oa-week-name { font-size:10px; }
+#orderOverlay #orderForm .oc-booking-fold .oa-week-number { font-size:17px; line-height:1.05; }
+#orderOverlay #orderForm .oc-booking-fold .oa-day-summary { padding:2px 0 0; }
+#orderOverlay #orderForm .oc-booking-fold .oa-slots { margin-top:5px; gap:5px; }
+#orderOverlay #orderForm .oc-booking-fold .oa-slots .oa-subtitle { font-size:11px; margin:0; }
+#orderOverlay #orderForm .oc-booking-fold .oa-slot { min-height:46px; padding:4px 2px; border-radius:9px; }
+#orderOverlay #orderForm .oc-booking-fold .oa-slot strong { font-size:14px; }
+#orderOverlay #orderForm .oc-booking-fold .oa-slot small { font-size:10px; }
+#orderOverlay #orderForm .oc-booking-fold .order-time-field { grid-template-columns:minmax(0,1fr) minmax(90px,130px); gap:8px; padding:0; border-radius:0; margin-top:6px; border-top:1px solid var(--oc-line); min-height:44px; }
+#orderOverlay #orderForm .oc-booking-fold .order-time-field label { font-size:13px; font-weight:600; color:var(--oc-text); }
+#orderOverlay #orderForm .oc-booking-fold .order-time-field input#orderTime { min-height:44px; margin:0; padding:4px 3px; border:0; border-radius:5px; text-align:right; background:transparent; font-size:16px; color:var(--oc-text); }
+#orderOverlay #orderForm .oc-booking-fold .order-time-field input#orderTime::-webkit-date-and-time-value { text-align:right; }
+#orderOverlay #orderForm .oc-booking-fold .order-time-field input#orderTime:focus-visible { outline:2px solid var(--oc-accent); }
+#orderOverlay #orderForm .oc-booking-info { border-top:1px solid var(--oc-line); color:var(--oc-muted); }
+#orderOverlay #orderForm .oc-booking-info > summary { display:flex; align-items:center; gap:6px; min-height:44px; list-style:none; cursor:pointer; font-size:11px; font-weight:600; color:var(--oc-muted); }
+#orderOverlay #orderForm .oc-booking-info #ocBookingRules { padding:0 2px 7px; font-size:11px; line-height:1.4; }
+#orderOverlay #orderForm .oc-booking-info p { margin:0 0 6px; }
+#orderOverlay #orderForm .order-advanced > summary { justify-content:flex-start; min-height:51px; padding:7px 12px; font-size:14px; }
+#orderOverlay #orderForm .order-advanced > summary::before { content:""; width:32px; height:32px; flex:0 0 32px; border-radius:10px; background:#edeefd url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23515bd5' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M4 7h16M4 12h16M4 17h16'/%3E%3Ccircle cx='9' cy='7' r='2' fill='%23edeefd'/%3E%3Ccircle cx='15' cy='12' r='2' fill='%23edeefd'/%3E%3Ccircle cx='10' cy='17' r='2' fill='%23edeefd'/%3E%3C/svg%3E") center/20px no-repeat; }
+#orderOverlay #orderForm .order-advanced > summary::after { margin-left:auto; }
+#orderOverlay #orderForm .order-submit-bar .order-customer-total { padding:0 2px 6px; }
+#orderOverlay #orderForm .order-submit-bar .order-customer-total output { font-size:19px; }
+@media (max-width:360px) {
+  #orderOverlay #orderForm .oc-stepper input { width:31px; flex-basis:31px; }
+  #orderOverlay #orderForm .oc-booking-fold .oa-toggle { gap:5px; }
+  #orderOverlay #orderForm .oc-booking-fold .oa-load { font-size:10px; }
+}

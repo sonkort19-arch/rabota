@@ -7,6 +7,7 @@
   const masterInput=$("master"), message=$("oaAvailabilityMessage");
   const toggle=$("oaToggle"), calendarBody=$("oaCalendarBody"), dayLoad=$("oaDayLoad");
   const weekStrip=$("oaWeekStrip");
+  const bookingFold=$("ocBookingFold"),bookingSummary=$("ocBookingSummary");
   if(!grid||!dayInput||!timeInput||!masterInput||!message||!toggle||!calendarBody||!dayLoad)return;
 
   const rules=()=>window.__rdBusinessSettings?.value("schedule");
@@ -72,7 +73,14 @@
     $("oaCalendar").classList.toggle("is-expanded",expanded);
     updateHeader();
   }
+  function updateBookingSummary(){
+    if(!bookingSummary)return;
+    const day=parseDay(dayInput.value);
+    const date=day?day.toLocaleDateString("ru-RU",{day:"numeric",month:"short"}):"Дата не выбрана";
+    bookingSummary.textContent=date+" · "+(timeInput.value||"Без времени");
+  }
   function updateHeader(){
+    updateBookingSummary();
     const stats=availability(dayInput.value,masterInput.value);
     $("oaSelectedDate").textContent=dateText(dayInput.value);
     const count=stats?stats.count:null;
@@ -282,10 +290,10 @@
     }
     if(!available)
       slots.append(el("p","oa-no-slots","На стандартных часах есть совпадения или неизвестная занятость. Уточните время вручную."));
-    slots.append(el("p","oa-slot-note",
-      "Точное совпадение времени запрещено. Плотная запись допускается после подтверждения; проверка повторится при сохранении."));
+    // General booking guidance is available in the inline info disclosure.
   }
   function renderSlots(){
+    updateBookingSummary();
     for(const button of $("oaSlotSuggestions").querySelectorAll(".oa-slot")){
       const selected=button.querySelector("strong")?.textContent===timeInput.value&&!button.disabled;
       button.classList.toggle("is-selected",selected);
@@ -322,6 +330,13 @@
   masterInput.addEventListener("change",render);
   timeInput.addEventListener("input",renderSlots);
   timeInput.addEventListener("change",renderSlots);
+  bookingFold?.addEventListener("toggle",()=>{
+    if(visible&&bookingFold.open){
+      // Repaint after a folded card becomes measurable again; preserve selected date/time.
+      weekSource=null;
+      renderWeek();
+    }
+  });
   window.__rdOrderAvailability={
     open(rows,id,{rejectEstimatedOverlap:strict=false}={}){
       rejectEstimatedOverlap=strict===true;

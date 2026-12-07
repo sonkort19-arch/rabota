@@ -62,3 +62,18 @@ test("preview card editor retains native quantity inputs and pinned total",()=>{
   assert.match(html,/<div class="order-submit-bar">\s*<div class="order-customer-total" id="orderCustomerTotalRow"/);
   assert.match(css,/#orderOverlay #orderForm \.oc-step\s*\{[^}]*height:44px/);
 });
+
+test("compact preview keeps one booking card with collapsible guidance and persistent total",()=>{
+  assert.match(html,/<details class="oc-booking-fold" id="ocBookingFold" open>/);
+  assert.match(html,/<section id="oaCalendar"[\s\S]*?<input id="orderTime"[^>]*required[\s\S]*?<\/section>/);
+  assert.match(html,/<details class="oc-booking-info" id="ocBookingInfo">/);
+  assert.match(html,/if\(!overlay.hidden&&event.target===controls.time\)document.getElementById\("ocBookingFold"\).open=true/);
+  assert.match(html,/document.getElementById\("ocBookingFold"\).open=true/);
+  assert.match(availability,/function updateBookingSummary\(\)/);
+  assert.match(availability,/timeInput.value=""[\s\S]*?setMonthFromDate\(date\)/);
+  assert.match(html,/id="orderCustomerTotalRow">/);
+  assert.doesNotMatch(html,/getElementById\("orderCustomerTotalRow"\).hidden/);
+  assert.match(html,/total===null\?"Не рассчитано":money\(total\)/);
+  assert.match(css,/#clientSource\s*\{[^}]*border:0/);
+  assert.match(css,/\.oc-step::before\s*\{[^}]*inset:6px/);
+});

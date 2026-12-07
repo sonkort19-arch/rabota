@@ -341,7 +341,7 @@
   <link rel="stylesheet" href="/polished-v2.css?v=20261128-ui-tokens">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
-  <link rel="stylesheet" href="/mobile-order-form.css?v=20261208-card-preview">
+  <link rel="stylesheet" href="/mobile-order-form.css?v=20261208-card-preview-v2">
   <link rel="stylesheet" href="/order-availability.css?v=20261207-consultation-calendar-v1">
   <link rel="stylesheet" href="/quick-slots.css?v=20261126-pwa">
   <link rel="stylesheet" href="/order-reschedule.css?v=20261125-reschedule">
@@ -827,7 +827,7 @@
           <div class="form-grid order-core-grid oc-card oc-heating">
             <div class="field mq-quantity-field oc-row">
               <span class="oc-icon" style="--oc-tint:#fdf1e5;--oc-ink:#c77c32" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M7 10v5m5-5v5m5-5v5M7 19v2m10-2v2M7 2v1m5-1v1m5-1v1"/></svg></span>
-              <div class="mq-quantity-caption"><label for="radiators">Радиаторы (шт.)</label></div>
+              <div class="mq-quantity-caption"><label for="radiators">Радиаторы <small>шт.</small></label></div>
               <div class="mq-number-controls oc-stepper">
                 <button type="button" class="oc-step oc-step-minus" data-order-count="radiators" data-order-delta="-1" aria-label="Уменьшить: Радиаторы (шт.)">−</button>
                 <input id="radiators" name="radiators" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
@@ -836,7 +836,7 @@
             </div>
             <div class="field mq-quantity-field oc-row">
               <span class="oc-icon" style="--oc-tint:#fcebed;--oc-ink:#c65d72" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6c3-4 5 4 10 0s7 4 10 0M2 12c3-4 5 4 10 0s7 4 10 0M2 18c3-4 5 4 10 0s7 4 10 0"/></svg></span>
-              <div class="mq-quantity-caption"><label for="floorLoops">Тёплый пол (контуры)</label></div>
+              <div class="mq-quantity-caption"><label for="floorLoops">Тёплый пол <small>контуры</small></label></div>
               <div class="mq-number-controls oc-stepper">
                 <button type="button" class="oc-step oc-step-minus" data-order-count="floorLoops" data-order-delta="-1" aria-label="Уменьшить: Тёплый пол (контуры)">−</button>
                 <input id="floorLoops" name="floorLoops" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
@@ -852,9 +852,10 @@
             <button type="button" class="secondary" id="orderQuoteButton" hidden>Подставить расчёт</button>
           </div>
           <datalist id="masterNames"></datalist>
-          <div class="form-title">Запись</div>
           <input id="orderDate" name="orderDate" type="hidden">
-          <section id="oaCalendar" class="oa-calendar" aria-label="Выбор даты и занятость мастера">
+          <details class="oc-booking-fold" id="ocBookingFold" open>
+            <summary><span class="oc-booking-label">Дата и время</span><span id="ocBookingSummary" class="oc-booking-summary">Выберите дату и время</span><span class="oc-fold-chevron" aria-hidden="true"></span></summary>
+            <section id="oaCalendar" class="oa-calendar" aria-label="Выбор даты и занятость мастера">
             <div class="oa-top">
               <button id="oaToggle" class="oa-toggle" type="button" aria-expanded="false" aria-controls="oaCalendarBody">
                 <span class="oa-date-symbol" aria-hidden="true"></span>
@@ -889,12 +890,16 @@
               <div id="oaExistingBookings" class="oa-existing"></div>
               <div id="oaSlotSuggestions" class="oa-slots" role="group" aria-label="Предлагаемое время"></div>
             </div>
-          </section>
-          <div class="order-time-field">
-            <label for="orderTime">Время *</label>
-            <input id="orderTime" name="orderTime" type="time" required>
-            <p class="oa-time-hint">Выберите время выше или укажите своё. Длительность промывки зависит от числа радиаторов, контуров и дороги.</p>
-          </div>
+            <div class="order-time-field">
+              <label for="orderTime">Время заказа *</label>
+              <input id="orderTime" name="orderTime" type="time" required aria-describedby="ocBookingRules">
+            </div>
+            <details class="oc-booking-info" id="ocBookingInfo">
+              <summary><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>Правила записи</summary>
+              <div id="ocBookingRules"><p>Выберите предложенное время или укажите своё. Длительность промывки зависит от числа радиаторов, контуров и дороги.</p><p>Точное совпадение времени запрещено. Плотная запись допускается после подтверждения; проверка повторится при сохранении.</p></div>
+            </details>
+            </section>
+          </details>
           <details class="order-advanced" id="orderAdvanced">
             <summary>Дополнительные параметры <span>Тип радиаторов, статус, оплата, комментарии</span></summary>
             <div class="order-advanced-body">
@@ -931,9 +936,9 @@
           </details>
         </div>
         <div class="order-submit-bar">
-          <div class="order-customer-total" id="orderCustomerTotalRow" hidden>
+          <div class="order-customer-total" id="orderCustomerTotalRow">
             <span>Итого для клиента</span>
-            <output id="orderCustomerTotal" for="price orderTravelAmount" aria-label="Итого для клиента">—</output>
+            <output id="orderCustomerTotal" for="price orderTravelAmount" aria-label="Итого для клиента">Не рассчитано</output>
           </div>
           <button class="primary save" type="submit">Сохранить заказ</button>
           <button class="order-delete-btn" id="deleteOrderBtn" type="button" hidden>Удалить заказ</button>
@@ -2152,8 +2157,7 @@
       controls.travelTaken.disabled=!needsDecision;
       controls.travelTaken.required=needsDecision;
       if(!needsDecision)controls.travelTaken.value="";
-      document.getElementById("orderCustomerTotalRow").hidden=pricing.price===null&&!(travel>0);
-      document.getElementById("orderCustomerTotal").value=total===null?"—":money(total);
+      document.getElementById("orderCustomerTotal").value=total===null?"Не рассчитано":money(total);
     }
     controls.price.addEventListener("input",syncOrderTravelFields);
     controls.travelAmount.addEventListener("input",syncOrderTravelFields);
@@ -2235,6 +2239,8 @@
       form.reset();delete form.dataset.leadPreview;delete form.dataset.leadId;formStatus.textContent="";formStatus.classList.remove("is-saving");
       formPaymentChoice=null;
       const advanced=document.getElementById("orderAdvanced");advanced.open=false;
+      document.getElementById("ocBookingFold").open=true;
+      document.getElementById("ocBookingInfo").open=false;
       // Every authorized creator uses the same order form. Role restrictions
       // below govern allowed fields/actions, not its visual layout.
       editingId=id===undefined?null:String(id);
@@ -2361,6 +2367,7 @@
 
     // В Safari встроенная проверка required может отменить submit без понятной ошибки.
     form.addEventListener("invalid",event=>{
+      if(!overlay.hidden&&event.target===controls.time)document.getElementById("ocBookingFold").open=true;
       if(overlay.hidden||formStatus.textContent)return;
       if(event.target===controls.travelTaken)document.getElementById("orderAdvanced").open=true;
       if(event.target===controls.travelAmount){
@@ -3620,7 +3627,7 @@
   </script>
   <script src="/order-payment.js?v=20261204-crm" defer></script>
   <script src="/booking-timeline.js?v=20261204-crm" defer></script>
-  <script src="/order-availability.js?v=20261206-shared-order-form" defer></script>
+  <script src="/order-availability.js?v=20261208-card-preview-v2" defer></script>
   <script src="/quick-slots.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-order.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-client.js?v=20261128-contacts" defer></script>
