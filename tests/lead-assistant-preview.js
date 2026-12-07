@@ -419,6 +419,7 @@ async function answer(f,label){
 async function fillConsultation(f,r,l,{seed=true,need="Узнать цену"}={}){
   assert.equal(await f.window.__rdOpenConsultation(seed?{name:"Тест консультации",phone:"89990001000"}:undefined),true);
   await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,need);
+  if(need==="Профилактика"){await answer(f,"Никогда");await answer(f,"Рассчитать промывку");}
   await f.type("Количество",String(r));await answer(f,"Далее");
   await answer(f,"Алюминиевые");
   if(l>0){await answer(f,"Да, есть тёплый пол");await f.type("Количество",String(l));await answer(f,"Далее");}
@@ -497,7 +498,7 @@ test("dialogue checkpoint resumes at the saved question after account reload",as
 });
 test("dialogue offers diagnostic guidance instead of approving a full flush for one cold radiator",async()=>{
   const f=consultationSetup();await f.window.__rdLeadsRender();await f.window.__rdOpenConsultation();
-  await answer(f,"Клиент звонит сам");await answer(f,"Одна батарея");
+  await answer(f,"Клиент звонит сам");await answer(f,"Одна батарея");await answer(f,"Да");
   assert.match(f.root.textContent,/Начните с диагностики/);
   assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,"pending");
   assert.equal(f.button("Да, давайте запишемся"),undefined);
@@ -833,8 +834,8 @@ test("outgoing retains inconvenient and refusal branches; incoming direction res
 });
 
 
-test("need screen has seven compact choices with unchanged scenario keys and transitions",async()=>{
-  for(const [label,need] of [["Все батареи","Все радиаторы"],["Несколько батарей","Несколько радиаторов"],["Одна батарея","Одна батарея"],["Тёплый пол","Тёплый пол"],["Узнать цену","Цена"],["Профилактика","Профилактика"],["Другая проблема","Диагностика"]]){
+test("seven need choices enter distinct dialogue states and keep the original need keys",async()=>{
+  for(const [label,need,question] of [["Все батареи","Все радиаторы","needAll"],["Несколько батарей","Несколько радиаторов","needSeveral"],["Одна батарея","Одна батарея","needOne"],["Тёплый пол","Тёплый пол","needFloor"],["Узнать цену","Цена","radiators"],["Профилактика","Профилактика","needPrevention"],["Другая проблема","Диагностика","needOther"]]){
     const f=consultationSetup();
     await f.window.__rdLeadsRender();
     assert.equal(await f.window.__rdOpenConsultation({name:"Тест",phone:"89990001000"}),true);
@@ -844,10 +845,9 @@ test("need screen has seven compact choices with unchanged scenario keys and tra
     assert.equal(f.root.querySelectorAll(".la-need-other").length,1);
     assert.ok(f.root.querySelector(".la-need-grid"));
     await answer(f,label);
-    const diagnostic=["Одна батарея","Диагностика"].includes(need);
-    assert.match(f.root.textContent,diagnostic?/Начните с диагностики/:/Количество радиаторов/);
+    assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,question);
     assert.equal(f.rows.length,1);
-    assert.equal(f.rows[0].history.at(-1).consultationQuestion,diagnostic?"pending":"radiators");
+    assert.equal(f.rows[0].history.at(-1).consultationQuestion,question);
     assert.ok(f.rows[0].notes.includes("Потребность: "+need));
     assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
     await answer(f,"Назад");
@@ -888,7 +888,7 @@ test("compact floor-only branch does not promise an unapproved price",async()=>{
   const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
   await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
   await answer(f,"Клиент звонит сам");await answer(f,"Тёплый пол");
-  await answer(f,"У клиента только тёплый пол");
+  await answer(f,"Отдельные комнаты");await answer(f,"Только тёплый пол");
   assert.ok(f.root.querySelector(".la-counter-screen"));
   await answer(f,"4");
   assert.match(f.root.querySelector("#laDialogEstimate").textContent,/Уточняется/);
@@ -899,8 +899,8 @@ test("compact floor-only branch does not promise an unapproved price",async()=>{
 });
 
 
-test("all 28 resumable dialogue states share the compact shell and keep one footer and quote",async()=>{
-  const questions=["callType","greeting","need","radiators","countHelp","material","floor","loops","loopHelp","heating","zone","quickQuote","price","budget","budgetProblem","budgetFloor","partialOffer","objections","guarantee","discount","pending","followup","stop","contact","object","address","slots","review"];
+test("all 36 resumable dialogue states share the compact shell and keep one footer and quote",async()=>{
+  const questions=["callType","greeting","need","needAll","needSeveral","needOne","needFloor","needFloorScope","needPrevention","needOther","needNext","radiators","countHelp","material","floor","loops","loopHelp","heating","zone","quickQuote","price","budget","budgetProblem","budgetFloor","partialOffer","objections","guarantee","discount","pending","followup","stop","contact","object","address","slots","review"];
   for(const q of questions){
     const record={...row("state-"+q,"Тестовый клиент","79990001000"),radiators:8,loops:4,material:"Алюминиевые",
       address:"Тестовый адрес",notes:"[Консультация]\nОбъект: Частный дом\nОтопление: Индивидуальное\nВыезд: Город\nПотребность: Цена\n[/Консультация]\n",
@@ -972,9 +972,88 @@ test("review parameter edits go through the existing price approval and invalida
 });
 test("technical handoff copies only structured non-contact information and never sends",async()=>{
   const f=consultationSetup();await f.window.__rdLeadsRender();await f.window.__rdOpenConsultation();
-  await answer(f,"Клиент звонит сам");await answer(f,"Другая проблема");
+  await answer(f,"Клиент звонит сам");await answer(f,"Другая проблема");await answer(f,"Обсудить диагностику");
   const handoff=f.root.querySelector(".la-technical-handoff");
   assert.ok(handoff);const message=handoff.querySelector("textarea").value;
   assert.match(message,/Диагностика/);assert.doesNotMatch(message,/телефон|адрес|СИНТЕТИЧЕСКОЕ/);
   assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+});
+
+
+test("all radiators: cold system is referred for review, weaker heating gets an estimate option",async()=>{
+  const f=consultationSetup();await f.window.__rdLeadsRender();await f.window.__rdOpenConsultation({name:"Тест",phone:"89990001000"});
+  await answer(f,"Клиент звонит сам");await answer(f,"Все батареи");
+  await answer(f,"Полностью холодные");
+  assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,"pending");
+  assert.equal(f.rows[0].history.at(-1).consultationIntake.all,"cold");
+  assert.equal(f.button("Да, давайте запишемся"),undefined);
+  await answer(f,"Уточнить параметры");
+  await f.type("Радиаторы","8");await f.type("Контуры","4");
+  await chooseSelect(f,"Тип радиаторов","Алюминиевые");await chooseSelect(f,"Отопление","Индивидуальное");await chooseSelect(f,"Выезд","Город");
+  await answer(f,"Проверить расчёт");assert.equal(f.button("Да, давайте запишемся"),undefined);
+  const g=consultationSetup();await g.window.__rdLeadsRender();await g.window.__rdOpenConsultation();
+  await answer(g,"Клиент звонит сам");await answer(g,"Все батареи");await answer(g,"Сверху горячие, снизу холодные");
+  assert.equal(g.root.querySelector(".la-dialog-compact").dataset.consultationState,"needNext");
+  await answer(g,"Рассчитать промывку");assert.equal(g.root.querySelector(".la-dialog-compact").dataset.consultationState,"radiators");
+});
+test("several cold radiators: affected count is not billable count and survives saved checkpoints",async()=>{
+  const f=consultationSetup();await f.window.__rdLeadsRender();await f.window.__rdOpenConsultation({name:"Тест",phone:"89990001000"});
+  await answer(f,"Клиент звонит сам");await answer(f,"Несколько батарей");
+  await f.type("Количество плохо греющих","2.5");await answer(f,"Остальные греют нормально");
+  assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,"needSeveral");
+  await f.type("Количество плохо греющих","3");await answer(f,"Остальные греют нормально");
+  assert.equal(f.rows[0].history.at(-1).consultationIntake.affected,"3");
+  assert.equal(f.rows[0].radiators,null);
+  f.window.__rdResetLeads();await f.window.__rdLeadsRender();await f.window.__rdOpenConsultation({name:"Тест",phone:"89990001000"});
+  await answer(f,"Рассчитать промывку");assert.equal(f.field("Количество").value,"");
+  await f.type("Количество","8");await answer(f,"Далее");
+  assert.equal(f.rows[0].radiators,8);assert.equal(f.rows[0].history.at(-1).consultationIntake.affected,"3");
+  assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
+});
+test("one radiator: if other radiators are also cold, clarify scope rather than assume full flush",async()=>{
+  const f=consultationSetup();await f.window.__rdLeadsRender();await f.window.__rdOpenConsultation();
+  await answer(f,"Клиент звонит сам");await answer(f,"Одна батарея");await answer(f,"Нет");
+  assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,"needSeveral");
+  await answer(f,"Остальные тоже плохо греют");
+  assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,"needAll");
+  await answer(f,"Не знаю");assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,"pending");
+});
+test("floor complaint and preventive service follow their own scopes and retain the price guard",async()=>{
+  const f=consultationSetup();await f.window.__rdLeadsRender();await f.window.__rdOpenConsultation();
+  await answer(f,"Клиент звонит сам");await answer(f,"Тёплый пол");await answer(f,"Весь пол");
+  await answer(f,"Радиаторы и тёплый пол");
+  assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,"radiators");
+  const g=consultationSetup();await g.window.__rdLeadsRender();await g.window.__rdOpenConsultation();
+  await answer(g,"Клиент звонит сам");await answer(g,"Профилактика");await answer(g,"Недавно");
+  assert.match(g.root.textContent,/нужна ли повторная промывка/);
+  await answer(g,"Уточнить у мастера");assert.equal(g.root.querySelector(".la-dialog-compact").dataset.consultationState,"pending");
+});
+test("new intake anonymous checkpoint preserves only whitelisted observations and pending state",async()=>{
+  const f=consultationSetup();await f.window.__rdLeadsRender();f.window.__rdLeadsEnter("consultation");
+  await answer(f,"Начать консультацию");await answer(f,"Клиент звонит сам");await answer(f,"Все батареи");await answer(f,"Полностью холодные");
+  const key="rabota-consultation-anonymous-v1:manager-a",saved=JSON.parse(f.storage.get(key));
+  assert.equal(saved.intake.all,"cold");assert.equal(saved.question,"pending");
+  const reload=consultationSetup({sharedStorage:f.storage});await reload.window.__rdLeadsRender();reload.window.__rdLeadsEnter("consultation");
+  await answer(reload,"Продолжить черновик");assert.equal(reload.root.querySelector(".la-dialog-compact").dataset.consultationState,"pending");
+  assert.match(reload.root.textContent,/Все радиаторы полностью холодные/);
+  await answer(reload,"Назад");await answer(reload,"Назад");await answer(reload,"Другая проблема");
+  const notes=reload.root.querySelectorAll("textarea").find(e=>e.placeholder==="Со слов клиента");
+  notes.value="СИНТЕТИЧЕСКОЕ описание";await notes.fire("input");
+  await answer(reload,"Записать описание");
+  assert.doesNotMatch(reload.storage.get(key),/СИНТЕТИЧЕСКОЕ|notes|address|phone/);
+  assert.equal(reload.calls.filter(c=>c.method!=="GET").length,0);
+});
+
+
+test("reconsidering a previously ready lead clears old agreement before technical review",async()=>{
+  const existing={...row("revisit","Тест","89990001000"),status:"ready",radiators:8,loops:4,material:"Алюминиевые",price_agreed:true,
+    notes:"[Консультация]\nОбъект: Частный дом\nОтопление: Индивидуальное\nВыезд: Город\nПотребность: Цена\n[/Консультация]\n",
+    history:[{at:stamp,event:"Карточка обновлена",consultation:true,consultationQuestion:"need",consultationDirection:"incoming"}]};
+  const f=consultationSetup({initialRows:[existing]});await f.window.__rdLeadsRender();
+  await f.window.__rdOpenConsultation({name:"Тест",phone:"89990001000"});
+  await answer(f,"Все батареи");await answer(f,"Полностью холодные");
+  assert.equal(f.rows[0].status,"hot");assert.equal(f.rows[0].price_agreed,false);
+  assert.equal(f.rows[0].history.at(-1).pricingAgreement,null);
+  assert.equal(f.rows[0].history.at(-1).consultationSlot,null);
+  assert.equal(f.calls.filter(c=>c.method==="POST").length,0);
 });
