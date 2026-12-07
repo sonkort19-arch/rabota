@@ -480,3 +480,13 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
 body.rd #rdMobileNav .rd-nav-btn[data-page="leads"]>span:last-child{font-size:clamp(8px,2.1vw,10px);white-space:normal;overflow-wrap:anywhere;line-height:1.05}
 body.rd #rdMobileNav .rd-nav-btn[data-page="leads"] .rd-icon{position:relative}
 body.rd #rdMobileNav .rd-nav-btn[data-page="leads"][data-due-count]:not([data-due-count=""]) .rd-icon::after{content:"";position:absolute;right:-3px;top:-2px;width:7px;height:7px;background:#c13b34;border:1px solid #fff;border-radius:50%}
+
+
+/* Mobile consultation text entry: reserve the whole visible workspace for
+   the keyboard and input, not a dock raised above the keyboard. */
+html.rd-app-open[data-rd-consultation-keyboard] body.rd {
+  --rd-content-bottom:0px;
+}
+html.rd-app-open[data-rd-consultation-keyboard] body.rd > #rdMobileNav {
+  display:none!important;
+}

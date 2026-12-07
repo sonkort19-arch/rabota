@@ -1577,6 +1577,53 @@ async function modalFocus(browser) {
     await orderFocus(browser, role, width);
 }
 
+async function assertConsultationKeyboard(page,screen,question,width){
+  const fields=screen.locator('.la-field input[type="number"]:visible, .la-field input[type="text"]:visible, .la-field input[type="tel"]:visible, .la-field textarea:visible');
+  const count=await fields.count();
+  assert.ok(count>0,question+" has editable fields");
+  const layoutHeight=await page.evaluate(()=>document.documentElement.clientHeight);
+  const reduced={height:Math.max(230,layoutHeight-310),offsetTop:22,scale:1};
+  async function simulate(values){
+    await page.evaluate(geometry=>{
+      const viewport=window.visualViewport;
+      for(const key of ["height","offsetTop","scale"]){
+        if(geometry)Object.defineProperty(viewport,key,{value:geometry[key],configurable:true});
+        else delete viewport[key];
+      }
+      viewport.dispatchEvent(new Event("resize"));
+      viewport.dispatchEvent(new Event("scroll"));
+    },values);
+  }
+  try{
+    for(let i=0;i<count;i++){
+      const input=fields.nth(i),value=await input.inputValue();
+      await input.focus();
+      await simulate(reduced);
+      await page.waitForFunction(({height,offsetTop})=>{
+        const input=document.activeElement,root=document.documentElement;
+        const content=document.getElementById("appScreen").getBoundingClientRect();
+        const rect=input.getBoundingClientRect();
+        const footer=document.querySelector(".la-dialog-compact .la-dialog-footer");
+        const dock=document.getElementById("rdMobileNav");
+        return root.hasAttribute("data-rd-consultation-keyboard")&&
+          getComputedStyle(dock).display==="none"&&getComputedStyle(footer).display==="none"&&
+          Math.abs(content.bottom-height-offsetTop)<=2&&
+          rect.top>=content.top-1&&rect.bottom<=content.bottom+1&&
+          document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)===input;
+      },reduced,{timeout:3000});
+      assert.equal(await input.inputValue(),value,question+" keyboard does not change the draft");
+      // Dismissing an iOS keyboard may leave the field focused. The dock
+      // and footer must return even without a blur event.
+      await simulate(null);
+      await page.waitForFunction(()=>!document.documentElement.hasAttribute("data-rd-consultation-keyboard")&&
+        getComputedStyle(document.getElementById("rdMobileNav")).display!=="none"&&
+        getComputedStyle(document.querySelector(".la-dialog-compact .la-dialog-footer")).display!=="none");
+      assert.equal(await input.inputValue(),value,question+" closing keyboard preserves data");
+      await input.blur();
+    }
+    console.log("PASS",browserName,width,question,"keyboard focus, unclipped input, hidden bars, restored layout");
+  }finally{await simulate(null);}
+}
 async function compactConsultationLayout(browser){
   const questions=["callType","greeting","need","radiators","countHelp","material","floor","loops","loopHelp","heating","zone","price","budget","budgetProblem","budgetFloor","partialOffer","objections","guarantee","discount","pending","followup","stop","contact","object","address","slots","review"];
   const consultationRows=questions.map((question,index)=>({
@@ -1609,6 +1656,8 @@ async function compactConsultationLayout(browser){
         assert.equal(layout.footers,question==="callType"?0:1,question);
         assert.ok(layout.quotes<=1,question);
         assert.ok(layout.buttons.every(b=>b.height>=43&&b.width>=43&&b.left>=layout.left-2&&b.right<=layout.right+2),width+" "+question+" readable touch targets");
+        if(width<700&&["radiators","loops","budget","contact","address","pending"].includes(question))
+          await assertConsultationKeyboard(page,screen,question,width);
         if(question==="need"||question==="material"||question==="floor"||question==="heating"||question==="zone"||question==="object"||question==="price"){
           const grid=screen.locator(".la-need-grid").first();
           assert.equal(await grid.isVisible(),true,question);

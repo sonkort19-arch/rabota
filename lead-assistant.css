@@ -523,3 +523,10 @@ body.rd #rdLeadsMount .la-consultation-list .la-actions>*{min-height:44px}
  body.rd #rdLeadsMount .la-dialog-compact .la-need-grid{gap:6px}
  body.rd #rdLeadsMount .la-dialog-compact .la-need-choice{padding:7px 4px}
 }
+
+
+/* A sticky footer must not cover an edited field on a shortened viewport. */
+html.rd-app-open[data-rd-consultation-keyboard] body.rd #rdLeadsMount .la-dialog-compact .la-dialog-footer {
+  display:none!important;
+  position:static;
+}
