@@ -490,3 +490,23 @@ html.rd-app-open[data-rd-consultation-keyboard] body.rd {
 html.rd-app-open[data-rd-consultation-keyboard] body.rd > #rdMobileNav {
   display:none!important;
 }
+
+/* Unreleased consultation: same neutral appearance for owner and employees.
+   Only the authenticated owner has an enabled control. */
+body.rd .rd-consultation-development{
+  color:#64748b!important;background:#f1f3f5!important;box-shadow:none!important;
+}
+body.rd .rd-consultation-development .rd-icon,
+body.rd .rd-consultation-development .rd-home-control-icon{
+  color:#64748b!important;background:transparent!important;
+}
+body.rd .rd-consultation-development .rd-home-control-copy :is(strong,span),
+body.rd .rd-consultation-development .rd-home-control-arrow{color:#64748b!important}
+body.rd .rd-consultation-development:disabled{opacity:1!important;cursor:not-allowed!important}
+body.rd .rd-consultation-caption{display:flex;flex-direction:column;gap:2px;min-width:0}
+body.rd .rd-development-caption{display:block;font-size:10px;font-weight:500;line-height:1.05;color:#64748b}
+body.rd #rdMobileNav .rd-nav-btn.rd-consultation-development{gap:1px;padding:1px 0}
+body.rd #rdMobileNav .rd-nav-btn.rd-consultation-development .rd-icon{width:17px;height:17px}
+body.rd #rdMobileNav .rd-nav-btn.rd-consultation-development .rd-icon svg{width:17px;height:17px}
+body.rd #rdMobileNav .rd-consultation-caption{gap:1px}
+body.rd #rdMobileNav .rd-development-caption{font-size:clamp(7px,1.9vw,9px);white-space:nowrap}
