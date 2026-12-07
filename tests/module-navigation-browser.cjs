@@ -40,7 +40,7 @@ const sectionRoots = {
 };
 const sectionsByRole = {
   owner: ["home", "expenses", "growth", "finance", "reports", "leads", "clients", "settings", "orders"],
-  manager: ["leads", "clients", "settings", "home", "salary","orders"],
+  manager: ["clients", "settings", "home", "salary","orders"],
   master: ["payments", "reports", "salary","settings", "orders"],
 };
 const sectionTitles = {
@@ -399,8 +399,10 @@ async function assertDock(page, role, view) {
   }
   const active = state.buttons.filter(button => button.current);
   assert.equal(active.length, 1, "exactly one visible dock section is selected");
-  assert.deepEqual(state.buttons.filter(button => button.background !== "rgba(0, 0, 0, 0)"), active,
-    "only the active dock item has selected styling");
+  assert.deepEqual(state.buttons.filter(button => button.key !== "leads" && button.background !== "rgba(0, 0, 0, 0)"), active.filter(button=>button.key!=="leads"),
+    "only the active normal dock item has selected styling");
+  const consultation=state.buttons.find(button=>button.key==="leads");
+  if(consultation)assert.equal(consultation.background,"rgb(241, 243, 245)","consultation uses the neutral development style");
   if (view) {
     const section = view === "expenses" ? "finance" : view;
     assert.equal(active[0].key, state.buttons.some(button => button.key === section) ? section : "more");
@@ -639,7 +641,7 @@ async function assertRapidNavigation(page, role) {
   }, role);
   try {
     const views = role === "owner" ? ["finance", "expenses", "growth", "finance", "orders"] :
-      role === "manager" ? ["leads", "settings", "leads", "orders"] :
+      role === "manager" ? ["clients", "settings", "clients", "orders"] :
         ["payments", "reports", "payments", "orders"];
     // Keep the requests held at the fixture while taps change the selected view.
     for (const view of views) {
@@ -680,6 +682,11 @@ async function roleLayout(browser, width, role) {
       const dock = await assertDock(page, role, view);
       const header = await assertHeaderLayout(page, view, initialHeader);
       initialHeader ??= header;
+      if(role==="manager"&&view==="clients"){
+        await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
+        await page.locator("#rdLeads").waitFor();
+        await page.locator('#rdClientTabs [data-client-tab="clients"]').click();
+      }
       if(role==="manager"&&view==="salary"){
         const salary=page.locator("#rdManagerSalary");
         await salary.getByText("Ожидаемая доплата",{exact:true}).waitFor();
@@ -745,7 +752,7 @@ async function roleLayout(browser, width, role) {
       assert.ok(requests.includes(read), "fixture exercised the delayed " + read + " request");
       state.gates.get(read).release();
     }
-    const reopenedView = role === "owner" ? "growth" : role === "manager" ? "leads" : "settings";
+    const reopenedView = role === "owner" ? "growth" : role === "manager" ? "clients" : "settings";
     await switchSection(page, role, reopenedView);
     // Reopen in the same browser profile with only the session the app persisted.
     const reopenUrl=page.url();
@@ -1315,8 +1322,25 @@ async function clientsAndStaff(browser) {
     const f = await fixture(browser, root, 390, role, {clientLedger:true});
     try {
       const {page} = f;
-      await page.goto(origin + "/");
+      await page.goto(origin + (role==="manager"?"/?view=leads":"/"));
+      await page.locator("#ordersArea").waitFor();
+      const consultation=page.locator('#rdMobileNav [data-page="leads"]');
+      await consultation.waitFor();
+      assert.match(await consultation.innerText(),/В разработке/);
+      assert.equal(await consultation.isEnabled(),role==="owner");
+      if(role==="manager"){
+        assert.equal(await page.locator("#rdLeads").isVisible(),false);
+        assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
+        assert.equal(await page.evaluate(()=>window.__rdOpenConsultation()),false);
+        assert.equal(await page.evaluate(()=>window.__rdLeadsEnter("consultation")),false);
+        await go(page,"home");
+        assert.equal(await page.locator("#rdHome").getByRole("button",{name:"Консультация",exact:true}).isEnabled(),false);
+      }
       await go(page, "clients");
+      if(role==="manager"){
+        assert.equal(await page.getByRole("button",{name:"+ Новый клиент",exact:true}).isVisible(),true);
+        assert.equal(await page.getByRole("button",{name:"Начать консультацию",exact:true}).count(),0);
+      }
       const search = page.getByRole("searchbox", {name:"Поиск клиентов"});
       await search.fill("79001234567");
       const cards = page.locator("#rdClientsList .rd-client");
@@ -1343,6 +1367,7 @@ async function clientsAndStaff(browser) {
       const lead=page.locator("#rdLeadsMount").getByPlaceholder("Имя клиента");
       await lead.waitFor();
       assert.equal(await lead.inputValue(),leads[0].name,"Client card opens the explicitly associated lead");
+      if(role==="manager")assert.equal(await page.getByRole("button",{name:"Начать консультацию",exact:true}).count(),0);
 
       await go(page, "settings");
       const panel = page.locator("#teamPanel");
@@ -1632,7 +1657,7 @@ async function compactConsultationLayout(browser){
     notes:"[Консультация]\nОбъект: Частный дом\nОтопление: Индивидуальное\nВыезд: Город\nПотребность: Цена\n[/Консультация]\n",
     history:[{at:stamp,event:"Карточка обновлена",consultation:true,consultationQuestion:question,consultationDirection:"incoming"}]
   }));
-  for(const [width,role] of [[320,"manager"],[390,"owner"],[1280,"owner"]]){
+  for(const [width,role] of [[320,"owner"],[390,"owner"],[1280,"owner"]]){
     const f=await fixture(browser,root,width,role,{touch:width<700,consultationRows});
     try{
       const {page}=f;
