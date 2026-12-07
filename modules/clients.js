@@ -60,7 +60,7 @@
 
  function createClientsView({section,title,makeNode,getOrders,hasLoadedOrders,isActive,getSearch,normalizePhone,
    canOpenOrder,openOrder,canOpenLead,openLead,setHeader,focusHeaderBack,verticalScrollPosition,restoreVerticalScroll,
-   customerAmount,dateLong,cash,canOpenConsultation=()=>false,openConsultation=()=>false,openNewClient=()=>false}){
+   customerAmount,dateLong,cash,canOpenConsultation=()=>false,openConsultation=()=>false,canOpenNewClient=canOpenConsultation,openNewClient=()=>false}){
   const textNode=(tag,content,className="")=>makeNode(tag,className,content);
   const button=(label,action,className="secondary")=>{
    const result=textNode("button",label,className);
@@ -96,7 +96,7 @@
    return action;
   }
   const newConsultation=button("+ Новый клиент",()=>{
-   if(canOpenConsultation()&&!openNewClient()){
+   if(canOpenNewClient()&&!openNewClient()){
     consultationNotice.textContent="Не удалось открыть карточку нового контакта.";
     consultationNotice.hidden=false;
    }
@@ -208,7 +208,8 @@
    else setHeader(title);
    const local=clientsInput.value,global=getSearch(),showOrderActions=canOpenOrder(),showLeadLinks=canOpenLead();
    const loaded=hasLoadedOrders(),showConsultations=canOpenConsultation();
-   newConsultation.hidden=!showConsultations;newClientNote.hidden=!showConsultations;
+   const showNewClient=canOpenNewClient();
+    newConsultation.hidden=!showNewClient;newClientNote.hidden=!showNewClient;
    if(lastRender?.index===clientIndex&&lastRender.selected===selected&&lastRender.page===page&&
       lastRender.local===local&&lastRender.global===global&&lastRender.showOrderActions===showOrderActions&&
       lastRender.showLeadLinks===showLeadLinks&&lastRender.showConsultations===showConsultations&&lastRender.loaded===loaded)return;

@@ -118,6 +118,7 @@
   const editorTitle=()=>consultationStep!==null?"Консультация":openId?"Карточка лида":"Новый лид";
   const notified=new Set();
   const context=()=>window.__rdLeadContext?.()||{};
+  const canConsultation=()=>context().role==="owner"&&Boolean(accountId());
   const canOpenOrders=()=>window.__rdCanShowModule?.("orders")!==false;
   function accountId(){
     const {role,userId}=context();
@@ -238,13 +239,11 @@
   const countDue=()=>dueLeads().length;
   function syncNav(){
     resetForAccount();
-    const count=countDue();
+    const allowed=canConsultation(),count=allowed?countDue():0;
     document.querySelectorAll(".rd-nav-btn[data-page=leads]").forEach(b=>{
-      const spans=b.querySelectorAll("span"),label=spans[spans.length-1];
-      const caption="Консультация";
-      if(label&&label.textContent!==caption)label.textContent=caption;
+      b.disabled=!allowed;
       b.dataset.dueCount=count?String(count):"";
-      const accessibleLabel=count?"Консультация, нужно связаться: "+count:"Консультация";
+      const accessibleLabel=allowed?(count?"Консультация, нужно связаться: "+count:"Консультация"):"Консультация — В разработке";
       if(b.getAttribute("aria-label")!==accessibleLabel)b.setAttribute("aria-label",accessibleLabel);
     });
   }
@@ -317,7 +316,7 @@
     }
   }
   function selectLead(id,consult=false,seed=null){
-    if(write||!cachedUserId||!accountId())return false;
+    if(write||!cachedUserId||!accountId()||(consult&&!canConsultation()))return false;
     const match=load().find(l=>l.id===id);
     if(id&&!match)return false;
     draft=match?{...blank(),...match}:blank();
@@ -346,7 +345,7 @@
     refresh();
   }
   async function save(openOrder=false,checkpoint=null,contact=null,dialogue=null){
-    if(write)return false;
+    if(write||(consultationStep!==null&&!canConsultation()))return false;
     if(consultationPreview()){notice="Тестовая версия: запись в рабочую базу отключена.";render();return false;}
     const clean={...blank(),...draft};
     if(contact)Object.assign(clean,contact.patch);
@@ -707,6 +706,7 @@
     return need==="Одна батарея"?"Начните с диагностики: остальные батареи греют нормально? Проблема может быть в циркуляции, подключении или локальном загрязнении. Не обещайте полную промывку.":"Начните с диагностики: уточните, что именно не работает, когда появилась проблема и есть ли свой котёл. Не обещайте полную промывку.";
   }
   function startAnonymous(quick=false){
+    if(!canConsultation())return false;
     if(readAnonymous()&&!window.confirm("Начать новый разговор вместо сохранённого черновика?"))return false;
     clearAnonymous();
     if(!selectLead(null,true))return false;
@@ -714,6 +714,7 @@
     return true;
   }
   function restoreAnonymous(){
+    if(!canConsultation())return false;
     const saved=readAnonymous();if(!saved||!selectLead(null,true))return false;
     Object.assign(draft,{radiators:saved.radiators,loops:saved.loops,material:saved.material,
       consultationNeed:saved.need,consultationHeating:saved.heating,consultationZone:saved.zone,
@@ -723,6 +724,7 @@
     render();focusQuestion();return true;
   }
   function beginConsultation(){
+    if(!canConsultation())return false;
     // Optional structured context is encoded in the existing lead note. Unknown
     // old notes are retained verbatim; nothing is written until explicit save.
     const previous=/^\[Консультация\]\nОбъект: ([^\n]*)\nОтопление: ([^\n]*)\nВыезд: ([^\n]*)(?:\nПотребность: ([^\n]*))?\n\[\/Консультация\](?:\n|$)/.exec(String(draft.notes||""));
@@ -1022,7 +1024,7 @@
     $("laQuestionHeading")?.focus?.({preventScroll:true});
   }
   async function goQuestion(next,back=false){
-    if(write||!validQuestion(next)||consultationStep===null)return false;
+    if(!canConsultation()||write||!validQuestion(next)||consultationStep===null)return false;
     const current=draft.consultationQuestion||"greeting";
     const trail=back?(draft.consultationTrail||[]).slice(0,-1):[...(draft.consultationTrail||[]),current].slice(-24);
     if(consultationPreview()||!knownContact()||!cloudReady||next==="done"){
@@ -1663,7 +1665,7 @@
       wrap.append(group("la-title",node("h2","",editorTitle()),back));
     }else wrap.setAttribute("aria-label",editorTitle());
     if(notice){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message)}
-    if(canConsult(draft))wrap.append(btn("Начать консультацию","la-primary la-wide",()=>{
+    if(canConsultation()&&canConsult(draft))wrap.append(btn("Начать консультацию","la-primary la-wide",()=>{
       if(window.__rdGoToLeads&&window.__rdGoToLeads(true)!==true)return;
       beginConsultation();notice="";render();
     }));
@@ -1739,7 +1741,7 @@
   const link=(label,cls,href)=>{const a=node("a",cls,label);a.href=href;return a};
   const isDraftConsultation=lead=>canConsult(lead)&&lead.history.some(entry=>entry?.consultation===true);
   function openLeadConsultation(lead){
-    if(!cachedUserId||write||!canConsult(lead))return false;
+    if(!canConsultation()||!cachedUserId||write||!canConsult(lead))return false;
     if(window.__rdGoToLeads&&window.__rdGoToLeads()!==true)return false;
     return selectLead(lead.id,true);
   }
@@ -1779,7 +1781,7 @@
     }
      if(overdue)actions.append(btn("Связались","la-chip",()=>contacted(lead)),btn("Результат контакта","la-chip",()=>selectLead(lead.id)));
     if(lead.status==="ready"&&canOpenOrders())actions.append(btn("В заказ","la-chip",()=>convertToOrder(lead)));
-    if(canConsult(lead))actions.append(btn(activeView==="drafts"?"Продолжить консультацию":"Начать консультацию","la-chip la-consult-link",()=>openLeadConsultation(lead)));
+    if(canConsultation()&&canConsult(lead))actions.append(btn(activeView==="drafts"?"Продолжить консультацию":"Начать консультацию","la-chip la-consult-link",()=>openLeadConsultation(lead)));
     if(actions.children.length)card.append(actions);return card;
   }
   function filterVisible(){
@@ -1860,7 +1862,7 @@
     wrap.append(body);return wrap;
   }
   function setLeadView(view){
-    if(!cachedUserId||write||editing)return false;
+    if(!cachedUserId||write||editing||(view!=="leads"&&!canConsultation()))return false;
     activeView=view;activeFilter="all";page=0;filtersOpen=false;searchTerm="";
     const search=$("rdLeadSearch");if(search)search.value="";
     render();window.__rdViewportScroll?.restore(0);return true;
@@ -1957,6 +1959,11 @@
   function render(){
     resetForAccount();
     const root=$("rdLeadsMount");if(!root||!cachedUserId)return;
+    if(!canConsultation()&&(leadSurface==="consultation"||consultationStep!==null||activeView!=="leads")){
+      consultationCalendarView?.destroy();consultationCalendarView=null;consultationBookingCheck=null;
+      leadSurface="directory";activeView="leads";editing=false;openId=null;draft=blank();consultationStep=null;anonymousActive=false;notice="";
+      if(window.__rdCurrentPage==="leads"){root.replaceChildren();return;}
+    }
     const search=parkSearch();if(search)search.hidden=editing||activeView==="home";
     if(usesScreenHeader()&&!$("rdLeads")?.hidden&&!$("appScreen")?.hidden&&
        (window.__rdCurrentPage==="leads"||window.__rdCurrentPage==="clients")){
@@ -1974,11 +1981,11 @@
   }
   window.__rdLeadsCanSwitch=surface=>{
     resetForAccount();
-    return !write&&(surface===leadSurface||!editing||window.confirm("Перейти в другой раздел? Несохранённые изменения могут быть потеряны."));
+    return (surface!=="consultation"||canConsultation())&&!write&&(surface===leadSurface||!editing||window.confirm("Перейти в другой раздел? Несохранённые изменения могут быть потеряны."));
   };
   window.__rdLeadsEnter=(surface,preserveEditor=false)=>{
     resetForAccount();
-    if(!cachedUserId||!["consultation","directory"].includes(surface))return false;
+    if(!cachedUserId||!["consultation","directory"].includes(surface)||(surface==="consultation"&&!canConsultation()))return false;
     if(surface===leadSurface)return true;
     if(write)return false;
     leadSurface=surface;activeView=surface==="consultation"?"home":"leads";
@@ -2020,7 +2027,7 @@
   };
   window.__rdOpenConsultation=async contact=>{
     resetForAccount();
-    if(!cachedUserId||write)return false;
+    if(!canConsultation()||!cachedUserId||write)return false;
     const account=accountVersion,from=window.__rdCurrentPage;
     let match=null;
     if(contact){
@@ -2033,7 +2040,7 @@
       const normalizeName=value=>text(value).replace(/\s+/g," ").toLocaleLowerCase("ru");
       if(match&&normalizeName(match.name)!==normalizeName(contact.name))return false;
     }
-    if(!ownsAccount(account)||write||window.__rdGoToLeads?.()!==true)return false;
+    if(!canConsultation()||!ownsAccount(account)||write||window.__rdGoToLeads?.()!==true)return false;
     activeView=leadSurface==="consultation"?"home":"leads";activeFilter="all";page=0;
     return contact?selectLead(match?.id||null,true,match?null:contact):startAnonymous();
   };

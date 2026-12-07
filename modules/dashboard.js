@@ -167,9 +167,10 @@
    return metric;
   }
   // One control-row geometry and renderer, regardless of the account role.
-  function controlRow(icon,title,description,action){
+  function controlRow(icon,title,description,action,{disabled=false,development=false}={}){
    const row=makeNode(action?"button":"summary","rd-home-control-row");
-   if(action){row.type="button";row.addEventListener("click",action);}
+   if(action){row.type="button";row.disabled=disabled;row.addEventListener("click",()=>{if(!row.disabled)action();});}
+   if(development){row.classList.add("rd-consultation-development");row.setAttribute("aria-description","В разработке");}
    row.setAttribute("aria-label",title);
    const iconBox=makeNode("span","rd-home-control-icon");iconBox.append(uiIcon(icon));
    const copy=makeNode("span","rd-home-control-copy");copy.append(boxText("strong",title),boxText("span",description));
@@ -225,8 +226,8 @@
    control.classList.add("rd-home-control-panel","rd-home-primary-panel");
    const rows=makeNode("div","rd-home-control-rows");
    if(showOrderActions)rows.append(controlRow("orders","Контроль заказов","Расписание, статусы и незавершённые работы",()=>openDashboardOrders({})));
-   for(const {icon,title,description,action} of getControls()){
-    rows.append(controlRow(icon,title,description,action));
+   for(const {icon,title,description,action,disabled,development} of getControls()){
+    rows.append(controlRow(icon,title,description,action,{disabled,development}));
    }
    // The existing operational history is a single collapsed row, not a second home layout.
    if(showOrderActions&&canShowHistory()){

@@ -133,7 +133,7 @@
         const row=make("label","staff-toggle");
         const input=make("input");input.type="checkbox";
         input.checked=defaultVisible?!record.hidden_modules?.includes(key):record.shown_modules.includes(key);
-        row.append(make("span","",key==="leads"?"Консультация и лиды":label),input);target.append(row);
+        row.append(make("span","",key==="leads"?"Лиды":label),input);target.append(row);
         return {key,defaultVisible,input};
       });
       return ()=>({
