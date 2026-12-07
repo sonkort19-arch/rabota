@@ -127,6 +127,7 @@
       dayInput.value=date;
       timeInput.value=""; // A time from a different date must never carry over.
       setMonthFromDate(date); // Week selection can cross into another month.
+      dayInput.dispatchEvent(new Event("change",{bubbles:true}));
     }
     if(!fromStrip)nativeWeek?.requestDate(window.__rdCalendarUtils.weekDates(date).monday);
     render();

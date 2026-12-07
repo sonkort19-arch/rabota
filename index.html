@@ -341,7 +341,7 @@
   <link rel="stylesheet" href="/polished-v2.css?v=20261128-ui-tokens">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
-  <link rel="stylesheet" href="/mobile-order-form.css?v=20261208-card-preview-v3">
+  <link rel="stylesheet" href="/mobile-order-form.css?v=20261208-card-preview-v4">
   <link rel="stylesheet" href="/order-availability.css?v=20261207-consultation-calendar-v1">
   <link rel="stylesheet" href="/quick-slots.css?v=20261126-pwa">
   <link rel="stylesheet" href="/order-reschedule.css?v=20261125-reschedule">
@@ -2377,20 +2377,87 @@
       // No scrollTo/scrollBy: stable layout + disabled scroll anchoring prevent iOS jumps.
     }));
 
-    // В Safari встроенная проверка required может отменить submit без понятной ошибки.
-    form.addEventListener("invalid",event=>{
-      if(!overlay.hidden&&event.target===controls.time)document.getElementById("ocBookingFold").open=true;
-      if(overlay.hidden||formStatus.textContent)return;
-      if(event.target===controls.travelTaken)document.getElementById("orderAdvanced").open=true;
-      if(event.target===controls.travelAmount){
-        formStatus.textContent="Укажите стоимость дороги от 0 до 10 000 000 ₽ с точностью до копеек.";
-        return;
+    // Inline validation is shared by all roles; the existing live status stays
+    // available for general/server errors and accessibility announcements.
+    let orderFieldError=null;
+    let nativeInvalidBatch=false;
+    const travelErrorText="Укажите стоимость дороги от 0 до 10 000 000 ₽ с точностью до копеек.";
+    function clearOrderFieldError(){
+      if(!orderFieldError)return;
+      const {field,row,node,message,describedBy,invalid}=orderFieldError;
+      node.remove();row.classList.remove("oc-has-error");
+      if(describedBy===null)field.removeAttribute("aria-describedby");
+      else field.setAttribute("aria-describedby",describedBy);
+      if(invalid===null)field.removeAttribute("aria-invalid");
+      else field.setAttribute("aria-invalid",invalid);
+      if(formStatus.textContent===message)formStatus.textContent="";
+      orderFieldError=null;
+    }
+    function revealOrderError(record){
+      if(overlay.hidden||orderFieldError!==record)return;
+      const scroller=document.getElementById("orderFormScroll");
+      const bounds=scroller.getBoundingClientRect();
+      if(bounds.height<=16)return;
+      const row=record.row.getBoundingClientRect();
+      const field=record.field.getBoundingClientRect(),error=record.node.getBoundingClientRect();
+      const available=bounds.height-16;
+      const rect=row.height<=available?row:{top:field.top,bottom:Math.max(field.bottom,error.bottom),height:Math.max(field.bottom,error.bottom)-field.top};
+      if(rect.height>available||rect.top<bounds.top+8)scroller.scrollTop+=rect.top-bounds.top-8;
+      else if(rect.bottom>bounds.bottom-8)scroller.scrollTop+=rect.bottom-bounds.bottom+8;
+    }
+    function showOrderFieldError(field,message,isResolved=()=>field.validity.valid,dependencies=[field]){
+      clearOrderFieldError();
+      // A focused time input must not live inside a closed details element.
+      if(field===controls.time){
+        document.getElementById("ocBookingFold").open=true;
+        window.__rdOrderAvailability?.refresh(getOrders());
       }
-      const label=form.querySelector('label[for="'+event.target.id+'"]');
-      formStatus.textContent=label?"Заполните поле: "+label.textContent.replace("*","").trim():"Проверьте обязательные поля.";
+      if(field===controls.travelTaken)document.getElementById("orderAdvanced").open=true;
+      for(let parent=field.parentElement;parent&&parent!==form;parent=parent.parentElement)
+        if(parent.tagName==="DETAILS")parent.open=true;
+      const row=field.closest(".mq-client-field,.mq-client-source,.oc-row,.field,.order-time-field")||field.parentElement;
+      const node=document.createElement("p");
+      node.id="order-error-"+field.id;node.className="oc-field-error";node.textContent=message;
+      const describedBy=field.getAttribute("aria-describedby"),invalid=field.getAttribute("aria-invalid");
+      field.setAttribute("aria-describedby",[describedBy,node.id].filter(Boolean).join(" "));
+      field.setAttribute("aria-invalid","true");
+      row.classList.add("oc-has-error");
+      if(row===field.parentElement||row.contains(field))row.append(node);
+      const record={field,row,node,message,describedBy,invalid,isResolved,dependencies};
+      orderFieldError=record;
+      formStatus.textContent=message;
+      if(!field.disabled&&!field.readOnly)field.focus({preventScroll:true});
+      // Wait until the reopened card and compact status bar have been laid out.
+      requestAnimationFrame(()=>revealOrderError(record));
+    }
+    function clearResolvedOrderError(event){
+      const error=orderFieldError;
+      if(error&&error.dependencies.includes(event.target)&&error.isResolved())clearOrderFieldError();
+    }
+    form.addEventListener("input",clearResolvedOrderError);
+    form.addEventListener("change",clearResolvedOrderError);
+    form.addEventListener("reset",clearOrderFieldError);
+    function nativeOrderError(field){
+      if(field===controls.travelAmount)return travelErrorText;
+      const label=form.querySelector('label[for="'+field.id+'"]');
+      const name=label?.textContent.replace("*","").trim()||"поле";
+      if(field.validity.valueMissing)return "Заполните поле: "+name;
+      if(field===controls.radiators||field===controls.loops)return "Введите целое неотрицательное количество.";
+      if(field===controls.price)return "Укажите неотрицательную стоимость с точностью до копеек.";
+      return "Проверьте поле: "+name;
+    }
+    // Preserve native constraints and requestSubmit; replace only the native
+    // tooltip with one stable, focused inline error for the first invalid field.
+    form.addEventListener("invalid",event=>{
+      if(overlay.hidden)return;
+      event.preventDefault();
+      if(nativeInvalidBatch)return;
+      nativeInvalidBatch=true;
+      queueMicrotask(()=>{nativeInvalidBatch=false;});
+      showOrderFieldError(event.target,nativeOrderError(event.target));
     },true);
     form.querySelector('button[type="submit"]').addEventListener("click",()=>{
-      if(!orderSaving){formStatus.textContent="";formStatus.classList.remove("is-saving");}
+      if(!orderSaving){clearOrderFieldError();formStatus.textContent="";formStatus.classList.remove("is-saving");}
     });
 
     const orderConflict=document.getElementById("orderConflict");
@@ -2472,6 +2539,7 @@
       if(orderSaving||!draft||overlay.hidden)return;
       const resolution=draft.resolution,createChoice=draft.createChoice;
       clearOrderConflict();
+      clearOrderFieldError();
       formStatus.textContent="";
       const raulCreating=raulCanCreateOrder();
       if(!canCreateOrder() || (currentRole==="master" && (!raulCreating || editingId!==null))){
@@ -2487,19 +2555,24 @@
       const pricing=orderFormPricing();
       const travelAmount=window.__rdTravelAmount(pricing.travelAmount);
       if(travelAmount===null||controls.travelAmount.validity.badInput){
-        formStatus.textContent="Укажите стоимость дороги от 0 до 10 000 000 ₽ с точностью до копеек.";
-        controls.travelAmount.focus();return;
+        showOrderFieldError(controls.travelAmount,travelErrorText,
+          ()=>window.__rdTravelAmount(controls.travelAmount.value)!==null&&controls.travelAmount.validity.valid);
+        return;
       }
       if(travelAmount>0&&window.__rdOrderCustomerTotal(pricing)>10000000){
-        formStatus.textContent="Стоимость заказа вместе с дорогой не может превышать 10 000 000 ₽.";
-        controls.travelAmount.focus();return;
+        showOrderFieldError(controls.travelAmount,"Стоимость заказа вместе с дорогой не может превышать 10 000 000 ₽.",
+          ()=>window.__rdTravelAmount(controls.travelAmount.value)===0||window.__rdOrderCustomerTotal(orderFormPricing())<=10000000,
+          [controls.travelAmount,controls.price]);
+        return;
       }
       const needsTravelDecision=status==="Отменён"&&travelAmount>0;
       if(needsTravelDecision&&!controls.travelTaken.value){
         syncOrderTravelFields();
         document.getElementById("orderAdvanced").open=true;
-        formStatus.textContent="Укажите, состоялась ли поездка.";
-        controls.travelTaken.focus();return;
+        showOrderFieldError(controls.travelTaken,"Укажите, состоялась ли поездка.",
+          ()=>controls.travelTaken.disabled||Boolean(controls.travelTaken.value),
+          [controls.travelTaken,controls.status,controls.travelAmount]);
+        return;
       }
       const travelTaken=needsTravelDecision?controls.travelTaken.value==="true":null;
       const original=draft.original;
@@ -2518,18 +2591,30 @@
         formPaymentChoice={...choice,pricing};
         controls.paid.checked=formPaymentChoice.kind==="paid";
       }
-      if(!name||!phone||!date||!time||!STATUSES.includes(status)) {
-        formStatus.textContent="Заполните обязательные поля.";return;
+      if(!name){showOrderFieldError(controls.name,"Введите имя клиента.",()=>Boolean(controls.name.value.trim()));return;}
+      if(!phone){showOrderFieldError(controls.phone,"Введите номер телефона.",()=>Boolean(normalizePhone(controls.phone.value)));return;}
+      if(!date||!time){
+        showOrderFieldError(controls.time,"Выберите дату и время заказа.",
+          ()=>Boolean(controls.date.value&&controls.time.value),[controls.date,controls.time]);return;
       }
+      if(!STATUSES.includes(status)){showOrderFieldError(controls.status,"Выберите статус заказа.",()=>STATUSES.includes(controls.status.value));return;}
       if(editingId===null && !controls.source.value){
-        formStatus.textContent="Выберите, откуда клиент узнал о нас (или «Неизвестно»).";
-        controls.source.focus();return;
+        showOrderFieldError(controls.source,"Выберите, откуда клиент узнал о нас (или «Неизвестно»).",()=>Boolean(controls.source.value));return;
       }
       if(!normalizePhone(phone)) {
-        formStatus.textContent="Укажи правильный номер телефона клиента (10–11 цифр).";
-        controls.phone.focus();return;
+        showOrderFieldError(controls.phone,"Укажи правильный номер телефона клиента (10–11 цифр).",
+          ()=>Boolean(normalizePhone(controls.phone.value)));return;
       }
       const assignedMaster=raulCreating?currentMasterName.trim():controls.master.value.trim();
+      const bookingDependencies=[controls.time,controls.date,controls.master];
+      function bookingErrorResolved(excludeId){
+        // A newly selected day clears its previous time; that obsolete
+        // conflict is replaced by normal required-field validation on save.
+        const newDate=controls.date.value,newTime=controls.time.value,newMaster=controls.master.value.trim();
+        if(!newDate||!newTime)return true;
+        return !hasConflict(newDate,newTime,newMaster,excludeId)&&
+          (!raulCreating||!window.__rdBookingTimeline?.findAt(getOrders(),newTime,newDate,newMaster,excludeId,window.__rdCalendarLoad?.travelMinutes));
+      }
       const beforeWrite=excludeId=>{
         if(raulCreating&&status!=="Отменён"){
           // Manual time input and the suggested times use the same estimate.
@@ -2537,15 +2622,16 @@
             getOrders(),time,date,assignedMaster,excludeId,
             window.__rdCalendarLoad?.travelMinutes);
           if(overlap){
-            formStatus.textContent="По расчёту мастер занят примерно "+(overlap.date===date?"":formatDate(overlap.date)+", ")+
+            showOrderFieldError(controls.time,"По расчёту мастер занят примерно "+(overlap.date===date?"":formatDate(overlap.date)+", ")+
               window.__rdBookingTimeline.format(overlap.start)+
               "–"+window.__rdBookingTimeline.format(overlap.end)+" у клиента "+overlap.name+
-              ". Выберите другое время или уточните окончание промывки.";
-            controls.time.focus();return false;
+              ". Выберите другое время или уточните окончание промывки.",()=>bookingErrorResolved(excludeId),bookingDependencies);
+            return false;
           }
         }
         if(status!=="Отменён"&&hasConflict(date,time,assignedMaster,excludeId)) {
-          formStatus.textContent="У этого мастера уже есть заказ на выбранное время.";controls.time.focus();return false;
+          showOrderFieldError(controls.time,"У этого мастера уже есть заказ на выбранное время. Выберите другое время.",
+            ()=>bookingErrorResolved(excludeId),bookingDependencies);return false;
         }
         if(status!=="Отменён") {
           const busy=findTightBookings(date,time,assignedMaster,excludeId);
@@ -2553,7 +2639,12 @@
             const neighbor=busy.map(o=>String(o.time||"")+" — "+(o.name||"Без имени")).join("; ");
             if(!confirm("Внимание: у "+assignedMaster+" уже есть близкая запись: "+neighbor+
               ".\n\nПроверьте продолжительность работ и время на дорогу.\n"+
-              "Если новая работа начнётся вовремя и без пересечения, нажми ОК. Иначе выбери другое время."))return false;
+              "Если новая работа начнётся вовремя и без пересечения, нажми ОК. Иначе выбери другое время.")){
+              document.getElementById("ocBookingFold").open=true;
+              showOrderFieldError(controls.time,"Проверьте соседние записи и выберите подходящее время.",
+                ()=>controls.time.value!==time||controls.date.value!==date||controls.master.value.trim()!==assignedMaster,bookingDependencies);
+              return false;
+            }
           }
           if(assignedMaster&&!assignableMasterNames().some(name=>name.toLowerCase()===assignedMaster.toLowerCase())&&
             !getOrders().some(o=>String(o.master||"").trim().toLowerCase()===assignedMaster.toLowerCase())&&
@@ -2622,8 +2713,13 @@
           openCompletedClientDraft(original);
       }catch(error){
         if(generation===accessGeneration&&draft===orderFormDraft){
-          formStatus.textContent=friendlyError(error);
-          showOrderConflict(error,draft);
+          if(error?.code==="23505"&&status!=="Отменён"){
+            showOrderFieldError(controls.time,friendlyError(error),
+              ()=>controls.time.value!==time||controls.date.value!==date||controls.master.value.trim()!==assignedMaster,bookingDependencies);
+          }else{
+            formStatus.textContent=friendlyError(error);
+            showOrderConflict(error,draft);
+          }
         }
       }finally{
         if(generation===accessGeneration){
@@ -3639,7 +3735,7 @@
   </script>
   <script src="/order-payment.js?v=20261204-crm" defer></script>
   <script src="/booking-timeline.js?v=20261204-crm" defer></script>
-  <script src="/order-availability.js?v=20261208-card-preview-v2" defer></script>
+  <script src="/order-availability.js?v=20261208-card-preview-v4" defer></script>
   <script src="/quick-slots.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-order.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-client.js?v=20261128-contacts" defer></script>

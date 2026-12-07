@@ -67,7 +67,7 @@ test("compact preview keeps one booking card with collapsible guidance and persi
   assert.match(html,/<details class="oc-booking-fold" id="ocBookingFold" open>/);
   assert.match(html,/<section id="oaCalendar"[\s\S]*?<input id="orderTime"[^>]*required[\s\S]*?<\/section>/);
   assert.match(html,/<details class="oc-booking-info" id="ocBookingInfo">/);
-  assert.match(html,/if\(!overlay.hidden&&event.target===controls.time\)document.getElementById\("ocBookingFold"\).open=true/);
+  assert.match(html,/if\(field===controls.time\)\{\s*document.getElementById\("ocBookingFold"\).open=true/);
   assert.match(html,/document.getElementById\("ocBookingFold"\).open=true/);
   assert.match(availability,/function updateBookingSummary\(\)/);
   assert.match(availability,/timeInput.value=""[\s\S]*?setMonthFromDate\(date\)/);
@@ -130,4 +130,19 @@ test("order keyboard uses visual viewport and scrolls only the form body",()=>{
   assert.ok(!attrs.has("data-rd-order-keyboard"));
   assert.ok(!styles.has("--rd-order-keyboard-height"));
   assert.match(css,/html\[data-rd-order-keyboard\] #orderOverlay \{/);
+});
+
+test("inline errors preserve native validation, show feedback during keyboard entry and reopen booking",()=>{
+  assert.match(html,/function showOrderFieldError\(/);
+  assert.match(html,/field\.setAttribute\("aria-invalid","true"\)/);
+  assert.match(html,/field\.setAttribute\("aria-describedby",\[describedBy,node.id\]/);
+  assert.match(html,/form\.addEventListener\("reset",clearOrderFieldError\)/);
+  assert.match(html,/form\.addEventListener\("input",clearResolvedOrderError\)/);
+  assert.match(html,/showOrderFieldError\(controls.phone,"Укажи правильный номер/);
+  assert.match(html,/showOrderFieldError\(controls.time,"У этого мастера уже есть заказ/);
+  assert.match(html,/showOrderFieldError\(controls.time,"По расчёту мастер занят/);
+  assert.match(html,/error\?\.code==="23505"&&status!=="Отменён"/);
+  assert.match(css,/\.oc-field-error\s*\{/);
+  assert.match(css,/\.order-submit-bar:has\(#formStatus:empty\):has\(#orderConflict\[hidden\]\)/);
+  assert.match(availability,/dayInput\.dispatchEvent\(new Event\("change",\{bubbles:true\}\)\)/);
 });

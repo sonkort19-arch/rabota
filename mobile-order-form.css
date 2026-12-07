@@ -484,10 +484,55 @@ html[data-rd-order-keyboard] #orderOverlay #orderForm .order-form-scroll {
   padding-bottom:12px;
 }
 html[data-rd-order-keyboard] #orderOverlay #orderForm .order-submit-bar {
-  /* Restore the total and Save as soon as the keyboard closes. */
+  /* Keep validation and server feedback above the keyboard. Hide only actions
+     and totals while typing; the existing scroll region remains usable. */
+  padding:4px 14px;
+  max-height:33%;
+  overflow-y:auto;
+}
+html[data-rd-order-keyboard] #orderOverlay #orderForm .order-submit-bar :is(.order-customer-total,.save,.order-delete-btn) {
   display:none;
 }
+html[data-rd-order-keyboard] #orderOverlay #orderForm .order-submit-bar:has(#formStatus:empty):has(#orderConflict[hidden]) {
+  display:none;
+}
+html[data-rd-order-keyboard] #orderOverlay #orderForm #formStatus {
+  margin:2px 0;
+  overflow-wrap:anywhere;
+  font-size:12px;
+}
+html[data-rd-order-keyboard] #orderOverlay #orderForm #orderConflict { max-height:80px; }
 html[data-rd-order-keyboard] #orderOverlay .sheet-head {
   min-height:44px;
   padding-block:4px;
+}
+
+/* Preview v4: field-specific errors expand their row without overlaying other controls. */
+#orderOverlay #orderForm .oc-field-error {
+  margin:2px 0 5px;
+  color:#b42318;
+  font-size:12px;
+  font-weight:550;
+  line-height:1.35;
+  min-width:0;
+  max-width:100%;
+  overflow-wrap:anywhere;
+  text-align:left;
+}
+#orderOverlay #orderForm .mq-client-fields .oc-field-error {
+  grid-column:2;
+  grid-row:3;
+}
+#orderOverlay #orderForm .oc-row.oc-has-error { flex-wrap:wrap; }
+#orderOverlay #orderForm .oc-row > .oc-field-error { flex:0 0 100%; }
+#orderOverlay #orderForm .mq-price-field.oc-has-error .oc-money-value { top:25px; }
+#orderOverlay #orderForm .order-time-field > .oc-field-error { grid-column:1 / -1; flex:0 0 100%; }
+#orderOverlay #orderForm :is(input,select,textarea)[aria-invalid="true"] {
+  outline:1px solid #b42318;
+  outline-offset:-1px;
+}
+#orderOverlay #orderForm .mq-client-fields input[aria-invalid="true"]:focus {
+  outline:none;
+  box-shadow:inset 0 -1px 0 #b42318;
+  background-color:#fff8f7;
 }
