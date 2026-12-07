@@ -2453,7 +2453,9 @@
       event.preventDefault();
       if(nativeInvalidBatch)return;
       nativeInvalidBatch=true;
-      queueMicrotask(()=>{nativeInvalidBatch=false;});
+      // Browsers may drain microtasks between native invalid events. Keep the
+      // first error through the entire native validation task.
+      setTimeout(()=>{nativeInvalidBatch=false;},0);
       showOrderFieldError(event.target,nativeOrderError(event.target));
     },true);
     form.querySelector('button[type="submit"]').addEventListener("click",()=>{

@@ -146,3 +146,8 @@ test("inline errors preserve native validation, show feedback during keyboard en
   assert.match(css,/\.order-submit-bar:has\(#formStatus:empty\):has\(#orderConflict\[hidden\]\)/);
   assert.match(availability,/dayInput\.dispatchEvent\(new Event\("change",\{bubbles:true\}\)\)/);
 });
+
+test("native invalid batch lasts through browser microtask checkpoints",()=>{
+  assert.match(html,/setTimeout\(\(\)=>\{nativeInvalidBatch=false;\},0\)/);
+  assert.doesNotMatch(html,/queueMicrotask\(\(\)=>\{nativeInvalidBatch=false;/);
+});
