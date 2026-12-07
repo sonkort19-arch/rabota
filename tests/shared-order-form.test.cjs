@@ -77,3 +77,57 @@ test("compact preview keeps one booking card with collapsible guidance and persi
   assert.match(css,/#clientSource\s*\{[^}]*border:0/);
   assert.match(css,/\.oc-step::before\s*\{[^}]*inset:6px/);
 });
+
+test("preview mobile input focus stays within the card and raw numeric values remain canonical",()=>{
+  assert.match(css,/\.oc-stepper input:focus\s*\{[^}]*outline-offset:-3px/);
+  assert.match(css,/\.mq-client-fields input:focus\s*\{[^}]*box-shadow:inset 0 -1px/);
+  for(const id of ["price","orderTravelAmount"]){
+    assert.match(html,new RegExp('<input id="'+id+'"[^>]*type="number"[^>]*>\\s*<span class="oc-money-value" aria-hidden="true" hidden>'));
+  }
+  assert.match(html,/function syncOrderTravelFields\(\)\{\s*syncOrderMoneyDisplay\(\)/);
+  assert.match(html,/input\.validity\.valid/);
+  assert.match(css,/input:focus \+ \.oc-money-value \{ display:none; \}/);
+  assert.match(html,/autocomplete="name"/);
+  assert.match(html,/autocomplete="tel"/);
+});
+
+test("order keyboard uses visual viewport and scrolls only the form body",()=>{
+  const vm=require("node:vm");
+  const source=read("app-viewport.js");
+  const listeners={};
+  const attrs=new Set(),styles=new Map();
+  const root={clientWidth:393,clientHeight:800,style:{
+    setProperty:(key,value)=>styles.set(key,value),
+    removeProperty:key=>styles.delete(key)
+  },classList:{contains:()=>true},toggleAttribute:(key,flag)=>flag?attrs.add(key):attrs.delete(key)};
+  const vv={height:800,offsetTop:0,scale:1,addEventListener:(key,fn)=>listeners["vv-"+key]=fn};
+  let fieldY=480;
+  const field={matches:()=>true,disabled:false,readOnly:false,getClientRects:()=>[{}],
+    closest:()=>null,getBoundingClientRect:()=>({top:fieldY,bottom:fieldY+34,height:34})};
+  const overlay={hidden:false,contains:x=>x===field};
+  const scroller={scrollTop:0,contains:x=>x===field,getBoundingClientRect:()=>({top:54,bottom:vv.height,height:vv.height-54})};
+  const document={documentElement:root,activeElement:null,
+    getElementById:id=>({orderOverlay:overlay,orderFormScroll:scroller,appScreen:{hidden:false,contains:()=>false}}[id]),
+    addEventListener:(key,fn)=>listeners[key]=fn};
+  const window={visualViewport:vv,matchMedia:()=>({matches:true}),requestAnimationFrame:fn=>fn(),addEventListener:()=>{}};
+  vm.runInNewContext(source,{window,document});
+  document.activeElement=field;
+  listeners.focusin();
+  vv.height=410;
+  listeners["vv-resize"]();
+  assert.ok(attrs.has("data-rd-order-keyboard"));
+  assert.equal(styles.get("--rd-order-keyboard-height"),"410px");
+  assert.equal(scroller.scrollTop,112);
+  assert.ok(!attrs.has("data-rd-consultation-keyboard"));
+  fieldY=200;
+  listeners["vv-scroll"]();
+  assert.equal(scroller.scrollTop,112);
+  document.activeElement=null;
+  listeners.focusout();
+  assert.ok(attrs.has("data-rd-order-keyboard"));
+  vv.height=800;
+  listeners["vv-resize"]();
+  assert.ok(!attrs.has("data-rd-order-keyboard"));
+  assert.ok(!styles.has("--rd-order-keyboard-height"));
+  assert.match(css,/html\[data-rd-order-keyboard\] #orderOverlay \{/);
+});

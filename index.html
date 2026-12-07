@@ -341,7 +341,7 @@
   <link rel="stylesheet" href="/polished-v2.css?v=20261128-ui-tokens">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
-  <link rel="stylesheet" href="/mobile-order-form.css?v=20261208-card-preview-v2">
+  <link rel="stylesheet" href="/mobile-order-form.css?v=20261208-card-preview-v3">
   <link rel="stylesheet" href="/order-availability.css?v=20261207-consultation-calendar-v1">
   <link rel="stylesheet" href="/quick-slots.css?v=20261126-pwa">
   <link rel="stylesheet" href="/order-reschedule.css?v=20261125-reschedule">
@@ -485,7 +485,7 @@
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261206-shared-order-form">
   <link rel="stylesheet" href="/app-shell.css?v=20261207-consultation-owner-only-v1">
-  <script src="/app-viewport.js?v=20261207-consultation-keyboard-v1" defer></script>
+  <script src="/app-viewport.js?v=20261208-order-keyboard-v3" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
 <body>
@@ -847,8 +847,8 @@
           <div class="form-title">Мастер и стоимость</div>
           <div class="form-grid oc-card oc-cost">
             <div class="field oc-row" id="orderMasterField"><span class="oc-icon" style="--oc-tint:#edeefd;--oc-ink:#515bd5" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span><label for="master">Мастер</label><input id="master" name="master" type="text" maxlength="100" list="masterNames"></div>
-            <div class="field mq-price-field oc-row" id="orderPriceField"><span class="oc-icon" style="--oc-tint:#e8f5ed;--oc-ink:#318960" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h6a4 4 0 1 1 0 8H8V3Zm0 8v10m-3-7h11m-11-3h3"/></svg></span><label for="price">Промывка, ₽</label><input id="price" name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div>
-            <div class="field mq-price-field oc-row"><span class="oc-icon" style="--oc-tint:#fdf1e5;--oc-ink:#c77c32" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m4 10 2-6h12l2 6M3 10h18v8H3zM6 18v2m12-2v2M6 14h2m8 0h2"/></svg></span><label for="orderTravelAmount">Дорога, ₽</label><input id="orderTravelAmount" name="travelAmount" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" placeholder="0" value="0"></div>
+            <div class="field mq-price-field oc-row" id="orderPriceField"><span class="oc-icon" style="--oc-tint:#e8f5ed;--oc-ink:#318960" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h6a4 4 0 1 1 0 8H8V3Zm0 8v10m-3-7h11m-11-3h3"/></svg></span><label for="price">Промывка, ₽</label><input id="price" name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"><span class="oc-money-value" aria-hidden="true" hidden></span></div>
+            <div class="field mq-price-field oc-row"><span class="oc-icon" style="--oc-tint:#fdf1e5;--oc-ink:#c77c32" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m4 10 2-6h12l2 6M3 10h18v8H3zM6 18v2m12-2v2M6 14h2m8 0h2"/></svg></span><label for="orderTravelAmount">Дорога, ₽</label><input id="orderTravelAmount" name="travelAmount" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" placeholder="0" value="0"><span class="oc-money-value" aria-hidden="true" hidden></span></div>
             <button type="button" class="secondary" id="orderQuoteButton" hidden>Подставить расчёт</button>
           </div>
           <datalist id="masterNames"></datalist>
@@ -2148,7 +2148,19 @@
       return {price:controls.price.value===""?null:Number(controls.price.value),
         travelAmount:controls.travelAmount.value};
     }
+    const orderMoneyFormat=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2});
+    function syncOrderMoneyDisplay(){
+      for(const input of [controls.price,controls.travelAmount]){
+        const value=input.value===""?NaN:Number(input.value);
+        const formatted=Number.isFinite(value)&&input.validity.valid;
+        const display=input.nextElementSibling;
+        display.textContent=formatted?orderMoneyFormat.format(value)+" ₽":"";
+        display.hidden=!formatted;
+        input.toggleAttribute("data-oc-formatted",formatted);
+      }
+    }
     function syncOrderTravelFields(){
+      syncOrderMoneyDisplay();
       const pricing=orderFormPricing();
       const travel=window.__rdTravelAmount(pricing.travelAmount);
       const total=window.__rdOrderCustomerTotal(pricing);

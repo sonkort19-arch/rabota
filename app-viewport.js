@@ -12,6 +12,7 @@
   let restingWidth = 0;
   let restingHeight = 0;
   let previousKeyboard = false;
+  let previousOrderKeyboard = false;
   let previousField = null;
   const keyboardThreshold = 100;
   const editableSelector = "textarea,input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=range]):not([type=color]):not([type=file])";
@@ -31,6 +32,23 @@
     const margin = 8;
     const available = bounds.height - margin * 2;
     if (rect.height > available || rect.top < bounds.top + margin)
+      scroller.scrollTop += rect.top - bounds.top - margin;
+    else if (rect.bottom > bounds.bottom - margin)
+      scroller.scrollTop += rect.bottom - bounds.bottom + margin;
+  }
+
+  function revealOrderField(field) {
+    const scroller = document.getElementById("orderFormScroll");
+    if (!scroller || !scroller.contains(field)) return;
+    const bounds = scroller.getBoundingClientRect();
+    const margin = 8;
+    if (bounds.height <= margin * 2) return;
+    const fieldRect = field.getBoundingClientRect();
+    const row = field.closest(".mq-client-field,.mq-client-source,.oc-row,.field,.order-time-field");
+    const rowRect = row?.getBoundingClientRect();
+    const rect = rowRect && rowRect.height <= bounds.height - margin * 2 ? rowRect : fieldRect;
+    // Do not scroll the page or recenter fields already visible.
+    if (rect.height > bounds.height - margin * 2 || rect.top < bounds.top + margin)
       scroller.scrollTop += rect.top - bounds.top - margin;
     else if (rect.bottom > bounds.bottom - margin)
       scroller.scrollTop += rect.bottom - bounds.bottom + margin;
@@ -64,7 +82,7 @@
         restingWidth = root.clientWidth;
         restingHeight = height;
       }
-      if (!field && !previousKeyboard && root.clientHeight - height < keyboardThreshold)
+      if (!field && !previousKeyboard && !previousOrderKeyboard && root.clientHeight - height < keyboardThreshold)
         restingHeight = height;
       else restingHeight = Math.max(restingHeight, height);
     }
@@ -79,6 +97,23 @@
     previousKeyboard = keyboardOpen;
     previousField = field;
     if (keyboardOpen && (keyboardChanged || focusChanged || geometryChanged)) revealField(field);
+
+    const orderOverlay = document.getElementById("orderOverlay");
+    const orderVisible = orderOverlay && !orderOverlay.hidden;
+    const orderField = field && orderVisible && orderOverlay.contains(field);
+    const orderKeyboardOpen = Boolean(unzoomed && mobile && orderVisible &&
+      (orderField || previousOrderKeyboard) &&
+      Math.max(root.clientHeight - height, restingHeight - height) >= keyboardThreshold);
+    const orderKeyboardChanged = previousOrderKeyboard !== orderKeyboardOpen;
+    if (orderKeyboardChanged) root.toggleAttribute("data-rd-order-keyboard", orderKeyboardOpen);
+    if (orderKeyboardOpen) {
+      root.style.setProperty("--rd-order-keyboard-height", height + "px");
+      if (orderField && (orderKeyboardChanged || focusChanged || geometryChanged))
+        revealOrderField(field);
+    } else if (previousOrderKeyboard) {
+      root.style.removeProperty("--rd-order-keyboard-height");
+    }
+    previousOrderKeyboard = orderKeyboardOpen;
   }
 
   function schedule() {
