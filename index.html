@@ -1279,7 +1279,24 @@
         }
       }
     });
-    window.__rdSettingsConnection={request:requestSettings,getScope:()=>accessGeneration};
+    const requestAiConnection=async(operation,key)=>{
+      const scope=accessGeneration;
+      await ensureSession();
+      if(scope!==accessGeneration||currentRole!=="owner"||!session?.access_token)
+        throw Error("Требуется вход владельца.");
+      return sharedServices.withRequestDeadline(async signal=>{
+        const response=await fetch("/api/ai-connection",{
+          method:"POST",cache:"no-store",signal,
+          headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},
+          body:JSON.stringify({operation,...(key===undefined?{}:{key})})
+        });
+        if(scope!==accessGeneration)throw Error("Сеанс изменился.");
+        const payload=await response.json();
+        if(!response.ok)throw Error(payload?.error||"Не удалось выполнить операцию.");
+        return payload;
+      },28000,"Сервер подключения не ответил. Обновите состояние.");
+    };
+    window.__rdSettingsConnection={request:requestSettings,requestConnection:requestAiConnection,getScope:()=>accessGeneration};
     window.__rdAccountSettings={
       getUserId:()=>currentUser?.id??null,
       getProfile:()=>({
@@ -3606,9 +3623,9 @@
   <script src="/whatsapp-client.js?v=20261128-contacts" defer></script>
   <script src="/whatsapp-settings.js?v=20261204-crm" defer></script>
   <script src="/modules/business-settings-view.js?v=20261206-consultation-v2" defer></script>
-  <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
+  <script src="/modules/ai-settings.js?v=20261207-openai-connection" defer></script>
   <script src="/modules/system-settings.js?v=20261204" defer></script>
-  <script src="/settings-hub.js?v=20261205-home-control" defer></script>
+  <script src="/settings-hub.js?v=20261207-openai-connection" defer></script>
   <script src="/profit-report.js?v=20261205-manager-payroll" defer></script>
   <script src="/order-field-report-model.js?v=20261126-sources" defer></script>
   <script src="/order-field-report.js?v=20261126-sources" defer></script>

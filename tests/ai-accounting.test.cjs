@@ -66,6 +66,7 @@ function fixture(t,{authorized=true,payroll=payrollWithAccounting,payrollError=n
   if(table==="user")return Response.json({id:"fixture-owner"});
   if(authMembership)return Response.json(authorized?[{user_id:"fixture-owner"}]:[]);
   if(table==="rabota_ai_settings_snapshot")return Response.json(settings);
+  if(table==="rabota_ai_connection_status")return Response.json({mode:"legacy",last4:null});
   if(table==="rabota_orders")return Response.json(orderData);
   if(table==="rabota_finance_operations")return Response.json([...operations,operations[0]]);
   if(table==="rabota_cashbook_entries")return Response.json(manualEntries);

@@ -5,3 +5,8 @@ enabled = true
 # The database webhook uses a Vault secret. The handler verifies user JWTs for test requests.
 verify_jwt = false
 entrypoint = "./functions/rabota-push/index.ts"
+
+[functions.rabota-openai]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/rabota-openai/index.ts"
