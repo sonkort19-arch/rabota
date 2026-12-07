@@ -492,7 +492,7 @@ test("dialogue checkpoint resumes at the saved question after account reload",as
   f.window.__rdResetLeads();
   await f.window.__rdLeadsRender();
   assert.equal(await f.window.__rdOpenConsultation({name:"Тест консультации",phone:"89990001000"}),true);
-  assert.match(f.root.textContent,/Этап 4 из 5/);
+  assert.match(f.root.textContent,/4 из 5 · Цена/);
   assert.match(f.root.textContent,/11[\s\u00a0]000/);
 });
 test("dialogue offers diagnostic guidance instead of approving a full flush for one cold radiator",async()=>{
@@ -532,6 +532,8 @@ test("preview dialogue from greeting through booking never creates a real lead o
   assert.ok(demo);await demo.click();
   await answer(f,"Подтвердить и перейти к заказу");
   assert.match(f.root.textContent,/Тестовый заказ подтверждён/);
+  assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,"done");
+  assert.equal(f.root.querySelectorAll(".la-dialog-footer").length,0);
   assert.equal(orders,0);assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
 });
 test("dialogue metadata survives trimming when client's note is empty",async()=>{
@@ -891,4 +893,24 @@ test("compact floor-only branch does not promise an unapproved price",async()=>{
   assert.match(f.root.textContent,/Только тёплый пол: подтвердите минимальную стоимость/);
   assert.equal(f.button("Да, давайте запишемся"),undefined);
   assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+});
+
+
+test("all 27 resumable dialogue states share the compact shell and keep one footer and quote",async()=>{
+  const questions=["callType","greeting","need","radiators","countHelp","material","floor","loops","loopHelp","heating","zone","price","budget","budgetProblem","budgetFloor","partialOffer","objections","guarantee","discount","pending","followup","stop","contact","object","address","slots","review"];
+  for(const q of questions){
+    const record={...row("state-"+q,"Тестовый клиент","79990001000"),radiators:8,loops:4,material:"Алюминиевые",
+      address:"Тестовый адрес",notes:"[Консультация]\nОбъект: Частный дом\nОтопление: Индивидуальное\nВыезд: Город\nПотребность: Цена\n[/Консультация]\n",
+      history:[{at:stamp,event:"Карточка обновлена",consultation:true,consultationQuestion:q,consultationDirection:"incoming"}]};
+    const f=consultationSetup({initialRows:[record]});
+    f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
+    await f.window.__rdLeadsRender();
+    assert.equal(await f.window.__rdOpenConsultation({name:record.name,phone:record.phone}),true,q);
+    const screen=f.root.querySelector(".la-dialog-compact");
+    assert.ok(screen,q);assert.equal(screen.dataset.consultationState,q);
+    assert.equal(f.root.querySelectorAll(".la-dialog-footer").length,q==="callType"?0:1,q);
+    assert.ok(f.root.querySelectorAll("#laDialogEstimate").length<=1,q);
+    assert.ok(f.root.querySelectorAll("button").length>=2,q);
+    assert.equal(f.calls.filter(c=>c.method!=="GET").length,0,q);
+  }
 });

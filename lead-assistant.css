@@ -380,13 +380,13 @@ body.rd #rdClientContent .rd-client button{min-height:44px}
 
 
 /* Compact chat-style consultation: the business state machine is unchanged. */
-body.rd #rdLeadsMount .la-dialogue.la-dialog-compact{gap:8px;padding:12px;max-width:640px;border:0;border-radius:14px;box-shadow:none;background:var(--rd-paper,#fff)}
+body.rd #rdLeadsMount .la-dialogue.la-dialog-compact{--la-gap:8px;--la-radius:11px;--la-touch:44px;gap:var(--la-gap);padding:8px 0 0;max-width:640px;border:0;border-radius:0;box-shadow:none;background:transparent}
 body.rd #rdLeadsMount .la-dialog-compact .la-dialog-top{gap:4px}
 body.rd #rdLeadsMount .la-dialog-compact .la-consultation-progress{height:4px;margin:0 0 3px}
 body.rd #rdLeadsMount .la-dialog-compact .la-dialog-heading{font-size:18px;line-height:1.25;font-weight:780;margin:2px 0}
-body.rd #rdLeadsMount .la-dialog-compact>.la-dialog-script{border:0;background:transparent;padding:3px 0 4px;margin:0;box-shadow:none}
+body.rd #rdLeadsMount .la-dialog-compact>.la-dialog-script{border:0;border-bottom:1px solid var(--rd-line,#dbe4f3);border-radius:0;background:transparent;padding:5px 0 9px;margin:0;box-shadow:none}
 body.rd #rdLeadsMount .la-dialog-compact .la-dialog-script .la-advisor-title{font-size:12px;font-weight:700;color:var(--rd-secondary,#526378)}
-body.rd #rdLeadsMount .la-dialog-compact .la-dialog-script p{font-size:16px;line-height:1.42;margin:4px 0 0;font-weight:500;color:var(--rd-ink,#26364e)}
+body.rd #rdLeadsMount .la-dialog-compact .la-dialog-script p{font-size:17px;line-height:1.4;margin:5px 0 0;font-weight:600;color:var(--rd-ink,#26364e)}
 body.rd #rdLeadsMount .la-dialog-compact .la-dialog-eyebrow{font-size:12px;line-height:1.3}
 body.rd #rdLeadsMount .la-dialog-compact .la-dialog-choices{gap:5px}
 body.rd #rdLeadsMount .la-dialog-compact .la-dialog-answer{min-height:44px;padding:8px 11px;font-size:14px;line-height:1.25;border-radius:10px;font-weight:650}
@@ -420,10 +420,10 @@ body.rd #rdLeadsMount .la-dialog-compact .la-contact-feedback:empty{display:none
 body.rd #rdLeadsMount .la-dialog-compact .la-contact-feedback{color:#b42318}
 body.rd #rdLeadsMount .la-dialog-compact .la-input[aria-invalid="true"]{border-color:#b42318}
 body.rd #rdLeadsMount .la-dialog-compact .la-message{padding:8px 10px;margin:0;line-height:1.35}
-body.rd #rdLeadsMount .la-dialog-compact .la-dialog-footer{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--rd-paper,#fff);border-top:1px solid var(--rd-line,#dbe4f3);padding:7px 0 2px;margin-top:3px}
+body.rd #rdLeadsMount .la-dialog-compact .la-dialog-footer{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f8faff;border-top:1px solid var(--rd-line,#dbe4f3);padding:7px 0 3px;margin-top:3px}
 body.rd #rdLeadsMount .la-dialog-compact .la-dialog-footer button{flex:0 1 auto;padding:7px 13px;font-size:14px;min-height:44px;margin:0}
 body.rd #rdLeadsMount .la-dialog-compact .la-dialog-back{background:transparent;border-color:transparent;color:var(--rd-secondary,#526378)}
-body.rd #rdLeadsMount .la-dialog-compact .la-dialog-save{margin-left:auto;background:#edf1ff;color:var(--rd-brand,#4649ed)}
+body.rd #rdLeadsMount .la-dialog-compact .la-dialog-save{margin-left:auto;display:flex;align-items:center;gap:5px;background:transparent;border-color:transparent;padding-inline:8px;color:var(--rd-brand,#4649ed)}
 body.rd #rdLeadsMount .la-dialog-compact .la-consultation-calendar{gap:7px;border:0;padding:3px 0;border-radius:0}
 body.rd #rdLeadsMount .la-dialog-compact .la-calendar-duration{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px;font-size:12px}
 body.rd #rdLeadsMount .la-dialog-compact .la-calendar-duration strong{font-size:12px;font-weight:700}
@@ -435,14 +435,14 @@ body.rd #rdLeadsMount .la-dialog-compact .la-calendar-time:hover,body.rd #rdLead
 body.rd #rdLeadsMount .la-dialog-compact .la-calendar-empty{padding:8px;line-height:1.35;font-size:13px}
 body.rd #rdLeadsMount .la-dialog-compact .la-consultation-calendar .oa-week-day{min-height:52px;padding-block:4px}
 @media(max-width:600px){
- body.rd #rdLeadsMount .la-dialogue.la-dialog-compact{padding:8px 10px;gap:7px}
+ body.rd #rdLeadsMount .la-dialogue.la-dialog-compact{padding:8px 0 0;gap:7px}
  body.rd #rdLeadsMount .la-dialog-compact .la-dialog-heading{font-size:17px}
 }
 @media(max-height:420px){body.rd #rdLeadsMount .la-dialog-compact .la-dialog-footer{position:static}}
 
 
 /* First screen: choose a call direction without an empty form or progress. */
-body.rd #rdLeadsMount .la-dialogue.la-dialog-compact.la-call-type{padding:12px 0 0;gap:8px;background:transparent;border:0;border-radius:0;box-shadow:none}
+body.rd #rdLeadsMount .la-dialogue.la-dialog-compact.la-call-type{padding-top:12px}
 body.rd #rdLeadsMount .la-call-type .la-dialog-heading{font-size:21px;margin:0}
 body.rd #rdLeadsMount .la-call-options{display:grid;gap:10px;margin-top:8px}
 body.rd #rdLeadsMount .la-call-choice{display:grid;grid-template-columns:48px minmax(0,1fr) 12px;align-items:center;gap:12px;width:100%;min-height:84px;padding:12px;box-sizing:border-box;border:1px solid var(--rd-line,#dbe4f3);border-radius:14px;background:var(--rd-paper,#fff);color:var(--rd-ink,#26364e);text-align:left;white-space:normal}
@@ -455,15 +455,10 @@ body.rd #rdLeadsMount .la-call-copy small{font-size:13px;color:var(--rd-secondar
 body.rd #rdLeadsMount .la-call-chevron{font-size:24px;color:var(--rd-secondary,#526378)}
 
 
-/* Need selection: short, readable tiles, no enclosing white card. */
-body.rd #rdLeadsMount .la-dialogue.la-dialog-compact.la-need-screen{
- padding:8px 0 0;gap:8px;background:transparent;border:0;border-radius:0;box-shadow:none
-}
-body.rd #rdLeadsMount .la-need-screen .la-need-heading{
+/* Shared answer tiles and accessible headings for every question. */
+body.rd #rdLeadsMount .la-dialog-compact .la-dialog-heading-sr{
  position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0
 }
-body.rd #rdLeadsMount .la-need-screen>.la-dialog-script{padding:5px 0 9px;border-bottom:1px solid var(--rd-line,#dbe4f3)}
-body.rd #rdLeadsMount .la-need-screen .la-dialog-script p{font-size:17px;font-weight:600;line-height:1.4;margin-top:5px}
 body.rd #rdLeadsMount .la-need-answer-label{margin-top:3px}
 body.rd #rdLeadsMount .la-need-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
 body.rd #rdLeadsMount .la-need-choice{
@@ -476,9 +471,7 @@ body.rd #rdLeadsMount .la-need-icon{display:grid;place-items:center;width:25px;h
 body.rd #rdLeadsMount .la-need-icon svg{width:24px;height:24px}
 body.rd #rdLeadsMount .la-need-label{font-size:14px;line-height:1.2;font-weight:650;overflow-wrap:anywhere}
 body.rd #rdLeadsMount .la-need-other{grid-column:1/-1;min-height:44px}
-body.rd #rdLeadsMount .la-need-screen .la-dialog-footer{padding:7px 0 3px;background:#f8faff}
-body.rd #rdLeadsMount .la-need-screen .la-dialog-save{display:flex;align-items:center;gap:5px;background:transparent;border-color:transparent;padding-inline:8px}
-body.rd #rdLeadsMount .la-need-save-icon{display:grid;place-items:center;width:18px;height:18px}
+ body.rd #rdLeadsMount .la-need-save-icon{display:grid;place-items:center;width:18px;height:18px}
 body.rd #rdLeadsMount .la-need-save-icon svg{width:18px;height:18px}
 @media(max-width:350px){
  body.rd #rdLeadsMount .la-need-grid{gap:6px}
@@ -488,15 +481,7 @@ body.rd #rdLeadsMount .la-need-save-icon svg{width:18px;height:18px}
 
 
 /* Compact quantity screens use the same controls and price calculation. */
-body.rd #rdLeadsMount .la-dialogue.la-dialog-compact.la-counter-screen{
- padding:8px 0 0;gap:8px;background:transparent;border:0;border-radius:0;box-shadow:none
-}
-body.rd #rdLeadsMount .la-counter-screen .la-need-heading{
- position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0
-}
-body.rd #rdLeadsMount .la-counter-screen>.la-dialog-script{padding:5px 0 9px;border-bottom:1px solid var(--rd-line,#dbe4f3)}
-body.rd #rdLeadsMount .la-counter-screen .la-dialog-script p{font-size:17px;font-weight:600;line-height:1.4;margin-top:5px}
-body.rd #rdLeadsMount .la-counter-screen .la-dialog-counter{gap:8px}
+ body.rd #rdLeadsMount .la-counter-screen .la-dialog-counter{gap:8px}
 body.rd #rdLeadsMount .la-counter-screen .la-dialog-counter-row{grid-template-columns:48px minmax(0,1fr) 48px;align-items:start;gap:8px}
 body.rd #rdLeadsMount .la-counter-screen .la-dialog-counter-row .la-count-field{flex-direction:column-reverse;gap:3px}
 body.rd #rdLeadsMount .la-counter-screen .la-dialog-counter-row :is(input,button){min-height:48px;height:48px}
@@ -508,5 +493,33 @@ body.rd #rdLeadsMount .la-counter-screen .la-count-quote{padding:10px 12px}
 body.rd #rdLeadsMount .la-counter-screen .la-count-quote-action{display:grid;justify-items:center;gap:4px}
 body.rd #rdLeadsMount .la-counter-screen .la-count-placeholder{font-size:16px;font-weight:650}
 body.rd #rdLeadsMount .la-counter-screen .la-count-alternatives .la-need-choice{min-height:64px}
-body.rd #rdLeadsMount .la-counter-screen .la-dialog-footer{padding:7px 0 3px;background:#f8faff}
-body.rd #rdLeadsMount .la-counter-screen .la-dialog-save{display:flex;align-items:center;gap:5px;background:transparent;border-color:transparent;padding-inline:8px}
+/* All consultation actions share the same touch geometry. */
+body.rd #rdLeadsMount .la-dialog-compact .la-need-grid{gap:7px;align-items:stretch}
+body.rd #rdLeadsMount .la-dialog-compact .la-choice-wide{grid-column:1/-1}
+body.rd #rdLeadsMount .la-dialog-compact .la-need-choice.la-choice-wide{flex-direction:row;min-height:44px;padding:8px 10px;gap:8px}
+body.rd #rdLeadsMount .la-dialog-compact .la-need-choice{border-radius:var(--la-radius);min-height:64px}
+body.rd #rdLeadsMount .la-dialog-compact .la-need-other{min-height:44px}
+body.rd #rdLeadsMount .la-dialog-compact .la-primary.la-choice-wide{min-height:var(--la-touch)}
+body.rd #rdLeadsMount .la-dialog-compact .la-extra{margin:0;border-radius:var(--la-radius);background:var(--rd-paper,#fff)}
+body.rd #rdLeadsMount .la-dialog-compact .la-extra>summary{padding:10px 12px;min-height:44px;box-sizing:border-box;line-height:1.4;overflow-wrap:anywhere}
+body.rd #rdLeadsMount .la-dialog-compact .la-extra-body{padding:0 10px 10px;min-width:0;overflow-wrap:anywhere}
+body.rd #rdLeadsMount .la-dialog-budget .la-extra-body .la-extra-body{padding:0}
+body.rd #rdLeadsMount .la-dialog-budget .la-extra-body p{margin:5px 0;line-height:1.4;font-size:13px}
+body.rd #rdLeadsMount .la-dialog-comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+body.rd #rdLeadsMount .la-dialog-comparison .la-price{min-width:0;margin:0;padding:10px;gap:4px;overflow-wrap:anywhere}
+body.rd #rdLeadsMount .la-dialog-comparison .la-price strong{font-size:21px}
+body.rd #rdLeadsMount .la-dialog-compact .la-check{min-height:44px;align-items:center;margin:0}
+body.rd #rdLeadsMount .la-consultation-home{gap:9px}
+body.rd #rdLeadsMount .la-consult-hero{min-height:140px;padding:18px 12px;gap:8px;border-radius:14px}
+body.rd #rdLeadsMount .la-hero-icon{width:42px;height:42px}
+body.rd #rdLeadsMount .la-hero-icon svg{width:40px;height:40px}
+body.rd #rdLeadsMount .la-consult-hero strong{font-size:20px}
+body.rd #rdLeadsMount .la-workspace-shortcut{border-radius:11px;min-height:68px;padding:10px}
+body.rd #rdLeadsMount .la-consultation-list{border:0;box-shadow:none;background:transparent;border-radius:0;max-width:640px;margin:auto;padding:0}
+body.rd #rdLeadsMount .la-consultation-list .la-lead{border-radius:11px;box-shadow:none;padding:11px;margin:7px 0}
+body.rd #rdLeadsMount .la-consultation-list .la-actions>*{min-height:44px}
+@media(max-width:350px){
+ body.rd #rdLeadsMount .la-dialog-comparison .la-price strong{font-size:18px}
+ body.rd #rdLeadsMount .la-dialog-compact .la-need-grid{gap:6px}
+ body.rd #rdLeadsMount .la-dialog-compact .la-need-choice{padding:7px 4px}
+}

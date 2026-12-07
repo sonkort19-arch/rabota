@@ -1211,13 +1211,67 @@
       body.append(node("p","la-muted","Ориентир промывки: "+Math.floor(m/60)+" ч "+m%60+" мин. Без дороги, подключения и проверки."));
     }
   }
-  function dialogChoices(items){
-    const out=node("div","la-dialog-choices");
-    for(const [label,action,primary=false] of items){
-      const choice=btn(label,(primary?"la-primary ":"la-dialog-choice ")+"la-dialog-answer",action);
-      out.append(choice);
+  // All answer tiles use one renderer. Labels and icons are presentation only;
+  // the existing handlers, values, order and accessibility names are preserved.
+  const choicePresentation={
+    "Да, удобно":["Да, удобно","check"],"Сейчас неудобно":["Сейчас неудобно","clock"],
+    "Я просто хотел узнать цену":["Узнать цену","calculator"],"Уже не актуально":["Не актуально","close"],
+    "Алюминиевые":["Алюминиевые","radiator"],"Биметаллические":["Биметаллические","radiator"],
+    "Чугунные":["Чугунные","radiator"],"Стальные":["Стальные","radiator"],
+    "Разные типы радиаторов":["Разные типы","layers"],"Не знаю":["Не знаю","circleHelp"],
+    "Да, есть тёплый пол":["Да, есть","floorHeat"],"Нет, только радиаторы":["Только радиаторы","radiator"],
+    "Есть, но промывать не нужно":["Не промывать","floorSkip"],"Тёплый пол промывать не нужно":["Не промывать пол","floorSkip"],
+    "Индивидуальное — свой котёл":["Свой котёл","heat"],"Центральное отопление":["Центральное","building"],
+    "Во Владикавказе":["Владикавказ","pin"],"За городом":["За городом","location"],"Адрес пока не знаю":["Адрес не знаю","circleHelp"],
+    "Дорого":["Дорого","wallet"],"Я подумаю":["Я подумаю","clock"],"А если промывка не поможет?":["Не поможет?","circleHelp"],
+    "У других дешевле":["У других дешевле","chart"],"Сделайте скидку":["Хочу скидку","percent"],"Отказ от услуги":["Отказ","close"],
+    "Клиент просит скидку":["Просит скидку","percent"],"Клиент согласен с полной стоимостью":["Согласен с ценой","check"],
+    "Мне нужно подумать":["Я подумаю","clock"],"Хочу подумать":["Я подумаю","clock"],
+    "Клиент согласен":["Клиент согласен","check"],"Согласен на промывку":["Согласен","check"],
+    "Согласен с ценой":["Согласен с ценой","check"],"Хочу начать с диагностики":["Диагностика","search"],
+    "Промыть только радиаторы":["Только радиаторы","radiator"],"Промыть всю систему":["Промыть всю систему","check"],
+    "Все батареи плохо греют":["Все батареи","thermometerSnow"],"Только несколько батарей плохо греют":["Несколько батарей","thermometer"],
+    "Только тёплый пол плохо греет":["Тёплый пол","floorHeat"],"Хочу промыть для профилактики":["Профилактика","shieldCheck"],
+    "Да, тёплый пол нормально работает":["Пол греет","check"],"Тёплый пол тоже плохо греет":["Пол не греет","floorHeat"],
+    "Не могу точно сказать":["Не знаю","circleHelp"],"А вы гарантируете результат?":["Есть гарантия?","shieldCheck"],
+    "Да, сейчас посчитаю":["Да, сейчас посчитаю","calculator"],"Я сейчас не дома":["Не дома","home"],
+    "Перезвоните мне позже":["Перезвонить позже","phone"],"Перезвоните позже":["Перезвонить позже","phone"],
+    "Перезвонить позже":["Перезвонить позже","phone"],"Не удалось посчитать":["Не удалось посчитать","circleHelp"],
+    "Пришлю фото позже":["Пришлю фото позже","message"],"Уточнить данные":["Уточнить данные","pencil"],
+    "Сохранить для согласования":["Сохранить для согласования","save"],"Сохранить запрос на скидку":["Запросить скидку","save"],
+    "Назначить повторный контакт":["Назначить повторный контакт","phone"],"Вернуться к расчёту":["К расчёту","calculator"],
+    "Продолжить разговор":["Продолжить разговор","message"],"Частный дом":["Частный дом","home"],"Квартира":["Квартира","building"],
+    "Коммерческий объект":["Коммерческий объект","store"],"Изменить время":["Изменить время","calendar"],"Изменить адрес":["Изменить адрес","pin"]
+  };
+  function choiceTile({label,description=label,icon="",action,primary=false,wide=false,extra=""}){
+    if(primary){
+      const choice=btn(description,"la-primary la-dialog-answer la-choice-wide",action);
+      return choice;
     }
+    const choice=btn("","la-need-choice"+(wide?" la-choice-wide":"")+(extra?" "+extra:""),action);
+    choice.setAttribute("aria-label",description);choice.setAttribute("title",description);
+    if(icon)choice.append(workspaceIcon(icon,"la-need-icon"));
+    choice.append(node("span","la-need-label",label));return choice;
+  }
+  function choiceGrid(items,{label="Ответ клиента",extra=""}={}){
+    const out=node("div","la-need-grid"+(extra?" "+extra:""));
+    out.setAttribute("role","group");out.setAttribute("aria-label",label);
+    for(const item of items)out.append(choiceTile(item));
     return out;
+  }
+  function dialogChoices(items){
+    return choiceGrid(items.map(([description,action,primary=false])=>{
+      const [label,icon]=choicePresentation[description]||[description,""];
+      return {label,description,icon,action,primary,wide:primary||items.length===1||label.length>27||!icon};
+    }),{extra:"la-dialog-choices"});
+  }
+  function dialogueFooter(){
+    const nav=group("la-dialog-footer");
+    nav.append(btn("Назад","la-dialog-back la-neutral",backQuestion));
+    const saveButton=btn("Сохранить","la-dialog-save la-neutral",()=>saveDialogue());
+    saveButton.setAttribute("aria-label","Сохранить консультацию");
+    saveButton.replaceChildren(workspaceIcon("save","la-need-save-icon"),node("span","","Сохранить"));
+    nav.append(saveButton);return nav;
   }
   function dialogCounter(key,label,placeholder,values,next){
     const box=node("div","la-dialog-counter");
@@ -1240,17 +1294,7 @@
     box.append(row,quick,dialogueContext(key==="radiators"?"radiators":"loops"),advance);return box;
   }
   function counterAlternatives(items){
-    const choices=node("div","la-need-grid la-count-alternatives");
-    choices.setAttribute("role","group");
-    choices.setAttribute("aria-label","Другие варианты ответа");
-    for(const [label,description,icon,action] of items){
-      const choice=btn("","la-need-choice",action);
-      choice.setAttribute("aria-label",description);
-      choice.setAttribute("title",description);
-      choice.append(workspaceIcon(icon,"la-need-icon"),node("span","la-need-label",label));
-      choices.append(choice);
-    }
-    return choices;
+    return choiceGrid(items.map(([label,description,icon,action])=>({label,description,icon,action})),{label:"Другие варианты ответа",extra:"la-count-alternatives"});
   }
   function callTypeScreen(wrap){
     wrap.className+=" la-call-type";
@@ -1282,6 +1326,7 @@
     const wrap=node("section","la-box la-editor la-consultation la-dialogue la-dialog-compact");
     wrap.setAttribute("aria-label","Пошаговая консультация");
     const q=draft.consultationQuestion||"callType",stage=dialogDisplayStage(q);
+    wrap.dataset.consultationState=q;
     if(q==="callType")return callTypeScreen(wrap);
     if(q==="need")wrap.className+=" la-need-screen";
     const counterScreen=q==="radiators"||q==="loops";
@@ -1289,8 +1334,11 @@
     const titles={greeting:"Начало разговора",need:"Что беспокоит клиента?",radiators:"Количество радиаторов",countHelp:"Клиент не знает количество",material:"Тип радиаторов",floor:"Тёплый пол",loops:"Количество контуров",loopHelp:"Уточнение контуров",heating:"Тип отопления",zone:"Где находится клиент?",price:"Согласование стоимости",budget:"Возражение: дорого",budgetProblem:"Уточнение проблемы",budgetFloor:"Как работает тёплый пол?",partialOffer:"Варианты решения",objections:"Ответы на возражения",guarantee:"Если промывка не поможет?",discount:"Клиент просит скидку",pending:"Нужно уточнение",followup:"Повторный контакт",stop:"Завершение консультации",contact:"Данные клиента",object:"Тип объекта",address:"Адрес клиента",slots:"Подбор времени",review:"Подтверждение заказа",done:"Тест завершён"};
     const heading=node("h2","la-dialog-heading",titles[q]||"Консультация");heading.id="laQuestionHeading";heading.setAttribute("tabindex","-1");
     const progress=node("progress","la-consultation-progress");progress.max=5;progress.value=stage;progress.setAttribute("aria-label","Этап консультации");
-    wrap.append(group("la-dialog-top",node("span","la-dialog-eyebrow",(q==="need"||counterScreen?"":"Этап ")+stage+" из 5"),node("span","la-dialog-eyebrow",consultationPreview()?"Тест · без записи":openId?"Лид сохранён":"")),progress,heading);
-    if(q==="need"||counterScreen)heading.className+=" la-need-heading";
+    const stageLabel=["Звонок","Потребность","Отопление","Цена","Запись"][stage-1];
+    wrap.append(group("la-dialog-top",node("span","la-dialog-eyebrow",stage+" из 5 · "+stageLabel),node("span","la-dialog-eyebrow",consultationPreview()?"Тест · без записи":openId?"Лид сохранён":"")),progress,heading);
+    // Keep headings available to assistive technology and focus, but avoid
+    // repeating a question visually when the spoken prompt already says it.
+    if(!["greeting","budget","partialOffer","pending","followup","stop","review","done"].includes(q))heading.className+=" la-dialog-heading-sr";
     if((!counterScreen&&!["greeting","need","budget","partialOffer","stop","followup","pending","done"].includes(q))||q==="done"&&draft.status==="ready")wrap.append(dialogueContext(q));
     if(notice&&notice!=="Шаг сохранён в общей базе."){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message);}
     const script=content=>group("la-advisor la-dialog-script",node("strong","la-advisor-title","Что сказать клиенту"),node("p","",content));
@@ -1317,26 +1365,15 @@
       else wrap.append(btn("Указать данные клиента","la-neutral la-dialog-answer",()=>startContact("save","greeting")));
     }else if(q==="need"){
       wrap.append(script((draft.consultationDirection==="incoming"?"Здравствуйте! Компания «МоБаТеК». ":"")+"Подскажите, что вас беспокоит в работе отопления?"),node("p","la-dialog-eyebrow la-need-answer-label","Ответ клиента"));
-      const choices=node("div","la-need-grid");
-      choices.setAttribute("role","group");
-      choices.setAttribute("aria-label","Ответ клиента");
-      for(const [label,description,icon,value] of [
-        ["Все батареи","Все батареи плохо греют","thermometerSnow","Все радиаторы"],
-        ["Несколько батарей","Некоторые батареи не греют","thermometer","Несколько радиаторов"],
-        ["Одна батарея","Одна батарея плохо греет","thermometerSun","Одна батарея"],
-        ["Тёплый пол","Плохо греет тёплый пол","floorHeat","Тёплый пол"],
-        ["Узнать цену","Хочу узнать стоимость","calculator","Цена"],
-        ["Профилактика","Хочу промыть для профилактики","shieldCheck","Профилактика"],
-        ["Другая проблема","Другая проблема","","Диагностика"]
-      ]){
-        const choice=btn("","la-need-choice"+(icon?"":" la-need-other"),pickNeed(value));
-        choice.setAttribute("aria-label",label);
-        choice.setAttribute("title",description);
-        if(icon)choice.append(workspaceIcon(icon,"la-need-icon"));
-        choice.append(node("span","la-need-label",label));
-        choices.append(choice);
-      }
-      wrap.append(choices);
+      wrap.append(choiceGrid([
+        ["Все батареи","thermometerSnow","Все радиаторы"],
+        ["Несколько батарей","thermometer","Несколько радиаторов"],
+        ["Одна батарея","thermometerSun","Одна батарея"],
+        ["Тёплый пол","floorHeat","Тёплый пол"],
+        ["Узнать цену","calculator","Цена"],
+        ["Профилактика","shieldCheck","Профилактика"],
+        ["Другая проблема","","Диагностика"]
+      ].map(([label,icon,value])=>({label,icon,action:pickNeed(value),wide:!icon,extra:icon?"":"la-need-other"}))));
     }else if(q==="radiators"){
       wrap.append(script(tariff+"Сколько у вас батарей?"),
         dialogCounter("radiators","Количество радиаторов","Количество",[3,5,8,10,15],()=>goQuestion("material")),
@@ -1391,7 +1428,7 @@
       }
     }else if(q==="budget"){
       wrap.append(script("Понимаю вас. Подскажите, на какую стоимость вы рассчитывали?"));
-      const panel=budgetPanel();panel.open=true;wrap.append(panel);
+      const panel=budgetPanel();panel.open=true;panel.className+=" la-dialog-budget";wrap.append(panel);
       wrap.append(dialogChoices([["Уточнить объём работ",()=>goQuestion("budgetProblem"),true],["Клиент согласен с полной стоимостью",acceptQuote],["Мне нужно подумать",followUp],["Клиент просит скидку",()=>goQuestion("discount")]]));
     }else if(q==="budgetProblem"){
       ask("У вас всё отопление плохо работает или проблема только с отдельными батареями либо тёплым полом?",[
@@ -1410,8 +1447,10 @@
       ]);
     }else if(q==="partialOffer"){
       const full=consultationPricing(),partial=number(draft.radiators)>0&&ready?calc(draft.radiators,0):null;
-      if(full.agreement)wrap.append(group("la-price",node("span","","Комплексная промывка"),node("strong","",money(full.amount))));
-      if(partial!==null)wrap.append(group("la-price",node("span","","Только радиаторы · предварительно"),node("strong","",money(partial)),node("small","","Дорогу и возможность отдельной промывки уточнить.")));
+      const comparison=node("div","la-dialog-comparison");
+      if(full.agreement)comparison.append(group("la-price",node("span","","Комплексная промывка"),node("strong","",money(full.amount))));
+      if(partial!==null)comparison.append(group("la-price",node("span","","Только радиаторы · предварительно"),node("strong","",money(partial)),node("small","","Дорогу и возможность отдельной промывки уточнить.")));
+      if(comparison.children.length)wrap.append(comparison);
       ask("Можем рассмотреть меньший объём работ, но сначала нужно подтвердить его техническую возможность у мастера. Какой вариант вам подходит?",[
         ["Промыть только радиаторы",()=>openPending("Клиент выбирает только радиаторы"+(partial!==null?" за "+money(partial):"")+". Не менять заказ до технического согласования.")],
         ["Промыть всю систему",acceptQuote,true],["Я подумаю",followUp],["Сделайте скидку",()=>goQuestion("discount")]
@@ -1492,15 +1531,7 @@
     if(q!=="done"){
       if(openId)wrap.append(contactPanel(),communicationHistory(draft));
       if(!knownContact()&&!consultationPreview())wrap.append(node("p","la-muted","Для сохранения нужен контакт клиента."));
-      const nav=group("la-dialog-footer");
-      nav.append(btn("Назад","la-dialog-back la-neutral",backQuestion));
-      const saveButton=btn("Сохранить","la-dialog-save la-neutral",()=>saveDialogue());
-      saveButton.setAttribute("aria-label","Сохранить консультацию");
-      if(q==="need"||counterScreen){
-        saveButton.replaceChildren(workspaceIcon("save","la-need-save-icon"),node("span","","Сохранить"));
-      }
-      nav.append(saveButton);
-      wrap.append(nav);
+      wrap.append(dialogueFooter());
     }
     if(write)for(const control of wrap.querySelectorAll("button,input,select,textarea"))control.disabled=true;
     return wrap;
@@ -1751,7 +1782,10 @@
   function leadsList(){
     if(activeView==="home")return consultationHome();
     const wrap=node("section","la-box la-list");
-    if(leadSurface==="consultation")wrap.append(btn("← К консультациям","la-neutral la-wide",()=>setLeadView("home")));
+    if(leadSurface==="consultation"){
+      wrap.className+=" la-consultation-list";
+      wrap.append(btn("← К консультациям","la-neutral la-wide",()=>setLeadView("home")));
+    }
     if(activeView==="drafts")wrap.append(node("h2","la-workspace-heading","Незавершённые консультации"));
     if(activeView==="reminders")wrap.append(node("h2","la-workspace-heading","Повторные звонки"));
     if(activeView==="leads")wrap.append(group("la-title la-compact-heading",btn("+ Новый лид","la-primary",()=>selectLead(null))));
