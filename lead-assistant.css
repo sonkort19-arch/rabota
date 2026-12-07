@@ -530,3 +530,14 @@ html.rd-app-open[data-rd-consultation-keyboard] body.rd #rdLeadsMount .la-dialog
   display:none!important;
   position:static;
 }
+
+/* Consultation UX: one-screen estimate and editable review. */
+body.rd #rdLeadsMount .la-quick-quote{display:grid;gap:8px;min-width:0}
+body.rd #rdLeadsMount .la-quick-quote .la-field-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body.rd #rdLeadsMount .la-quick-quote .la-field{min-width:0}
+body.rd #rdLeadsMount .la-quick-quote .la-input{width:100%;min-width:0;box-sizing:border-box}
+body.rd #rdLeadsMount .la-review-edit{width:100%;min-height:44px;border:0;border-bottom:1px solid var(--rd-line,#dbe4f3);border-radius:0;background:transparent;text-align:left;padding:7px 0;align-items:center;cursor:pointer;box-sizing:border-box}
+body.rd #rdLeadsMount .la-review-edit strong{flex:1;min-width:0;overflow-wrap:anywhere}
+body.rd #rdLeadsMount .la-review-chevron{flex:0 0 auto;font-size:19px;color:var(--rd-brand,#4649ed)}
+body.rd #rdLeadsMount .la-technical-handoff .la-input{height:auto;min-height:120px;resize:vertical;width:100%;box-sizing:border-box}
+body.rd #rdLeadsMount .la-consultation-home>.la-dialog-answer{min-height:44px}
