@@ -26,15 +26,17 @@ function canOpen(key){
  const allowed=window.__rdCanShowModule?.(key);
  return managerRestrictedSections.has(key)?allowed===true:allowed!==false;
 }
+// The lead directory keeps its separate permission; only the consultation screen is owner-only.
+function canNavigate(key){return canOpen(key)&&(key!=="leads"||currentRole==="owner");}
 function defaultPage(){
- return canOpen("orders")?"orders":managerSections.find(key=>key!=="calendar"&&canOpen(key))||null;
+ return canNavigate("orders")?"orders":managerSections.find(key=>key!=="calendar"&&canNavigate(key))||null;
 }
 function locationPage(){
  const query=new URLSearchParams(window.location.search);
  let key=pageKey(query.get("view"));
  const financeSection=query.get("section");
  if(key==="finance"&&["payroll","expenses"].includes(financeSection))key=financeSection;
- return (key!=="ai"||currentRole==="manager")&&canOpen(key)?key:defaultPage();
+ return (key!=="ai"||currentRole==="manager")&&canNavigate(key)?key:defaultPage();
 }
 function aiChatUrl(draft){
  const query=new URLSearchParams({from:activePage});
@@ -237,7 +239,15 @@ function stats(node,items){
 }
 function navButton(key){const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
  const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key==="payments"?"finance":key==="salary"?"wallet":key));
- btn.append(emblem,boxText("span",titles[key]));btn.addEventListener("click",()=>navigate(key));return btn}
+ const caption=boxText("span",titles[key]);
+ if(key==="leads"){
+  btn.classList.add("rd-consultation-development");
+  caption.classList.add("rd-consultation-caption");
+  caption.append(boxText("small","В разработке","rd-development-caption"));
+  btn.disabled=!canNavigate(key);
+  btn.setAttribute("aria-description","В разработке");
+ }
+ btn.append(emblem,caption);btn.addEventListener("click",()=>navigate(key));return btn}
 const optionalManagerButtons=[];
 function appendNavButton(nav,key){
  const button=navButton(key);
@@ -368,8 +378,8 @@ function build(){
   openDashboardOrders,openAssignOrder:orderId=>navigate("orders")&&window.__rdOpenAssignOrder?.(orderId),
   getControls:()=>{
    const entries=[];
-   if(canOpen("leads"))entries.push({icon:"leads",title:"Консультация",description:"Консультации и повторные звонки",
-    action:()=>canOpen("leads")&&navigate("leads")});
+   if(canOpen("leads"))entries.push({icon:"leads",title:"Консультация",description:"В разработке",development:true,disabled:!canNavigate("leads"),
+    action:()=>canNavigate("leads")&&navigate("leads")});
    if(currentRole==="owner"){
     entries.push({icon:"wallet",title:"Финансы",description:"Выручка, расходы и чистая прибыль",
      action:()=>currentRole==="owner"&&navigate("finance")});
@@ -412,7 +422,8 @@ function build(){
   },
   canOpenLead:()=>canOpen("leads")&&typeof window.__rdOpenLinkedLead==="function",
   openLead:id=>window.__rdOpenLinkedLead(id),
-  canOpenConsultation:()=>canOpen("leads")&&typeof window.__rdOpenConsultation==="function",
+  canOpenConsultation:()=>canNavigate("leads")&&typeof window.__rdOpenConsultation==="function",
+   canOpenNewClient:()=>canOpen("leads")&&canOpen("clients")&&typeof window.__rdOpenNewLead==="function",
   openConsultation:contact=>window.__rdOpenConsultation(contact),
   openNewClient:()=>window.__rdOpenNewLead?.()===true,
   setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
@@ -777,7 +788,7 @@ function retryOwnerProfitReport(){
 // Keep both historical permission keys. The lead list has one DOM mount and
 // one data store; it is placed under Clients only if both modules are allowed.
 function currentLeadSurface(){
- return activePage==="leads"&&canOpen("leads")?"consultation":
+ return activePage==="leads"&&canNavigate("leads")?"consultation":
   activePage==="clients"&&clientTab==="leads"&&canOpen("clients")&&canOpen("leads")?"directory":null;
 }
 function syncClientSections(preserveEditor=false){
@@ -807,7 +818,7 @@ window.__rdLeadWorkspaceIcon=name=>uiIcon(name);
 function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,preserveLeadEditor=false){
  key=pageKey(key);
  const empty=key===null&&currentRole==="manager"&&defaultPage()===null;
- if(!ready||app.hidden||(!empty&&!canOpen(key)))return false;
+ if(!ready||app.hidden||(!empty&&!canNavigate(key)))return false;
  const requestedClientTab=clientTabOverride??(updateHistory?"clients":new URLSearchParams(window.location.search).get("section"));
  const nextClientTab=key==="clients"&&requestedClientTab==="leads"&&canOpen("leads")?"leads":"clients";
  const nextSurface=key==="leads"?"consultation":key==="clients"&&nextClientTab==="leads"?"directory":null;
@@ -1290,7 +1301,7 @@ window.__rdGoToLeads=preserve=>navigate("leads",true,null,null,preserve===true);
 window.__rdGoToLeadDirectory=()=>{
  if(!canOpen("leads"))return false;
  if(canOpen("clients"))return navigate("clients",true,null,"leads");
- if(!navigate("leads"))return false;
+ if(!canNavigate("leads")||!navigate("leads"))return false;
  return window.__rdLeadsShowDirectory?.()===true;
 };
 window.__rdAccess=({visibilityChanged=false}={})=>{
@@ -1301,7 +1312,7 @@ window.__rdAccess=({visibilityChanged=false}={})=>{
  else if(currentRole==="manager"){
   syncManagerNav();
   if(!visibilityChanged)navigate(locationPage(),false);
-  else if(activePage===null||!canOpen(activePage)){
+  else if(activePage===null||!canNavigate(activePage)){
    navigate(defaultPage(),false);
    $("appTitle").focus({preventScroll:true});
   }
