@@ -341,7 +341,7 @@
   <link rel="stylesheet" href="/polished-v2.css?v=20261128-ui-tokens">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
-  <link rel="stylesheet" href="/mobile-order-form.css?v=20261206-shared-order-form">
+  <link rel="stylesheet" href="/mobile-order-form.css?v=20261208-card-preview-v4">
   <link rel="stylesheet" href="/order-availability.css?v=20261207-consultation-calendar-v1">
   <link rel="stylesheet" href="/quick-slots.css?v=20261126-pwa">
   <link rel="stylesheet" href="/order-reschedule.css?v=20261125-reschedule">
@@ -485,7 +485,7 @@
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261206-shared-order-form">
   <link rel="stylesheet" href="/app-shell.css?v=20261207-consultation-owner-only-v1">
-  <script src="/app-viewport.js?v=20261207-consultation-keyboard-v1" defer></script>
+  <script src="/app-viewport.js?v=20261208-order-keyboard-v3" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
 <body>
@@ -785,20 +785,25 @@
       </div>
       <form id="orderForm">
         <div class="order-form-scroll" id="orderFormScroll" tabindex="0" role="region" aria-label="Поля заказа">
-          <div class="mq-client-fields">
+          <div class="form-title oc-first-title">Клиент</div>
+          <div class="mq-client-fields oc-card">
             <div class="mq-client-field mq-client-name">
+              <span class="oc-icon" style="--oc-tint:#edeefd;--oc-ink:#515bd5" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span>
               <label for="clientName">Имя клиента *</label>
               <input id="clientName" name="name" type="text" maxlength="100" autocomplete="name" placeholder="Введите имя" required>
             </div>
             <div class="mq-client-field mq-client-phone">
+              <span class="oc-icon" style="--oc-tint:#e8f5ed;--oc-ink:#318960" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5 10 7l-2.2 3a15 15 0 0 0 6.2 6.2l3-2.2 3.5 3.5c.6.6.6 1.6 0 2.2l-1.6 1.5c-1.3 1.2-6.3-.2-11-4.9C3.2 11.6 1.8 6.6 3 5.3l1.3-1.8c.6-.6 1.6-.6 2.2 0Z"/></svg></span>
               <label for="clientPhone">Номер телефона *</label>
               <input id="clientPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="8 9XX XXX-XX-XX" required>
             </div>
             <div class="mq-client-field mq-client-address">
+              <span class="oc-icon" style="--oc-tint:#fdf1e5;--oc-ink:#c77c32" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg></span>
               <label for="clientAddress">Адрес</label>
               <input id="clientAddress" name="address" type="text" maxlength="240" placeholder="Улица, дом, квартира">
             </div>
             <div class="mq-client-source">
+              <span class="oc-icon" style="--oc-tint:#f3edfb;--oc-ink:#8a59ca" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 16-5v14L3 14v-4Zm4 5 2 5h3l-1-4M21 9v6"/></svg></span>
               <label for="clientSource">Откуда узнали о нас</label>
               <select id="clientSource" name="clientSource">
                 <option value="">Выберите источник</option>
@@ -819,42 +824,38 @@
             </div>
           </div>
           <div class="form-title">Система отопления</div>
-          <div class="form-grid order-core-grid">
-            <div class="field mq-quantity-field">
-              <div class="mq-quantity-caption"><label for="radiators">Радиаторы (шт.)</label></div>
-              <div class="mq-number-controls">
+          <div class="form-grid order-core-grid oc-card oc-heating">
+            <div class="field mq-quantity-field oc-row">
+              <span class="oc-icon" style="--oc-tint:#fdf1e5;--oc-ink:#c77c32" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M7 10v5m5-5v5m5-5v5M7 19v2m10-2v2M7 2v1m5-1v1m5-1v1"/></svg></span>
+              <div class="mq-quantity-caption"><label for="radiators">Радиаторы <small>шт.</small></label></div>
+              <div class="mq-number-controls oc-stepper">
+                <button type="button" class="oc-step oc-step-minus" data-order-count="radiators" data-order-delta="-1" aria-label="Уменьшить: Радиаторы (шт.)">−</button>
                 <input id="radiators" name="radiators" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+                <button type="button" class="oc-step oc-step-plus" data-order-count="radiators" data-order-delta="1" aria-label="Увеличить: Радиаторы (шт.)">+</button>
               </div>
             </div>
-            <div class="field mq-quantity-field">
-              <div class="mq-quantity-caption"><label for="floorLoops">Тёплый пол (контуры)</label></div>
-              <div class="mq-number-controls">
+            <div class="field mq-quantity-field oc-row">
+              <span class="oc-icon" style="--oc-tint:#fcebed;--oc-ink:#c65d72" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6c3-4 5 4 10 0s7 4 10 0M2 12c3-4 5 4 10 0s7 4 10 0M2 18c3-4 5 4 10 0s7 4 10 0"/></svg></span>
+              <div class="mq-quantity-caption"><label for="floorLoops">Тёплый пол <small>контуры</small></label></div>
+              <div class="mq-number-controls oc-stepper">
+                <button type="button" class="oc-step oc-step-minus" data-order-count="floorLoops" data-order-delta="-1" aria-label="Уменьшить: Тёплый пол (контуры)">−</button>
                 <input id="floorLoops" name="floorLoops" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+                <button type="button" class="oc-step oc-step-plus" data-order-count="floorLoops" data-order-delta="1" aria-label="Увеличить: Тёплый пол (контуры)">+</button>
               </div>
-            </div>
-            <div class="field" id="orderMasterField"><label for="master">Мастер</label><input id="master" name="master" type="text" maxlength="100" list="masterNames"></div>
-            <div class="field mq-price-field" id="orderPriceField">
-              <div class="mq-price-wrap">
-                <label for="price">Промывка, ₽</label>
-                <input id="price" name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0">
-              </div>
-            </div>
-            <div class="field mq-price-field">
-              <div class="mq-price-wrap">
-                <label for="orderTravelAmount">Дорога, ₽</label>
-                <input id="orderTravelAmount" name="travelAmount" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" placeholder="0" value="0">
-              </div>
-            </div>
-            <button type="button" class="secondary" id="orderQuoteButton" hidden>Подставить расчёт</button>
-            <div class="order-customer-total" id="orderCustomerTotalRow" hidden>
-              <span>Итого для клиента</span>
-              <output id="orderCustomerTotal" for="price orderTravelAmount" aria-label="Итого для клиента">—</output>
             </div>
           </div>
+          <div class="form-title">Мастер и стоимость</div>
+          <div class="form-grid oc-card oc-cost">
+            <div class="field oc-row" id="orderMasterField"><span class="oc-icon" style="--oc-tint:#edeefd;--oc-ink:#515bd5" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span><label for="master">Мастер</label><input id="master" name="master" type="text" maxlength="100" list="masterNames"></div>
+            <div class="field mq-price-field oc-row" id="orderPriceField"><span class="oc-icon" style="--oc-tint:#e8f5ed;--oc-ink:#318960" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h6a4 4 0 1 1 0 8H8V3Zm0 8v10m-3-7h11m-11-3h3"/></svg></span><label for="price">Промывка, ₽</label><input id="price" name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"><span class="oc-money-value" aria-hidden="true" hidden></span></div>
+            <div class="field mq-price-field oc-row"><span class="oc-icon" style="--oc-tint:#fdf1e5;--oc-ink:#c77c32" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m4 10 2-6h12l2 6M3 10h18v8H3zM6 18v2m12-2v2M6 14h2m8 0h2"/></svg></span><label for="orderTravelAmount">Дорога, ₽</label><input id="orderTravelAmount" name="travelAmount" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" placeholder="0" value="0"><span class="oc-money-value" aria-hidden="true" hidden></span></div>
+            <button type="button" class="secondary" id="orderQuoteButton" hidden>Подставить расчёт</button>
+          </div>
           <datalist id="masterNames"></datalist>
-          <div class="form-title">Запись</div>
           <input id="orderDate" name="orderDate" type="hidden">
-          <section id="oaCalendar" class="oa-calendar" aria-label="Выбор даты и занятость мастера">
+          <details class="oc-booking-fold" id="ocBookingFold" open>
+            <summary><span class="oc-booking-label">Дата и время</span><span id="ocBookingSummary" class="oc-booking-summary">Выберите дату и время</span><span class="oc-fold-chevron" aria-hidden="true"></span></summary>
+            <section id="oaCalendar" class="oa-calendar" aria-label="Выбор даты и занятость мастера">
             <div class="oa-top">
               <button id="oaToggle" class="oa-toggle" type="button" aria-expanded="false" aria-controls="oaCalendarBody">
                 <span class="oa-date-symbol" aria-hidden="true"></span>
@@ -889,12 +890,16 @@
               <div id="oaExistingBookings" class="oa-existing"></div>
               <div id="oaSlotSuggestions" class="oa-slots" role="group" aria-label="Предлагаемое время"></div>
             </div>
-          </section>
-          <div class="order-time-field">
-            <label for="orderTime">Время *</label>
-            <input id="orderTime" name="orderTime" type="time" required>
-            <p class="oa-time-hint">Выберите время выше или укажите своё. Длительность промывки зависит от числа радиаторов, контуров и дороги.</p>
-          </div>
+            <div class="order-time-field">
+              <label for="orderTime">Время заказа *</label>
+              <input id="orderTime" name="orderTime" type="time" required aria-describedby="ocBookingRules">
+            </div>
+            <details class="oc-booking-info" id="ocBookingInfo">
+              <summary><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>Правила записи</summary>
+              <div id="ocBookingRules"><p>Выберите предложенное время или укажите своё. Длительность промывки зависит от числа радиаторов, контуров и дороги.</p><p>Точное совпадение времени запрещено. Плотная запись допускается после подтверждения; проверка повторится при сохранении.</p></div>
+            </details>
+            </section>
+          </details>
           <details class="order-advanced" id="orderAdvanced">
             <summary>Дополнительные параметры <span>Тип радиаторов, статус, оплата, комментарии</span></summary>
             <div class="order-advanced-body">
@@ -931,6 +936,10 @@
           </details>
         </div>
         <div class="order-submit-bar">
+          <div class="order-customer-total" id="orderCustomerTotalRow">
+            <span>Итого для клиента</span>
+            <output id="orderCustomerTotal" for="price orderTravelAmount" aria-label="Итого для клиента">Не рассчитано</output>
+          </div>
           <button class="primary save" type="submit">Сохранить заказ</button>
           <button class="order-delete-btn" id="deleteOrderBtn" type="button" hidden>Удалить заказ</button>
           <div class="error" id="formStatus" role="status" aria-live="polite"></div>
@@ -2139,7 +2148,19 @@
       return {price:controls.price.value===""?null:Number(controls.price.value),
         travelAmount:controls.travelAmount.value};
     }
+    const orderMoneyFormat=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2});
+    function syncOrderMoneyDisplay(){
+      for(const input of [controls.price,controls.travelAmount]){
+        const value=input.value===""?NaN:Number(input.value);
+        const formatted=Number.isFinite(value)&&input.validity.valid;
+        const display=input.nextElementSibling;
+        display.textContent=formatted?orderMoneyFormat.format(value)+" ₽":"";
+        display.hidden=!formatted;
+        input.toggleAttribute("data-oc-formatted",formatted);
+      }
+    }
     function syncOrderTravelFields(){
+      syncOrderMoneyDisplay();
       const pricing=orderFormPricing();
       const travel=window.__rdTravelAmount(pricing.travelAmount);
       const total=window.__rdOrderCustomerTotal(pricing);
@@ -2148,11 +2169,26 @@
       controls.travelTaken.disabled=!needsDecision;
       controls.travelTaken.required=needsDecision;
       if(!needsDecision)controls.travelTaken.value="";
-      document.getElementById("orderCustomerTotalRow").hidden=pricing.price===null&&!(travel>0);
-      document.getElementById("orderCustomerTotal").value=total===null?"—":money(total);
+      document.getElementById("orderCustomerTotal").value=total===null?"Не рассчитано":money(total);
     }
     controls.price.addEventListener("input",syncOrderTravelFields);
     controls.travelAmount.addEventListener("input",syncOrderTravelFields);
+    // Shared quantity controls: use the existing inputs and their input/change listeners.
+    for(const button of form.querySelectorAll("button[data-order-count]")){
+      button.addEventListener("click",()=>{
+        if(orderSaving)return;
+        const input=document.getElementById(button.dataset.orderCount);
+        if(!input||input.disabled||input.readOnly)return;
+        const previous=Number(input.value);
+        const delta=Number(button.dataset.orderDelta);
+        if(!Number.isFinite(previous)||![-1,1].includes(delta))return;
+        const next=Math.max(0,Math.floor(previous)+delta);
+        if(!Number.isSafeInteger(next))return;
+        input.value=String(next);
+        input.dispatchEvent(new Event("input",{bubbles:true}));
+        input.dispatchEvent(new Event("change",{bubbles:true}));
+      });
+    }
     const orderQuoteButton=document.getElementById("orderQuoteButton");
     function orderQuote(){
       if(editingId!==null||!["owner","manager"].includes(currentRole)||
@@ -2215,6 +2251,8 @@
       form.reset();delete form.dataset.leadPreview;delete form.dataset.leadId;formStatus.textContent="";formStatus.classList.remove("is-saving");
       formPaymentChoice=null;
       const advanced=document.getElementById("orderAdvanced");advanced.open=false;
+      document.getElementById("ocBookingFold").open=true;
+      document.getElementById("ocBookingInfo").open=false;
       // Every authorized creator uses the same order form. Role restrictions
       // below govern allowed fields/actions, not its visual layout.
       editingId=id===undefined?null:String(id);
@@ -2339,19 +2377,89 @@
       // No scrollTo/scrollBy: stable layout + disabled scroll anchoring prevent iOS jumps.
     }));
 
-    // В Safari встроенная проверка required может отменить submit без понятной ошибки.
-    form.addEventListener("invalid",event=>{
-      if(overlay.hidden||formStatus.textContent)return;
-      if(event.target===controls.travelTaken)document.getElementById("orderAdvanced").open=true;
-      if(event.target===controls.travelAmount){
-        formStatus.textContent="Укажите стоимость дороги от 0 до 10 000 000 ₽ с точностью до копеек.";
-        return;
+    // Inline validation is shared by all roles; the existing live status stays
+    // available for general/server errors and accessibility announcements.
+    let orderFieldError=null;
+    let nativeInvalidBatch=false;
+    const travelErrorText="Укажите стоимость дороги от 0 до 10 000 000 ₽ с точностью до копеек.";
+    function clearOrderFieldError(){
+      if(!orderFieldError)return;
+      const {field,row,node,message,describedBy,invalid}=orderFieldError;
+      node.remove();row.classList.remove("oc-has-error");
+      if(describedBy===null)field.removeAttribute("aria-describedby");
+      else field.setAttribute("aria-describedby",describedBy);
+      if(invalid===null)field.removeAttribute("aria-invalid");
+      else field.setAttribute("aria-invalid",invalid);
+      if(formStatus.textContent===message)formStatus.textContent="";
+      orderFieldError=null;
+    }
+    function revealOrderError(record){
+      if(overlay.hidden||orderFieldError!==record)return;
+      const scroller=document.getElementById("orderFormScroll");
+      const bounds=scroller.getBoundingClientRect();
+      if(bounds.height<=16)return;
+      const row=record.row.getBoundingClientRect();
+      const field=record.field.getBoundingClientRect(),error=record.node.getBoundingClientRect();
+      const available=bounds.height-16;
+      const rect=row.height<=available?row:{top:field.top,bottom:Math.max(field.bottom,error.bottom),height:Math.max(field.bottom,error.bottom)-field.top};
+      if(rect.height>available||rect.top<bounds.top+8)scroller.scrollTop+=rect.top-bounds.top-8;
+      else if(rect.bottom>bounds.bottom-8)scroller.scrollTop+=rect.bottom-bounds.bottom+8;
+    }
+    function showOrderFieldError(field,message,isResolved=()=>field.validity.valid,dependencies=[field]){
+      clearOrderFieldError();
+      // A focused time input must not live inside a closed details element.
+      if(field===controls.time){
+        document.getElementById("ocBookingFold").open=true;
+        window.__rdOrderAvailability?.refresh(getOrders());
       }
-      const label=form.querySelector('label[for="'+event.target.id+'"]');
-      formStatus.textContent=label?"Заполните поле: "+label.textContent.replace("*","").trim():"Проверьте обязательные поля.";
+      if(field===controls.travelTaken)document.getElementById("orderAdvanced").open=true;
+      for(let parent=field.parentElement;parent&&parent!==form;parent=parent.parentElement)
+        if(parent.tagName==="DETAILS")parent.open=true;
+      const row=field.closest(".mq-client-field,.mq-client-source,.oc-row,.field,.order-time-field")||field.parentElement;
+      const node=document.createElement("p");
+      node.id="order-error-"+field.id;node.className="oc-field-error";node.textContent=message;
+      const describedBy=field.getAttribute("aria-describedby"),invalid=field.getAttribute("aria-invalid");
+      field.setAttribute("aria-describedby",[describedBy,node.id].filter(Boolean).join(" "));
+      field.setAttribute("aria-invalid","true");
+      row.classList.add("oc-has-error");
+      if(row===field.parentElement||row.contains(field))row.append(node);
+      const record={field,row,node,message,describedBy,invalid,isResolved,dependencies};
+      orderFieldError=record;
+      formStatus.textContent=message;
+      if(!field.disabled&&!field.readOnly)field.focus({preventScroll:true});
+      // Wait until the reopened card and compact status bar have been laid out.
+      requestAnimationFrame(()=>revealOrderError(record));
+    }
+    function clearResolvedOrderError(event){
+      const error=orderFieldError;
+      if(error&&error.dependencies.includes(event.target)&&error.isResolved())clearOrderFieldError();
+    }
+    form.addEventListener("input",clearResolvedOrderError);
+    form.addEventListener("change",clearResolvedOrderError);
+    form.addEventListener("reset",clearOrderFieldError);
+    function nativeOrderError(field){
+      if(field===controls.travelAmount)return travelErrorText;
+      const label=form.querySelector('label[for="'+field.id+'"]');
+      const name=label?.textContent.replace("*","").trim()||"поле";
+      if(field.validity.valueMissing)return "Заполните поле: "+name;
+      if(field===controls.radiators||field===controls.loops)return "Введите целое неотрицательное количество.";
+      if(field===controls.price)return "Укажите неотрицательную стоимость с точностью до копеек.";
+      return "Проверьте поле: "+name;
+    }
+    // Preserve native constraints and requestSubmit; replace only the native
+    // tooltip with one stable, focused inline error for the first invalid field.
+    form.addEventListener("invalid",event=>{
+      if(overlay.hidden)return;
+      event.preventDefault();
+      if(nativeInvalidBatch)return;
+      nativeInvalidBatch=true;
+      // Browsers may drain microtasks between native invalid events. Keep the
+      // first error through the entire native validation task.
+      setTimeout(()=>{nativeInvalidBatch=false;},0);
+      showOrderFieldError(event.target,nativeOrderError(event.target));
     },true);
     form.querySelector('button[type="submit"]').addEventListener("click",()=>{
-      if(!orderSaving){formStatus.textContent="";formStatus.classList.remove("is-saving");}
+      if(!orderSaving){clearOrderFieldError();formStatus.textContent="";formStatus.classList.remove("is-saving");}
     });
 
     const orderConflict=document.getElementById("orderConflict");
@@ -2433,6 +2541,7 @@
       if(orderSaving||!draft||overlay.hidden)return;
       const resolution=draft.resolution,createChoice=draft.createChoice;
       clearOrderConflict();
+      clearOrderFieldError();
       formStatus.textContent="";
       const raulCreating=raulCanCreateOrder();
       if(!canCreateOrder() || (currentRole==="master" && (!raulCreating || editingId!==null))){
@@ -2448,19 +2557,24 @@
       const pricing=orderFormPricing();
       const travelAmount=window.__rdTravelAmount(pricing.travelAmount);
       if(travelAmount===null||controls.travelAmount.validity.badInput){
-        formStatus.textContent="Укажите стоимость дороги от 0 до 10 000 000 ₽ с точностью до копеек.";
-        controls.travelAmount.focus();return;
+        showOrderFieldError(controls.travelAmount,travelErrorText,
+          ()=>window.__rdTravelAmount(controls.travelAmount.value)!==null&&controls.travelAmount.validity.valid);
+        return;
       }
       if(travelAmount>0&&window.__rdOrderCustomerTotal(pricing)>10000000){
-        formStatus.textContent="Стоимость заказа вместе с дорогой не может превышать 10 000 000 ₽.";
-        controls.travelAmount.focus();return;
+        showOrderFieldError(controls.travelAmount,"Стоимость заказа вместе с дорогой не может превышать 10 000 000 ₽.",
+          ()=>window.__rdTravelAmount(controls.travelAmount.value)===0||window.__rdOrderCustomerTotal(orderFormPricing())<=10000000,
+          [controls.travelAmount,controls.price]);
+        return;
       }
       const needsTravelDecision=status==="Отменён"&&travelAmount>0;
       if(needsTravelDecision&&!controls.travelTaken.value){
         syncOrderTravelFields();
         document.getElementById("orderAdvanced").open=true;
-        formStatus.textContent="Укажите, состоялась ли поездка.";
-        controls.travelTaken.focus();return;
+        showOrderFieldError(controls.travelTaken,"Укажите, состоялась ли поездка.",
+          ()=>controls.travelTaken.disabled||Boolean(controls.travelTaken.value),
+          [controls.travelTaken,controls.status,controls.travelAmount]);
+        return;
       }
       const travelTaken=needsTravelDecision?controls.travelTaken.value==="true":null;
       const original=draft.original;
@@ -2479,18 +2593,30 @@
         formPaymentChoice={...choice,pricing};
         controls.paid.checked=formPaymentChoice.kind==="paid";
       }
-      if(!name||!phone||!date||!time||!STATUSES.includes(status)) {
-        formStatus.textContent="Заполните обязательные поля.";return;
+      if(!name){showOrderFieldError(controls.name,"Введите имя клиента.",()=>Boolean(controls.name.value.trim()));return;}
+      if(!phone){showOrderFieldError(controls.phone,"Введите номер телефона.",()=>Boolean(normalizePhone(controls.phone.value)));return;}
+      if(!date||!time){
+        showOrderFieldError(controls.time,"Выберите дату и время заказа.",
+          ()=>Boolean(controls.date.value&&controls.time.value),[controls.date,controls.time]);return;
       }
+      if(!STATUSES.includes(status)){showOrderFieldError(controls.status,"Выберите статус заказа.",()=>STATUSES.includes(controls.status.value));return;}
       if(editingId===null && !controls.source.value){
-        formStatus.textContent="Выберите, откуда клиент узнал о нас (или «Неизвестно»).";
-        controls.source.focus();return;
+        showOrderFieldError(controls.source,"Выберите, откуда клиент узнал о нас (или «Неизвестно»).",()=>Boolean(controls.source.value));return;
       }
       if(!normalizePhone(phone)) {
-        formStatus.textContent="Укажи правильный номер телефона клиента (10–11 цифр).";
-        controls.phone.focus();return;
+        showOrderFieldError(controls.phone,"Укажи правильный номер телефона клиента (10–11 цифр).",
+          ()=>Boolean(normalizePhone(controls.phone.value)));return;
       }
       const assignedMaster=raulCreating?currentMasterName.trim():controls.master.value.trim();
+      const bookingDependencies=[controls.time,controls.date,controls.master];
+      function bookingErrorResolved(excludeId){
+        // A newly selected day clears its previous time; that obsolete
+        // conflict is replaced by normal required-field validation on save.
+        const newDate=controls.date.value,newTime=controls.time.value,newMaster=controls.master.value.trim();
+        if(!newDate||!newTime)return true;
+        return !hasConflict(newDate,newTime,newMaster,excludeId)&&
+          (!raulCreating||!window.__rdBookingTimeline?.findAt(getOrders(),newTime,newDate,newMaster,excludeId,window.__rdCalendarLoad?.travelMinutes));
+      }
       const beforeWrite=excludeId=>{
         if(raulCreating&&status!=="Отменён"){
           // Manual time input and the suggested times use the same estimate.
@@ -2498,15 +2624,16 @@
             getOrders(),time,date,assignedMaster,excludeId,
             window.__rdCalendarLoad?.travelMinutes);
           if(overlap){
-            formStatus.textContent="По расчёту мастер занят примерно "+(overlap.date===date?"":formatDate(overlap.date)+", ")+
+            showOrderFieldError(controls.time,"По расчёту мастер занят примерно "+(overlap.date===date?"":formatDate(overlap.date)+", ")+
               window.__rdBookingTimeline.format(overlap.start)+
               "–"+window.__rdBookingTimeline.format(overlap.end)+" у клиента "+overlap.name+
-              ". Выберите другое время или уточните окончание промывки.";
-            controls.time.focus();return false;
+              ". Выберите другое время или уточните окончание промывки.",()=>bookingErrorResolved(excludeId),bookingDependencies);
+            return false;
           }
         }
         if(status!=="Отменён"&&hasConflict(date,time,assignedMaster,excludeId)) {
-          formStatus.textContent="У этого мастера уже есть заказ на выбранное время.";controls.time.focus();return false;
+          showOrderFieldError(controls.time,"У этого мастера уже есть заказ на выбранное время. Выберите другое время.",
+            ()=>bookingErrorResolved(excludeId),bookingDependencies);return false;
         }
         if(status!=="Отменён") {
           const busy=findTightBookings(date,time,assignedMaster,excludeId);
@@ -2514,7 +2641,12 @@
             const neighbor=busy.map(o=>String(o.time||"")+" — "+(o.name||"Без имени")).join("; ");
             if(!confirm("Внимание: у "+assignedMaster+" уже есть близкая запись: "+neighbor+
               ".\n\nПроверьте продолжительность работ и время на дорогу.\n"+
-              "Если новая работа начнётся вовремя и без пересечения, нажми ОК. Иначе выбери другое время."))return false;
+              "Если новая работа начнётся вовремя и без пересечения, нажми ОК. Иначе выбери другое время.")){
+              document.getElementById("ocBookingFold").open=true;
+              showOrderFieldError(controls.time,"Проверьте соседние записи и выберите подходящее время.",
+                ()=>controls.time.value!==time||controls.date.value!==date||controls.master.value.trim()!==assignedMaster,bookingDependencies);
+              return false;
+            }
           }
           if(assignedMaster&&!assignableMasterNames().some(name=>name.toLowerCase()===assignedMaster.toLowerCase())&&
             !getOrders().some(o=>String(o.master||"").trim().toLowerCase()===assignedMaster.toLowerCase())&&
@@ -2583,8 +2715,13 @@
           openCompletedClientDraft(original);
       }catch(error){
         if(generation===accessGeneration&&draft===orderFormDraft){
-          formStatus.textContent=friendlyError(error);
-          showOrderConflict(error,draft);
+          if(error?.code==="23505"&&status!=="Отменён"){
+            showOrderFieldError(controls.time,friendlyError(error),
+              ()=>controls.time.value!==time||controls.date.value!==date||controls.master.value.trim()!==assignedMaster,bookingDependencies);
+          }else{
+            formStatus.textContent=friendlyError(error);
+            showOrderConflict(error,draft);
+          }
         }
       }finally{
         if(generation===accessGeneration){
@@ -3600,7 +3737,7 @@
   </script>
   <script src="/order-payment.js?v=20261204-crm" defer></script>
   <script src="/booking-timeline.js?v=20261204-crm" defer></script>
-  <script src="/order-availability.js?v=20261206-shared-order-form" defer></script>
+  <script src="/order-availability.js?v=20261208-card-preview-v4" defer></script>
   <script src="/quick-slots.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-order.js?v=20261204-crm" defer></script>
   <script src="/whatsapp-client.js?v=20261128-contacts" defer></script>

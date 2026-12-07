@@ -989,11 +989,86 @@ async function checkMidnightBooking(browser){
     await page.locator("#clientPhone").fill("+79990000087");
     await page.locator("#clientSource").selectOption("unknown");
     await page.locator("#orderTime").fill("00:30");
+    await page.locator("#ocBookingFold > summary").click();
+    assert.equal(await page.locator("#ocBookingFold").getAttribute("open"),null);
     await page.locator('#orderForm button[type="submit"]').click();
     await page.locator("#formStatus").filter({hasText:"По расчёту мастер занят"}).waitFor();
     assert.match(await page.locator("#formStatus").innerText(),/1 дек.*23:00–02:50.*Вечерний выезд/);
+    assert.notEqual(await page.locator("#ocBookingFold").getAttribute("open"),null);
+    await page.locator("#order-error-orderTime").waitFor();
+    assert.equal(await page.locator("#orderTime").getAttribute("aria-invalid"),"true");
+    assert.equal(await page.locator("#clientName").inputValue(),"После полуночи");
+    assert.ok(await page.locator("#oaSlotSuggestions .oa-slot:not([disabled])").count()>0);
     assert.equal(await page.locator("#orderOverlay").isVisible(),true);
     assert.deepEqual(writes,[],"the existing master scheduling guard still prevents an estimated overlap");
+  }finally{await s.close();}
+}
+
+async function checkOrderFieldFeedback(browser){
+  const s=await session(browser,"manager",390);
+  try{
+    const {page,writes}=s;
+    await chooseDay(page,TODAY);
+    await page.locator("#newOrderBtn").click();
+    const form=page.locator("#orderForm");
+    const save=form.locator('button[type="submit"]');
+    await save.click();
+    await page.locator("#order-error-clientName").waitFor();
+    assert.equal(await page.locator("#clientName").getAttribute("aria-invalid"),"true");
+    await page.locator("#clientName").fill("Тест проверки формы");
+    assert.equal(await page.locator("#order-error-clientName").count(),0);
+    await page.locator("#clientPhone").fill("123");
+    await page.locator("#clientAddress").fill("Тестовая улица, 9");
+    await page.locator("#clientSource").selectOption("unknown");
+    await page.locator("#master").fill("Рауль");
+    await page.locator("#price").fill("10000");
+    await page.locator("#orderTime").fill("10:00");
+    // Simulate the visual viewport shrinking on a phone. Desktop Playwright
+    // does not open a real OS keyboard; this exercises the actual viewport code.
+    await page.locator("#clientPhone").focus();
+    await page.evaluate(()=>{
+      Object.defineProperty(window.visualViewport,"height",{configurable:true,value:360});
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+    await page.waitForFunction(()=>document.documentElement.hasAttribute("data-rd-order-keyboard"));
+    await form.evaluate(node=>node.requestSubmit());
+    const phoneError=page.locator("#order-error-clientPhone");
+    await phoneError.waitFor();
+    await page.locator("#formStatus").filter({hasText:"10–11 цифр"}).waitFor();
+    assert.match(await page.locator("#clientPhone").getAttribute("aria-describedby"),/order-error-clientPhone/);
+    await page.waitForFunction(()=>{
+      const error=document.getElementById("order-error-clientPhone").getBoundingClientRect();
+      const scroller=document.getElementById("orderFormScroll").getBoundingClientRect();
+      return error.top>=scroller.top-1&&error.bottom<=scroller.bottom+1;
+    });
+    await page.locator("#clientPhone").fill("1234");
+    assert.equal(await phoneError.isVisible(),true,"an invalid value must not clear its error");
+    await page.locator("#clientPhone").fill("+79990000087");
+    assert.equal(await phoneError.count(),0);
+    assert.equal(await page.locator("#clientPhone").getAttribute("aria-invalid"),null);
+    await page.evaluate(()=>{
+      delete window.visualViewport.height;
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+    await page.waitForFunction(()=>!document.documentElement.hasAttribute("data-rd-order-keyboard"));
+    await save.waitFor();
+    assert.equal(await page.locator("#clientAddress").inputValue(),"Тестовая улица, 9");
+    assert.equal(await page.locator("#price").inputValue(),"10000");
+    await page.locator("#ocBookingFold > summary").click();
+    await save.click();
+    await page.locator("#order-error-orderTime").filter({hasText:"уже есть заказ"}).waitFor();
+    assert.notEqual(await page.locator("#ocBookingFold").getAttribute("open"),null);
+    assert.equal(await page.locator("#orderTime").getAttribute("aria-invalid"),"true");
+    await page.locator("#orderTime").fill("19:30");
+    assert.equal(await page.locator("#order-error-orderTime").count(),0);
+    assert.equal(await page.locator("#clientName").inputValue(),"Тест проверки формы");
+    assert.equal(await page.locator("#price").inputValue(),"10000");
+    assert.deepEqual(writes,[],"invalid drafts must never write");
+    await page.locator("#closeOrderBtn").click();
+    await page.locator("#newOrderBtn").click();
+    assert.equal(await page.locator(".oc-field-error").count(),0);
+    assert.equal(await page.locator("#clientPhone").getAttribute("aria-invalid"),null);
+    await page.locator("#closeOrderBtn").click();
   }finally{await s.close();}
 }
 
@@ -1124,7 +1199,9 @@ async function checkLargeOrderList(browser,kind){
     await checkNonPayrollRefunds(browser);
     console.log("PASS",kind,"verified full refunds for other masters and unassigned orders");
     await checkMidnightBooking(browser);
-    console.log("PASS",kind,"Raul quick order detects a booking crossing midnight");
+    console.log("PASS",kind,"Raul quick order detects a booking crossing midnight and reopens the collapsed card");
+    await checkOrderFieldFeedback(browser);
+    console.log("PASS",kind,"inline required/phone errors, simulated keyboard visibility, collapsed booking conflict and draft preservation");
     await checkLargeOrderList(browser,kind);
     console.log("PASS",kind,"bounded order rendering at 30 and 800 rows");
     for (const role of roles) {
