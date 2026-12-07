@@ -313,7 +313,7 @@ test("failed background read retains the list and retries without another render
   assert.match(f.root.textContent,/Сохранённый список/);
 });
 test("Sales separates lead status from reminders and requires callback consent",async()=>{
-  const f=setup({initialRows:[
+  const f=setup({role:"owner",initialRows:[
     row("new","Новый контакт"),
     {...row("hot","Горячий контакт"),status:"hot"},
     {...row("lost","Закрытый контакт"),status:"lost"},
@@ -403,7 +403,7 @@ test("stored lead quote survives tariff revision and history retains original no
 
 
 function consultationSetup(options={}){
-  const f=setup(options);
+  const f=setup({role:"owner",...options});
   const prices={...businessSettings.defaults.pricing,cityFare:0,outsideFare:1000,freeTravelFrom:20000};
   f.window.__rdBusinessSettings={ready:()=>true,value:section=>section==="pricing"?prices:businessSettings.defaults[section],revision:()=>1};
   f.window.__rdCalendarUtils=calendarUtils;f.window.__rdCalendarLoad=calendarLoad;
@@ -473,6 +473,8 @@ test("master and account change cannot access or retain dialogue draft",async()=
   assert.equal(await f.window.__rdOpenConsultation(),false);
   assert.equal(f.getLeads().length,0);
   f.setRole("manager");await f.window.__rdLeadsRender();
+  assert.equal(await f.window.__rdOpenConsultation(),false);
+  f.setRole("owner");await f.window.__rdLeadsRender();
   assert.equal(await f.window.__rdOpenConsultation(),true);
   await answer(f,"Я звоню клиенту");await answer(f,"Указать данные клиента");
   await f.type("Имя клиента","Не переносить между аккаунтами");
@@ -977,4 +979,28 @@ test("technical handoff copies only structured non-contact information and never
   assert.ok(handoff);const message=handoff.querySelector("textarea").value;
   assert.match(message,/Диагностика/);assert.doesNotMatch(message,/телефон|адрес|СИНТЕТИЧЕСКОЕ/);
   assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+});
+
+test("consultation is owner-only even via direct entry; manager retains ordinary leads",async()=>{
+  for(const role of ["manager","master","helper"]){
+    const f=consultationSetup({role,initialRows:[row("a","Обычный лид")]});
+    assert.equal(await f.window.__rdOpenConsultation({name:"Обычный лид",phone:"79000000000"}),false);
+    assert.equal(f.window.__rdLeadsEnter("consultation"),false);
+    assert.equal(f.window.__rdLeadsCanSwitch("consultation"),false);
+    assert.equal(f.getLeads().length,0,"blocked consultation does not fetch leads");
+    if(role==="manager"){
+      assert.equal(f.window.__rdLeadsEnter("directory"),true);
+      await f.window.__rdLeadsRender();
+      assert.match(f.root.textContent,/Обычный лид/);
+      assert.equal(f.button("Начать консультацию"),undefined);
+      await f.root.querySelector(".la-lead-open").click();
+      assert.ok(f.field("Имя клиента"));
+      assert.equal(f.button("Начать консультацию"),undefined);
+    }
+    assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+  }
+  const owner=consultationSetup();
+  await owner.window.__rdLeadsRender();
+  assert.equal(await owner.window.__rdOpenConsultation(),true);
+  assert.ok(owner.root.querySelector(".la-dialog-compact"));
 });
