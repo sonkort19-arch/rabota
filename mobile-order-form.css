@@ -287,3 +287,59 @@
   #orderForm .order-submit-bar { padding-inline: 12px; }
   #orderForm .order-core-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Preview — single shared card-style order editor. Native controls stay in place. */
+#orderOverlay { --oc-bg:#f3f4f6; --oc-card:#fff; --oc-text:#192236; --oc-muted:#667085; --oc-line:#ebedf1; --oc-accent:#535de0; }
+#orderOverlay .sheet { background:var(--oc-bg); height:min(93dvh,850px); }
+#orderOverlay .sheet-head { background:var(--oc-bg); border:0; padding:10px 16px; }
+#orderOverlay .sheet-head h2 { color:var(--oc-text); font-size:22px; font-weight:750; }
+#orderOverlay .sheet-head .close { background:transparent; color:var(--oc-text); font-size:26px; }
+#orderOverlay #orderForm .order-form-scroll { padding:2px 14px 18px; }
+#orderOverlay #orderForm .form-title { margin:16px 3px 8px; color:var(--oc-muted); font-weight:650; font-size:11px; text-transform:uppercase; letter-spacing:.045em; }
+#orderOverlay #orderForm .oc-first-title { margin-top:5px; }
+#orderOverlay #orderForm .oc-card { display:block; min-width:0; background:var(--oc-card); border-radius:17px; padding:0 12px; }
+#orderOverlay #orderForm .oc-card > :is(.oc-row,.mq-client-field,.mq-client-source) { min-width:0; max-width:100%; min-height:57px; border-bottom:1px solid var(--oc-line); margin:0; padding:7px 0; align-items:center; box-sizing:border-box; }
+#orderOverlay #orderForm .oc-card > :last-child { border-bottom:0; }
+#orderOverlay #orderForm .oc-cost > .oc-row:last-of-type { border-bottom:0; }
+#orderOverlay #orderForm .oc-icon { width:36px; height:36px; flex:0 0 36px; display:grid; place-items:center; border-radius:12px; background:var(--oc-tint); color:var(--oc-ink); }
+#orderOverlay #orderForm .oc-icon svg { width:21px; height:21px; display:block; }
+#orderOverlay #orderForm .mq-client-fields > :is(.mq-client-field,.mq-client-source) { display:grid; grid-template-columns:36px minmax(0,1fr); grid-template-rows:auto auto; column-gap:10px; row-gap:0; }
+#orderOverlay #orderForm .mq-client-fields .oc-icon { grid-column:1; grid-row:1 / 3; }
+#orderOverlay #orderForm .mq-client-fields label { grid-column:2; margin:0; font-size:11px; color:var(--oc-muted); line-height:1.15; font-weight:600; }
+#orderOverlay #orderForm .mq-client-fields :is(input,select) { grid-column:2; width:100%; min-width:0; margin:0; min-height:32px; border:0; padding:4px 0; border-radius:5px; background:transparent; color:var(--oc-text); font-size:16px; font-weight:500; box-shadow:none; }
+#orderOverlay #orderForm .mq-client-fields input::placeholder { color:#8a919d; opacity:1; }
+#orderOverlay #orderForm .mq-client-fields select { padding-right:6px; }
+#orderOverlay #orderForm .oc-row { display:flex; gap:9px; }
+#orderOverlay #orderForm .oc-row label { margin:0; color:var(--oc-text); font-size:14px; font-weight:600; line-height:1.2; overflow-wrap:anywhere; }
+#orderOverlay #orderForm .mq-quantity-caption { flex:1 1 auto; min-width:0; }
+#orderOverlay #orderForm .oc-stepper { flex:0 0 auto; display:flex; align-items:center; gap:3px; }
+#orderOverlay #orderForm .oc-step { display:grid; place-items:center; flex:0 0 44px; width:44px; height:44px; min-height:44px; border:0; border-radius:12px; padding:0; font:600 23px/1 system-ui,sans-serif; color:var(--oc-text); background:#f0f1f5; touch-action:manipulation; cursor:pointer; }
+#orderOverlay #orderForm .oc-step-plus { background:#ebedff; color:var(--oc-accent); }
+#orderOverlay #orderForm .oc-step:active { filter:brightness(.94); }
+#orderOverlay #orderForm .oc-stepper input { flex:0 1 46px; width:46px; min-width:0; min-height:44px; padding:0; margin:0; border:0; border-radius:6px; background:transparent; font-weight:700; font-size:16px; text-align:center; font-variant-numeric:tabular-nums; appearance:textfield; -moz-appearance:textfield; }
+#orderOverlay #orderForm .oc-stepper input::-webkit-inner-spin-button,#orderOverlay #orderForm .oc-stepper input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+#orderOverlay #orderForm .oc-cost label { flex:1 1 auto; min-width:0; }
+#orderOverlay #orderForm .oc-cost .oc-row input { flex:0 1 43%; width:43%; min-width:0; min-height:44px; padding:5px 2px; margin:0; border:0; background:transparent; border-radius:5px; text-align:right; font-size:16px; font-weight:600; }
+#orderOverlay #orderForm #orderQuoteButton { width:100%; margin:0 0 10px; min-height:44px; border-radius:10px; background:#eeefff; color:var(--oc-accent); border:0; }
+#orderOverlay #orderForm .oc-card :is(input,select,button):focus-visible { outline:2px solid var(--oc-accent); outline-offset:2px; }
+#orderOverlay #orderForm .oa-calendar { border:0; border-radius:17px; background:white; }
+#orderOverlay #orderForm .oa-toggle { background:#fff; }
+#orderOverlay #orderForm .order-time-field { background:white; padding:9px 12px; border-radius:14px; }
+#orderOverlay #orderForm .order-advanced { border:0; border-radius:17px; background:white; }
+#orderOverlay #orderForm .order-advanced > summary { color:var(--oc-text); }
+#orderOverlay #orderForm .order-submit-bar { padding:10px 14px 12px; }
+#orderOverlay #orderForm .order-submit-bar .order-customer-total { padding:0 2px 8px; color:var(--oc-muted); font-size:13px; }
+#orderOverlay #orderForm .order-submit-bar .order-customer-total output { color:var(--oc-text); font-size:22px; font-weight:750; }
+#orderOverlay #orderForm .order-submit-bar .save { background:var(--oc-accent); color:white; border:0; border-radius:13px; min-height:48px; }
+@media (max-width:699px) {
+  #orderOverlay { align-items:stretch; padding:0; }
+  #orderOverlay .sheet { width:100%; height:100dvh; max-height:100dvh; border-radius:0; box-shadow:none; padding-top:env(safe-area-inset-top); }
+  #orderOverlay #orderForm .order-submit-bar { padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+}
+@media (max-width:360px) {
+  #orderOverlay #orderForm .order-form-scroll { padding-inline:10px; }
+  #orderOverlay #orderForm .oc-card { padding-inline:9px; }
+  #orderOverlay #orderForm .oc-row { gap:6px; }
+  #orderOverlay #orderForm .oc-stepper input { width:34px; flex-basis:34px; }
+  #orderOverlay #orderForm .oc-row label { font-size:13px; }
+}

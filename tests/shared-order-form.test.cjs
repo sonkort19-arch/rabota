@@ -50,3 +50,15 @@ test("one appearance does not grant Raul new rights or remove payment and collis
  assert.match(html,/rejectEstimatedOverlap:raulCreating/);
  assert.match(html,/await persistOrder\(order,\{refresh:!payment,attempt:draft,beforeWrite,base:original,resolution,createChoice\}\)/);
 });
+
+test("preview card editor retains native quantity inputs and pinned total",()=>{
+  for(const id of ["radiators","floorLoops"]){
+    for(const delta of ["-1","1"]){
+      assert.match(html,new RegExp('type="button"[^>]*data-order-count="'+id+'" data-order-delta="'+delta+'"'));
+    }
+  }
+  assert.match(html,/input\.dispatchEvent\(new Event\("input",\{bubbles:true\}\)\)/);
+  assert.match(html,/input\.dispatchEvent\(new Event\("change",\{bubbles:true\}\)\)/);
+  assert.match(html,/<div class="order-submit-bar">\s*<div class="order-customer-total" id="orderCustomerTotalRow"/);
+  assert.match(css,/#orderOverlay #orderForm \.oc-step\s*\{[^}]*height:44px/);
+});
