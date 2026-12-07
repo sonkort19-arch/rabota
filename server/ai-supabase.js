@@ -48,6 +48,17 @@ function createAiReadClient(authorization, signal) {
     return settings;
   }
 
+  async function readConnection() {
+    const response = await readRest("rpc/rabota_ai_connection_status");
+    if (!response.ok) throw new Error("AI connection status failed");
+    const state = await response.json();
+    if (!["legacy","vault","disabled"].includes(state?.mode) ||
+        (state.mode==="vault"&&(typeof state.last4!=="string"||state.last4.length!==4))) {
+      throw new Error("Invalid AI connection status");
+    }
+    return {mode:state.mode,last4:state.mode==="vault"?state.last4:null};
+  }
+
   async function readRows(table, columns, sort) {
     // PostgREST limits a response to 1000 rows by default. Use a stable order across pages.
     const all = [];
@@ -66,7 +77,7 @@ function createAiReadClient(authorization, signal) {
     throw new AiSnapshotLimitError();
   }
 
-  return { verifyOwner, readRest, readRows, readSettings };
+  return { verifyOwner, readRest, readRows, readSettings, readConnection };
 }
 
 class AiSnapshotLimitError extends Error {}

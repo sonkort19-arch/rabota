@@ -21,7 +21,94 @@
     return {input,label};
   }
 
-  function createAISettingsSection({request,getScope}){
+  function createConnectionSection(requestConnection,getScope){
+    let input,notice,stateLabel,save,check,remove,refresh,operation=null,state=null;
+    const tell=(message,isError=false)=>{
+      notice.textContent=message;
+      notice.classList.toggle("is-error",isError);
+    };
+    function update(){
+      const busy=Boolean(operation), hasInput=Boolean(input.value.trim());
+      input.disabled=busy;
+      save.disabled=busy||!hasInput;
+      check.disabled=busy||(!hasInput&&(!state||state.mode==="disabled"));
+      remove.disabled=busy||!state||state.mode==="disabled";
+      refresh.disabled=busy;
+    }
+    function render(next){
+      if(!["legacy","vault","disabled"].includes(next?.mode) ||
+        (next.mode==="vault"&&(typeof next.last4!=="string"||next.last4.length!==4)))
+        throw Error("Сервер не подтвердил состояние подключения.");
+      state={mode:next.mode,last4:next.last4};
+      stateLabel.textContent=state.mode==="vault"?"Ключ сохранён: •••• "+state.last4:
+        state.mode==="legacy"?"Старое подключение (Vercel)":"Не подключено";
+      update();
+    }
+    async function run(action){
+      if(operation)return;
+      const scope=getScope(), token={action};
+      operation=token;
+      const current=()=>operation===token&&scope===getScope();
+      const value=input.value.trim();
+      tell(action==="status"?"Загружаем состояние…":"Выполняем операцию…");
+      update();
+      try{
+        const result=await requestConnection(action,
+          (action==="save"||(action==="test"&&value))?value:undefined);
+        if(!current())return;
+        if(action==="test"){
+          if(result?.verified!==true)throw Error("Подключение не подтверждено.");
+          tell("Подключение работает.");
+        }else{
+          render(result);
+          if(action==="save"||action==="remove")input.value="";
+          tell(action==="save"?"Ключ проверен и сохранён.":action==="remove"?"OpenAI отключён.":"Состояние обновлено.");
+        }
+      }catch(error){
+        if(!current())return;
+        tell(error?.message||"Не удалось выполнить операцию.",true);
+      }finally{
+        if(current()){operation=null;update();}
+      }
+    }
+    function mount(panel){
+      const section=node("section","business-settings");
+      const heading=node("h3","","Подключение OpenAI");
+      stateLabel=node("p","settings-tool-note","Состояние не проверено");
+      const label=node("label","business-control");
+      input=node("input");
+      input.type="password";input.maxLength=512;input.autocomplete="new-password";
+      input.spellcheck=false;input.autocapitalize="off";input.placeholder="sk-proj-…";
+      label.append(node("span","","Новый API-ключ"),input);
+      const help=node("p","settings-tool-note","Ключ хранится в защищённом серверном хранилище. После сохранения видны только последние 4 символа. Проверка выполняет короткий платный запрос к OpenAI.");
+      const link=node("a","","Создать ключ OpenAI");
+      link.href="https://platform.openai.com/api-keys";link.target="_blank";link.rel="noopener noreferrer";
+      const actions=node("div","business-actions");
+      check=button("Проверить подключение","secondary");
+      save=button("Сохранить и подключить","primary");
+      refresh=button("Обновить состояние","secondary");
+      remove=button("Отключить","secondary");
+      actions.append(check,save,refresh,remove);
+      notice=node("p","business-status");notice.setAttribute("role","status");
+      section.append(heading,stateLabel,label,help,link,actions,notice);
+      panel.append(section);
+      input.addEventListener("input",update);
+      check.addEventListener("click",()=>void run("test"));
+      save.addEventListener("click",()=>void run("save"));
+      refresh.addEventListener("click",()=>void run("status"));
+      remove.addEventListener("click",()=>{
+        if(root.confirm("Отключить OpenAI в приложении? Ключ на стороне OpenAI не будет отозван."))void run("remove");
+      });
+      update();
+    }
+    function leave(){
+      operation=null;state=null;input.value="";stateLabel.textContent="Состояние не проверено";tell("");update();
+    }
+    return {mount,enter:()=>void run("status"),leave,reset:leave,canClose:()=>!["save","remove"].includes(operation?.action)};
+  }
+
+  function createAISettingsSection({request,getScope,requestConnection}){
+    const connection=requestConnection?createConnectionSection(requestConnection,getScope):null;
     let instructions,create,move,save,reload,status,history;
     let snapshot=null,pending=null,reloadRequired=false;
 
@@ -142,17 +229,21 @@
       reload.addEventListener("click",()=>{
         if(!dirty()||root.confirm("Загрузить сохранённые настройки? Текущие правки будут сброшены."))void load();
       });
+      connection?.mount(panel);
       panel.append(form);
       updateControls();
     }
     return {mount,enter(){
+      connection?.enter();
       if(!dirty())void load();
     },leave(){
+      connection?.leave();
       if(pending?.method!=="GET")return;
       pending=null;
       tell("");
       updateControls();
     },reset(){
+      connection?.reset();
       pending=null;
       snapshot=null;
       reloadRequired=false;
@@ -160,7 +251,7 @@
       tell("");
       renderHistory();
       updateControls();
-    },canClose:()=>pending?.method!=="POST"};
+    },canClose:()=>pending?.method!=="POST"&&connection?.canClose()!==false};
   }
   root.__rdAISettingsSection=createAISettingsSection;
 })(window);
