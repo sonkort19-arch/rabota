@@ -1013,10 +1013,19 @@ async function checkDraftAvailability(browser,kind){
     });
     await master.fill("Рауль");
     await address.fill("Тестовая улица, 2");
+    assert.deepEqual([await radiators.inputValue(),await floor.inputValue()],["0","0"],
+      "the untouched quantities are actual zero values");
     assert.deepEqual(await getLevels(TODAY,TOMORROW,EMPTY_DAY,CANCELLED_DAY,COMPLETED_DAY,fullDay),
       ["light","light","free","free","completed","full"],"general availability uses all dates and active orders only");
-    await radiators.fill("10");
+    await radiators.fill("17");
+    assert.deepEqual(await getLevels(TODAY,TOMORROW,EMPTY_DAY),["full","full","free"],
+      "typing only radiator quantity immediately repaints the selected and unselected dates");
+    assert.equal(await floor.inputValue(),"0");
+    await radiators.fill("0");
+    await floor.fill("1");
+    assert.equal(await firstTime(),"14:40","a floor-only order uses the default zero radiator count");
     await floor.fill("0");
+    await radiators.fill("10");
     assert.equal(await firstTime(),"14:40");
     await floor.fill("2");
     assert.deepEqual(await getLevels(TODAY,TOMORROW,EMPTY_DAY),["full","full","free"],

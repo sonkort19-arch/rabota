@@ -62,6 +62,13 @@ test("an unagreed estimate leaves the order price blank",()=>{
   assert.equal(x.controls.radiators.value,5);
   assert.equal(x.controls.loops.value,2);
 });
+test("a lead with only radiators keeps the new order's default zero loops",()=>{
+  const x=fixture();
+  x.controls.loops.defaultValue="0";
+  x.bridge.openLeadOrder({...lead,loops:null});
+  assert.equal(x.controls.radiators.value,5);
+  assert.equal(x.controls.loops.value,"0");
+});
 test("cast-iron lead carries the stated counts and requests a master consultation",()=>{
   const x=fixture();
   x.bridge.openLeadOrder({...lead,material:"Чугунные",radiators:8,loops:0,price:16000,priceAgreed:false});
