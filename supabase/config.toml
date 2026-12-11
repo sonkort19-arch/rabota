@@ -1,7 +1,0 @@
-project_id = "rabota-local"
-
-[functions.rabota-push]
-enabled = true
-# The database webhook uses a Vault secret. The handler verifies user JWTs for test requests.
-verify_jwt = false
-entrypoint = "./functions/rabota-push/index.ts"

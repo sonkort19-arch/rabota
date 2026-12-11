@@ -201,99 +201,13 @@
     unreadRequest=request;
     return request.promise;
   }
-  async function getSubscription(){
-    if(!("serviceWorker" in navigator))return null;
-    const registration=await navigator.serviceWorker.getRegistration("/");
-    return registration?.pushManager?.getSubscription()||null;
+
+  async function getSubscription(){return null}
+  function syncToggle(){
+    state(false);toggle.disabled=true;test.disabled=true;
+    feedback("Доставка на телефон отключена. Ниже показаны уведомления внутри тестовой CRM.");
   }
-  async function syncToggle(){
-    const account=masterId(),version=accessVersion;
-    if(!account||busy)return;
-    toggle.disabled=true;
-    try{
-      if(!window.isSecureContext||!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){
-        state(false);
-        feedback("На этом устройстве push не поддерживаются.",true);
-        return;
-      }
-      const sub=await getSubscription();
-      if(!ownsAccess(version,account))return;
-      let enabled=false;
-      if(sub&&Notification.permission==="granted"){
-        const registrations=await dbRequest("rabota_push_subscriptions?select=active&endpoint=eq."+encodeURIComponent(sub.endpoint)+"&limit=1","GET");
-        enabled=Array.isArray(registrations)&&registrations.some(x=>x.active);
-      }
-      if(ownsAccess(version,account))state(enabled);
-    }catch(err){if(ownsAccess(version,account))feedback("Ошибка проверки уведомлений: "+friendlyError(err),true);}
-    finally{if(ownsAccess(version,account))toggle.disabled=false;}
-  }
-  function vapidBytes(encoded){
-    const base64=(encoded+"=".repeat((4-encoded.length%4)%4)).replace(/-/g,"+").replace(/_/g,"/");
-    return Uint8Array.from(atob(base64),x=>x.charCodeAt(0));
-  }
-  async function enablePush(version,account){
-    if(!window.isSecureContext||!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))
-      throw new Error("Для уведомлений нужен поддерживаемый браузер и установленное приложение.");
-    const isIOS=/iPad|iPhone|iPod/i.test(navigator.userAgent);
-    const installed=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
-    if(isIOS&&!installed)throw new Error("На iPhone откройте Safari → Поделиться → На экран «Домой», затем включите уведомления в установленном приложении.");
-    // Permission prompt is deliberately the first async operation after a user's switch action.
-    const permission=await Notification.requestPermission();
-    if(permission!=="granted")throw new Error("Разрешите уведомления в настройках телефона.");
-    if(!ownsAccess(version,account))return;
-    const reg=window.__rdPwa?await window.__rdPwa.ready():
-      await navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"}).then(()=>navigator.serviceWorker.ready);
-    let sub=await reg.pushManager.getSubscription();
-    if(!ownsAccess(version,account))return;
-    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vapidBytes(PUSH_PUBLIC_KEY)});
-    if(!ownsAccess(version,account))return;
-    await dbRequest("rpc/rabota_register_push_subscription","POST",{p_subscription:sub.toJSON()});
-  }
-  async function disablePush(version=accessVersion,account=masterId()){
-    if(!account)return;
-    const sub=await getSubscription();
-    if(!sub||!ownsAccess(version,account))return;
-    await dbRequest("rabota_push_subscriptions?endpoint=eq."+encodeURIComponent(sub.endpoint),"DELETE");
-    if(!ownsAccess(version,account))return;
-    if(!await sub.unsubscribe())throw new Error("Не удалось отключить уведомления в браузере.");
-  }
-  toggle.addEventListener("change",async()=>{
-    const account=masterId(),version=accessVersion;
-    if(!account||busy)return;
-    const wanted=toggle.checked;
-    busy=true;toggle.disabled=true;
-    try{
-      if(wanted)await enablePush(version,account);
-      else await disablePush(version,account);
-      if(!ownsAccess(version,account))return;
-      state(wanted);
-      feedback(wanted?"Уведомления на этот телефон включены. Звук зависит от настроек телефона.":"Уведомления на этот телефон выключены.");
-    }catch(err){
-      if(ownsAccess(version,account)){state(confirmed);feedback("Не удалось "+(wanted?"включить":"отключить")+": "+friendlyError(err),true);}
-    }finally{if(ownsAccess(version,account)){busy=false;toggle.disabled=false;}}
-  });
-  test.addEventListener("click",async()=>{
-    const account=masterId(),version=accessVersion;
-    if(!account||test.disabled)return;
-    test.disabled=true;
-    try{
-      await ensureSession();
-      if(!ownsAccess(version,account))return;
-      const delivered=await sharedServices.withRequestDeadline(async signal=>{
-        const response=await fetch(SUPABASE_URL+"/functions/v1/rabota-push",{
-          method:"POST",signal,
-          headers:{"Content-Type":"application/json",apikey:SUPABASE_KEY,Authorization:"Bearer "+session.access_token},
-          body:JSON.stringify({action:"test"})
-        });
-        const data=await response.json().catch(()=>null);
-        return response.ok&&data?.delivered;
-      },12000,"Сервис уведомлений не ответил. Проверьте телефон перед повторной отправкой.");
-      if(!ownsAccess(version,account))return;
-      if(!delivered)throw new Error("Проверочное уведомление не доставлено.");
-      feedback("Проверочное уведомление отправлено на телефон.");
-    }catch(err){if(ownsAccess(version,account))feedback(friendlyError(err),true);}
-    finally{if(ownsAccess(version,account))test.disabled=false;}
-  });
+  async function disablePush(){}
   function reset(){
     accessVersion++;unreadVersion++;
     unmountSettings();

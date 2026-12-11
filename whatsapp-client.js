@@ -177,7 +177,7 @@
     const normalized=normalizePhone(phone);
     if(!normalized)throw new Error("Укажите номер клиента в формате +7.");
     if(!clean(text))throw new Error("Нельзя открыть пустое сообщение.");
-    return "https://wa.me/"+normalized+"?text="+encodeURIComponent(String(text));
+    return "/qa-outbound.html#whatsapp/"+normalized+"?text="+encodeURIComponent(String(text));
   }
   function bookingLink(order){return link(order.phone,bookingText(order));}
   function reviewLink(order,reviewUrl){return link(order.phone,reviewText(order,reviewUrl));}

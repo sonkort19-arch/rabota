@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "environment": "qa",
+  "gitSha": "2a23dba3cb6f2cdbcae45f7dbab6e531d27ba3ea",
+  "supabaseOrigin": "https://ptadnqoqfxrxokebejhw.supabase.co",
+  "integrations": {
+    "whatsapp": "draft",
+    "ai": "fixture",
+    "push": "in-app-only",
+    "email": "off"
+  }
+}

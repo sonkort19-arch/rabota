@@ -1167,11 +1167,11 @@ function drawCalendar(){
   const phone=smText(o.phone),normalized=normalizePhone(phone);
   if(phone){
    const call=makeNode("a","rd-cal-action","Позвонить");
-   call.href="tel:"+phone.replace(/[^+\d]/g,"");actions.append(call);
+   call.href="/qa-outbound.html#call/"+phone.replace(/[^+\d]/g,"");actions.append(call);
   }
   if(normalized){
    const whatsapp=makeNode("a","rd-cal-action rd-cal-whatsapp","WhatsApp");
-   whatsapp.href="https://wa.me/"+normalized;whatsapp.target="_blank";whatsapp.rel="noopener noreferrer";
+   whatsapp.href="/qa-outbound.html#whatsapp/"+normalized;whatsapp.target="_blank";whatsapp.rel="noopener noreferrer";
    actions.append(whatsapp);
   }
   if(currentRole==="owner"||currentRole==="manager"){

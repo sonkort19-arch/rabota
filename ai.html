@@ -2,6 +2,11 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; connect-src https://ptadnqoqfxrxokebejhw.supabase.co; form-action 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/qa-stand.css">
+  <script src="/qa-guard.js" data-qa-supabase-origin="https://ptadnqoqfxrxokebejhw.supabase.co" data-qa-sha="2a23dba3cb6f2cdbcae45f7dbab6e531d27ba3ea"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>ИИ-чат · Работа</title>
@@ -99,6 +104,7 @@ aside{width:266px;flex:0 0 266px;background:#171717;border-right:1px solid #2929
 <link rel="stylesheet" href="/polished-chat-v2.css">
 </head>
 <body>
+  <div id="qaEnvironmentNotice">ТЕСТОВАЯ СРЕДА · Искусственные данные</div>
 <div id="gate"><h1>ИИ-чат · Работа</h1><p id="gateText">Проверяем доступ...</p><a href="/">Вернуться к заказам</a></div>
 <div id="scrim"></div>
 <div id="layout" hidden>
@@ -133,9 +139,9 @@ aside{width:266px;flex:0 0 266px;background:#171717;border-right:1px solid #2929
 <script src="/app-services.js?v=20261124-stability"></script>
 <script>
 "use strict";
-const SUPABASE_URL="https://yedzfmibceboncrytbqz.supabase.co";
-const SUPABASE_KEY="sb_publishable_tSqbw3aeAgxYuzHhQurCuw_yDze4ZNn";
-const AUTH_KEY="rabota-auth-session-v1";
+const SUPABASE_URL="https://ptadnqoqfxrxokebejhw.supabase.co";
+const SUPABASE_KEY="sb_publishable_4KJU6X-4oZjrZOg4qCjjXg_xr23vG6o";
+const AUTH_KEY="rabota-qa-auth-session-v1";
 let session=null,refreshPromise=null,activeChat=null,chats=[],messages=[],busy=false,pendingDraft=null,pendingImageData=null,photoProcessing=false,photoSequence=0;
 let sessionVersion=0,ownerReady=false,chatLoad=null,chatLoadError="";
 let chatListVersion=0,chatListRead=null,chatListReady=false,chatListError=false;
@@ -393,7 +399,7 @@ $("photoFile").addEventListener("change",async()=>{
  finally{if(sequence===photoSequence){photoProcessing=false;syncSendAvailability()}}
 });
 /* Только ввод русской речи в текст, без аудиосообщений и озвучки ответов. */
-const SpeechRecognizer=window.SpeechRecognition||window.webkitSpeechRecognition;
+const SpeechRecognizer=null;
 let speechRecognition=null,speechActive=false,speechBase="";
 function voiceNotice(message,active=false){
  const n=$("notice");n.textContent=message;

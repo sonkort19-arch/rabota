@@ -1,8 +1,8 @@
 {
-  "name": "Работа — заявки мастера",
-  "short_name": "Работа",
+  "name": "Работа — тестовая CRM",
+  "short_name": "Работа QA",
   "lang": "ru",
-  "id": "/",
+  "id": "/qa-workspace",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

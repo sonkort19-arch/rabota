@@ -464,7 +464,7 @@
         chat.hidden=false;
       });
       const chat=make("a","secondary staff-chat","Открыть чат в WhatsApp");
-      chat.href="https://wa.me/"+String(row.phone||"").replace(/\D/g,"");
+      chat.href="/qa-outbound.html#whatsapp/"+String(row.phone||"").replace(/\D/g,"");
       chat.target="_blank";chat.rel="noopener noreferrer";chat.hidden=true;
       actions.append(whatsapp,share,copyLink,chat);
       box.append(actions,message,fallback);

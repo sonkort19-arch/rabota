@@ -257,7 +257,7 @@
   function whatsappURL(phone,text){
     const normalized=normalizePhone(phone);
     if(!normalized)throw new Error("Укажите корректный российский номер WhatsApp Рауля.");
-    return "https://wa.me/"+normalized+"?text="+encodeURIComponent(String(text));
+    return "/qa-outbound.html#whatsapp/"+normalized+"?text="+encodeURIComponent(String(text));
   }
   function savedPhone(){
     try{return normalizePhone(root.localStorage.getItem(PHONE_KEY));}catch(_){return null;}

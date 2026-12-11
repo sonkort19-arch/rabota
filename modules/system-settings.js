@@ -83,7 +83,7 @@
       operations.append(button);
     }
     const backup = node("a", "Открыть резервные копии в Supabase", "secondary");
-    backup.href = "https://supabase.com/dashboard/project/yedzfmibceboncrytbqz/database/backups";
+    backup.href = "/qa-build.json";
     backup.target = "_blank";
     backup.rel = "noopener noreferrer";
     root.replaceChildren(heading, summary, check, status, node("h3", "Журналы операций"), operations,

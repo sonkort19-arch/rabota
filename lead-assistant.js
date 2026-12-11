@@ -488,42 +488,12 @@
   }
   // Conversion is atomic in the database trigger on rabota_orders.
   // No separate client write to change the lead status.
+
   async function enableReminders(){
-    if(remindersEnabled()){
-      try {localStorage.removeItem(notificationKey());notice="Уведомления отключены в этом браузере.";}
-      catch {notice="Не удалось изменить настройку уведомлений.";}
-      render();return;
-    }
-    if(!("Notification" in window)){notice="Системные уведомления недоступны в этом браузере. Внутренние напоминания работают.";render();return}
-    const account=accountVersion;
-    try{
-      const granted=await Notification.requestPermission();
-      if(!ownsAccount(account))return;
-      if(granted==="granted"){localStorage.setItem(notificationKey(),"1");notice="Напоминания работают при открытом приложении. Фоновые push пока не подключены.";maybeNotify()}
-      else notice="Браузер не разрешил системные уведомления. Внутренние напоминания работают.";
-    }catch(error){if(!ownsAccount(account))return;notice="Не удалось включить уведомления: "+(error.message||String(error))}
+    notice="Системные уведомления в тестовой CRM отключены. Внутренние напоминания доступны.";
     render();
   }
-  async function maybeNotify(){
-    if(!cloudReady||!("Notification" in window)||Notification.permission!=="granted")return;
-    const account=accountVersion;
-    if(!remindersEnabled())return;
-    for(const lead of dueLeads()){
-      if(!ownsAccount(account)||!remindersEnabled())return;
-      const marker=lead.id+":"+(lead.followUpDate||"")+":"+(lead.followUpTime||"");
-      if(notified.has(marker))continue;
-      notified.add(marker);
-      try{
-        const title=contactState(lead.history).checkReply?"Проверьте ответ клиента":"Пора связаться с клиентом";
-        const options={body:humanDate(lead.followUpDate)+" · "+lead.followUpTime+" МСК",tag:"lead-"+lead.id,
-          data:{url:"/?view=leads"}};
-        const registration=await navigator.serviceWorker?.getRegistration?.();
-        if(!ownsAccount(account)||!remindersEnabled())return;
-        if(registration&&registration.showNotification)await registration.showNotification(title,options);
-        else new Notification(title,options);
-      }catch(error){if(ownsAccount(account))notified.delete(marker);}
-    }
-  }
+  async function maybeNotify(){}
   function setField(key,value){
     const priceInputsChanged=key==="material"?text(draft[key])!==text(value):
       (key==="radiators"||key==="loops")&&number(draft[key])!==number(value);
@@ -1111,7 +1081,7 @@
       const phone=phoneKey(draft.phone);
       const open=btn("Открыть черновик WhatsApp","la-neutral la-wide",()=>{
         if(consultationPreview()||!permission.checked||!text(message.value)||!phone)return;
-        window.open?.("https://wa.me/"+phone+"?text="+encodeURIComponent(message.value),"_blank","noopener,noreferrer");
+        window.open?.("/qa-outbound.html#whatsapp/"+phone+"?text="+encodeURIComponent(message.value),"_blank","noopener,noreferrer");
       });
       const sent=btn("Подтвердить отправку сообщения","la-primary la-wide",()=>{
         if(!permission.checked||!phone||!text(message.value))return;
@@ -1734,9 +1704,9 @@
     const phone=phoneKey(lead.phone);
     const contact=contactState(lead.history);
     if(phone&&!contact.stopped&&lead.status!=="lost"&&!consultationPreview()){
-      if(contact.calls<2)actions.append(link("Позвонить","la-link-call","tel:+"+phone));
+      if(contact.calls<2)actions.append(link("Позвонить","la-link-call","/qa-outbound.html#call/+"+phone));
       if(contact.messages<1&&!contact.unavailable){
-        const wa=link("WhatsApp","la-link-wa","https://wa.me/"+phone);wa.target="_blank";wa.rel="noopener noreferrer";actions.append(wa);
+        const wa=link("WhatsApp","la-link-wa","/qa-outbound.html#whatsapp/"+phone);wa.target="_blank";wa.rel="noopener noreferrer";actions.append(wa);
       }
     }
      if(overdue)actions.append(btn("Связались","la-chip",()=>contacted(lead)),btn("Результат контакта","la-chip",()=>selectLead(lead.id)));

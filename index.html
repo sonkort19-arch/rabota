@@ -2,11 +2,16 @@
 <html lang="ru" data-crm-release="2026.12.04">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; connect-src https://ptadnqoqfxrxokebejhw.supabase.co; form-action 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="stylesheet" href="/qa-stand.css">
+  <script src="/qa-guard.js" data-qa-supabase-origin="https://ptadnqoqfxrxokebejhw.supabase.co" data-qa-sha="2a23dba3cb6f2cdbcae45f7dbab6e531d27ba3ea"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#fbfcff">
   <meta name="referrer" content="no-referrer">
   <link rel="preload" as="script" href="/staff-invite.js?v=20261205-helper-role">
-  <link rel="preconnect" href="https://yedzfmibceboncrytbqz.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://ptadnqoqfxrxokebejhw.supabase.co" crossorigin>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/rabota-soft-blue-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/rabota-soft-blue-180.png">
@@ -489,6 +494,7 @@
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
 <body>
+  <div id="qaEnvironmentNotice">ТЕСТОВАЯ СРЕДА · Искусственные данные</div>
 
   <section id="startupScreen" class="rd-startup" role="status" aria-label="Загрузка приложения Работа">
     <div class="rd-startup-content">
@@ -963,11 +969,11 @@
 
     "use strict";
     // Публичный ключ безопасен в браузере. Доступ к заказам контролирует RLS в Supabase.
-    const SUPABASE_URL = "https://yedzfmibceboncrytbqz.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_tSqbw3aeAgxYuzHhQurCuw_yDze4ZNn";
-    const PUSH_PUBLIC_KEY = "BH-gBzO9XGdqdohLPkgetTaPYfxctPqp8A2ba2_TCxNqHbWi11FlxRt_N3xWzbRSRFW_RpBTJ8a2TRFvr29LihI";
+    const SUPABASE_URL = "https://ptadnqoqfxrxokebejhw.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_4KJU6X-4oZjrZOg4qCjjXg_xr23vG6o";
+
     const STORAGE_KEY = "rabota-orders-v1";
-    const AUTH_KEY = "rabota-auth-session-v1";
+    const AUTH_KEY = "rabota-qa-auth-session-v1";
     const STATUSES = ["Записан", "В работе", "Выполнен", "Отменён"];
     const overlay = document.getElementById("orderOverlay");
     const form = document.getElementById("orderForm");
@@ -1673,12 +1679,12 @@
       const normalized = normalizePhone(phone);
       if (phone) {
         const tel = make("a","action","Позвонить");
-        tel.href = "tel:" + phone.replace(/[^+\d]/g,"");
+        tel.href = "/qa-outbound.html#call/" + phone.replace(/[^+\d]/g,"");
         actions.append(tel);
       }
       if (normalized) {
         const wa = make("a","action wa","WhatsApp клиенту");
-        wa.href = "https://wa.me/" + normalized;
+        wa.href = "/qa-outbound.html#whatsapp/" + normalized;
         wa.target = "_blank";
         wa.rel = "noopener noreferrer";
         actions.append(wa);
@@ -1702,7 +1708,7 @@
       }
       if (currentRole === "master" && String(order.address || "").trim()) {
         const map = make("a","action map-link","Открыть адрес на карте");
-        map.href = "https://yandex.ru/maps/?text=" + encodeURIComponent(String(order.address).trim());
+        map.href = "/qa-outbound.html#map/" + encodeURIComponent(String(order.address).trim());
         map.target = "_blank";
         map.rel = "noopener noreferrer";
         actions.append(map);
