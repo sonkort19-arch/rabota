@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "environment": "qa",
-  "gitSha": "cc2e1db2d17e6c2406aa0e9e50c8fd6f4a58400b",
+  "gitSha": "bf7ce1a4da58ecd589af50cc09e1d057d41affa8",
   "supabaseOrigin": "https://ptadnqoqfxrxokebejhw.supabase.co",
   "integrations": {
     "whatsapp": "draft",

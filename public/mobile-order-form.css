@@ -276,9 +276,23 @@
     /* The localized iOS date control needs more width than half the screen. */
     grid-template-columns: minmax(0, 1fr);
   }
-  #orderForm .order-form-scroll { padding-inline: 14px; }
-  #orderForm .order-submit-bar { padding-inline: 14px; }
+  #orderOverlay .sheet-head { min-height: 0; padding-block: 4px; }
+  #orderOverlay .sheet-head .close { flex-basis: 44px; width: 44px; height: 44px; }
+  #orderForm .order-form-scroll { padding: 5px 14px 12px; }
+  #orderForm .order-form-scroll label { margin-top: 7px; margin-bottom: 4px; }
+  #orderForm .order-form-scroll :is(input:not([type="checkbox"]), select) { padding-block: 8px; }
+  #orderForm .form-title { margin-top: 10px; }
+  #orderForm .order-submit-bar { padding: 7px 14px 9px; }
+  #orderForm .order-advanced > summary { min-height: 44px; padding-block: 8px; }
   #orderForm .order-advanced > summary span { display: none; }
+}
+@media (min-width: 375px) and (max-width: 699px) {
+  #orderForm .mq-client-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 9px;
+  }
+  #orderForm .mq-client-fields > :is(.mq-client-address, .mq-client-source) { grid-column: 1 / -1; }
 }
 @media (max-width: 360px) {
   #orderOverlay { padding-left: 8px; padding-right: 8px; }
