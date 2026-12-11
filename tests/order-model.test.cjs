@@ -16,7 +16,7 @@ const base={
  created_at:"2026-11-13T09:00:00Z",assigned_user_id:"master1",
  updated_at:"2026-11-13T09:00:00.123456+00:00"
 };
-function setup({orders=[],operations=[],getBookingGapMinutes,onRequest=async(path,method,data)=>
+function setup({orders=[],operations=[],onRequest=async(path,method,data)=>
   [{id:method==="PATCH"?"111":data.id,created_by:"owner1"}]}={}){
  const calls=[];let reloads=0;
  const keys=new Map();
@@ -25,7 +25,6 @@ function setup({orders=[],operations=[],getBookingGapMinutes,onRequest=async(pat
    getCurrentUserId:()=>"owner1",
    getOrders:()=>orders,
    getFinanceOperations:()=>operations,
-   getBookingGapMinutes,
    writeIntents:createWriteIntents("test-order",{crypto:webcrypto,getStorage:()=>({
      getItem:key=>keys.get(key),setItem:(key,value)=>keys.set(key,value),removeItem:key=>keys.delete(key)
    })}),
@@ -35,15 +34,6 @@ function setup({orders=[],operations=[],getBookingGapMinutes,onRequest=async(pat
  return {model,calls,reloads:()=>reloads};
 }
 
-test("close-visit confirmation reads the current schedule estimate and its exact edge",()=>{
-  let gap=61;
-  const orders=[{id:"nearby",date:"2026-11-15",time:"12:00",master:"Рауль",status:"Записан"}];
-  const {model}=setup({orders,getBookingGapMinutes:()=>gap});
-  assert.deepEqual(model.findTightBookings("2026-11-15","13:00","РАУЛЬ"),orders);
-  gap=60;
-  assert.deepEqual(model.findTightBookings("2026-11-15","13:00","Рауль"),[]);
-  assert.deepEqual(setup({orders}).model.findTightBookings("2026-11-15","15:00","Рауль"),orders);
-});
 
 test("order reference uses assigned five-digit database number, never UUID",()=>{
   assert.equal(orderReference.code(1),"№00001");
@@ -180,16 +170,6 @@ test("active slot conflict is found only for same master and time",()=>{
  assert.equal(model.hasConflict("2026-11-15","12:00","рауль","1"),false);
  assert.equal(model.hasConflict("2026-11-15","13:00","Рауль",null),false);
 });
-test("tight booking warning uses strict 200-minute window",()=>{
- const orders=[
-  {id:"1",date:"2026-11-15",time:"12:00",master:"Рауль",status:"Записан"},
-  {id:"2",date:"2026-11-15",time:"15:19",master:"Рауль",status:"Записан"},
-  {id:"3",date:"2026-11-15",time:"15:20",master:"Рауль",status:"Записан"},
-  {id:"4",date:"2026-11-15",time:"12:30",master:"Рауль",status:"Отменён"}
- ];
- const {model}=setup({orders});
- assert.deepEqual(model.findTightBookings("2026-11-15","12:00","Рауль",null).map(x=>x.id),["1","2"]);
-});
 test("finance history survives a missing paid flag and a voided ledger entry",()=>{
  const order={id:"1",paid:false,price:10000};
  const {model}=setup({operations:[{order_id:"1",voided_at:"2026-11-16T12:00:00Z"}]});
@@ -226,7 +206,7 @@ test("index references module before inline application and keeps adapters",()=>
  assert.ok(script);
  assert.ok(script.index<
    html.indexOf("const orderModel=window.__rdCreateOrdersModel"));
- for (const method of ["readOrder","persistOrder","hasConflict","findTightBookings","orderHasFinancialHistory"])
+ for (const method of ["readOrder","persistOrder","hasConflict","orderHasFinancialHistory"])
    assert.ok(html.includes("orderModel."+method+"("),method);
  const inline=html.split("<script>\n").at(-1).split("</script>")[0];
  assert.doesNotThrow(()=>new Function(inline));

@@ -4,6 +4,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const {localDate,parseDate,addDays,formatDate,weekDates,canPrefillSlot,createCalendarModule}=require("../calendar-model.js");
+const {createCalendar}=require("../calendar-load.js");
 
 class Node {
   constructor(tag="",className="",content=null) {
@@ -27,7 +28,7 @@ class Node {
   addEventListener(k,fn){this.listeners[k]=fn;}
   fire(k){assert.equal(typeof this.listeners[k],"function");this.listeners[k]();}
 }
-function build({date="2026-11-13",role="owner",orders=[],unified=false}={}){
+function build({date="2026-11-13",role="owner",orders=[],unified=false,bookingMasters,showLoad=true,countAllOrders=false}={}){
   const elements={
     calendarDate:new Node(),
     weekDays:new Node(),
@@ -40,17 +41,19 @@ function build({date="2026-11-13",role="owner",orders=[],unified=false}={}){
   let selectedDate=date,currentTab="calendar",currentRole=role,renderCount=0;
   let scroll=380;const restores=[];let queued=[];
   let revision=0;let currentOrders=orders;
-  let scheduleRevision=1,schedule;
+  let scheduleRevision=1,schedule,availabilityRevision=0;
+  let clock={date:"2026-11-14",minutes:11*60};
   const observers=[];
   const module=createCalendarModule({
     elements,
     make:(tag,css,text)=>new Node(tag,css,text),
     getOrders:()=>currentOrders,getOrdersRevision:()=>revision,
     getScheduleRevision:()=>scheduleRevision,
+    getAvailabilityRevision:()=>availabilityRevision,
     getSelectedDate:()=>selectedDate,
     setSelectedDate:date=>{selectedDate=date;},
     getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,isUnified:()=>unified,
-    estimateDayLoad:(rows,day)=>require("../calendar-load.js").estimateDay(rows,day,schedule),
+    createAvailability:rows=>showLoad?createCalendar(rows,{rules:schedule,masters:bookingMasters,countAllOrders}):null,
     setCurrentTab:tab=>{currentTab=tab;},
     render:()=>{renderCount++;},
     verticalScrollPosition:()=>scroll,
@@ -58,7 +61,7 @@ function build({date="2026-11-13",role="owner",orders=[],unified=false}={}){
     requestAnimationFrame:fn=>{queued.push(fn);},
     ResizeObserver:class {constructor(cb){this.cb=cb;observers.push(this);}observe(){}},
     getElement:id=>buttons[id],
-    masterClock:()=>({date:"2026-11-14"})
+    masterClock:()=>clock
   });
   return {
     module,elements,buttons,restores,
@@ -66,6 +69,8 @@ function build({date="2026-11-13",role="owner",orders=[],unified=false}={}){
     setRole:x=>{currentRole=x;},setTab:x=>{currentTab=x;},
     setOrders:x=>{currentOrders=x;revision++;},
     setSchedule:x=>{schedule=x;scheduleRevision++;},
+    setBookingMasters:x=>{bookingMasters=x;availabilityRevision++;},
+    setClock:x=>{clock=x;},
     triggerResize:()=>{observers.forEach(observer=>observer.cb());},
     runFrames:()=>{queued.splice(0).forEach(fn=>fn());}
   };
@@ -107,10 +112,10 @@ test("active orders mark days; cancelled orders do not",()=>{
 test("Raul's existing date tiles are colored, selected and accessible without new UI",()=>{
   const app=build({role:"master",orders:[
     {date:"2026-11-09",status:"Отменён",radiators:25,time:"10:00"},
-    {date:"2026-11-10",status:"Записан",radiators:5,time:"10:00",address:"Владикавказ"},
-    {date:"2026-11-11",status:"Записан",radiators:4,time:"10:00"},
-    {date:"2026-11-11",status:"Записан",radiators:4,time:"13:00"},
-    {date:"2026-11-13",status:"Записан",radiators:25,time:"10:00"}
+    {date:"2026-11-10",status:"Записан",radiators:5,time:"11:00",address:"Владикавказ"},
+    {date:"2026-11-11",status:"Записан",radiators:2,time:"11:00"},
+    {date:"2026-11-11",status:"Записан",radiators:2,time:"14:00"},
+    {date:"2026-11-13",status:"Записан",radiators:15,time:"11:00"}
   ]});
   app.module.renderCalendar();
   const cells=app.elements.weekDays.children;
@@ -118,21 +123,21 @@ test("Raul's existing date tiles are colored, selected and accessible without ne
   const day=date=>cells.find(node=>node.dataset.date===date);
   assert.ok(day("2026-11-09").className.includes("workload-free"),"cancelled is not load");
   assert.ok(day("2026-11-10").className.includes("workload-light"));
-  assert.ok(day("2026-11-11").className.includes("workload-busy"));
+  assert.ok(day("2026-11-11").className.includes("workload-light"));
   assert.ok(day("2026-11-13").className.includes("workload-full"));
   assert.ok(day("2026-11-13").className.includes("active"));
-  assert.match(day("2026-11-13").attrs["aria-label"],/Высокая загрузка/);
+  assert.match(day("2026-11-13").attrs["aria-label"],/нет|недоступ|не помещ/i);
   assert.ok(day("2026-11-13").attrs.title);
   assert.equal(day("2026-11-13").children.length,2,"no extra badges");
 
 });
-test("owner calendar keeps its original date classes and labels",()=>{
-  const app=build({role:"owner",orders:[{date:"2026-11-13",status:"Записан",radiators:22}]});
+test("owner calendar uses availability in both date selectors",()=>{
+  const app=build({role:"owner",orders:[{date:"2026-11-13",status:"Записан",radiators:22,time:"11:00"}]});
   app.module.renderCalendar();
   const day=app.elements.weekDays.children[4];
   assert.ok(day.className.includes("has-orders"));
-  assert.ok(!day.className.includes("workload-"));
-  assert.doesNotMatch(day.attrs["aria-label"],/Загрузка|загрузка/);
+  assert.match(day.className,/workload-full/);
+  assert.match(app.elements.ordersWeekDays.children[4].className,/workload-full/);
 });
 
 test("unchanged orders keep the week date index, invalidated by the snapshot or revision",()=>{
@@ -141,7 +146,7 @@ test("unchanged orders keep the week date index, invalidated by the snapshot or 
     get date(){dateReads++;return "2026-11-20";},
     status:"Записан"
   }));
-  const app=build({orders});
+  const app=build({orders,showLoad:false});
   app.module.renderCalendar();
   assert.equal(dateReads,1000);
   app.module.renderCalendar();
@@ -320,7 +325,7 @@ test("native strip reuses DOM nodes during background updates and keeps the offs
 });
 test("master workload repaints under newer schedule rules without replacing the calendar or moving it",()=>{
   const {defaults}=require("../modules/business-settings.js");
-  const date="2026-11-17",orders=[{date,radiators:5,time:"10:00",status:"Записан"}];
+  const date="2026-11-17",orders=[{date,radiators:5,time:"11:00",status:"Записан"}];
   const app=build({role:"master",date,orders}),bar=app.elements.weekDays;
   bar.clientWidth=350;
   app.module.renderCalendar();
@@ -412,23 +417,50 @@ test("refreshing orders cannot revert a viewed month to selected day's month",()
   assert.equal(app.getSelected(),"2026-11-17");
 });
 
-test("Raul's weekly color strip renders finished days grey, without changing owner calendar",()=>{
-  const done={date:"2026-11-11",status:"Выполнен",radiators:20,time:"10:00"};
-  const app=build({date:"2026-11-13",role:"master",orders:[done]});
-  app.module.renderCalendar();
-  const tile=app.elements.weekDays.children.find(x=>x.dataset.date==="2026-11-11");
-  assert.ok(tile.className.includes("workload-completed"));
-  assert.match(tile.attrs["aria-label"],/Все заказы выполнены/);
-  assert.equal(tile.attrs["aria-pressed"],"false");
+test("completed days stay grey and separately indicate availability in all roles",()=>{
+  const done={date:"2026-11-14",status:"Выполнен",radiators:20,time:"12:00"};
+  for(const role of ["owner","manager","master"]){
+    const app=build({date:"2026-11-13",role,unified:true,orders:[done]});
+    app.module.renderCalendar();
+    const tile=app.elements.weekDays.children.find(x=>x.dataset.date===done.date);
+    assert.match(tile.className,/workload-completed/);
+    assert.match(tile.className,/completed-with-availability/);
+    assert.match(tile.attrs["aria-label"],/Все заказы выполнены.*11:00/);
+    assert.equal(tile.attrs["aria-pressed"],"false");
+    app.setClock({date:done.date,minutes:18*60+1});
+    app.module.renderCalendar();
+    assert.match(tile.className,/workload-completed/);
+    assert.doesNotMatch(tile.className,/completed-with-availability/);
+  }
   assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname,"..","master-calendar-load.css"),"utf8"),/\.day\.workload-completed/);
   assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname,"..","order-availability.css"),"utf8"),/\.oa-week-completed/);
+});
+
+test("unfiltered calendar checks availability for each master independently",()=>{
+  const date="2026-11-16",orders=[{date,time:"11:00",radiators:15,status:"Записан",master:"Рауль"}];
+  const app=build({date,unified:true,orders,bookingMasters:["Рауль","Анна"]});
+  app.module.renderCalendar();
+  const tile=app.elements.weekDays.children.find(x=>x.dataset.date===date);
+  assert.match(tile.className,/workload-light/);
+  app.setBookingMasters(["Рауль"]);
+  app.module.renderCalendar();
+  assert.match(tile.className,/workload-full/);
+});
+
+test("unassigned bookings are visible without occupying a master's day",()=>{
+  const date="2026-11-16",orders=[{date,time:"11:00",radiators:25,status:"Записан"}];
+  const app=build({date,unified:true,orders,bookingMasters:["Рауль"],countAllOrders:true});
+  app.module.renderCalendar();
+  const tile=app.elements.weekDays.children.find(x=>x.dataset.date===date);
+  assert.match(tile.className,/workload-light/);
+  assert.match(tile.attrs["aria-label"],/11:00/);
 });
 
 
 for(const role of ["owner","manager","master"]){
   test(role+" Orders uses the same native strip across months and years",()=>{
     const app=build({role,unified:true,date:"2026-12-01",orders:[
-      {date:"2027-01-02",radiators:5,time:"10:00",status:"Записан"}
+      {date:"2027-01-02",radiators:5,time:"11:00",status:"Записан"}
     ]});
     const bar=app.elements.weekDays;bar.clientWidth=350;
     app.module.bindNavigation();app.module.renderCalendar();

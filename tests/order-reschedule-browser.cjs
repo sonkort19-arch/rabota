@@ -41,8 +41,8 @@ async function setup(browser, role = "owner", width = 390) {
   const original = makeOrder(withSlot({ date: originalDay, time: "13:00" }, {
     id: targetId, name: customer, order_number: 10351,
   }));
-  const busy = makeOrder(withSlot({ date: today, time: "14:00" }, {
-    id: busyId, name: "Занятое окно", order_number: 10352,
+  const busy = makeOrder(withSlot({ date: today, time: "11:00" }, {
+    id: busyId, name: "Занятое окно", order_number: 10352, radiators: 5, floor_loops: 0,
   }));
   const state = { order: { ...original }, otherOrders: [busy], writes: [], events: [], historyReads: [], whatsapp: [],
     loseResponse: false, loseBeforeWrite: false, occupyNext: false };
@@ -167,25 +167,25 @@ async function recommendedAndHistory(browser, engine) {
     assert.match(await sheet.innerText(), /13:00/);
     assert.equal(await submit(sheet).isEnabled(), false);
     assert.deepEqual(await slotValues(sheet), [
-      { date: today, time: "10:00" }, { date: today, time: "18:00" }, { date: originalDay, time: "10:00" },
-    ], "the third candidate may overlap the order's own time that will be freed");
+      { date: today, time: "14:40" }, { date: originalDay, time: "11:00" }, { date: "2031-04-11", time: "11:00" },
+    ], "the first option includes the previous work and drive, and tomorrow excludes the order being moved");
     assert.match(await slotButtons(sheet).first().innerText(), /Рекомендуем/);
     assert.equal(state.writes.length, 0, "opening never writes the suggested slot");
     await slotButtons(sheet).first().click();
     assert.equal(state.writes.length, 0, "choosing a slot alone never saves");
-    assert.match(await sheet.innerText(), /10:00/);
+    assert.match(await sheet.innerText(), /14:40/);
     await submit(sheet).click();
     await waitForSave(sheet);
     assertPreserved(original, state.order);
     assert.equal(state.order.appointment_date, today);
-    assert.equal(state.order.appointment_time, "10:00:00");
+    assert.equal(state.order.appointment_time, "14:40:00");
     assert.equal(state.writes.length, 1);
     assert.equal(state.events.length, 1);
     assert.deepEqual(f.documents, ["/?view=orders"], "save updates the calendar in the existing document");
     assert.equal(state.whatsapp.length, 0, "the message is offered without navigation or sending");
     await sheet.getByRole("link", { name: "Открыть WhatsApp", exact: true }).waitFor();
     await sheet.getByRole("button", { name: "Готово", exact: true }).click();
-    await page.waitForFunction(id => getOrders().some(order => order.id === id && order.time === "10:00"), targetId);
+    await page.waitForFunction(id => getOrders().some(order => order.id === id && order.time === "14:40"), targetId);
     const refreshed = await card(page);
     const history = refreshed.locator(".rd-reschedule-history");
     assert.equal(state.historyReads.length, 0, "history loads when expanded");
@@ -193,14 +193,14 @@ async function recommendedAndHistory(browser, engine) {
     await history.getByText(/Владелец CRM/).waitFor();
     const historyText = await history.innerText();
     assert.match(historyText, /13:00/);
-    assert.match(historyText, /10:00/);
+    assert.match(historyText, /14:40/);
     assert.equal(state.historyReads.length, 1);
     await refreshed.getByRole("button", { name: "Закрыть заказ" }).click();
     const refreshedListRow = page.locator("#orders .rd-list-row:visible").filter({ hasText: customer });
-    await refreshedListRow.getByText("10:00", { exact: true }).waitFor();
+    await refreshedListRow.getByText("14:40", { exact: true }).waitFor();
     await page.locator('#owViewSwitch [data-ow-mode="calendar"]').click();
     await page.locator(`#weekDays .day[data-date="${today}"]`).click();
-    await refreshedListRow.getByText("10:00", { exact: true }).waitFor();
+    await refreshedListRow.getByText("14:40", { exact: true }).waitFor();
     await page.locator(`#weekDays .day[data-date="${originalDay}"]`).click();
     assert.equal(await refreshedListRow.count(), 0, "the previous day no longer contains the order");
     assert.deepEqual(f.documents, ["/?view=orders"]);
@@ -229,6 +229,8 @@ async function occupiedAndWhatsApp(browser, engine) {
     await sheet.locator("#rdRescheduleDate").fill(appointmentDay);
     await sheet.locator("#rdRescheduleTime").fill("16:30");
     const confirm = submit(sheet);
+    await sheet.getByRole("status").filter({ hasText: /Работы закончатся после 20:00/ }).waitFor();
+    assert.equal(await confirm.isEnabled(), true, "workday warnings remain advisory");
     await confirm.evaluate(button => {
       button.click();
       button.click();

@@ -1,6 +1,6 @@
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
-const {defaults,validate,estimatePrice,estimateTravel,suggestedTimes,createStore}=require("../modules/business-settings.js");
+const {defaults,validate,estimatePrice,estimateTravel,normalizeSchedule,createStore}=require("../modules/business-settings.js");
 const {estimateDay,travelMinutes}=require("../calendar-load.js");
 
 test("settings preserve baseline and apply precise future estimates",()=>{
@@ -22,17 +22,35 @@ test("settings preserve baseline and apply precise future estimates",()=>{
 });
 
 test("schedule validates working hours and updates estimates without changing reservations",()=>{
-  const schedule={...defaults.schedule,start:"08:30",end:"17:30",radiatorMinutes:45,outsideTravelMinutes:90};
+  const schedule={...defaults.schedule,start:"08:30",lastArrival:"16:40",end:"17:30",
+    setupMinutes:35,radiatorMinutes:45,outsideTravelMinutes:90};
   assert.equal(validate("schedule",schedule),true);
   assert.equal(validate("schedule",{...schedule,end:schedule.start}),false);
-  assert.deepEqual(suggestedTimes(schedule),["08:30","10:00","15:00","17:30"]);
-  assert.deepEqual(suggestedTimes(defaults.schedule),["10:00","15:00","18:00"]);
+  assert.equal(validate("schedule",{...schedule,lastArrival:"17:31"}),false);
+  assert.equal(validate("schedule",{...schedule,generalRadiators:0}),false);
+  assert.equal(validate("schedule",{...schedule,setupMinutes:1.5}),false);
   const order={date:"2026-12-10",time:"11:00",radiators:2,floorLoops:3,address:"село Дальнее"};
   const estimate=estimateDay([order],order.date,schedule);
-  assert.equal(estimate.workMinutes,120);
-  assert.equal(estimate.travelMinutes,90);
-  assert.equal(travelMinutes("ул. Ардонская",schedule),30);
+  assert.equal(estimate.workMinutes,185);
+  assert.equal(estimate.travelMinutes,0);
+  assert.equal(travelMinutes("ул. Ардонская",schedule),40);
+  assert.equal(travelMinutes(order.address,schedule),90);
   assert.equal(order.time,"11:00");
+});
+
+test("older and restored schedules load with modern defaults and retain owner overrides",async()=>{
+  const old={start:"10:00",end:"18:00",radiatorMinutes:20,loopMinutes:10,
+    defaultWorkMinutes:180,cityTravelMinutes:30,outsideTravelMinutes:60,bookingTravelMinutes:20};
+  assert.deepEqual(normalizeSchedule(old),defaults.schedule);
+  const custom={...old,end:"18:45",cityTravelMinutes:35};
+  assert.deepEqual(normalizeSchedule(custom),{...defaults.schedule,lastArrival:"18:45",cityTravelMinutes:35});
+  const snapshot=Object.fromEntries(Object.entries(defaults).map(([section,value])=>[
+    section,{revision:1,settings:section==="schedule"?custom:value}
+  ]));
+  const store=createStore({getRole:()=>"manager",request:async()=>snapshot});
+  await store.load();
+  assert.equal(store.value("schedule").lastArrival,"18:45");
+  assert.equal(store.value("schedule").end,"20:00");
 });
 
 test("expense labels can be preserved in the ledger note format and payment options stay canonical",()=>{

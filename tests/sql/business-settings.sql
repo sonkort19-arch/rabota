@@ -20,6 +20,11 @@ BEGIN
   ASSERT NOT has_table_privilege('authenticated','private.rabota_business_settings_versions','INSERT');
 END
 $permissions$;
+COMMIT;
+
+\ir ../../sql/20261211133000_rabota_booking_schedule.sql
+
+BEGIN;
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',true);
@@ -28,6 +33,9 @@ DECLARE
   config jsonb := public.rabota_business_settings_v1();
 BEGIN
   ASSERT config ? 'pricing' AND config ? 'schedule' AND config ? 'payments';
+  ASSERT config->'schedule'->'settings' @> '{"start":"11:00","lastArrival":"18:00","end":"20:00",
+    "setupMinutes":25,"packMinutes":30,"radiatorMinutes":25,"loopMinutes":10,
+    "cityTravelMinutes":40,"outsideTravelMinutes":60,"generalRadiators":1}';
   ASSERT NOT config ? 'payroll' AND NOT config ? 'expenses';
   BEGIN
     PERFORM public.rabota_business_settings_history_v1('pricing');
@@ -41,6 +49,20 @@ BEGIN
   END;
 END
 $master$;
+
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+DO $manager$
+DECLARE
+  schedule jsonb := public.rabota_business_settings_v1()->'schedule'->'settings';
+BEGIN
+  ASSERT (schedule->>'generalRadiators')::integer=1;
+  BEGIN
+    PERFORM public.rabota_business_settings_save_v1('schedule',2,schedule,gen_random_uuid());
+    RAISE EXCEPTION 'Manager changed schedule';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END
+$manager$;
 
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 DO $owner$
@@ -70,7 +92,7 @@ BEGIN
   EXCEPTION WHEN invalid_parameter_value THEN NULL;
   END;
   BEGIN
-    PERFORM public.rabota_business_settings_save_v1('schedule',1,schedule || '{"end":null}',gen_random_uuid());
+    PERFORM public.rabota_business_settings_save_v1('schedule',2,schedule || '{"end":null}',gen_random_uuid());
     RAISE EXCEPTION 'An invalid interval was accepted';
   EXCEPTION WHEN invalid_parameter_value THEN NULL;
   END;
@@ -78,7 +100,27 @@ BEGIN
   ASSERT (SELECT count(*) FROM public.rabota_business_settings_history_v1('expenses'))=3;
   ASSERT (SELECT restored_from=1 FROM public.rabota_business_settings_history_v1('expenses') WHERE revision=3);
   ASSERT (public.rabota_business_settings_v1()->'expenses'->'settings')=(config->'expenses'->'settings');
-  ASSERT (public.rabota_business_settings_save_v1('schedule',1,schedule,gen_random_uuid())->>'revision')::integer=2;
+  BEGIN
+    PERFORM public.rabota_business_settings_save_v1('schedule',2,schedule || '{"lastArrival":"21:00"}',gen_random_uuid());
+    RAISE EXCEPTION 'An arrival after closing was accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.rabota_business_settings_save_v1('schedule',2,schedule || '{"setupMinutes":null}',gen_random_uuid());
+    RAISE EXCEPTION 'An invalid setup duration was accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.rabota_business_settings_save_v1('schedule',2,schedule || '{"generalRadiators":0}',gen_random_uuid());
+    RAISE EXCEPTION 'An empty general workload was accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  ASSERT (public.rabota_business_settings_save_v1('schedule',2,schedule || '{"generalRadiators":2}',gen_random_uuid())
+    ->>'revision')::integer=3;
+  ASSERT (public.rabota_business_settings_save_v1('schedule',3,NULL,gen_random_uuid(),1)
+    ->'settings'->>'end')='18:00';
+  ASSERT (public.rabota_business_settings_save_v1('schedule',4,NULL,gen_random_uuid(),3)
+    ->'settings'->>'generalRadiators')='2';
   ASSERT (public.rabota_business_settings_save_v1('payroll',1,'{"ratePercent":32.25,"bonus":170}',
     gen_random_uuid())->>'revision')::integer=2;
 END

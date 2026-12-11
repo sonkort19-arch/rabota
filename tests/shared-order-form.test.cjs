@@ -7,10 +7,9 @@ const root=path.resolve(__dirname,"..");
 const read=file=>fs.readFileSync(path.join(root,file),"utf8");
 const html=read("index.html"),availability=read("order-availability.js");
 const css=read("mobile-order-form.css");
-const {defaults,suggestedTimes}=require("../modules/business-settings.js");
 
 test("one owner-style editor retains all canonical inputs and a single save bar",()=>{
- for(const id of ["orderOverlay","orderForm","clientName","clientPhone","clientAddress","clientSource","radiators","floorLoops","price","orderTravelAmount","master","orderDate","orderTime","orderStatus","radiatorType","orderDetails","orderMasterNote","orderAdvanced","formStatus","oaWeekStrip"]){
+ for(const id of ["orderOverlay","orderForm","clientName","clientPhone","clientAddress","clientSource","radiators","floorLoops","price","orderTravelAmount","master","orderDate","orderTime","orderStatus","radiatorType","orderDetails","orderMasterNote","orderAdvanced","formStatus","oaWeekStrip","oaTimingSummary","oaTimeWarning"]){
    assert.equal((html.match(new RegExp('id="'+id+'"',"g"))||[]).length,1,id);
  }
  assert.match(html,/<div class="form-title">Система отопления<\/div>/);
@@ -27,13 +26,8 @@ test("old master-only editor assets and layout switches are absent",()=>{
    assert.doesNotMatch(read(file),/master-quick|mq-master-only|mq-owner-only|data-mq-step/,file);
 });
 
-test("all roles use the owner's configured times and one date-selection flow",()=>{
- assert.deepEqual(suggestedTimes(defaults.schedule),["10:00","15:00","18:00"]);
- assert.deepEqual(suggestedTimes({...defaults.schedule,start:"08:30",end:"17:30"}),["08:30","10:00","15:00","17:30"]);
- assert.match(availability,/suggestedTimes\(rules\(\)\)/);
- assert.match(availability,/const state=timeState\(time,date,master\)/);
- assert.match(availability,/const selectable=!estimatedBusy&&/);
- assert.match(availability,/const spillovers=blocks.filter/);
+test("all roles share the existing date-selection flow and the availability model",()=>{
+ assert.match(availability,/\.analyzeDay\(/);
  assert.match(availability,/window\.__rdCalendarUtils\.createNativeDateStrip\(/);
  assert.doesNotThrow(()=>new Function(availability));
 });
@@ -43,10 +37,7 @@ test("one appearance does not grant Raul new rights or remove payment and collis
  assert.match(html,/controls\.status\.disabled=raulCreating/);
  assert.match(html,/controls\.paid\.disabled=raulCreating/);
  assert.match(html,/orderInternalNoteSection"\)\.hidden=raulCreating/);
- assert.match(html,/if\(raulCreating&&status!=="Отменён"\)/);
- assert.match(html,/const overlap=window\.__rdBookingTimeline\?\.findAt/);
  assert.match(html,/if\(status!=="Отменён"&&hasConflict/);
- assert.match(html,/const busy=findTightBookings/);
- assert.match(html,/rejectEstimatedOverlap:raulCreating/);
+ assert.doesNotMatch(html,/findTightBookings|rejectEstimatedOverlap/);
  assert.match(html,/await persistOrder\(order,\{refresh:!payment,attempt:draft,beforeWrite,base:original,resolution,createChoice\}\)/);
 });

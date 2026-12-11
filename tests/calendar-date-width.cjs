@@ -17,6 +17,13 @@ const orders=Array.from({length:9},(_,i)=>({
  status:i%3===0?"Выполнен":"Записан",price:10000,
  paid:i%3===0,created_at:today+"T07:00:00Z",completed_at:today+"T08:00:00Z"
 }));
+for(const [day,status,radiators,time] of [
+ ["15","Записан",5,"11:00"], ["16","Выполнен",25,"11:00"],
+ ["17","Отменён",25,"11:00"], ["19","Записан",3,"18:00"]
+]){
+ orders.push({...orders[0],id:"palette-"+day,appointment_date:"2026-09-"+day,
+  appointment_time:time+":00",status,radiators,paid:false});
+}
 const members=[
  {user_id:"owner",role:"owner",active:true,email:"owner@test.invalid"},
  {user_id:"master",role:"master",active:true,master_name:"Рауль",email:"master@test.invalid"}
@@ -113,6 +120,14 @@ async function checkCalendar(browser,label,device,width){
     if(i)assert.ok(geometry.cells[i-1].right<=cell.left+1,label+": date cells do not overlap");
   }
   assert.equal(await page.locator('#weekDays .day.active').getAttribute("data-date"),"2026-09-19",label+": selected date is highlighted");
+  for(const [day,level,fill] of [
+    ["15","light","rgb(196, 181, 253)"],["16","completed","rgb(214, 220, 229)"],
+    ["17","free","rgb(36, 179, 107)"],["19","full","rgb(221, 77, 77)"]
+  ]){
+    const tile=page.locator(`#weekDays .day[data-date="2026-09-${day}"]`);
+    assert.match(await tile.getAttribute("class"),new RegExp("workload-"+level));
+    assert.equal(await tile.evaluate(node=>getComputedStyle(node).backgroundColor),fill,label+": "+level+" fill");
+  }
   if(touch){
     const strip=page.locator("#weekDays");
     await strip.evaluate(node=>{

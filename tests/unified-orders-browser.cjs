@@ -8,7 +8,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { chromium, webkit } = require("playwright");
+const { chromium, webkit, devices } = require("playwright");
 const {mockAccountingSnapshot}=require("./fixtures/legacy-payroll.cjs");
 const {defaults:businessDefaults}=require("../modules/business-settings.js");
 
@@ -64,6 +64,7 @@ const ORDERS = [
 
 async function session(browser, role, width, writeFixture = null) {
   const context = await browser.newContext({
+    ...(writeFixture?.device||{}),
     viewport: { width, height: 844 }, isMobile: width < 790, hasTouch: width < 790,
     timezoneId: "Europe/Moscow", locale: "ru-RU", serviceWorkers: "block",
   });
@@ -142,7 +143,7 @@ async function session(browser, role, width, writeFixture = null) {
       }
       return route.fulfill({ path: filename });
     }
-    if(writeFixture?.loseCreateResponse&&url.origin==="https://wa.me"&&url.pathname==="/79990000087")
+    if((writeFixture?.loseCreateResponse||writeFixture?.mockWhatsApp)&&url.origin==="https://wa.me"&&url.pathname==="/79990000087")
       return route.fulfill({status:204}); // Intercept the normal WhatsApp draft navigation locally.
     const endpoint = url.pathname.split("/").pop();
     if (url.pathname === "/auth/v1/user")
@@ -249,7 +250,7 @@ async function resetFilters(page) {
 
 // Both date strips use one palette. Test real computed styles, not just CSS class names.
 async function assertWorkloadPalette(page,selector,prefix,selected,context){
-  const palette={free:"rgb(36, 179, 107)",light:"rgb(196, 181, 253)",busy:"rgb(238, 138, 43)",full:"rgb(221, 77, 77)",completed:"rgb(214, 220, 229)"};
+  const palette={free:"rgb(36, 179, 107)",light:"rgb(196, 181, 253)",full:"rgb(221, 77, 77)",completed:"rgb(214, 220, 229)"};
   const result=await page.locator(selector).evaluateAll((buttons,{prefix,selected,levels})=>{
     const read=button=>({
       level:levels.find(level=>button.classList.contains(prefix+level)),
@@ -261,9 +262,11 @@ async function assertWorkloadPalette(page,selector,prefix,selected,context){
     });
     const samples=levels.map(level=>buttons.find(button=>button.classList.contains(prefix+level))).filter(Boolean).map(read);
     const active=buttons.find(button=>button.classList.contains(selected));
-    return {samples,active:active?read(active):null};
+    return {samples,active:active?read(active):null,
+      orange:buttons.some(button=>getComputedStyle(button).backgroundColor==="rgb(238, 138, 43)")};
   },{prefix,selected,levels:Object.keys(palette)});
-  for(const level of ["free","light","busy","completed"]){
+  assert.equal(result.orange,false,context+": no orange load state");
+  for(const level of ["free","light","completed"]){
     assert.ok(result.samples.some(sample=>sample.level===level),context+": workload fixture "+level);
   }
   for(const sample of [...result.samples,result.active].filter(Boolean)){
@@ -510,7 +513,10 @@ async function checkInteraction(s) {
   assert.equal(await sharedOverlay.evaluate(node=>node.classList.contains("master-quick")),false,"one owner-style form for all roles");
   assert.equal(await sharedOverlay.locator("[data-mq-step]").count(),0,"retired stepper layout is removed");
   assert.equal(await sharedOverlay.locator("#orderMasterField").isVisible(),true,"master field uses the same layout");
-  assert.deepEqual(await sharedOverlay.locator("#oaSlotSuggestions .oa-slot strong").allTextContents(),["10:00","15:00","18:00"]);
+  const suggestions=sharedOverlay.locator("#oaSlotSuggestions .oa-slot strong");
+  assert.ok(await suggestions.count()>0,"the general workload has suggested windows");
+  assert.notDeepEqual(await suggestions.allTextContents(),["11:00","15:00","18:00"],
+    "suggestions are calculated from actual gaps");
   assert.match(await sharedOverlay.locator("#orderAdvanced > summary").innerText(),/Дополнительные параметры/);
   await assertWorkloadPalette(page,"#oaWeekStrip .oa-week-day","oa-week-","is-selected",role+" booking");
   await bookingStrip.scrollIntoViewIfNeeded();
@@ -974,26 +980,134 @@ async function checkNonPayrollRefunds(browser){
   }
 }
 
+async function checkDraftAvailability(browser,kind){
+  const fullDay="2026-12-06";
+  const today={...ORDERS[0],appointment_time:"11:00:00",radiators:5,floor_loops:0};
+  const next={...ORDERS[4],appointment_time:"11:00:00",radiators:5,floor_loops:0};
+  const rows=[today,next,ORDERS[7],ORDERS[8],
+    order(77,"Длинный выезд",fullDay,"11:00:00","Записан",{radiators:15,floor_loops:2})];
+  const device=devices[kind==="webkit"?"iPhone 13":"Pixel 7"];
+  const s=await session(browser,"manager",device.viewport.width,{rows,device});
+  try{
+    const {page,writes}=s;
+    await page.locator("#newOrderBtn").click();
+    const strip=page.locator("#oaWeekStrip");
+    const dateButton=(date,calendar=strip)=>calendar.locator(`[data-date="${date}"]`);
+    const getLevels=(...dates)=>Promise.all(dates.map(async date=>
+      (await dateButton(date).getAttribute("class")).match(/\boa-week-(free|light|full|completed)\b/)?.[1]));
+    const slots=page.locator("#oaSlotSuggestions .oa-slot strong");
+    const firstTime=()=>slots.first().textContent();
+    const master=page.locator("#master");
+    const address=page.locator("#clientAddress");
+    const radiators=page.locator("#radiators");
+    const floor=page.locator("#floorLoops");
+    const time=page.locator("#orderTime");
+    const timing=page.locator("#oaTimingSummary");
+    const warning=page.locator("#oaTimeWarning");
+    const stripGeometry=()=>strip.evaluate(node=>({width:node.firstElementChild.getBoundingClientRect().width,
+      height:node.firstElementChild.getBoundingClientRect().height,scrollable:node.scrollWidth>node.clientWidth}));
+    const before=await stripGeometry();
+    const documentMarker=await page.evaluate(()=>{
+      window.fixtureDraftDocument=crypto.randomUUID();
+      return window.fixtureDraftDocument;
+    });
+    await master.fill("Рауль");
+    await address.fill("Тестовая улица, 2");
+    assert.deepEqual(await getLevels(TODAY,TOMORROW,EMPTY_DAY,CANCELLED_DAY,COMPLETED_DAY,fullDay),
+      ["light","light","free","free","completed","full"],"general availability uses all dates and active orders only");
+    await radiators.fill("10");
+    await floor.fill("0");
+    assert.equal(await firstTime(),"14:40");
+    await floor.fill("2");
+    assert.deepEqual(await getLevels(TODAY,TOMORROW,EMPTY_DAY),["full","full","free"],
+      "two unselected-date colors and the selected date use the same request volume");
+    await floor.fill("0");
+    await address.fill("село Гизель, 2");
+    assert.deepEqual(await getLevels(TODAY,TOMORROW),["full","full"],"out-of-town travel changes both dates");
+    await page.locator("#oaToggle").click();
+    const month=page.locator("#oaMonthGrid");
+    await strip.evaluate(node=>{
+      const december=node.querySelector('[data-date="2026-12-07"]');
+      node.scrollLeft=december.offsetLeft-node.firstElementChild.offsetLeft;
+    });
+    await page.waitForFunction(()=>document.getElementById("oaWeekMonthLabel").textContent==="Декабрь 2026");
+    assert.match(await dateButton(TOMORROW,month).getAttribute("class"),/\boa-full\b/);
+    await address.fill("Тестовая улица, 2");
+    assert.match(await dateButton(TOMORROW,month).getAttribute("class"),/\boa-light\b/);
+    await master.fill("Другой мастер");
+    assert.deepEqual(await getLevels(TODAY,TOMORROW),["free","free"],"master change recomputes both days");
+    assert.equal(await firstTime(),"11:00");
+    await master.fill("Рауль");
+    assert.deepEqual(await stripGeometry(),before,"the date-cell geometry and horizontal scrolling are preserved");
+    assert.equal(before.scrollable,true);
+    await time.fill("14:10");
+    assert.match(await warning.textContent(),/пересеч|дорог|занят/i);
+    assert.equal(await firstTime(),"14:40");
+    await slots.first().click();
+    assert.equal(await time.inputValue(),"14:40");
+    assert.match(await timing.textContent(),/5\s*ч\s*5\s*мин.*19:45/s);
+    assert.equal(await warning.isVisible(),false);
+
+    await dateButton(EMPTY_DAY).click();
+    await slots.first().click();
+    assert.match(await timing.textContent(),/16:05.*16:45/s,"work ends at 16:05 and city travel adds 40 minutes once");
+    await radiators.fill("2");
+    await time.fill("18:00");
+    assert.match(await timing.textContent(),/19:45/);
+    assert.equal(await warning.isVisible(),false);
+    await radiators.fill("3");
+    assert.match(await timing.textContent(),/20:10/);
+    assert.match(await warning.textContent(),/20:00/);
+    assert.equal(await firstTime(),"11:00");
+    await radiators.fill("1");
+    await floor.fill("4");
+    assert.match(await timing.textContent(),/20:00/);
+    assert.equal(await warning.isVisible(),false,"work may finish exactly at 20:00");
+    await time.fill("18:01");
+    assert.match(await warning.textContent(),/18:00/);
+    await dateButton(COMPLETED_DAY).click();
+    assert.deepEqual(await getLevels(COMPLETED_DAY),["completed"]);
+    assert.equal(await firstTime(),"11:00","the grey day still offers a new appointment");
+    await page.locator("#closeOrderBtn").click();
+    await page.locator("#orderOverlay").waitFor({state:"hidden"});
+
+    await cards(page).filter({hasText:today.name}).locator("button").first().click();
+    await page.locator(".rd-order-dialog .action.edit").click();
+    assert.deepEqual(await getLevels(TODAY,TOMORROW),["free","light"],"editing excludes only its original slot");
+    assert.equal(await time.inputValue(),"11:00");
+    assert.equal(await warning.isVisible(),false);
+    assert.deepEqual(writes,[],"editing address, volume, master, and time performs no writes");
+    assert.equal(await page.evaluate(()=>window.fixtureDraftDocument),documentMarker,"draft recalculation never reloads the document");
+  }finally{await s.close();}
+}
+
 async function checkMidnightBooking(browser){
   const late=order(78,"Вечерний выезд",TODAY,"23:00:00","Записан",
     {radiators:10,floor_loops:0,paid:false});
-  const s=await session(browser,"master",390,{rows:[ORDERS[0],late]});
+  const fixture={rows:[ORDERS[0],late,ORDERS[4]],mockWhatsApp:true};
+  const s=await session(browser,"master",390,fixture);
   try{
     const {page,writes}=s;
     await chooseDay(page,TOMORROW);
     await page.locator("#newOrderBtn").click();
     assert.equal(await page.locator("#orderDate").inputValue(),TOMORROW);
     const timeline=page.locator("#oaExistingBookings");
-    assert.match(await timeline.innerText(),/1 декабря.*23:00–02:50.*Вечерний выезд/s);
+    assert.match(await timeline.innerText(),/1 декабря.*23:00–04:05.*Вечерний выезд/s);
     await page.locator("#clientName").fill("После полуночи");
     await page.locator("#clientPhone").fill("+79990000087");
     await page.locator("#clientSource").selectOption("unknown");
-    await page.locator("#orderTime").fill("00:30");
+    await page.locator("#radiators").fill("2");
+    await page.locator("#floorLoops").fill("0");
+    await page.locator("#orderTime").fill("12:00");
     await page.locator('#orderForm button[type="submit"]').click();
-    await page.locator("#formStatus").filter({hasText:"По расчёту мастер занят"}).waitFor();
-    assert.match(await page.locator("#formStatus").innerText(),/1 дек.*23:00–02:50.*Вечерний выезд/);
-    assert.equal(await page.locator("#orderOverlay").isVisible(),true);
-    assert.deepEqual(writes,[],"the existing master scheduling guard still prevents an estimated overlap");
+    await page.locator("#formStatus").filter({hasText:"У этого мастера уже есть заказ на выбранное время"}).waitFor();
+    assert.deepEqual(writes,[],"the exact duplicate remains blocked");
+    await page.locator("#orderTime").fill("00:30");
+    assert.match(await page.locator("#oaTimeWarning").textContent(),/пересеч|дорог|занят/i);
+    await page.locator('#orderForm button[type="submit"]').click();
+    await page.locator("#orderOverlay").waitFor({state:"hidden"});
+    assert.deepEqual(writes,["POST /rest/v1/rabota_orders"],"schedule estimates remain advisory");
+    assert.equal(fixture.saved.appointment_time.slice(0,5),"00:30");
   }finally{await s.close();}
 }
 
@@ -1090,6 +1204,8 @@ async function checkLargeOrderList(browser,kind){
     args: kind === "chromium" ? ["--no-sandbox"] : [],
   });
   try {
+    await checkDraftAvailability(browser,kind);
+    console.log("PASS",kind,"mobile draft recalculates every date and offers exact booking times without writes");
     const roles = process.env.RABOTA_TEST_ROLES?.split(",") || ["owner", "manager", "master"];
     const widths = process.env.RABOTA_TEST_WIDTHS?.split(",").map(Number) || [320, 375, 390, 430, 1024];
     for (const role of roles) {
@@ -1124,7 +1240,7 @@ async function checkLargeOrderList(browser,kind){
     await checkNonPayrollRefunds(browser);
     console.log("PASS",kind,"verified full refunds for other masters and unassigned orders");
     await checkMidnightBooking(browser);
-    console.log("PASS",kind,"Raul quick order detects a booking crossing midnight");
+    console.log("PASS",kind,"master scheduling warns across midnight without overriding the exact-slot guard");
     await checkLargeOrderList(browser,kind);
     console.log("PASS",kind,"bounded order rendering at 30 and 800 rows");
     for (const role of roles) {

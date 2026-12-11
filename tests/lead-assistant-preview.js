@@ -432,7 +432,7 @@ test("guided dialogue uses shared tariff, saves one lead, then opens existing or
   await fillConsultation(f,9,3);
   assert.match(f.root.textContent,/21[\s\u00a0]000/);
   assert.match(f.root.textContent,/Выезд бесплатный/);
-  assert.match(f.root.textContent,/3 ч 30 мин/);
+  assert.match(f.root.textContent,/Работы на месте: 5 ч 10 мин/);
   assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
   assert.ok(f.calls.filter(c=>c.method==="PATCH").length>=1);
   await answer(f,"Да, давайте запишемся");
@@ -530,9 +530,9 @@ test("preview dialogue from greeting through booking never creates a real lead o
   const tomorrow=logic.shifted(logic.today(),1),nextDay=logic.shifted(logic.today(),2);
   const tile=date=>strip.children.find(b=>b.dataset.date===date);
   assert.match(tile(tomorrow).className,/oa-week-free/);
-  assert.match(tile(nextDay).className,/oa-week-busy/);
+  assert.match(tile(nextDay).className,/oa-week-full/);
   assert.equal(tile(tomorrow).getAttribute("aria-pressed"),"true");
-  const demo=f.root.querySelectorAll("button").find(b=>/10:00.*Рауль \(тест\)/.test(b.getAttribute("aria-label")||""));
+  const demo=f.root.querySelectorAll("button").find(b=>/11:00.*Рауль \(тест\)/.test(b.getAttribute("aria-label")||""));
   assert.ok(demo);await demo.click();
   await answer(f,"Подтвердить и перейти к заказу");
   assert.match(f.root.textContent,/Тестовый заказ подтверждён/);
@@ -680,7 +680,7 @@ test("consultation calendar uses shared date colours, keeps swipe separate from 
   assert.ok(strip);
   const tile=d=>strip.children.find(b=>b.dataset.date===d);
   assert.equal(tile(date).getAttribute("aria-pressed"),"true");
-  assert.match(tile(busy).className,/oa-week-busy/);
+  assert.match(tile(busy).className,/oa-week-light/);
   assert.match(tile(full).className,/oa-week-full/);
   strip.scrollLeft+=350;await strip.fire("scroll");
   assert.equal(tile(date).getAttribute("aria-pressed"),"true","scrolling is not date selection");
@@ -690,7 +690,7 @@ test("consultation calendar uses shared date colours, keeps swipe separate from 
   assert.equal(tile(busy).getAttribute("aria-pressed"),"true");
   assert.equal(tile(date).getAttribute("aria-pressed"),"false");
   assert.ok(f.root.querySelectorAll(".la-calendar-time").length>0);
-  assert.ok(!f.root.querySelectorAll(".la-calendar-time").some(b=>/^10:00/.test(b.textContent)),"busy starts excluded");
+  assert.ok(!f.root.querySelectorAll(".la-calendar-time").some(b=>/^11:00/.test(b.textContent)),"busy starts excluded");
   await tile(full).click();assert.equal(f.root.querySelectorAll(".la-calendar-time").length,0);
   assert.match(f.root.textContent,/Нет подходящего свободного окна/);
   assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
@@ -698,13 +698,13 @@ test("consultation calendar uses shared date colours, keeps swipe separate from 
 test("consultation calendar rechecks chosen live slot against refreshed schedule before opening order form",async()=>{
   const f=consultationSetup(),master="Тест мастер",date=logic.shifted(logic.today(),1);let bookings=[],reads=0,opened=0;
   f.window.__rdConsultationSchedule=()=>({ready:true,masters:[master],orders:bookings});
-  f.window.__rdQuickSlotsRead=async()=>{reads++;bookings=[{id:"conflict",date,time:"10:00",master,radiators:10,floorLoops:0,address:"город",status:"Записан"}];};
+  f.window.__rdQuickSlotsRead=async()=>{reads++;bookings=[{id:"conflict",date,time:"11:00",master,radiators:10,floorLoops:0,address:"город",status:"Записан"}];};
   f.window.__rdLeadOpenOrder=()=>opened++;
   await f.window.__rdLeadsRender();await fillConsultation(f,5,3);
   await answer(f,"Да, давайте запишемся");await answer(f,"Частный дом");
   await f.type("Населённый пункт, улица, дом, квартира, этаж","Тестовый адрес");await answer(f,"Подобрать свободное время");
   const strip=f.root.querySelector(".oa-week-strip");await strip.children.find(b=>b.dataset.date===date).click();
-  const slot=f.root.querySelectorAll(".la-calendar-time").find(b=>/^10:00/.test(b.textContent));assert.ok(slot);
+  const slot=f.root.querySelectorAll(".la-calendar-time").find(b=>/^11:00/.test(b.textContent));assert.ok(slot);
   await slot.click();assert.match(f.root.textContent,/Подтверждение заказа/);
   await answer(f,"Подтвердить и перейти к заказу");
   assert.equal(reads,1);assert.equal(opened,0);assert.match(f.root.textContent,/Время больше не доступно/);
@@ -788,7 +788,7 @@ test("compact dialogue keeps one estimate below the counter, hides details and u
   assert.equal(f.root.querySelectorAll("#laDialogEstimate").length,1);
   await answer(f,"Далее");await answer(f,"Индивидуальное — свой котёл");await answer(f,"Во Владикавказе");
   assert.match(f.root.querySelector("#laDialogEstimate").textContent,/Выезд бесплатный/);
-  assert.match(f.root.querySelector("#laDialogDetails").textContent,/3 ч 20 мин/);
+  assert.match(f.root.querySelector("#laDialogDetails").textContent,/4 ч 55 мин/);
   await answer(f,"Да, давайте запишемся");
   await f.type("Имя клиента","Тест");await f.type("+7...","8558181");
   assert.equal(f.button("Далее").disabled,true);

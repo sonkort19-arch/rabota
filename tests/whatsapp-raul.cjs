@@ -118,7 +118,7 @@ test("WhatsApp URL only pre-fills text; no automatic send API",()=>{
  assert.throws(()=>wa.whatsappURL("invalid","text"),/номер/);
 });
 
-test("compact daily review flags a tight 15:00–18:00 interval once, not all three jobs",()=>{
+test("compact daily review flags a conflicting 15:00–18:00 interval once, not all three jobs",()=>{
  const date="2026-11-12";
  const jobs=[
   {...seed,id:"as",name:"Аслан",date,time:"10:00",assignedUserId:"raul-id"},
@@ -129,7 +129,7 @@ test("compact daily review flags a tight 15:00–18:00 interval once, not all th
  assert.equal(report.requiresAgreement,false);
  assert.equal(report.notes.length,1,"only the 15:00 to 18:00 gap should appear");
  assert.match(report.notes[0],/15:00–18:00/);
- assert.match(report.notes[0],/3 ч 00 мин/);
+ assert.match(report.notes[0],/времени на работы и дорогу недостаточно/);
  assert.equal(report.reviews.length,3);
  const changed=jobs.map((o,i)=>i===1?{...o,assignedUserId:null}:o);
  const missing=wa.compactReview(changed,changed);

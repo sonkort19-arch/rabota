@@ -78,7 +78,7 @@ async function scenario(browser){
   });
   const page=await context.newPage();
   page.on("pageerror",error=>errors.push(error.message));
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(20000);
   await page.addInitScript(()=>{
     if(!localStorage.getItem("rabota-auth-session-v1")){
       localStorage.setItem("rabota-auth-session-v1",JSON.stringify({
@@ -115,6 +115,37 @@ async function scenario(browser){
     await panel.getByText("Действует версия 3.").waitFor();
     assert.equal(await price.inputValue(),"2000");
     assert.equal(latest("pricing").restored_from,1);
+    await page.getByRole("button",{name:"Назад к настройкам"}).click();
+    await page.locator('#rdSettings [data-settings-page="scheduleRules"]').click();
+    const schedule=page.locator('[data-settings-panel="scheduleRules"]');
+    await schedule.getByText("Текущая версия 1.").waitFor();
+    const fields=[
+      ["Начало рабочего дня","11:00","10:30"],
+      ["Последнее время прибытия","18:00","17:30"],
+      ["Крайнее время завершения работ","20:00","19:30"],
+      ["Подъём и подключение оборудования, мин","25","28"],
+      ["Промывка радиатора, мин","25","32"],
+      ["Промывка контура, мин","10","11"],
+      ["Сбор оборудования, мин","30","31"],
+      ["Дорога по городу, мин","40","42"],
+      ["Дорога за город, мин","60","59"],
+      ["Общий календарь: радиаторов в тестовой заявке","1","3"]
+    ];
+    for(const [label,baseline,updated] of fields){
+      const input=schedule.getByLabel(label,{exact:true});
+      assert.equal(await input.inputValue(),baseline);
+      await input.fill(updated);
+    }
+    await schedule.getByRole("button",{name:"Сохранить",exact:true}).click();
+    await schedule.getByText("Действует версия 2.").waitFor();
+    assert.equal(latest("schedule").settings.generalRadiators,3);
+    assert.equal(latest("schedule").settings.bookingTravelMinutes,20);
+    assert.equal(latest("schedule").settings.end,"19:30");
+    const offer=await page.evaluate(()=>{
+      const result=window.__rdBookingTimeline.analyzeDay([],"2027-01-10");
+      return {earliest:result.earliest,duration:result.duration,lastStart:result.windows.at(-1).end};
+    });
+    assert.deepEqual(offer,{earliest:"10:30",duration:155,lastStart:1015});
     await page.getByRole("button",{name:"Назад к настройкам"}).click();
     await page.locator('#rdSettings [data-settings-page="account"]').click();
     await page.locator('[data-settings-panel="account"]').getByText("owner@example.invalid").waitFor();

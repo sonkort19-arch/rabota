@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {rescheduleSlots,rescheduleTimeState}=require("../quick-slots.js");
+const {rescheduleSlots,rescheduleTimeState,rescheduleTimeCheck}=require("../quick-slots.js");
 
 const now=new Date("2026-11-25T05:00:00Z");
 const move={id:"moving",date:"2026-11-25",time:"15:00",status:"Записан",
@@ -10,81 +10,80 @@ const booking=fields=>({...move,id:"other",...fields});
 const times=slots=>slots.map(({date,time})=>date+" "+time);
 const state=(date,time,orders=[],order=move)=>rescheduleTimeState({date,time,orders,order,now});
 
-test("returns the next three free standard slots for this master and recommends only the first",()=>{
+test("returns three exact choices for the selected master and recommends the first",()=>{
   const slots=rescheduleSlots({order:move,now,orders:[
     move,
-    booking({time:"10:00"}),
-    booking({time:"18:00",master:"Рауль",assignedUserId:"second-master"}),
-    booking({time:"18:00",status:"Отменён"})
+    booking({time:"11:00"}),
+    booking({id:"other-master",time:"14:35",assignedUserId:"second-master"}),
+    booking({id:"canceled",time:"14:35",status:"Отменён"})
   ]});
-  assert.deepEqual(times(slots),["2026-11-25 18:00","2026-11-26 10:00","2026-11-26 15:00"]);
+  assert.deepEqual(times(slots),["2026-11-25 14:35","2026-11-26 11:00","2026-11-27 11:00"]);
   assert.deepEqual(slots.map(slot=>slot.recommended),[true,false,false]);
 });
 
-test("excludes the order being moved from occupancy without suggesting its unchanged time",()=>{
+test("excludes the order being moved from occupancy without suggesting the unchanged time",()=>{
   assert.equal(state(move.date,"14:45",[move]),"available");
   assert.equal(state(move.date,move.time,[move]),"same");
   assert.equal(state(move.date,"15:15",[move]),"available");
+  const orders=[booking({time:"11:25"})];
+  assert.equal(rescheduleSlots({order:move,orders,now,date:move.date})[0].time,"15:01");
 });
 
-test("checks the visit and its travel against orders on both sides of midnight",()=>{
+test("checks work spilling beyond midnight and the drive to the next appointment",()=>{
   const yearEnd="2026-12-31",newYear="2027-01-01";
-  const late=booking({date:yearEnd,time:"23:00",radiators:10,floorLoops:0});
-  assert.equal(state(newYear,"02:49",[late]),"busy");
-  assert.equal(state(newYear,"02:50",[late]),"available");
-  const moved={...move,radiators:10,floorLoops:0};
-  assert.equal(state(yearEnd,"23:00",[booking({date:newYear,time:"02:49"})],moved),"busy");
-  assert.equal(state(yearEnd,"23:00",[booking({date:newYear,time:"02:50"})],moved),"available");
+  const late=booking({date:yearEnd,time:"23:00",radiators:26,floorLoops:0});
+  assert.equal(state(newYear,"11:24",[late]),"busy");
+  assert.equal(state(newYear,"11:25",[late]),"available");
 });
 
-test("takes heating circuits and longer out-of-town travel into account",()=>{
-  const outskirts={...move,address:"Беслан",radiators:2,floorLoops:3};
+test("heating circuits and both addresses affect the exact transfer boundary",()=>{
+  const outside={...move,address:"Беслан",radiators:2,floorLoops:3};
   const earlier=booking({time:"10:00",address:"Владикавказ",radiators:2,floorLoops:3});
-  assert.equal(state(move.date,"11:39",[earlier],outskirts),"busy");
-  assert.equal(state(move.date,"11:40",[earlier],outskirts),"available");
-  assert.equal(state(move.date,"10:00",[booking({time:"12:09"})],outskirts),"busy");
-  assert.equal(state(move.date,"10:00",[booking({time:"12:10"})],outskirts),"available");
+  assert.equal(state(move.date,"13:14",[earlier],outside),"busy");
+  assert.equal(state(move.date,"13:15",[earlier],outside),"available");
+  assert.equal(state(move.date,"11:00",[booking({time:"14:14"})],outside),"busy");
+  assert.equal(state(move.date,"11:00",[booking({time:"14:15"})],outside),"available");
 });
 
-test("unknown scope uses the standard visit while completed orders occupy only their exact start",()=>{
-  const unknown=booking({time:"10:00",address:"село Фиагдон",radiators:null,floorLoops:0});
-  assert.equal(state(move.date,"13:59",[unknown]),"busy");
-  assert.equal(state(move.date,"14:00",[unknown]),"available");
+test("completed work keeps only the timestamp protected by the existing server constraint",()=>{
+  const unknown=booking({time:"11:00",address:"село Фиагдон",radiators:null,floorLoops:0});
+  assert.equal(state(move.date,"15:54",[unknown]),"busy");
+  assert.equal(state(move.date,"15:55",[unknown]),"available");
   const completed={...unknown,status:"Выполнен"};
-  assert.equal(state(move.date,"10:00",[completed]),"busy");
-  assert.equal(state(move.date,"10:01",[completed]),"available");
+  assert.equal(state(move.date,"11:00",[completed]),"busy");
+  assert.equal(state(move.date,"11:01",[completed]),"available");
 });
 
-test("legacy master names are matched without case or whitespace, while IDs win over names",()=>{
-  assert.equal(state(move.date,"11:00",[booking({time:"10:00",master:" РаУЛь ",assignedUserId:null})]),"busy");
-  assert.equal(state(move.date,"11:00",[booking({time:"10:00",master:"Р. Алиев"})]),"busy");
-  assert.equal(state(move.date,"11:00",[booking({time:"10:00",assignedUserId:"somebody-else"})]),"available");
-});
-
-test("an assigned order can move even if its legacy master label is blank",()=>{
+test("legacy names are trimmed and matched case-insensitively while IDs win over names",()=>{
+  assert.equal(state(move.date,"11:00",[booking({time:"11:00",master:" РаУЛь ",assignedUserId:null})]),"busy");
+  assert.equal(state(move.date,"11:00",[booking({time:"11:00",master:"Р. Алиев"})]),"busy");
+  assert.equal(state(move.date,"11:00",[booking({time:"11:00",assignedUserId:"somebody-else"})]),"available");
   const order={...move,master:""};
-  const orders=[booking({time:"10:00",master:""})];
-  assert.equal(state(move.date,"10:30",orders,order),"busy");
-  assert.equal(rescheduleSlots({order,orders,now})[0].time,"18:00");
+  const orders=[booking({time:"11:00",master:""})];
+  assert.equal(rescheduleSlots({order,orders,now})[0].time,"14:35");
 });
 
-test("checks manual times in Moscow, including the twenty-minute lead across midnight",()=>{
-  const late=new Date("2026-11-25T20:50:00Z"); // 23:50 Moscow
+test("manual validation reports past and workday boundaries without conflating them with overlap",()=>{
+  const late=new Date("2026-11-25T20:50:00Z");
   const clockState=(date,time)=>rescheduleTimeState({date,time,now:late,order:move,orders:[]});
   assert.equal(clockState("2026-11-26","00:09"),"past");
-  assert.equal(clockState("2026-11-26","00:11"),"available");
+  assert.equal(clockState("2026-11-26","00:11"),"outside");
   assert.equal(clockState("2026-11-31","10:00"),"unknown");
   assert.equal(clockState("2026-11-26","00:11:10"),"unknown");
-  assert.deepEqual(times(rescheduleSlots({order:move,orders:[],now:late})),
-    ["2026-11-26 10:00","2026-11-26 15:00","2026-11-26 18:00"]);
+  const date="2026-11-26",time="18:00";
+  const visit={...move,radiators:3,floorLoops:0};
+  const result=rescheduleTimeCheck({order:visit,orders:[],now,date,time});
+  assert.equal(result.conflict,false);
+  assert.equal(result.arrivalOutsideHours,false);
+  assert.equal(result.afterClosing,true);
+  assert.equal(result.alternative,"11:00");
 });
 
-test("selected date and a rejected slot return other available choices",()=>{
-  const date="2026-12-30";
-  const unavailable=[{date,time:"10:00"}];
+test("a server-rejected minute is excluded from reschedule suggestions and unavailable for retry",()=>{
+  const date="2026-12-30",unavailable=[{date,time:"11:00"}];
   const slots=rescheduleSlots({order:move,orders:[],now,date,unavailable});
-  assert.deepEqual(times(slots),["2026-12-30 15:00","2026-12-30 18:00"]);
+  assert.deepEqual(times(slots),["2026-12-30 11:01"]);
   assert.equal(slots[0].recommended,true);
-  assert.equal(rescheduleTimeState({order:move,orders:[],now,date,time:"10:00",unavailable}),"busy");
+  assert.equal(rescheduleTimeState({order:move,orders:[],now,date,time:"11:00",unavailable}),"rejected");
   assert.equal(rescheduleTimeState({order:move,orders:[],now,date,time:"12:25",unavailable}),"available");
 });
