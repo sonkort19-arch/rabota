@@ -39,7 +39,7 @@ const sectionRoots = {
   masterPayments: "#mwMasterPayments", salary:"#rdManagerSalary",masterSalary:"#mwMasterSalary",
 };
 const sectionsByRole = {
-  owner: ["home", "expenses", "growth", "finance", "reports", "leads", "clients", "settings", "orders"],
+  owner: ["home", "expenses", "growth", "finance", "reports", "clients", "settings", "orders"],
   manager: ["clients", "settings", "home", "salary","orders"],
   master: ["payments", "reports", "salary","settings", "orders"],
 };
@@ -386,7 +386,7 @@ async function assertDock(page, role, view) {
     return { bottom, top, buttons, parent:node.parentElement?.tagName, position:getComputedStyle(node).position,
       viewport: innerHeight, width: innerWidth, documentWidth: document.documentElement.scrollWidth };
   });
-  assert.equal(state.buttons.length, role === "manager" ? 6 : 5);
+  assert.equal(state.buttons.length, role === "owner" ? 4 : 5);
   assert.equal(state.parent, "BODY", "fixed navigation is outside the scroll container");
   assert.equal(state.position, "fixed");
   assert.ok(Math.abs(state.bottom - state.viewport) <= 3, JSON.stringify(state));
@@ -399,10 +399,9 @@ async function assertDock(page, role, view) {
   }
   const active = state.buttons.filter(button => button.current);
   assert.equal(active.length, 1, "exactly one visible dock section is selected");
-  assert.deepEqual(state.buttons.filter(button => button.key !== "leads" && button.background !== "rgba(0, 0, 0, 0)"), active.filter(button=>button.key!=="leads"),
-    "only the active normal dock item has selected styling");
-  const consultation=state.buttons.find(button=>button.key==="leads");
-  if(consultation)assert.equal(consultation.background,"rgb(241, 243, 245)","consultation uses the neutral development style");
+  assert.deepEqual(state.buttons.filter(button => button.background !== "rgba(0, 0, 0, 0)"), active,
+    "only the active dock item has selected styling");
+  assert.equal(state.buttons.some(button=>button.key==="leads"),false,"consultation removed");
   if (view) {
     const section = view === "expenses" ? "finance" : view;
     assert.equal(active[0].key, state.buttons.some(button => button.key === section) ? section : "more");
@@ -1324,20 +1323,15 @@ async function clientsAndStaff(browser) {
       const {page} = f;
       await page.goto(origin + (role==="manager"?"/?view=leads":"/"));
       await page.locator("#ordersArea").waitFor();
-      const consultation=page.locator('#rdMobileNav [data-page="leads"]');
-      await consultation.waitFor();
-      assert.match(await consultation.innerText(),/В разработке/);
-      assert.equal(await consultation.isEnabled(),role==="owner");
-      if(role==="manager"){
-        assert.equal(await page.locator("#rdLeads").isVisible(),false);
-        assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
-        assert.equal(await page.evaluate(()=>window.__rdOpenConsultation()),false);
-        assert.equal(await page.evaluate(()=>window.__rdLeadsEnter("consultation")),false);
-        await go(page,"home");
-        assert.equal(await page.locator("#rdHome").getByRole("button",{name:"Консультация",exact:true}).isEnabled(),false);
-      }
+      assert.equal(await page.locator('#rdMobileNav [data-page="leads"], #rdSideNav [data-page="leads"], #rdMobileMoreSheet [data-page="leads"]').count(),0);
+      assert.equal(await page.locator("#rdLeads").isVisible(),false);
+      assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
+      assert.equal(await page.evaluate(()=>window.__rdOpenConsultation()),false);
+      assert.equal(await page.evaluate(()=>window.__rdLeadsEnter("consultation")),false);
+      await go(page,"home");
+      assert.equal(await page.locator("#rdHome").getByRole("button",{name:"Консультация",exact:true}).count(),0);
       await go(page, "clients");
-      if(role==="manager"){
+      {
         assert.equal(await page.getByRole("button",{name:"+ Новый клиент",exact:true}).isVisible(),true);
         assert.equal(await page.getByRole("button",{name:"Начать консультацию",exact:true}).count(),0);
       }
@@ -1367,7 +1361,7 @@ async function clientsAndStaff(browser) {
       const lead=page.locator("#rdLeadsMount").getByPlaceholder("Имя клиента");
       await lead.waitFor();
       assert.equal(await lead.inputValue(),leads[0].name,"Client card opens the explicitly associated lead");
-      if(role==="manager")assert.equal(await page.getByRole("button",{name:"Начать консультацию",exact:true}).count(),0);
+      assert.equal(await page.getByRole("button",{name:"Начать консультацию",exact:true}).count(),0);
 
       await go(page, "settings");
       const panel = page.locator("#teamPanel");
@@ -1602,96 +1596,28 @@ async function modalFocus(browser) {
     await orderFocus(browser, role, width);
 }
 
-async function assertConsultationKeyboard(page,screen,question,width){
-  const fields=screen.locator('.la-field input[type="number"]:visible, .la-field input[type="text"]:visible, .la-field input[type="tel"]:visible, .la-field textarea:visible');
-  const count=await fields.count();
-  assert.ok(count>0,question+" has editable fields");
-  const layoutHeight=await page.evaluate(()=>document.documentElement.clientHeight);
-  const reduced={height:Math.max(230,layoutHeight-310),offsetTop:22,scale:1};
-  async function simulate(values){
-    await page.evaluate(geometry=>{
-      const viewport=window.visualViewport;
-      for(const key of ["height","offsetTop","scale"]){
-        if(geometry)Object.defineProperty(viewport,key,{value:geometry[key],configurable:true});
-        else delete viewport[key];
-      }
-      viewport.dispatchEvent(new Event("resize"));
-      viewport.dispatchEvent(new Event("scroll"));
-    },values);
-  }
-  try{
-    for(let i=0;i<count;i++){
-      const input=fields.nth(i),value=await input.inputValue();
-      await input.focus();
-      await simulate(reduced);
-      await page.waitForFunction(({height,offsetTop})=>{
-        const input=document.activeElement,root=document.documentElement;
-        const content=document.getElementById("appScreen").getBoundingClientRect();
-        const rect=input.getBoundingClientRect();
-        const footer=document.querySelector(".la-dialog-compact .la-dialog-footer");
-        const dock=document.getElementById("rdMobileNav");
-        return root.hasAttribute("data-rd-consultation-keyboard")&&
-          getComputedStyle(dock).display==="none"&&getComputedStyle(footer).display==="none"&&
-          Math.abs(content.bottom-height-offsetTop)<=2&&
-          rect.top>=content.top-1&&rect.bottom<=content.bottom+1&&
-          document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)===input;
-      },reduced,{timeout:3000});
-      assert.equal(await input.inputValue(),value,question+" keyboard does not change the draft");
-      // Dismissing an iOS keyboard may leave the field focused. The dock
-      // and footer must return even without a blur event.
-      await simulate(null);
-      await page.waitForFunction(()=>!document.documentElement.hasAttribute("data-rd-consultation-keyboard")&&
-        getComputedStyle(document.getElementById("rdMobileNav")).display!=="none"&&
-        getComputedStyle(document.querySelector(".la-dialog-compact .la-dialog-footer")).display!=="none");
-      assert.equal(await input.inputValue(),value,question+" closing keyboard preserves data");
-      await input.blur();
+async function retiredConsultationLayout(browser){
+  for(const role of ["owner","manager"]){
+    for(const width of [320,390,1280]){
+      const consultationRows=[{id:"fixture-consult-0",name:"Сохранённое обращение",phone:"79990000001",status:"new",updated_at:stamp,radiators:8,loops:4,material:"Алюминиевые",history:[{at:stamp,event:"Карточка обновлена",consultation:true,consultationQuestion:"review"}]}];
+      const f=await fixture(browser,root,width,role,{touch:width<700,consultationRows});
+      try{
+        const {page}=f;
+        await page.goto(origin+"/?view=leads");
+        await page.locator("#ordersArea").waitFor();
+        assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"],#rdMobileMoreSheet [data-page="leads"]').count(),0);
+        assert.equal(await page.evaluate(()=>window.__rdOpenConsultation()),false);
+        assert.equal(await page.evaluate(()=>window.__rdLeadsEnter("consultation")),false);
+        assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
+        if(width<700)await go(page,"clients");else await page.locator('#rdSideNav [data-page="clients"]').click();
+        await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
+        await page.getByText("Сохранённое обращение",{exact:true}).waitFor();
+        await page.getByRole("button",{name:/^Открыть лид: Сохранённое обращение/}).click();
+        await page.locator("#rdLeadsMount").getByPlaceholder("Имя клиента").waitFor();
+        assert.equal(await page.locator(".la-dialog-compact,.la-consultation-home,.la-consult-link").count(),0);
+        assert.deepEqual(f.writes,[],"existing consultations stay as lead records without writes");
+      }finally{await f.close();}
     }
-    console.log("PASS",browserName,width,question,"keyboard focus, unclipped input, hidden bars, restored layout");
-  }finally{await simulate(null);}
-}
-async function compactConsultationLayout(browser){
-  const questions=["callType","greeting","need","radiators","countHelp","material","floor","loops","loopHelp","heating","zone","quickQuote","price","budget","budgetProblem","budgetFloor","partialOffer","objections","guarantee","discount","pending","followup","stop","contact","object","address","slots","review"];
-  const consultationRows=questions.map((question,index)=>({
-    id:"fixture-consult-"+index,name:"Тестовый диалог "+index,phone:"7999000"+String(index).padStart(4,"0"),status:"new",updated_at:stamp,
-    radiators:8,loops:4,material:"Алюминиевые",address:"Тестовый адрес",price_agreed:true,
-    notes:"[Консультация]\nОбъект: Частный дом\nОтопление: Индивидуальное\nВыезд: Город\nПотребность: Цена\n[/Консультация]\n",
-    history:[{at:stamp,event:"Карточка обновлена",consultation:true,consultationQuestion:question,consultationDirection:"incoming"}]
-  }));
-  for(const [width,role] of [[320,"owner"],[390,"owner"],[1280,"owner"]]){
-    const f=await fixture(browser,root,width,role,{touch:width<700,consultationRows});
-    try{
-      const {page}=f;
-      await page.goto(origin+"/?view=leads");
-      await page.getByRole("button",{name:"Начать консультацию",exact:true}).waitFor();
-      for(const [index,question] of questions.entries()){
-        const {name,phone}=consultationRows[index];
-        assert.equal(await page.evaluate(async contact=>window.__rdOpenConsultation(contact),{name,phone}),true,question);
-        const screen=page.locator('.la-dialog-compact[data-consultation-state="'+question+'"]');
-        await screen.waitFor();
-        const layout=await screen.evaluate(el=>{
-          const style=getComputedStyle(el),r=el.getBoundingClientRect();
-          const buttons=[...el.querySelectorAll(".la-need-choice,.la-dialog-answer,.la-call-choice,.la-dialog-footer button")]
-            .filter(b=>b.getClientRects().length).map(b=>{const box=b.getBoundingClientRect();return {width:box.width,height:box.height,left:box.left,right:box.right};});
-          return {background:style.backgroundColor,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,
-            left:r.left,right:r.right,buttons,footers:el.querySelectorAll(".la-dialog-footer").length,
-            quotes:el.querySelectorAll("#laDialogEstimate").length};
-        });
-        assert.equal(layout.background,"rgba(0, 0, 0, 0)",width+" "+question+" transparent outer shell");
-        assert.ok(layout.scrollWidth<=layout.clientWidth+2,width+" "+question+" horizontal overflow");
-        assert.equal(layout.footers,question==="callType"?0:1,question);
-        assert.ok(layout.quotes<=1,question);
-        assert.ok(layout.buttons.every(b=>b.height>=43&&b.width>=43&&b.left>=layout.left-2&&b.right<=layout.right+2),width+" "+question+" readable touch targets");
-        if(width<700&&["radiators","loops","budget","contact","address","pending"].includes(question))
-          await assertConsultationKeyboard(page,screen,question,width);
-        if(question==="need"||question==="material"||question==="floor"||question==="heating"||question==="zone"||question==="object"||question==="price"){
-          const grid=screen.locator(".la-need-grid").first();
-          assert.equal(await grid.isVisible(),true,question);
-          assert.equal(await grid.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length),2,question+" two columns");
-        }
-      }
-      assert.deepEqual(f.writes,[],"rendering saved consultation states never writes");
-      console.log("PASS",browserName,width,role,"28 resumable compact consultation screens");
-    }finally{await f.close();}
   }
 }
 async function salesAndGrowthStatus(browser) {
@@ -1700,9 +1626,8 @@ async function salesAndGrowthStatus(browser) {
     const { page } = f;
     try {
       await page.goto(origin + "/?view=leads");
-      await page.getByRole("button",{name:"Начать консультацию",exact:true}).waitFor();
-      assert.equal(await page.locator("#rdLeadsMount .la-lead").count(),0);
-      assert.equal(await page.locator("#rdLeadSearch").isVisible(),false);
+      await page.locator("#ordersArea").waitFor();
+      assert.equal(await page.locator("#rdLeads").isVisible(),false);
       await page.evaluate(()=>window.fixtureLeadMount=document.getElementById("rdLeadsMount"));
       if(width<700)await go(page,"clients");
       else await page.locator('#rdSideNav [data-page="clients"]').click();
@@ -1714,10 +1639,7 @@ async function salesAndGrowthStatus(browser) {
       await page.getByRole("button", {name:"Фильтры",exact:true}).click();
       await page.getByRole("combobox",{name:"Статус лида",exact:true}).selectOption("hot");
       await page.getByText("В этой категории пока нет записей.").waitFor();
-      if(width<700)await go(page,"leads");
-      else await page.locator('#rdSideNav [data-page="leads"]').click();
-      await page.getByRole("button",{name:/^Повторные звонки/}).click();
-      await page.getByText("Нет согласованных напоминаний.").waitFor();
+      assert.equal(await page.getByRole("button",{name:"Начать консультацию",exact:true}).count(),0);
       assert.equal(await page.locator("#rdLeads").evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
 
       if (width < 700) await go(page, "growth");
@@ -1880,8 +1802,8 @@ if (require.main === module) (async () => {
     await dataFlow(browser);
     await growthRecovery(browser);
     await salesAndGrowthStatus(browser);
-    console.log("PASS", browserName, "sales filters, reminders and MOBA task completion at mobile and desktop widths");
-    await compactConsultationLayout(browser);
+    console.log("PASS", browserName, "sales filters, retired consultation and MOBA task completion at mobile and desktop widths");
+    await retiredConsultationLayout(browser);
     await modalFocus(browser);
     console.log("PASS", browserName, "cashbook and order dialog keyboard focus");
     await legacyLinks(browser);

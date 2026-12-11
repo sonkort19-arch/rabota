@@ -166,11 +166,11 @@ async function runOne(browser,label,device){
   await assertDocked(page,label+" initial");
   const header=await assertHeaderLayout(page,"orders");
   const tabs=page.locator("#rdMobileNav .rd-nav-btn");
-  assert.equal(await tabs.count(),5,label+": five navigation actions");
+  assert.equal(await tabs.count(),4,label+": four navigation actions");
   assert.deepEqual(await tabs.evaluateAll(items=>items.map(item=>item.dataset.page||(item.id==="rdMobileMoreBtn"?"more":"unknown"))),
-    ["home","orders","leads","finance","more"],label+": unified owner destinations");
+    ["home","orders","finance","more"],label+": unified owner destinations");
   const tabGeometry=await tabs.evaluateAll(items=>items.map(i=>{const r=i.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width};}));
-  assert.ok(tabGeometry.every(r=>Math.abs(r.top-tabGeometry[0].top)<1&&Math.abs(r.bottom-tabGeometry[0].bottom)<1),label+": five buttons share one row");
+  assert.ok(tabGeometry.every(r=>Math.abs(r.top-tabGeometry[0].top)<1&&Math.abs(r.bottom-tabGeometry[0].bottom)<1),label+": four buttons share one row");
   assert.ok(tabGeometry.every((r,i)=>r.width>=44&&(i===0||r.left>=tabGeometry[i-1].right)),label+": tabs are separate, tappable, non-overlapping");
   const scroller=page.locator("#appScreen");
   const metrics=await scroller.evaluate(node=>({scrollHeight:node.scrollHeight,viewport:node.clientHeight}));
@@ -181,7 +181,7 @@ async function runOne(browser,label,device){
    await assertDocked(page,label+" scroll "+fraction);
    if(fraction===.5)await assertHeaderLayout(page,"orders",header);
   }
-  for(const section of ["calendar","orders","leads","orders","home","orders"]){
+  for(const section of ["calendar","orders","clients","orders","home","orders"]){
    await goSection(page,section);
    await assertDocked(page,label+" switch "+section);
   }
@@ -226,14 +226,14 @@ async function runOne(browser,label,device){
   await page.locator("#owSearchInput").blur();
   await page.locator("#owSearchClose").click();
 
-  for(const section of ["home","calendar","clients","finance","reports","settings","leads"]){
+  for(const section of ["home","calendar","clients","finance","reports","settings"]){
     await goSection(page,section);
     await assertHeaderLayout(page,section,header);
     assert.equal(await page.locator("#syncStatus").isVisible(),false,label+": "+section+" does not display routine sync status");
     if(section==="calendar")assert.equal(await page.locator("#calendarPanel").isVisible(),true,label+": calendar remains accessible within Orders");
     await assertDocked(page,label+" "+section+" with shared header");
   }
-  assert.equal(await page.locator("#rdLeads #rdLeadSearch").isVisible(),false,label+": consultation home has no lead directory search");
+  assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"],#rdMobileMoreSheet [data-page="leads"]').count(),0,label+": consultation absent from navigation");
   await goSection(page,"clients");
   await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
   assert.equal(await page.locator("#rdClients #rdLeads #rdLeadSearch").isVisible(),true,label+": leads retain their own search inside Clients");
