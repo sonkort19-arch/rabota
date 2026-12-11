@@ -147,7 +147,7 @@ async function verifyWorkspaceScroll(page,label){
  if(screenshots)fs.mkdirSync(screenshots,{recursive:true});
  for(const width of [320,360,375,390,412,600,768,790,800,820,900,1024,1130,1180,1280,1440]){
   await page.setViewportSize({width,height:800});
-  for(const section of ['home','orders','calendar','clients','finance','reports','settings','leads']){
+  for(const section of ['home','orders','calendar','clients','finance','reports','settings']){
    await page.locator('.rd-shell [data-page="'+(section==='calendar'?'orders':section)+'"]').evaluate(e=>e.click());
    if(section==='finance')await page.locator('.mw-money-stats').waitFor();
    results.push(await scan(page,section));

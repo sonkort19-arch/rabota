@@ -130,7 +130,8 @@
   const editorTitle=()=>consultationStep!==null?"Консультация":openId?"Карточка лида":"Новый лид";
   const notified=new Set();
   const context=()=>window.__rdLeadContext?.()||{};
-  const canConsultation=()=>context().role==="owner"&&Boolean(accountId());
+  // Retired feature: preserve normal lead records and their historical fields.
+  const canConsultation=()=>false;
   const canOpenOrders=()=>window.__rdCanShowModule?.("orders")!==false;
   function accountId(){
     const {role,userId}=context();
@@ -1997,25 +1998,8 @@
     if(!cachedUserId||write||!(window.__rdGoToLeadDirectory||window.__rdGoToLeads)?.())return false;
     activeView="leads";activeFilter="all";page=0;return selectLead(null);
   };
-  window.__rdOpenConsultation=async contact=>{
-    resetForAccount();
-    if(!canConsultation()||!cachedUserId||write)return false;
-    const account=accountVersion,from=window.__rdCurrentPage;
-    let match=null;
-    if(contact){
-      const phone=phoneKey(contact.phone);
-      if(!phone)return false;
-      await refresh(true);
-      if(!ownsAccount(account)||write||!cloudReady||loadError||window.__rdCurrentPage!==from)return false;
-      match=load().find(lead=>phoneKey(lead.phone)===phone)||null;
-      // A shared household number must not automatically attach to another name.
-      const normalizeName=value=>text(value).replace(/\s+/g," ").toLocaleLowerCase("ru");
-      if(match&&normalizeName(match.name)!==normalizeName(contact.name))return false;
-    }
-    if(!canConsultation()||!ownsAccount(account)||write||window.__rdGoToLeads?.()!==true)return false;
-    activeView=leadSurface==="consultation"?"home":"leads";activeFilter="all";page=0;
-    return contact?selectLead(match?.id||null,true,match?null:contact):startAnonymous();
-  };
+  // Old entry points fail closed for every role.
+  window.__rdOpenConsultation=()=>false;
   window.__rdOpenLinkedLead=async id=>{
     resetForAccount();
     if(!id||!cachedUserId||write)return false;

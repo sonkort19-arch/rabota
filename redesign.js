@@ -9,7 +9,7 @@ const $=id=>document.getElementById(id);
 const makeNode=(tag,className,text)=>{const n=document.createElement(tag);if(className)n.className=className;if(text!=null)n.textContent=String(text);return n};
 const sections=["home","leads","orders","expenses","calendar","clients","finance","reports","growth","settings","ai"];
 const managerSections=sections.map(key=>key==="finance"?"payments":key).concat("salary");
-const titles={home:"Главная",leads:"Консультация",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-помощник",salary:"Зарплата"};
+const titles={home:"Главная",leads:"Лиды",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-помощник",salary:"Зарплата"};
 const managerRestrictedSections=new Set(["expenses","payments","reports","growth","ai"]);
 const moduleRoots={expenses:"exMain",growth:"gwMain"};
 const ownerModules=new Map();
@@ -26,8 +26,8 @@ function canOpen(key){
  const allowed=window.__rdCanShowModule?.(key);
  return managerRestrictedSections.has(key)?allowed===true:allowed!==false;
 }
-// The lead directory keeps its separate permission; only the consultation screen is owner-only.
-function canNavigate(key){return canOpen(key)&&(key!=="leads"||currentRole==="owner");}
+// Retired consultation: the leads permission remains for Clients → Leads only.
+function canNavigate(key){return key!=="leads"&&canOpen(key);}
 function defaultPage(){
  return canNavigate("orders")?"orders":managerSections.find(key=>key!=="calendar"&&canNavigate(key))||null;
 }
@@ -240,13 +240,6 @@ function stats(node,items){
 function navButton(key){const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
  const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key==="payments"?"finance":key==="salary"?"wallet":key));
  const caption=boxText("span",titles[key]);
- if(key==="leads"){
-  btn.classList.add("rd-consultation-development");
-  caption.classList.add("rd-consultation-caption");
-  caption.append(boxText("small","В разработке","rd-development-caption"));
-  btn.disabled=!canNavigate(key);
-  btn.setAttribute("aria-description","В разработке");
- }
  btn.append(emblem,caption);btn.addEventListener("click",()=>navigate(key));return btn}
 const optionalManagerButtons=[];
 function appendNavButton(nav,key){
@@ -289,7 +282,7 @@ function build(){
  const brandText=makeNode("div");brandText.append(boxText("strong","Работа"),boxText("small","CRM · промывка отопления"));brand.append(brandText);side.append(brand);
  const nav=makeNode("nav","rd-nav");
  const navSections=(currentRole==="manager"?managerSections:sections).filter(key=>
-  key!=="calendar"&&(currentRole!=="owner"||key!=="expenses"));
+  key!=="calendar"&&key!=="leads"&&(currentRole!=="owner"||key!=="expenses"));
  for(const key of navSections)appendNavButton(nav,key);
  side.append(nav);
  const search=makeNode("input","rd-inline-search");
@@ -303,7 +296,7 @@ function build(){
  const mobile=makeNode("nav","rd-mobilebar");mobile.id="rdMobileNav";
  mobile.setAttribute("aria-label","Основные разделы приложения");
  const primaryMobileSections=currentRole==="owner"?
-  ["home","orders","leads","finance"]:["orders","leads","home","clients","salary"];
+  ["home","orders","finance"]:["orders","home","clients","salary"];
  for(const key of primaryMobileSections)appendNavButton(mobile,key);
  const navMore=makeNode("button","rd-nav-btn rd-mobile-more-trigger");
  navMore.type="button";navMore.id="rdMobileMoreBtn";
@@ -313,7 +306,7 @@ function build(){
  navMore.setAttribute("aria-controls","rdMobileMoreSheet");
  const moreIcon=makeNode("span","rd-icon");moreIcon.append(uiIcon("more"));
  navMore.append(moreIcon,boxText("span","Ещё"));
- // Fifth owner tab is part of the bottom navigation, never moved into Settings.
+ // Keep More as the last dock item.
  mobile.append(navMore);
  const veil=makeNode("button","rd-more-veil");veil.type="button";veil.id="rdMobileMoreVeil";
  veil.setAttribute("aria-label","Закрыть дополнительные разделы");
@@ -378,8 +371,6 @@ function build(){
   openDashboardOrders,openAssignOrder:orderId=>navigate("orders")&&window.__rdOpenAssignOrder?.(orderId),
   getControls:()=>{
    const entries=[];
-   if(canOpen("leads"))entries.push({icon:"leads",title:"Консультация",description:"В разработке",development:true,disabled:!canNavigate("leads"),
-    action:()=>canNavigate("leads")&&navigate("leads")});
    if(currentRole==="owner"){
     entries.push({icon:"wallet",title:"Финансы",description:"Выручка, расходы и чистая прибыль",
      action:()=>currentRole==="owner"&&navigate("finance")});
@@ -389,7 +380,7 @@ function build(){
    return entries;
   }
  });
- const leads=sectionView("rdLeads","Консультация");
+ const leads=sectionView("rdLeads","Лиды");
  const leadSearch=makeNode("input","rd-inline-search");
  leadSearch.id="rdLeadSearch";leadSearch.type="search";leadSearch.placeholder="Поиск по лидам";
  leadSearch.setAttribute("aria-label","Поиск лидов");
@@ -422,9 +413,7 @@ function build(){
   },
   canOpenLead:()=>canOpen("leads")&&typeof window.__rdOpenLinkedLead==="function",
   openLead:id=>window.__rdOpenLinkedLead(id),
-  canOpenConsultation:()=>canNavigate("leads")&&typeof window.__rdOpenConsultation==="function",
    canOpenNewClient:()=>canOpen("leads")&&canOpen("clients")&&typeof window.__rdOpenNewLead==="function",
-  openConsultation:contact=>window.__rdOpenConsultation(contact),
   openNewClient:()=>window.__rdOpenNewLead?.()===true,
   setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
   focusHeaderBack:()=>$("rdScreenBack")?.focus({preventScroll:true}),
@@ -788,8 +777,7 @@ function retryOwnerProfitReport(){
 // Keep both historical permission keys. The lead list has one DOM mount and
 // one data store; it is placed under Clients only if both modules are allowed.
 function currentLeadSurface(){
- return activePage==="leads"&&canNavigate("leads")?"consultation":
-  activePage==="clients"&&clientTab==="leads"&&canOpen("clients")&&canOpen("leads")?"directory":null;
+ return activePage==="clients"&&clientTab==="leads"&&canOpen("clients")&&canOpen("leads")?"directory":null;
 }
 function syncClientSections(preserveEditor=false){
  const clients=$("rdClients"),leads=$("rdLeads"),tabs=$("rdClientTabs"),content=$("rdClientContent");
@@ -806,7 +794,7 @@ function syncClientSections(preserveEditor=false){
   leads.setAttribute("aria-label","Лиды");
  }else{
   if(leads.parentNode!==app)app.insertBefore(leads,$("ordersArea"));
-  leads.setAttribute("aria-label","Консультация");
+  leads.setAttribute("aria-label","Лиды");
  }
  clients.hidden=activePage!=="clients";
  leads.hidden=!surface;
@@ -821,7 +809,7 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
  if(!ready||app.hidden||(!empty&&!canNavigate(key)))return false;
  const requestedClientTab=clientTabOverride??(updateHistory?"clients":new URLSearchParams(window.location.search).get("section"));
  const nextClientTab=key==="clients"&&requestedClientTab==="leads"&&canOpen("leads")?"leads":"clients";
- const nextSurface=key==="leads"?"consultation":key==="clients"&&nextClientTab==="leads"?"directory":null;
+ const nextSurface=key==="clients"&&nextClientTab==="leads"?"directory":null;
  if(updateHistory&&nextSurface&&!preserveLeadEditor&&window.__rdLeadsCanSwitch?.(nextSurface)===false)return false;
  const restricted=currentRole==="manager"&&managerRestrictedSections.has(key);
  closeMobileMore();
@@ -1297,13 +1285,9 @@ function filterCards(){
  }
  window.__rdOwnerParitySync?.();
 }
-window.__rdGoToLeads=preserve=>navigate("leads",true,null,null,preserve===true);
-window.__rdGoToLeadDirectory=()=>{
- if(!canOpen("leads"))return false;
- if(canOpen("clients"))return navigate("clients",true,null,"leads");
- if(!canNavigate("leads")||!navigate("leads"))return false;
- return window.__rdLeadsShowDirectory?.()===true;
-};
+// Reject old consultation actions. The existing leads directory is not deleted.
+window.__rdGoToLeads=()=>false;
+window.__rdGoToLeadDirectory=()=>canOpen("leads")&&canOpen("clients")&&navigate("clients",true,null,"leads");
 window.__rdAccess=({visibilityChanged=false}={})=>{
  if(builtRole&&builtRole!==currentRole){window.location.reload();return}
  if(currentRole==="master"){builtRole=currentRole;app.classList.add("rd-master");return}
@@ -1322,7 +1306,6 @@ window.__rdAccess=({visibilityChanged=false}={})=>{
    if(clientTab==="clients")clientsView?.draw();else window.__rdLeadsRender?.();
   }
   else if(activePage==="settings")settingsHub?.activate();
-  else if(activePage==="leads"){syncClientSections();window.__rdLeadsRender?.();}
  }
  else {
   const requested=locationPage();
