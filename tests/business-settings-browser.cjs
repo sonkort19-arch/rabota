@@ -153,10 +153,12 @@ async function scenario(browser){
     assert.equal(latest("schedule").settings.end,"19:30");
     assert.deepEqual(latest("schedule").settings.travelTariffs[1],{amount:550.5,minutes:65});
     const offer=await page.evaluate(()=>{
-      const result=window.__rdBookingTimeline.analyzeDay([],"2027-01-10");
-      return {earliest:result.earliest,duration:result.duration,lastStart:result.windows.at(-1).end};
+      const timeline=window.__rdBookingTimeline;
+      const result=timeline.analyzeDay([],"2027-01-10");
+      return {earliest:result.earliest,duration:result.duration,lastStart:result.windows.at(-1).end,
+        travel:timeline.tripMinutes({travelAmount:550.5})};
     });
-    assert.deepEqual(offer,{earliest:"10:30",duration:155,lastStart:1015});
+    assert.deepEqual(offer,{earliest:"10:30",duration:155,lastStart:1015,travel:65});
     await schedule.getByText("История изменений",{exact:true}).click();
     await schedule.getByText(/^Версия 1 ·/).click();
     await schedule.getByRole("button",{name:"Восстановить версию 1"}).click();
