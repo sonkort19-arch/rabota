@@ -206,7 +206,7 @@ async function session(browser, role, width, writeFixture = null) {
   });
   if(!writeFixture?.payrollV3)await mockAccountingSnapshot(context,{role});
   await page.goto("https://crm.test/");
-  await page.locator("#appScreen.rd-unified-orders").waitFor({ state: "visible" });
+  await page.locator("#appScreen.rd-unified-orders").waitFor({ state: "visible", timeout: 25000 });
   await page.locator("#owViewSwitch").waitFor({ state: "visible" });
   await page.waitForFunction(()=>{
     const logo=document.querySelector("#rdProfileTrigger .rd-profile-photo");
