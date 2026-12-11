@@ -219,7 +219,11 @@
       });
       slots.append(button);
     }
-    if(stats.general)slots.append(el("p","oa-slot-note","Укажите оба количества. Для отсутствующей услуги введите 0."));
+    if(stats.general){
+      const emptyVolume=radiatorsInput.value!==""&&loopsInput.value!=="";
+      slots.append(el("p","oa-slot-note",emptyVolume?"Укажите количество радиаторов или контуров.":
+        "Укажите оба количества. Для отсутствующей услуги введите 0."));
+    }
   }
   function setLiveText(node,text){
     if(!node)return;

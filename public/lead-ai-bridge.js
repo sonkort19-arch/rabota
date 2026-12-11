@@ -33,8 +33,8 @@
       controls.phone.value=safeText(lead.phone);
       controls.address.value=safeText(lead.address);
       controls.type.value=MASTER_MATERIALS.includes(lead.material)?lead.material:"Другие";
-      controls.radiators.value=lead.radiators??"";
-      controls.loops.value=lead.loops??"";
+      controls.radiators.value=lead.radiators??controls.radiators.defaultValue;
+      controls.loops.value=lead.loops??controls.loops.defaultValue;
       const needsMaster=lead.material==="Чугунные";
       controls.price.value=!needsMaster&&lead.priceAgreed===true&&Number.isFinite(lead.price)&&lead.price>=0?lead.price:"";
       controls.details.value=safeText(lead.notes).slice(0,1000);
