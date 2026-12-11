@@ -980,6 +980,62 @@ async function checkNonPayrollRefunds(browser){
   }
 }
 
+async function checkCompactOrderForm(browser,kind){
+  const device=devices[kind==="webkit"?"iPhone 13":"Pixel 7"];
+  for(const width of [320,device.viewport.width]){
+    const s=await session(browser,"manager",width,{device});
+    try{
+      const {page,writes}=s;
+      await chooseDay(page,EMPTY_DAY);
+      await page.locator("#newOrderBtn").click();
+      await page.locator("#master").fill("Рауль");
+      await page.locator("#radiators").fill("2");
+      const slot=page.locator("#oaSlotSuggestions .oa-slot").first();
+      await slot.waitFor();
+      const layout=await page.evaluate(()=>{
+        const get=selector=>document.querySelector(selector);
+        const rect=selector=>get(selector).getBoundingClientRect();
+        const scroll=get("#orderFormScroll"),strip=get("#oaWeekStrip"),save="#orderForm button.save";
+        scroll.scrollTop=0;
+        const saveTop=rect(save).top;
+        const toDates=rect("#oaWeekStrip").top-rect("#orderFormScroll").top;
+        scroll.scrollTop=scroll.scrollHeight;
+        const bottomSave=rect(save);
+        return {toDates,height:scroll.scrollHeight,viewport:innerHeight,horizontal:scroll.scrollWidth-scroll.clientWidth,
+          vertical:scroll.scrollTop,saveTop,bottomSaveTop:bottomSave.top,bottomSaveY:bottomSave.bottom,
+          nameY:rect("#clientName").top,phoneY:rect("#clientPhone").top,
+          addressWidth:rect("#clientAddress").width,sourceWidth:rect("#clientSource").width,
+          nameWidth:rect("#clientName").width,header:rect(".sheet-head").height,footer:rect(".order-submit-bar").height,
+          tileWidth:rect("#oaWeekStrip .oa-week-day").width,tileHeight:rect("#oaWeekStrip .oa-week-day").height,
+          dateScrollable:strip.scrollWidth>strip.clientWidth,
+          touches:["#closeOrderBtn","#clientName","#clientPhone","#clientAddress","#clientSource","#master",
+            "#radiators","#floorLoops","#price","#orderTravelAmount","#oaToggle","#orderTime",
+            "#oaSlotSuggestions .oa-slot","#orderAdvanced > summary",save].map(selector=>[selector,rect(selector).height])};
+      });
+      for(const [selector,height] of layout.touches)
+        assert.ok(height>=44,`${kind} ${width}px: ${selector} remains a ${height}px touch target`);
+      assert.ok(layout.header<=54&&layout.footer<74,"compact header and footer reclaim form area");
+      assert.ok(layout.vertical>0&&layout.horizontal===0&&layout.saveTop===layout.bottomSaveTop&&layout.bottomSaveY<=layout.viewport,
+        "form scrolls vertically and the Save button stays in its visible pinned row");
+      assert.ok(layout.toDates<(width===320?845:650)&&layout.height<(width===320?1200:1000),
+        "mobile calendar and input body are closer to the top: "+JSON.stringify(layout));
+      assert.ok(layout.dateScrollable,"calendar preserves native horizontal scrolling");
+      assert.equal(layout.tileHeight,width===320?60:66);
+      const previousTileWidths={320:35.421875,390:42.84375,412:46};
+      assert.ok(Math.abs(layout.tileWidth-previousTileWidths[width])<0.25,"calendar date tiles keep their width");
+      assert.ok(Math.abs(layout.addressWidth-layout.sourceWidth)<1,"address and source stay full-width");
+      if(width===320)assert.ok(layout.phoneY>layout.nameY,"name and phone stack on narrow phones");
+      else assert.ok(Math.abs(layout.nameY-layout.phoneY)<1&&layout.nameWidth<layout.addressWidth,
+        "name and phone share a row on wider phones");
+      assert.equal((await page.locator('label[for="orderTime"]').innerText()).trim(),"Прибытие *");
+      await slot.click();
+      assert.equal(await page.locator("#orderTime").inputValue(),"11:00");
+      assert.equal(await slot.getAttribute("aria-pressed"),"true","compact suggestions keep their selected state");
+      assert.deepEqual(writes,[]);
+    }finally{await s.close();}
+  }
+}
+
 async function checkDraftAvailability(browser,kind){
   const fullDay="2026-12-06";
   const tariffDay="2026-12-07";
@@ -1267,6 +1323,8 @@ async function checkLargeOrderList(browser,kind){
     args: kind === "chromium" ? ["--no-sandbox"] : [],
   });
   try {
+    await checkCompactOrderForm(browser,kind);
+    console.log("PASS",kind,"compact mobile form keeps touch targets, date geometry and a pinned save action");
     await checkDraftAvailability(browser,kind);
     console.log("PASS",kind,"mobile draft recalculates every date and offers exact booking times without writes");
     const roles = process.env.RABOTA_TEST_ROLES?.split(",") || ["owner", "manager", "master"];
