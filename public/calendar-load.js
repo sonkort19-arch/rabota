@@ -58,7 +58,8 @@
     return draft?timeline.analyzeDay(orders,day,draft,{rules}):createCalendar(orders,{rules}).day(day);
   }
 
-  const api={createCalendar,estimateDay,travelMinutes:timeline.travelMinutes,isOutOfTown:timeline.isOutOfTown,
+  const api={createCalendar,estimateDay,travelMinutes:timeline.travelMinutes,tripMinutes:timeline.tripMinutes,
+    isOutOfTown:timeline.isOutOfTown,
     quantity:timeline.quantity,appointmentMinutes:timeline.minute};
   if(root)root.__rdCalendarLoad=api;
   if(typeof module!=="undefined"&&module.exports)module.exports=api;

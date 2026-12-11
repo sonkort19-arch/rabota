@@ -146,6 +146,11 @@ body.rd #appScreen .settings-hub {
 .settings-hub .business-methods legend {margin-bottom:8px;font-weight:650}
 .settings-hub .business-methods label {display:flex;gap:8px;align-items:center}
 .settings-hub .business-methods input {width:auto;margin:0}
+.settings-hub .business-travel-tariffs {grid-column:1/-1;min-width:0;margin:0;padding:0;border:0}
+.settings-hub .business-travel-tariffs legend {margin-bottom:8px;font-weight:650}
+.settings-hub .business-travel-tariff-rows {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.settings-hub .business-travel-tariff-rows input {width:100%;min-width:0;margin:0}
+.settings-hub .business-travel-tariffs .settings-tool-note {margin-top:8px}
 .settings-hub .business-actions {display:flex;flex-wrap:wrap;gap:8px}
 .settings-hub .business-status {margin:0;color:var(--rd-secondary)}
 .settings-hub .business-status.is-error {color:#b42318}

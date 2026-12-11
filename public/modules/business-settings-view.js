@@ -22,6 +22,7 @@
         minutes("radiatorMinutes","Промывка радиатора, мин"),minutes("loopMinutes","Промывка контура, мин"),
         minutes("packMinutes","Сбор оборудования, мин",0),
         minutes("cityTravelMinutes","Дорога по городу, мин",0),minutes("outsideTravelMinutes","Дорога за город, мин",0),
+        {key:"travelTariffs",label:"Время дороги по тарифам",type:"travel-tariffs"},
         {...minutes("generalRadiators","Общий календарь: радиаторов в тестовой заявке"),max:500},
         minutes("defaultWorkMinutes","Промывка по сохранённому заказу без объёма, мин")
       ]
@@ -43,7 +44,7 @@
   };
   const errorMessages={
     pricing:"Проверьте суммы. Допустимо до 10 000 000 ₽ с точностью до копейки.",
-    schedule:"Последнее прибытие должно быть в пределах рабочего дня. Проверьте длительности и тестовый объём.",
+    schedule:"Проверьте рабочие часы, длительности и тестовый объём. Суммы тарифов должны быть разными.",
     expenses:"Укажите от 1 до 20 уникальных категорий длиной до 25 символов без квадратных скобок.",
     payments:"Оставьте хотя бы один способ оплаты.",
     payroll:"Укажите долю от 0 до 100 % и доплату от 0 до 10 000 000 ₽."
@@ -76,6 +77,9 @@
       return {...preserved,...Object.fromEntries(definition.fields.map(field=>{
         const widget=inputs.get(field.key);
         if(field.type==="checks")return [field.key,widget.filter(input=>input.checked).map(input=>input.value)];
+        if(field.type==="travel-tariffs")return [field.key,widget.map(({amount,minutes})=>({
+          amount:amount.valueAsNumber,minutes:minutes.valueAsNumber
+        }))];
         if(field.type==="textarea")return [field.key,widget.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)];
         if(field.type==="number")return [field.key,field.optional&&widget.value===""?null:widget.valueAsNumber];
         return [field.key,widget.value];
@@ -86,6 +90,9 @@
       for(const field of definition.fields){
         const widget=inputs.get(field.key),value=row.settings[field.key];
         if(field.type==="checks"){for(const input of widget)input.checked=value.includes(input.value);}
+        else if(field.type==="travel-tariffs")widget.forEach(({amount,minutes},i)=>{
+          amount.value=value[i].amount;minutes.value=value[i].minutes;
+        });
         else if(field.type==="textarea")widget.value=value.join("\n");
         else widget.value=value??"";
       }
@@ -98,7 +105,8 @@
         const key=document.createElement("dt"),value=document.createElement("dd");
         const raw=values[field.key];
         key.textContent=field.label;
-        value.textContent=(Array.isArray(raw)?raw.map(item=>labels[item]??item).join(", "):raw)??"Вручную";
+        value.textContent=field.type==="travel-tariffs"?raw.map(({amount,minutes})=>amount+" ₽ — "+minutes+" мин").join(", "):
+          (Array.isArray(raw)?raw.map(item=>labels[item]??item).join(", "):raw)??"Вручную";
         summaryList.append(key,value);
       }
       return summaryList;
@@ -212,6 +220,26 @@
               return input;
             }));
             fieldset.append(options);
+          }else if(field.type==="travel-tariffs"){
+            const tariffs=el("fieldset","business-travel-tariffs"),rows=el("div","business-travel-tariff-rows");
+            const count=root.__rdBusinessSettingsModel.defaults.schedule.travelTariffs.length;
+            tariffs.append(el("legend","",field.label),rows);
+            rows.append(el("span","","Стоимость, ₽"),el("span","","Поездка, мин"));
+            const input=(label,max,step)=>{
+              const control=el("input","");
+              Object.assign(control,{type:"number",min:0,max,step,required:true,inputMode:step==="1"?"numeric":"decimal"});
+              control.setAttribute("aria-label",label);
+              return control;
+            };
+            const pairs=Array.from({length:count},(_,i)=>{
+              const amount=input("Стоимость тарифа "+(i+1)+", ₽",10000000,"0.01");
+              const duration=input("Время поездки по тарифу "+(i+1)+", мин",480,"1");
+              rows.append(amount,duration);
+              return {amount,minutes:duration};
+            });
+            inputs.set(field.key,pairs);
+            tariffs.append(el("p","settings-tool-note","Для суммы вне таблицы действует время по адресу."));
+            fieldset.append(tariffs);
           }else{
             const label=el("label","business-control",field.label);
             const input=el(field.type==="textarea"?"textarea":"input","");

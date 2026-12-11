@@ -10,7 +10,12 @@
       start:"11:00",lastArrival:"18:00",end:"20:00",
       setupMinutes:25,radiatorMinutes:25,loopMinutes:10,packMinutes:30,
       cityTravelMinutes:40,outsideTravelMinutes:60,generalRadiators:1,
-      defaultWorkMinutes:180,bookingTravelMinutes:20
+      defaultWorkMinutes:180,bookingTravelMinutes:20,
+      travelTariffs:Object.freeze([
+        Object.freeze({amount:0,minutes:40}),Object.freeze({amount:500,minutes:60}),
+        Object.freeze({amount:1000,minutes:120}),Object.freeze({amount:2000,minutes:180}),
+        Object.freeze({amount:5000,minutes:240})
+      ])
     }),
     expenses:Object.freeze({categories:Object.freeze([
       "Запчасти","Расходники","Реклама","Оборудование","Транспорт","Прочее"
@@ -21,6 +26,7 @@
     start:"10:00",end:"18:00",radiatorMinutes:20,loopMinutes:10,
     defaultWorkMinutes:180,cityTravelMinutes:30,outsideTravelMinutes:60,bookingTravelMinutes:20
   });
+  const {travelTariffs,...untieredSchedule}=defaults.schedule;
   const hour=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
   const money=(value,max=10000000)=>typeof value==="number"&&Number.isFinite(value)&&
     value>=0&&value<=max&&Number(value.toFixed(2))===value;
@@ -38,17 +44,25 @@
     ["cityTravelMinutes","outsideTravelMinutes","bookingTravelMinutes"].every(key=>minutes(values[key],0));
 
   function normalizeSchedule(values){
-    if(!sameFields(legacySchedule,values)||!time(values.start)||!time(values.end)||
-      values.start>=values.end||!legacyMinutes(values))return values;
-    const rules={...defaults.schedule};
+    if(sameFields(untieredSchedule,values))return {...values,travelTariffs};
+    const {travelTariffs:tariffs=travelTariffs,...legacy}=values??{};
+    if(!sameFields(legacySchedule,legacy)||!time(legacy.start)||!time(legacy.end)||
+      legacy.start>=legacy.end||!legacyMinutes(legacy))return values;
+    const rules={...defaults.schedule,travelTariffs:tariffs};
     // Legacy `end` was an arrival suggestion. Preserve historical owner edits
     // with their original meaning, using the new default when that value was untouched.
-    for(const [key,value] of Object.entries(values)){
+    for(const [key,value] of Object.entries(legacy)){
       if(value!==legacySchedule[key])rules[key==="end"?"lastArrival":key]=value;
     }
     if(rules.lastArrival<rules.start)rules.lastArrival=rules.start;
     if(rules.end<rules.lastArrival)rules.end=rules.lastArrival;
     return rules;
+  }
+
+  function validTravelTariffs(tariffs){
+    return Array.isArray(tariffs)&&tariffs.length===travelTariffs.length&&
+      tariffs.every(tariff=>sameFields(travelTariffs[0],tariff)&&money(tariff.amount)&&minutes(tariff.minutes,0))&&
+      new Set(tariffs.map(tariff=>tariff.amount)).size===tariffs.length;
   }
 
   function validate(section,values){
@@ -62,7 +76,8 @@
         return time(values.start)&&time(values.lastArrival)&&time(values.end)&&
           values.start<=values.lastArrival&&values.lastArrival<=values.end&&values.start<values.end&&
           legacyMinutes(values)&&minutes(values.setupMinutes,0)&&minutes(values.packMinutes,0)&&
-          Number.isInteger(values.generalRadiators)&&values.generalRadiators>=1&&values.generalRadiators<=500;
+          Number.isInteger(values.generalRadiators)&&values.generalRadiators>=1&&values.generalRadiators<=500&&
+          validTravelTariffs(values.travelTariffs);
       case "expenses":
         return Array.isArray(values.categories)&&values.categories.length>=1&&values.categories.length<=20&&
           values.categories.every(isCategory)&&new Set(values.categories).size===values.categories.length;
@@ -97,6 +112,7 @@
       const values=section==="schedule"?normalizeSchedule(row?.settings):row?.settings;
       if(!Number.isSafeInteger(row?.revision)||row.revision<1||!validate(section,values))
         throw Error("Сервер вернул недопустимые настройки.");
+      if(section==="schedule")for(const tariff of values.travelTariffs)Object.freeze(tariff);
       for(const value of Object.values(values))if(Array.isArray(value))Object.freeze(value);
       return {revision:row.revision,settings:Object.freeze(values)};
     }
