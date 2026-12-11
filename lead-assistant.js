@@ -73,7 +73,7 @@
       ", контур — "+money(prices.loopPrice)+". Если известно только одно количество, показана нижняя оценка.";
   }
   const statuses={new:"Новый",hot:"Горячий",waiting:"Думает / ждём",callback:"Перезвонить",ready:"Согласился",booked:"Записан",lost:"Отказался"};
-  const leadFilters={all:"Все лиды",due:"Требуют внимания",new:"Новые",hot:"Горячие",waiting:"Ожидают решения",callback:"Перезвонить",
+  const leadFilters={all:"Все лиды",due:"Требуют внимания",reminders:"Все повторные звонки",scheduled:"Предстоящие звонки",new:"Новые",hot:"Горячие",waiting:"Ожидают решения",callback:"Перезвонить",
     ready:"Согласились",booked:"Записаны",lost:"Отказались"};
   const reminderFilters={all:"Все",due:"Пора связаться",scheduled:"Предстоящие"};
   const reasons={none:"Не выбрано",salary:"После зарплаты",price:"Дорого",time:"Нет времени",family:"Посоветуется",other:"Другая причина"};
@@ -1763,7 +1763,7 @@
     const digits=/^[\d+()\s-]+$/.test(query)?phoneKey(query)||query.replace(/\D/g,""):"";
     const due=new Set(dueLeads().map(lead=>lead.id));
     const items=load().filter(lead=>{
-      const matchesFilter=activeView==="leads"?activeFilter==="all"||(activeFilter==="due"?due.has(lead.id):lead.status===activeFilter):
+      const matchesFilter=activeView==="leads"?activeFilter==="all"||(activeFilter==="due"?due.has(lead.id):activeFilter==="reminders"?hasReminder(lead):activeFilter==="scheduled"?hasReminder(lead)&&!due.has(lead.id):lead.status===activeFilter):
         activeView==="drafts"?isDraftConsultation(lead):
         hasReminder(lead)&&(activeFilter==="all"||due.has(lead.id)===(activeFilter==="due"));
       const searchText=(lead.name+" "+lead.phone+" "+lead.address).toLocaleLowerCase("ru");

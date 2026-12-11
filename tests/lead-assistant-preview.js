@@ -338,8 +338,8 @@ test("Sales separates lead status from reminders and requires callback consent",
   assert.doesNotMatch(f.root.textContent,/Новый контакт|Закрытый контакт/);
   {const select=f.root.querySelector("#laStatusFilter");select.value="lost";await select.fire("change");}
   assert.match(f.root.textContent,/Закрытый контакт/);
-  assert.equal(f.window.__rdLeadsEnter("consultation"),true);
-  await f.root.querySelectorAll(".la-workspace-shortcut").find(b=>b.getAttribute("aria-label")==="Повторные звонки, 2").click();
+  assert.equal(f.window.__rdLeadsEnter("consultation"),false);
+  {const select=f.root.querySelector("#laStatusFilter");select.value="reminders";await select.fire("change");}
   assert.match(f.root.textContent,/Позвонить сегодня/);
   assert.match(f.root.textContent,/Позвонить в будущем/);
   assert.doesNotMatch(f.root.textContent,/Позвонит сам|Нет согласия/);
@@ -412,149 +412,11 @@ function consultationSetup(options={}){
   f.window.__rdGoToLeads=()=>{f.window.__rdCurrentPage="leads";return true;};
   return f;
 }
-async function answer(f,label){
-  const button=f.button(label)||f.root.querySelectorAll("button").find(b=>b.getAttribute("aria-label")===label);assert.ok(button,"missing answer "+label);assert.equal(Boolean(button.disabled),false,label+" disabled");
-  await button.click();
-}
-async function fillConsultation(f,r,l,{seed=true,need="Узнать цену",zone="За городом"}={}){
-  assert.equal(await f.window.__rdOpenConsultation(seed?{name:"Тест консультации",phone:"89990001000"}:undefined),true);
-  await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,need);
-  await f.type("Количество",String(r));await answer(f,"Далее");
-  await answer(f,"Алюминиевые");
-  if(l>0){await answer(f,"Да, есть тёплый пол");await f.type("Количество",String(l));await answer(f,"Далее");}
-  else await answer(f,"Нет, только радиаторы");
-  await answer(f,"Индивидуальное — свой котёл");await answer(f,zone);
-}
-test("guided dialogue uses shared tariff, saves one lead, then opens existing order form",async()=>{
-  const f=consultationSetup();const emitted=[];
-  f.window.__rdLeadOpenOrder=lead=>emitted.push(lead);
-  await f.window.__rdLeadsRender();
-  await fillConsultation(f,9,3);
-  assert.match(f.root.textContent,/21[\s\u00a0]000/);
-  assert.match(f.root.textContent,/Выезд бесплатный/);
-  assert.match(f.root.textContent,/Работы на месте: 5 ч 10 мин/);
-  assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
-  assert.ok(f.calls.filter(c=>c.method==="PATCH").length>=1);
-  await answer(f,"Да, давайте запишемся");
-  await answer(f,"Частный дом");
-  await f.type("Населённый пункт, улица, дом, квартира, этаж","Тестовый адрес");
-  await answer(f,"Подобрать свободное время");
-  await answer(f,"Выбрать время в форме заказа");
-  await answer(f,"Подтвердить и перейти к заказу");
-  assert.equal(f.rows.length,1);
-  assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
-  assert.equal(f.rows[0].radiators,9);assert.equal(f.rows[0].loops,3);
-  assert.match(f.rows[0].notes,/Объект: Частный дом/);
-  assert.equal(emitted.length,1);assert.equal(emitted[0].id,f.rows[0].id);assert.equal(emitted[0].price,21000);
-});
-test("guided dialogue applies package minimum before adding loops",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();await fillConsultation(f,3,1);
-  assert.match(f.root.textContent,/11[\s\u00a0]000/);
-  assert.ok(f.button("Да, давайте запишемся"));
-  assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
-  assert.equal(f.rows[0].price_agreed,false);
-});
-test("client consultation opens an existing matching lead without creating a duplicate",async()=>{
-  const f=consultationSetup({initialRows:[row("existing","Тестовый клиент","79990001234")]});
-  assert.equal(await f.window.__rdOpenConsultation({name:"Тестовый клиент",phone:"89990001234",address:"Другой адрес"}),true);
-  assert.match(f.root.textContent,/Начало разговора/);assert.match(f.root.textContent,/Тестовый клиент/);
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-  await answer(f,"Я звоню клиенту");await answer(f,"Сохранить консультацию");
-  assert.equal(f.calls.filter(c=>c.method==="POST").length,0);
-  assert.equal(f.calls.filter(c=>c.method==="PATCH").length,2);
-});
-test("client consultation refuses a shared phone belonging to a different name",async()=>{
-  const f=consultationSetup({initialRows:[row("existing","Другой клиент","79990001234")]});
-  assert.equal(await f.window.__rdOpenConsultation({name:"Тестовый клиент",phone:"89990001234"}),false);
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-});
-test("master and account change cannot access or retain dialogue draft",async()=>{
-  const f=consultationSetup({role:"master"});
-  assert.equal(await f.window.__rdOpenConsultation(),false);
-  assert.equal(f.getLeads().length,0);
-  f.setRole("manager");await f.window.__rdLeadsRender();
-  assert.equal(await f.window.__rdOpenConsultation(),false);
-  f.setRole("owner");await f.window.__rdLeadsRender();
-  assert.equal(await f.window.__rdOpenConsultation(),true);
-  await answer(f,"Я звоню клиенту");await answer(f,"Указать данные клиента");
-  await f.type("Имя клиента","Не переносить между аккаунтами");
-  f.setUser("manager-b");await f.window.__rdLeadsRender();
-  assert.doesNotMatch(f.root.textContent,/Не переносить между аккаунтами|Начало разговора|Данные клиента/);
-});
-test("consultation reopens saved context and retains previous notes",async()=>{
-  const notes="[Консультация]\nОбъект: Квартира\nОтопление: Индивидуальное\nВыезд: Город\n[/Консультация]\nНеравномерный нагрев";
-  const f=consultationSetup({initialRows:[{...row("existing","Тестовый клиент","79990001234"),notes}]});
-  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation({name:"Тестовый клиент",phone:"79990001234"}),true);
-  await answer(f,"Я звоню клиенту");await answer(f,"Сохранить консультацию");
-  assert.equal(f.rows[0].notes,notes);
-});
-test("dialogue checkpoint resumes at the saved question after account reload",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();await fillConsultation(f,3,1);
-  assert.equal(f.rows[0].history.at(-1).consultationQuestion,"price");
-  f.window.__rdResetLeads();
-  await f.window.__rdLeadsRender();
-  assert.equal(await f.window.__rdOpenConsultation({name:"Тест консультации",phone:"89990001000"}),true);
-  assert.match(f.root.textContent,/4 из 5 · Цена/);
-  assert.match(f.root.textContent,/11[\s\u00a0]000/);
-});
-test("dialogue offers diagnostic guidance instead of approving a full flush for one cold radiator",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();await f.window.__rdOpenConsultation();
-  await answer(f,"Клиент звонит сам");await answer(f,"Одна батарея");
-  assert.match(f.root.textContent,/Начните с диагностики/);
-  assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,"pending");
-  assert.equal(f.button("Да, давайте запишемся"),undefined);
-  assert.ok(f.button("Скопировать вопрос мастеру"));
-});
 test("a legacy agreed lead without stored quote keeps its old minimum calculation",async()=>{
   const f=consultationSetup({initialRows:[{...row("legacy","Старый лид"),status:"ready",radiators:3,loops:1,material:"Алюминиевые",price_agreed:true}]});
   const emitted=[];f.window.__rdLeadOpenOrder=lead=>emitted.push(lead);
   await f.window.__rdLeadsRender();await f.button("В заказ").click();
   assert.equal(emitted[0].price,10000);
-});
-test("preview dialogue from greeting through booking never creates a real lead or order",async()=>{
-  const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
-  let orders=0;f.window.__rdLeadOpenOrder=()=>orders++;
-  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
-  assert.equal(f.root.querySelectorAll("select").length,0);
-  await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,"Узнать цену");
-  await answer(f,"Клиент не знает количество радиаторов");await answer(f,"Да, сейчас посчитаю");
-  await answer(f,"8");await answer(f,"Далее");await answer(f,"Алюминиевые");
-  await answer(f,"Да, есть тёплый пол");await answer(f,"4");await answer(f,"Далее");
-  await answer(f,"Индивидуальное — свой котёл");await answer(f,"Во Владикавказе");
-  assert.match(f.root.textContent,/20[\s\u00a0]000/);
-  await answer(f,"Да, давайте запишемся");
-  await f.type("Имя клиента","Тест");await f.type("+7...","89990001000");await answer(f,"Далее");
-  await answer(f,"Частный дом");await f.type("Населённый пункт, улица, дом, квартира, этаж","Тестовый адрес");
-  await answer(f,"Подобрать свободное время");
-  const strip=f.root.querySelector(".oa-week-strip");assert.ok(strip);
-  const tomorrow=logic.shifted(logic.today(),1),nextDay=logic.shifted(logic.today(),2);
-  const tile=date=>strip.children.find(b=>b.dataset.date===date);
-  assert.match(tile(tomorrow).className,/oa-week-free/);
-  assert.match(tile(nextDay).className,/oa-week-full/);
-  assert.equal(tile(tomorrow).getAttribute("aria-pressed"),"true");
-  const demo=f.root.querySelectorAll("button").find(b=>/11:00.*Рауль \(тест\)/.test(b.getAttribute("aria-label")||""));
-  assert.ok(demo);await demo.click();
-  await answer(f,"Подтвердить и перейти к заказу");
-  assert.match(f.root.textContent,/Тестовый заказ подтверждён/);
-  assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,"done");
-  assert.equal(f.root.querySelectorAll(".la-dialog-footer").length,0);
-  assert.equal(orders,0);assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-});
-test("dialogue metadata survives trimming when client's note is empty",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();await fillConsultation(f,5,0,{need:"Профилактика"});
-  assert.match(f.rows[0].notes,/Отопление: Индивидуальное/);
-  assert.match(f.rows[0].notes,/\[\/Консультация\]$/);
-  await answer(f,"Назад");assert.match(f.root.textContent,/Где находится клиент/);
-  await answer(f,"Во Владикавказе");assert.match(f.root.textContent,/10[\s\u00a0]000/);
-  assert.equal(f.rows.length,1);
-});
-test("dialogue defers saving until identity is supplied and retains question",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();await fillConsultation(f,8,4,{seed:false});
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-  await answer(f,"Сохранить консультацию");await f.type("Имя клиента","Тест");await f.type("+7...","89990001000");
-  await answer(f,"Далее");
-  assert.equal(f.rows.length,1);assert.equal(f.rows[0].history.at(-1).consultationQuestion,"price");
-  assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
 });
 test("follow-up: two unanswered callbacks and internal review without additional consented calls",()=>{
   let lead={status:"waiting",consent:true,history:[]};
@@ -638,63 +500,7 @@ test("follow-up preview never writes contact results to shared database",async()
   assert.match(f.root.textContent,/запись результата контакта в рабочую базу отключена/);
   assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
 });
-test("dialogue has one question per screen and back returns to the previous answer",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
-  assert.equal(f.root.querySelectorAll("input").length,0);
-  await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");assert.match(f.root.textContent,/Что беспокоит клиента/);
-  await answer(f,"Узнать цену");assert.equal(f.root.querySelectorAll("input").length,1);
-  await answer(f,"8");await answer(f,"Далее");
-  assert.match(f.root.textContent,/Тип радиаторов/);
-  await answer(f,"Назад");assert.equal(String(f.field("Количество").value),"8");
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-});
-test("budget objection compares full and partial service without changing price or volume",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();await fillConsultation(f,9,3);
-  await answer(f,"Дорого");
-  await f.type("15000","15000");
-  const output=f.root.querySelector("#laBudgetPreview");
-  assert.match(output.textContent,/21[\s\u00a0]000/);
-  assert.match(output.textContent,/15[\s\u00a0]000/);
-  assert.match(output.textContent,/6[\s\u00a0]000/);
-  assert.match(output.textContent,/18[\s\u00a0]000/);
-  assert.match(output.textContent,/мастер подтвердил/);
-  await answer(f,"Уточнить объём работ");
-  assert.equal(f.rows[0].radiators,9);assert.equal(f.rows[0].loops,3);
-  assert.equal(f.rows[0].history.at(-1).consultationBudget,15000);
-  assert.equal(f.rows[0].price_agreed,false);
-  await answer(f,"Назад");
-  assert.equal(String(f.field("15000").value),"15000");
-  await answer(f,"Уточнить объём работ");await answer(f,"Все батареи плохо греют");await answer(f,"Да, тёплый пол нормально работает");
-  await answer(f,"Промыть только радиаторы");
-  assert.match(f.root.textContent,/Согласование пока выполняется вне этого интерфейса/);
-  assert.equal(f.rows[0].loops,3);assert.equal(f.rows[0].price_agreed,false);
-});
 
-test("consultation calendar uses shared date colours, keeps swipe separate from selection and filters by selected date",async()=>{
-  const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
-  await f.window.__rdLeadsRender();await fillConsultation(f,5,3,{seed:false,zone:"Во Владикавказе"});
-  await answer(f,"Да, давайте запишемся");await f.type("Имя клиента","Тест");await f.type("+7...","89990001000");await answer(f,"Далее");
-  await answer(f,"Частный дом");await f.type("Населённый пункт, улица, дом, квартира, этаж","Тестовый адрес");
-  await answer(f,"Подобрать свободное время");
-  const strip=f.root.querySelector(".oa-week-strip"),date=logic.shifted(logic.today(),1),busy=logic.shifted(logic.today(),2),full=logic.shifted(logic.today(),3);
-  assert.ok(strip);
-  const tile=d=>strip.children.find(b=>b.dataset.date===d);
-  assert.equal(tile(date).getAttribute("aria-pressed"),"true");
-  assert.match(tile(busy).className,/oa-week-light/);
-  assert.match(tile(full).className,/oa-week-full/);
-  strip.scrollLeft+=350;await strip.fire("scroll");
-  assert.equal(tile(date).getAttribute("aria-pressed"),"true","scrolling is not date selection");
-  assert.ok(f.root.querySelectorAll(".la-calendar-time").length>0);
-  await tile(busy).click();
-  assert.equal(f.root.querySelector(".oa-week-strip"),strip,"selecting a date preserves the strip DOM");
-  assert.equal(tile(busy).getAttribute("aria-pressed"),"true");
-  assert.equal(tile(date).getAttribute("aria-pressed"),"false");
-  assert.ok(f.root.querySelectorAll(".la-calendar-time").length>0);
-  assert.deepEqual(f.root.querySelectorAll(".la-calendar-time").map(b=>b.textContent),["15:30"],"work and drive yield the exact first arrival");
-  await tile(full).click();assert.equal(f.root.querySelectorAll(".la-calendar-time").length,0);
-  assert.match(f.root.textContent,/Нет подходящего свободного окна/);
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-});
 test("consultation availability uses the agreed price to calculate the destination fare",()=>{
   const f=consultationSetup(),master="Рауль",date=logic.shifted(logic.today(),1);
   const orders=[{id:"earlier",date,time:"11:00",master,radiators:5,floorLoops:0,address:"город",status:"Записан"}];
@@ -705,68 +511,8 @@ test("consultation availability uses the agreed price to calculate the destinati
   assert.equal(f.window.__rdConsultationSlotAvailable({...lead,pricingAgreement:{amount:19000}},slot,"За городом"),false);
 });
 
-test("consultation calendar rechecks chosen live slot against refreshed schedule before opening order form",async()=>{
-  const f=consultationSetup(),master="Тест мастер",date=logic.shifted(logic.today(),1);let bookings=[],reads=0,opened=0;
-  f.window.__rdConsultationSchedule=()=>({ready:true,masters:[master],orders:bookings});
-  f.window.__rdQuickSlotsRead=async()=>{reads++;bookings=[{id:"conflict",date,time:"11:00",master,radiators:10,floorLoops:0,address:"город",status:"Записан"}];};
-  f.window.__rdLeadOpenOrder=()=>opened++;
-  await f.window.__rdLeadsRender();await fillConsultation(f,5,3);
-  await answer(f,"Да, давайте запишемся");await answer(f,"Частный дом");
-  await f.type("Населённый пункт, улица, дом, квартира, этаж","Тестовый адрес");await answer(f,"Подобрать свободное время");
-  const strip=f.root.querySelector(".oa-week-strip");await strip.children.find(b=>b.dataset.date===date).click();
-  const slot=f.root.querySelectorAll(".la-calendar-time").find(b=>/^11:00/.test(b.textContent));assert.ok(slot);
-  await slot.click();assert.match(f.root.textContent,/Подтверждение заказа/);
-  await answer(f,"Подтвердить и перейти к заказу");
-  assert.equal(reads,1);assert.equal(opened,0);assert.match(f.root.textContent,/Время больше не доступно/);
-  assert.notEqual(f.rows[0].status,"booked");
-});
 
 
-test("consultation workspace uses real shared counts and separate lead directory",async()=>{
-  const unfinished={...row("unfinished","Незавершённый разговор","79990001001"),status:"hot",radiators:8,material:"Алюминиевые",
-    history:[{at:stamp,event:"Карточка обновлена",consultation:true,consultationQuestion:"material",consultationStep:1}]};
-  const rows=[unfinished,
-    {...row("callback","Повторный звонок","79990001002"),status:"callback",consent:true,follow_up_date:"2000-01-01"},
-    {...row("booked","Уже записан","79990001003"),status:"booked",history:[{consultation:true}]},
-    row("new","Обычный лид","79990001004")];
-  const f=consultationSetup({initialRows:rows});f.window.__rdLeadDirectoryAvailable=()=>true;
-  f.window.__rdGoToLeads=preserve=>{f.window.__rdCurrentPage="leads";return f.window.__rdLeadsEnter("consultation",preserve);};
-  f.window.__rdGoToLeadDirectory=()=>{f.window.__rdCurrentPage="clients";return f.window.__rdLeadsEnter("directory");};
-  await f.window.__rdLeadsRender();
-  assert.equal(f.window.__rdLeadsEnter("consultation"),true);
-  assert.ok(f.root.querySelector(".la-consult-hero"));
-  assert.equal(f.root.querySelectorAll(".la-lead").length,0,"home is not the full leads list");
-  const shortcut=label=>f.root.querySelectorAll(".la-workspace-shortcut").find(b=>b.getAttribute("aria-label")===label);
-  assert.ok(shortcut("Незавершённые, 1"));assert.ok(shortcut("Повторные звонки, 1"));
-  await shortcut("Незавершённые, 1").click();
-  assert.equal(f.root.querySelectorAll(".la-lead").length,1);
-  await f.root.querySelector(".la-lead-open").click();
-  assert.match(f.root.textContent,/Тип радиаторов/);
-  assert.ok(f.window.__rdLeadsCanSwitch("directory"));
-  assert.equal(f.window.__rdGoToLeadDirectory(),true);
-  assert.ok(f.button("+ Новый лид"));assert.equal(f.root.querySelectorAll(".la-lead").length,4);
-  assert.equal(await f.window.__rdOpenLinkedLead("new"),true);
-  assert.equal(f.field("Имя клиента").value,"Обычный лид");
-  await f.button("Начать консультацию").click();
-  assert.match(f.root.textContent,/Начало разговора/);
-  assert.match(f.root.textContent,/Обычный лид/);
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-});
-test("hidden Clients keeps lead directory available; hidden Leads or master cannot open it",async()=>{
-  const f=consultationSetup({initialRows:[row("a","Тестовый лид")]});
-  f.window.__rdLeadDirectoryAvailable=()=>false;
-  await f.window.__rdLeadsRender();f.window.__rdLeadsEnter("consultation");
-  const directory=f.root.querySelectorAll(".la-workspace-shortcut").find(b=>b.getAttribute("aria-label")==="Лиды, 1");
-  assert.ok(directory);await directory.click();assert.equal(f.root.querySelectorAll(".la-lead").length,1);
-  f.window.__rdCanShowModule=key=>key!=="leads";
-  assert.equal(f.window.__rdLeadsEnter("directory"),false);
-  assert.equal(await f.window.__rdOpenConsultation(),false);
-  assert.equal(f.window.__rdOpenNewLead(),false);assert.equal(f.root.textContent,"");
-  f.window.__rdCanShowModule=()=>true;f.setRole("master");
-  assert.equal(f.window.__rdLeadsEnter("consultation"),false);
-  assert.equal(await f.window.__rdOpenLinkedLead("a"),false);
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-});
 test("preview lead directory permits viewing existing records but prevents ordinary lead writes and deletion",async()=>{
   const f=consultationSetup({initialRows:[row("existing","Тестовая запись")]});
   f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
@@ -781,236 +527,60 @@ test("preview lead directory permits viewing existing records but prevents ordin
 });
 
 
-test("compact dialogue keeps one estimate below the counter, hides details and updates amounts while counting",async()=>{
-  const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
-  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
-  await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,"Узнать цену");await answer(f,"8");
-  const editor=f.root.querySelector(".la-dialog-compact"),quote=f.root.querySelector("#laDialogEstimate");
-  assert.ok(editor);assert.ok(quote);
-  assert.match(quote.textContent,/16[\s\u00a0]000/);
-  const context=f.root.querySelector(".la-dialog-context");assert.ok(context);assert.ok(!context.open);
-  const counter=f.root.querySelector(".la-dialog-counter");
-  assert.ok(editor.children.indexOf(counter)>editor.children.indexOf(f.root.querySelector(".la-dialog-script")));
-  assert.ok(counter.children.indexOf(context)>counter.children.indexOf(f.root.querySelector(".la-dialog-quick")));
-  assert.ok(counter.children.indexOf(context)<counter.children.indexOf(f.button("Далее")));
-  await answer(f,"Далее");await answer(f,"Алюминиевые");await answer(f,"Да, есть тёплый пол");await answer(f,"4");
-  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/20[\s\u00a0]000/);
-  assert.equal(f.root.querySelectorAll("#laDialogEstimate").length,1);
-  await answer(f,"Далее");await answer(f,"Индивидуальное — свой котёл");await answer(f,"Во Владикавказе");
-  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/Выезд бесплатный/);
-  assert.match(f.root.querySelector("#laDialogDetails").textContent,/4 ч 55 мин/);
-  await answer(f,"Да, давайте запишемся");
-  await f.type("Имя клиента","Тест");await f.type("+7...","8558181");
-  assert.equal(f.button("Далее").disabled,true);
-  assert.match(f.root.textContent,/Введите полный номер/);
-  await f.type("+7...","89990001000");assert.equal(f.button("Далее").disabled,false);
-  await answer(f,"Далее");
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-});
 
 
-test("new consultation starts with only two call choices and incoming skips availability greeting",async()=>{
-  const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
-  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
-  assert.ok(f.root.querySelector(".la-call-type"));
-  assert.equal(f.root.querySelectorAll(".la-call-choice").length,2);
-  assert.equal(f.root.querySelectorAll("progress,input").length,0);
-  assert.equal(f.root.querySelectorAll(".la-dialog-footer").length,0);
-  assert.doesNotMatch(f.root.textContent,/Указать данные клиента|Сохранить|Удобно сейчас говорить/);
-  await answer(f,"Клиент звонит сам");
-  assert.match(f.root.textContent,/Что беспокоит клиента/);
-  assert.match(f.root.textContent,/Здравствуйте! Компания/);
-  assert.doesNotMatch(f.root.textContent,/Удобно сейчас говорить|Да, удобно/);
-  await answer(f,"Назад");assert.ok(f.root.querySelector(".la-call-type"));
-  await answer(f,"Я звоню клиенту");assert.match(f.root.textContent,/Удобно сейчас говорить/);
-  await answer(f,"Да, удобно");assert.match(f.root.textContent,/Что беспокоит клиента/);
-  await answer(f,"Назад");assert.match(f.root.textContent,/Удобно сейчас говорить/);
-  await answer(f,"Назад");assert.ok(f.root.querySelector(".la-call-type"));
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-});
-test("outgoing retains inconvenient and refusal branches; incoming direction resumes from saved history",async()=>{
-  const f=consultationSetup();
-  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation({name:"Тест",phone:"89990001000"}),true);
-  await answer(f,"Клиент звонит сам");
-  assert.equal(f.rows[0].history.at(-1).consultationQuestion,"need");
-  assert.equal(f.rows[0].history.at(-1).consultationDirection,"incoming");
-  f.window.__rdResetLeads();await f.window.__rdLeadsRender();
-  assert.equal(await f.window.__rdOpenConsultation({name:"Тест",phone:"89990001000"}),true);
-  assert.match(f.root.textContent,/Что беспокоит клиента/);
-  assert.match(f.root.textContent,/Здравствуйте! Компания/);
-  await answer(f,"Назад");await answer(f,"Я звоню клиенту");await answer(f,"Сейчас неудобно");
-  assert.match(f.root.textContent,/Повторный контакт/);
-  await answer(f,"Назад");await answer(f,"Уже не актуально");assert.match(f.root.textContent,/Завершение консультации/);
-  assert.equal(f.rows.length,1);
-});
 
 
-test("need screen has seven compact choices with unchanged scenario keys and transitions",async()=>{
-  for(const [label,need] of [["Все батареи","Все радиаторы"],["Несколько батарей","Несколько радиаторов"],["Одна батарея","Одна батарея"],["Тёплый пол","Тёплый пол"],["Узнать цену","Цена"],["Профилактика","Профилактика"],["Другая проблема","Диагностика"]]){
-    const f=consultationSetup();
-    await f.window.__rdLeadsRender();
-    assert.equal(await f.window.__rdOpenConsultation({name:"Тест",phone:"89990001000"}),true);
-    await answer(f,"Клиент звонит сам");
-    assert.ok(f.root.querySelector(".la-need-screen"));
-    assert.equal(f.root.querySelectorAll(".la-need-choice").length,7);
-    assert.equal(f.root.querySelectorAll(".la-need-other").length,1);
-    assert.ok(f.root.querySelector(".la-need-grid"));
-    await answer(f,label);
-    const diagnostic=["Одна батарея","Диагностика"].includes(need);
-    assert.match(f.root.textContent,diagnostic?/Начните с диагностики/:/Количество радиаторов/);
-    assert.equal(f.rows.length,1);
-    assert.equal(f.rows[0].history.at(-1).consultationQuestion,diagnostic?"pending":"radiators");
-    assert.ok(f.rows[0].notes.includes("Потребность: "+need));
-    assert.equal(f.calls.filter(c=>c.method==="POST").length,1);
-    await answer(f,"Назад");
-    assert.ok(f.root.querySelector(".la-need-screen"));
-  }
-});
 
 
-test("compact quantity screens retain existing controls, validation and alternative branches",async()=>{
-  const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
-  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
-  await answer(f,"Клиент звонит сам");await answer(f,"Узнать цену");
-  assert.ok(f.root.querySelector(".la-counter-screen"));
-  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/Укажите количество/);
-  assert.equal(f.button("Далее").disabled,true);
-  await answer(f,"3");assert.match(f.root.querySelector("#laDialogEstimate").textContent,/10[\s\u00a0]000/);
-  await answer(f,"8");assert.match(f.root.querySelector("#laDialogEstimate").textContent,/16[\s\u00a0]000/);
-  await answer(f,"+");assert.equal(f.field("Количество").value,"9");
-  await answer(f,"−");assert.equal(f.field("Количество").value,"8");
-  await f.type("Количество","1.5");assert.equal(f.button("Далее").disabled,true);
-  await f.type("Количество","1000");assert.equal(f.button("Далее").disabled,true);
-  await f.type("Количество","8");assert.equal(f.button("Далее").disabled,false);
-  assert.equal(f.root.querySelectorAll(".la-count-alternatives").length,1);
-  await answer(f,"Клиент не знает количество радиаторов");assert.match(f.root.textContent,/Клиент не знает количество/);
-  await answer(f,"Да, сейчас посчитаю");
-  assert.equal(f.field("Количество").value,"8");
-  await answer(f,"Далее");await answer(f,"Алюминиевые");await answer(f,"Да, есть тёплый пол");
-  assert.ok(f.root.querySelector(".la-counter-screen"));
-  assert.equal(f.root.querySelectorAll("#laDialogEstimate").length,1);
-  await answer(f,"4");assert.match(f.root.querySelector("#laDialogEstimate").textContent,/20[\s\u00a0]000/);
-  await answer(f,"Клиент не знает количество контуров");assert.match(f.root.textContent,/Уточнение контуров/);
-  await answer(f,"Да, сейчас посчитаю");assert.equal(f.field("Количество").value,"4");
-  await answer(f,"Тёплый пол промывать не нужно");assert.match(f.root.textContent,/Тип отопления/);
-  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/16[\s\u00a0]000/);
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-});
-test("compact floor-only branch does not promise an unapproved price",async()=>{
-  const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
-  await f.window.__rdLeadsRender();assert.equal(await f.window.__rdOpenConsultation(),true);
-  await answer(f,"Клиент звонит сам");await answer(f,"Тёплый пол");
-  await answer(f,"У клиента только тёплый пол");
-  assert.ok(f.root.querySelector(".la-counter-screen"));
-  await answer(f,"4");
-  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/Уточняется/);
-  await answer(f,"Далее");await answer(f,"Индивидуальное — свой котёл");await answer(f,"Во Владикавказе");
-  assert.match(f.root.textContent,/Только тёплый пол: подтвердите минимальную стоимость/);
-  assert.equal(f.button("Да, давайте запишемся"),undefined);
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-});
 
 
-test("all 28 resumable dialogue states share the compact shell and keep one footer and quote",async()=>{
-  const questions=["callType","greeting","need","radiators","countHelp","material","floor","loops","loopHelp","heating","zone","quickQuote","price","budget","budgetProblem","budgetFloor","partialOffer","objections","guarantee","discount","pending","followup","stop","contact","object","address","slots","review"];
-  for(const q of questions){
-    const record={...row("state-"+q,"Тестовый клиент","79990001000"),radiators:8,loops:4,material:"Алюминиевые",
-      address:"Тестовый адрес",notes:"[Консультация]\nОбъект: Частный дом\nОтопление: Индивидуальное\nВыезд: Город\nПотребность: Цена\n[/Консультация]\n",
-      history:[{at:stamp,event:"Карточка обновлена",consultation:true,consultationQuestion:q,consultationDirection:"incoming"}]};
-    const f=consultationSetup({initialRows:[record]});
-    f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
-    await f.window.__rdLeadsRender();
-    assert.equal(await f.window.__rdOpenConsultation({name:record.name,phone:record.phone}),true,q);
-    const screen=f.root.querySelector(".la-dialog-compact");
-    assert.ok(screen,q);assert.equal(screen.dataset.consultationState,q);
-    assert.equal(f.root.querySelectorAll(".la-dialog-footer").length,q==="callType"?0:1,q);
-    assert.ok(f.root.querySelectorAll("#laDialogEstimate").length<=1,q);
-    assert.ok(f.root.querySelectorAll("button").length>=2,q);
-    assert.equal(f.calls.filter(c=>c.method!=="GET").length,0,q);
-  }
-});
 
-async function chooseSelect(f,label,value){
-  const field=f.root.querySelectorAll(".la-field").find(e=>e.children[0]?.textContent===label);
-  assert.ok(field,label);const control=field.querySelector("select");assert.ok(control,label);
-  control.value=value;await control.fire("change");
-}
-test("one-screen quick quote uses the existing tariff and refuses incomplete quantities",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();f.window.__rdLeadsEnter("consultation");
-  await answer(f,"Быстрый расчёт стоимости");
-  assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,"quickQuote");
-  assert.equal(f.button("Проверить расчёт").disabled,true);
-  await f.type("Радиаторы","8");await f.type("Контуры","4");
-  await chooseSelect(f,"Тип радиаторов","Алюминиевые");
-  await chooseSelect(f,"Отопление","Индивидуальное");await chooseSelect(f,"Выезд","За городом");
-  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/20[\s\u00a0]000/);
-  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/Выезд бесплатный/);
-  await answer(f,"Проверить расчёт");
-  assert.ok(f.button("Да, давайте запишемся"));assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-});
-test("anonymous draft survives reload without personal data, and is account scoped",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();f.window.__rdLeadsEnter("consultation");
-  await answer(f,"Быстрый расчёт стоимости");await f.type("Радиаторы","8");await f.type("Контуры","4");
-  await chooseSelect(f,"Тип радиаторов","Алюминиевые");
-  await chooseSelect(f,"Отопление","Индивидуальное");await chooseSelect(f,"Выезд","Город");
-  await answer(f,"Проверить расчёт");await answer(f,"Да, давайте запишемся");
-  await f.type("Имя клиента","СИНТЕТИЧЕСКОЕ ИМЯ");await f.type("+7...","89990001000");
-  const key="rabota-consultation-anonymous-v1:manager-a";
-  assert.ok(f.storage.has(key));assert.doesNotMatch(f.storage.get(key),/СИНТЕТИЧЕСКОЕ|89990001000|pricingAgreement|address|notes/);
-  const other=consultationSetup({user:"manager-b",sharedStorage:f.storage});await other.window.__rdLeadsRender();other.window.__rdLeadsEnter("consultation");
-  assert.equal(other.button("Продолжить черновик"),undefined);
-  const reload=consultationSetup({sharedStorage:f.storage});await reload.window.__rdLeadsRender();reload.window.__rdLeadsEnter("consultation");
-  await answer(reload,"Продолжить черновик");assert.equal(reload.root.querySelector(".la-dialog-compact").dataset.consultationState,"price");
-  assert.match(reload.root.querySelector("#laDialogEstimate").textContent,/20[\s\u00a0]000/);
-  await answer(reload,"Да, давайте запишемся");assert.equal(reload.field("Имя клиента").value,"");
-  assert.equal(reload.field("+7...").value,"");assert.equal(reload.calls.filter(c=>c.method!=="GET").length,0);
-  await reload.type("Имя клиента","Тест");await reload.type("+7...","89990001000");await answer(reload,"Далее");
-  assert.equal(reload.rows.length,1);assert.equal(reload.storage.has(key),false);
-});
-test("review parameter edits go through the existing price approval and invalidate the slot",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();await fillConsultation(f,8,4);
-  await answer(f,"Да, давайте запишемся");await answer(f,"Частный дом");
-  await f.type("Населённый пункт, улица, дом, квартира, этаж","Тестовый адрес");
-  await answer(f,"Подобрать свободное время");await answer(f,"Выбрать время в форме заказа");
-  const summary=f.root.querySelector(".la-dialog-summary");
-  const edit=summary.querySelectorAll("button").find(b=>b.getAttribute("aria-label")?.startsWith("Изменить радиаторы:"));
-  assert.ok(edit);await edit.click();
-  assert.equal(f.root.querySelector(".la-dialog-compact").dataset.consultationState,"quickQuote");
-  await f.type("Радиаторы","9");await answer(f,"Проверить расчёт");
-  assert.equal(f.rows[0].price_agreed,false);
-  assert.equal(f.rows[0].history.at(-1).consultationSlot,null);
-  assert.match(f.root.querySelector("#laDialogEstimate").textContent,/22[\s\u00a0]000/);
-  assert.ok(f.button("Да, давайте запишемся"));
-});
-test("technical handoff copies only structured non-contact information and never sends",async()=>{
-  const f=consultationSetup();await f.window.__rdLeadsRender();await f.window.__rdOpenConsultation();
-  await answer(f,"Клиент звонит сам");await answer(f,"Другая проблема");
-  const handoff=f.root.querySelector(".la-technical-handoff");
-  assert.ok(handoff);const message=handoff.querySelector("textarea").value;
-  assert.match(message,/Диагностика/);assert.doesNotMatch(message,/телефон|адрес|СИНТЕТИЧЕСКОЕ/);
-  assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
-});
 
-test("consultation is owner-only even via direct entry; manager retains ordinary leads",async()=>{
-  for(const role of ["manager","master","helper"]){
+
+// The guided consultation UI was deliberately removed. These regressions check
+// inaccessible legacy routes, historical data preservation and ordinary lead access.
+test("retired consultation is unavailable for every role and does not read or write data",async()=>{
+  for(const role of ["owner","manager","master","helper"]){
     const f=consultationSetup({role,initialRows:[row("a","Обычный лид")]});
+    assert.equal(await f.window.__rdOpenConsultation(),false);
     assert.equal(await f.window.__rdOpenConsultation({name:"Обычный лид",phone:"79000000000"}),false);
     assert.equal(f.window.__rdLeadsEnter("consultation"),false);
     assert.equal(f.window.__rdLeadsCanSwitch("consultation"),false);
-    assert.equal(f.getLeads().length,0,"blocked consultation does not fetch leads");
-    if(role==="manager"){
-      assert.equal(f.window.__rdLeadsEnter("directory"),true);
-      await f.window.__rdLeadsRender();
-      assert.match(f.root.textContent,/Обычный лид/);
-      assert.equal(f.button("Начать консультацию"),undefined);
-      await f.root.querySelector(".la-lead-open").click();
-      assert.ok(f.field("Имя клиента"));
-      assert.equal(f.button("Начать консультацию"),undefined);
-    }
-    assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+    assert.equal(f.calls.length,0);
+    assert.equal(f.root.querySelector(".la-dialog-compact"),null);
+    assert.equal(f.root.querySelector(".la-consultation-home"),null);
   }
-  const owner=consultationSetup();
-  await owner.window.__rdLeadsRender();
-  assert.equal(await owner.window.__rdOpenConsultation(),true);
-  assert.ok(owner.root.querySelector(".la-dialog-compact"));
+});
+test("owner and manager retain old consultation records as ordinary leads with history and no duplicate writes",async()=>{
+  const old={...row("old","Сохранённое обращение"),radiators:8,loops:4,notes:"История клиента",history:[{at:stamp,event:"Карточка обновлена",consultation:true,consultationQuestion:"review"}]};
+  for(const role of ["owner","manager"]){
+    const f=consultationSetup({role,initialRows:[old,row("new","Обычный лид","79990001234")]});
+    f.window.__rdGoToLeadDirectory=()=>f.window.__rdLeadsEnter("directory");
+    assert.equal(f.window.__rdLeadsEnter("directory"),true);
+    await f.window.__rdLeadsRender();
+    assert.equal(f.root.querySelectorAll(".la-lead").length,2);
+    assert.equal(f.button("Начать консультацию"),undefined);
+    assert.equal(await f.window.__rdOpenLinkedLead("old"),true);
+    assert.equal(f.field("Имя клиента").value,old.name);
+    assert.equal(f.button("Начать консультацию"),undefined);
+    assert.equal(f.root.querySelector(".la-dialog-compact"),null);
+    assert.equal(f.rows[0].notes,old.notes);
+    assert.deepEqual(f.rows[0].history,old.history);
+    assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
+    f.setUser("another-account");await f.window.__rdLeadsRender();
+    assert.equal(f.root.querySelector(".la-dialog-compact"),null);
+  }
+});
+test("hidden leads permission and master role continue to block ordinary lead access",async()=>{
+  const f=consultationSetup({initialRows:[row("a","Тестовый лид")]});
+  f.window.__rdCanShowModule=key=>key!=="leads";
+  assert.equal(f.window.__rdLeadsEnter("directory"),false);
+  assert.equal(f.window.__rdOpenNewLead(),false);
+  assert.equal(await f.window.__rdOpenLinkedLead("a"),false);
+  assert.equal(f.calls.length,0);
+  f.window.__rdCanShowModule=()=>true;f.setRole("master");
+  assert.equal(f.window.__rdLeadsEnter("directory"),false);
+  assert.equal(await f.window.__rdOpenLinkedLead("a"),false);
+  assert.equal(f.calls.length,0);
 });
