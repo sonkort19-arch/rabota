@@ -416,14 +416,14 @@ async function answer(f,label){
   const button=f.button(label)||f.root.querySelectorAll("button").find(b=>b.getAttribute("aria-label")===label);assert.ok(button,"missing answer "+label);assert.equal(Boolean(button.disabled),false,label+" disabled");
   await button.click();
 }
-async function fillConsultation(f,r,l,{seed=true,need="Узнать цену"}={}){
+async function fillConsultation(f,r,l,{seed=true,need="Узнать цену",zone="За городом"}={}){
   assert.equal(await f.window.__rdOpenConsultation(seed?{name:"Тест консультации",phone:"89990001000"}:undefined),true);
   await answer(f,"Я звоню клиенту");await answer(f,"Да, удобно");await answer(f,need);
   await f.type("Количество",String(r));await answer(f,"Далее");
   await answer(f,"Алюминиевые");
   if(l>0){await answer(f,"Да, есть тёплый пол");await f.type("Количество",String(l));await answer(f,"Далее");}
   else await answer(f,"Нет, только радиаторы");
-  await answer(f,"Индивидуальное — свой котёл");await answer(f,"За городом");
+  await answer(f,"Индивидуальное — свой котёл");await answer(f,zone);
 }
 test("guided dialogue uses shared tariff, saves one lead, then opens existing order form",async()=>{
   const f=consultationSetup();const emitted=[];
@@ -672,7 +672,7 @@ test("budget objection compares full and partial service without changing price 
 
 test("consultation calendar uses shared date colours, keeps swipe separate from selection and filters by selected date",async()=>{
   const f=consultationSetup();f.window.location={hostname:"rabota-test123456-sonkort19-6069s-projects.vercel.app"};
-  await f.window.__rdLeadsRender();await fillConsultation(f,5,3,{seed:false});
+  await f.window.__rdLeadsRender();await fillConsultation(f,5,3,{seed:false,zone:"Во Владикавказе"});
   await answer(f,"Да, давайте запишемся");await f.type("Имя клиента","Тест");await f.type("+7...","89990001000");await answer(f,"Далее");
   await answer(f,"Частный дом");await f.type("Населённый пункт, улица, дом, квартира, этаж","Тестовый адрес");
   await answer(f,"Подобрать свободное время");
@@ -690,11 +690,21 @@ test("consultation calendar uses shared date colours, keeps swipe separate from 
   assert.equal(tile(busy).getAttribute("aria-pressed"),"true");
   assert.equal(tile(date).getAttribute("aria-pressed"),"false");
   assert.ok(f.root.querySelectorAll(".la-calendar-time").length>0);
-  assert.ok(!f.root.querySelectorAll(".la-calendar-time").some(b=>/^11:00/.test(b.textContent)),"busy starts excluded");
+  assert.deepEqual(f.root.querySelectorAll(".la-calendar-time").map(b=>b.textContent),["15:30"],"work and drive yield the exact first arrival");
   await tile(full).click();assert.equal(f.root.querySelectorAll(".la-calendar-time").length,0);
   assert.match(f.root.textContent,/Нет подходящего свободного окна/);
   assert.equal(f.calls.filter(c=>c.method!=="GET").length,0);
 });
+test("consultation availability uses the agreed price to calculate the destination fare",()=>{
+  const f=consultationSetup(),master="Рауль",date=logic.shifted(logic.today(),1);
+  const orders=[{id:"earlier",date,time:"11:00",master,radiators:5,floorLoops:0,address:"город",status:"Записан"}];
+  f.window.__rdConsultationSchedule=()=>({ready:true,masters:[master],orders});
+  const lead={address:"село Гизель",radiators:10,loops:0,pricingAgreement:{amount:20000}};
+  const slot={date,time:"14:40",master};
+  assert.equal(f.window.__rdConsultationSlotAvailable(lead,slot,"За городом"),true);
+  assert.equal(f.window.__rdConsultationSlotAvailable({...lead,pricingAgreement:{amount:19000}},slot,"За городом"),false);
+});
+
 test("consultation calendar rechecks chosen live slot against refreshed schedule before opening order form",async()=>{
   const f=consultationSetup(),master="Тест мастер",date=logic.shifted(logic.today(),1);let bookings=[],reads=0,opened=0;
   f.window.__rdConsultationSchedule=()=>({ready:true,masters:[master],orders:bookings});

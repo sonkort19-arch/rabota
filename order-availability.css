@@ -317,6 +317,14 @@
 #orderForm .order-time-field label { margin:0; font-size:12px; }
 #orderForm .order-time-field input[type="time"] { width:100%; min-height:44px; }
 #orderForm .order-time-field .oa-time-hint { grid-column:1/-1; margin:0; font-size:10px; }
+#orderForm .oa-travel-time {
+  display:block;
+  margin-top:4px;
+  color:#465a78;
+  font-size:11px;
+  line-height:1.35;
+  font-variant-numeric:tabular-nums;
+}
 #orderForm .oa-timing-summary,
 #orderForm .oa-time-warning { grid-column:1/-1; margin:0; font-size:12px; line-height:1.4; color:#465a78; }
 #orderForm .oa-time-warning { color:#a43232; font-weight:650; }

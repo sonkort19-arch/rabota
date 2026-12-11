@@ -51,6 +51,22 @@ test("older and restored schedules load with modern defaults and retain owner ov
   await store.load();
   assert.equal(store.value("schedule").lastArrival,"18:45");
   assert.equal(store.value("schedule").end,"20:00");
+  assert.deepEqual(store.value("schedule").travelTariffs,defaults.schedule.travelTariffs);
+});
+
+test("travel tariffs validate distinct amounts and whole minutes, preserving schedules restored from history",()=>{
+  const {travelTariffs,...untiered}=defaults.schedule;
+  assert.deepEqual(travelTariffs.map(({amount,minutes})=>[amount,minutes]),
+    [[0,40],[500,60],[1000,120],[2000,180],[5000,240]]);
+  assert.deepEqual(normalizeSchedule({...untiered,start:"12:00"}),{...defaults.schedule,start:"12:00"});
+  const schedule=tariffs=>({...defaults.schedule,travelTariffs:tariffs});
+  const edit=tariff=>[...travelTariffs.slice(0,-1),tariff];
+  assert.equal(validate("schedule",schedule(edit({amount:3250.50,minutes:199}))),true);
+  for(const tariffs of [
+    travelTariffs.slice(1),null,edit({amount:500,minutes:5}),edit({amount:5.001,minutes:5}),
+    edit({amount:5,minutes:5.5}),edit({amount:5,minutes:481}),edit({amount:5,minutes:5,extra:1}),
+    edit({amount:"5",minutes:5})
+  ])assert.equal(validate("schedule",schedule(tariffs)),false);
 });
 
 test("expense labels can be preserved in the ledger note format and payment options stay canonical",()=>{

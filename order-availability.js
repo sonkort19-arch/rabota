@@ -8,6 +8,7 @@
   const toggle=$("oaToggle"), calendarBody=$("oaCalendarBody"), dayLoad=$("oaDayLoad");
   const weekStrip=$("oaWeekStrip");
   const addressInput=$("clientAddress"),radiatorsInput=$("radiators"),loopsInput=$("floorLoops");
+  const travelInput=$("orderTravelAmount"),travelTime=$("orderTravelTime");
   const timingSummary=$("oaTimingSummary"),timeWarning=$("oaTimeWarning");
   const timeline=window.__rdBookingTimeline;
   if(!grid||!dayInput||!timeInput||!masterInput||!message||!toggle||!calendarBody||!dayLoad)return;
@@ -40,14 +41,16 @@
   };
   function updatePlan(){
     const master=masterInput.value.trim(),assignedUserId=master?getAssigneeId(master):null;
-    const draft={master,assignedUserId,address:addressInput.value,
+    const draft={master,assignedUserId,address:addressInput.value,travelAmount:travelInput.value,
       radiators:radiatorsInput.value,floorLoops:loopsInput.value};
     const rules=timeline.schedule(),ready=isReady();
-    const source=[orders,editingId,masterKey(master),assignedUserId,draft.address,draft.radiators,draft.floorLoops,rules,ready];
+    const source=[orders,editingId,masterKey(master),assignedUserId,draft.address,draft.travelAmount,
+      draft.radiators,draft.floorLoops,rules,ready];
     if(planSource&&source.every((value,i)=>value===planSource[i]))return false;
     planSource=source;
     canPlan=Boolean(master)&&ready;
     plan=timeline.createSchedule(canPlan?orders:[],draft,{rules,excludeId:editingId});
+    setLiveText(travelTime,"Поездка · "+durationLabel(timeline.tripMinutes(draft,rules)));
     return true;
   }
   const dayPlan=date=>canPlan&&parseDay(date)?plan.day(date):null;
@@ -306,7 +309,7 @@
     setMonthFromDate(today);
     selectDate(today);
   });
-  for(const input of [masterInput,addressInput,radiatorsInput,loopsInput]){
+  for(const input of [masterInput,addressInput,radiatorsInput,loopsInput,travelInput]){
     input.addEventListener("input",render);
     input.addEventListener("change",render);
   }
@@ -338,6 +341,7 @@
       nativeWeek?.reset();weekViewport=null;plan=null;planSource=null;canPlan=false;
       if(weekMonth)weekMonth.textContent="";
       editingId=null;
+      setLiveText(travelTime,"");
       renderTiming();
       setExpanded(false);
     },

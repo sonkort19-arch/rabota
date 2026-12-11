@@ -624,12 +624,24 @@
     }
     notice="Информация разобрана по правилам. Проверьте данные и дату перед сохранением.";render();
   }
+  function bookingDraft(lead,zone){
+    const address=zone==="За городом"?"за городом":zone==="Город"?"город":lead.address;
+    const outside=window.__rdBookingTimeline?.isOutOfTown(address)===true;
+    const store=window.__rdBusinessSettings;
+    let travelAmount=null;
+    if(text(address)&&store?.ready?.("pricing")){
+      const prices=store.value("pricing");
+      const price=lead.pricingAgreement?.amount??quote(lead,prices)?.amount;
+      if(Number.isFinite(price))travelAmount=window.__rdBusinessSettingsModel.estimateTravel(price,outside,prices);
+    }
+    return {radiators:lead.radiators,floorLoops:lead.loops,address,travelAmount};
+  }
   function previewSlots(){
     const wrap=node("section","la-box la-slots"),head=node("strong","","Возможные окна мастера");
     const out=node("div","la-slot-list");
     const snapshot=window.__rdQuickSlotsSnapshot?.();
     const slots=snapshot?.ready?window.__rdQuickSlots?.core.candidateSlots({...snapshot,horizon:3,limit:9,
-      draft:{radiators:draft.radiators,floorLoops:draft.loops,address:draft.address}})??[]:[];
+      draft:bookingDraft(draft)})??[]:[];
     wrap.append(head,node("p","la-muted","Уточните вариант с клиентом. Доступность проверяется повторно при записи заказа."));
     for(const {date,time,master} of slots)out.append(btn(humanDate(date)+" · "+time+" · "+master,"la-slot",()=>{
       notice="Вариант визита добавлен в заметку.";
@@ -839,8 +851,8 @@
     if(!accountId()||!canOpenOrders()||!snapshot?.ready||!quick||!Array.isArray(snapshot.orders)||
       !Array.isArray(snapshot.masters)||!text(lead.address)||duration===null||
       !["Город","За городом"].includes(zone))return null;
-    return {...quick.createPlanner({...snapshot,rules:window.__rdBusinessSettings.value("schedule"),draft:{radiators:lead.radiators,
-      floorLoops:lead.loops,address:zone==="За городом"?"за городом":"город"}}),duration};
+    return {...quick.createPlanner({...snapshot,rules:window.__rdBusinessSettings.value("schedule"),
+      draft:bookingDraft(lead,zone)}),duration};
   }
   window.__rdConsultationSlotAvailable=(lead,slot,zone)=>consultationSlotPlanner(lead,zone)?.check(slot)===true;
   // The preview calendar uses only fabricated orders. It runs the same load and

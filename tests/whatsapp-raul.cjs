@@ -77,6 +77,14 @@ test("only unassigned or exact-time conflict needs agreement; nearby bookings ar
  assert.deepEqual(wa.reviewWarnings(base,[base,distant]),[]);
  assert.equal(wa.reviewOrder({...base,assignedUserId:null},[base]).requiresAgreement,true);
 });
+test("advisory conflict follows the later client's fare without requiring agreement",()=>{
+ const first={...seed,id:"first",radiators:1,floorLoops:0,time:"11:00",assignedUserId:"raul-id"};
+ const second={...first,id:"second",time:"13:00",travelAmount:0};
+ assert.deepEqual(wa.reviewWarnings(first,[first,second]),[]);
+ const review=wa.reviewOrder(first,[first,{...second,travelAmount:1000}]);
+ assert.ok(review.warnings.some(w=>w.includes("13:00")));
+ assert.equal(review.requiresAgreement,false);
+});
 test("Levan 11 Nov assigned to Raul with 10:00, 13:00, 18:00 bookings is a new order",()=>{
  const levan={...seed,id:"levan",name:"Леван",date:"2026-11-11",time:"10:00",assignedUserId:"raul-id"};
  const bella={...seed,id:"bella",name:"Белла",date:"2026-11-11",time:"13:00",assignedUserId:"raul-id"};

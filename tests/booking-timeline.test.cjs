@@ -2,7 +2,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {
-  analyzeDay,createSchedule,format,minute,quantity,appointmentMinute,travelMinutes,transitionMinutes,workMinutes
+  analyzeDay,createSchedule,format,minute,quantity,appointmentMinute,travelMinutes,tripMinutes,transitionMinutes,workMinutes
 }=require("../booking-timeline.js");
 const {defaults:{schedule}}=require("../modules/business-settings.js");
 const date="2026-12-12";
@@ -135,4 +135,47 @@ test("overlapping legacy jobs retain the longer transition out of town",()=>{
   ],date,draft(1));
   assert.equal(offer.earliest,"13:45");
   assert.equal(offer.check("13:40").overlap.id,"job");
+});
+
+test("an exact fare sets the incoming trip once without changing work or the next client's route",()=>{
+  const expensiveArrival=job({travelAmount:5000});
+  const testCases=[[0,"14:40"],[500,"15:00"],[1000,"16:00"],[2000,"17:00"],[5000,"18:00"]];
+  for(const [travelAmount,earliest] of testCases){
+    const offer=analyzeDay([expensiveArrival],date,draft(2,0,{travelAmount}));
+    assert.equal(offer.earliest,earliest,"arriving order uses own tariff "+travelAmount);
+    assert.equal(offer.duration,105,"trip duration does not change time at the client");
+    assert.equal(offer.check(earliest).available,true);
+    const oneMinuteEarly=format(minute(earliest)-1);
+    assert.equal(offer.check(oneMinuteEarly).overlap.id,"job");
+  }
+  const first=analyzeDay([],date,draft(10,0,{travelAmount:5000}));
+  assert.equal(first.earliest,"11:00");
+  assert.equal(format(first.check("11:00").end),"16:05");
+  assert.equal(first.check("11:00").next,"16:45");
+});
+
+test("the following job's tariff is reserved on the way to that client",()=>{
+  const twoHours=job({id:"following",time:"15:00",radiators:1,travelAmount:1000});
+  const gap=analyzeDay([twoHours],date,draft(2,0,{travelAmount:5000}));
+  assert.deepEqual(gap.windows,[{start:660,end:675}]);
+  assert.equal(gap.check("11:15").available,true);
+  assert.equal(gap.check("11:16").overlap.id,"following");
+  const rows=[job({radiators:2,travelAmount:5000}),twoHours];
+  const load=analyzeDay(rows,date,draft(1,0,{travelAmount:0}));
+  assert.equal(load.travelMinutes,120,"aggregate counts one trip to the second order");
+});
+
+test("unknown fares retain geography and valid custom tariffs match exact amounts",()=>{
+  const rural={address:"Гизель"};
+  assert.equal(tripMinutes({...rural,travelAmount:""}),60);
+  assert.equal(tripMinutes({...rural,travelAmount:501}),60);
+  assert.equal(tripMinutes({...rural,travelAmount:null}),60);
+  assert.equal(tripMinutes({...rural,travelAmount:false}),60);
+  assert.equal(tripMinutes({...rural,travelAmount:"0"}),40);
+  assert.equal(transitionMinutes({address:"город",travelAmount:5000},rural),60);
+  assert.equal(transitionMinutes(rural,{address:"город",travelAmount:0}),40);
+  const rules={...schedule,travelTariffs:[{amount:500.25,minutes:69}]};
+  assert.equal(tripMinutes({...rural,travelAmount:"500.25"},rules),69);
+  assert.equal(tripMinutes({...rural,travelAmount:"500.26"},rules),60);
+  assert.equal(analyzeDay([job()],date,draft(2,0,{travelAmount:"500.25"}),{rules}).earliest,"15:09");
 });

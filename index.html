@@ -342,7 +342,7 @@
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
   <link rel="stylesheet" href="/mobile-order-form.css?v=20261206-shared-order-form">
-  <link rel="stylesheet" href="/order-availability.css?v=20261211-booking">
+  <link rel="stylesheet" href="/order-availability.css?v=20261211-travel-tariffs">
   <link rel="stylesheet" href="/quick-slots.css?v=20261211-booking">
   <link rel="stylesheet" href="/order-reschedule.css?v=20261211-booking">
   <link rel="stylesheet" href="/order-payment.css?v=20261125-travel">
@@ -479,7 +479,7 @@
   <link rel="stylesheet" href="/finance-analytics.css?v=20261204-workspace">
   <link rel="stylesheet" href="/order-field-report.css?v=20261126-sources">
   <link rel="stylesheet" href="/contextual-search.css?v=20261125-shell">
-  <link rel="stylesheet" href="/settings-hub.css?v=20261204-crm">
+  <link rel="stylesheet" href="/settings-hub.css?v=20261211-travel-tariffs">
   <link rel="stylesheet" href="/staff.css?v=20261205-staff-card-menu">
   <link rel="stylesheet" href="/expenses.css?v=20261204-crm">
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
@@ -842,7 +842,8 @@
             <div class="field mq-price-field">
               <div class="mq-price-wrap">
                 <label for="orderTravelAmount">Дорога, ₽</label>
-                <input id="orderTravelAmount" name="travelAmount" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" placeholder="0" value="0">
+                <input id="orderTravelAmount" name="travelAmount" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" placeholder="0" value="0" aria-describedby="orderTravelTime">
+                <output id="orderTravelTime" class="oa-travel-time" for="orderTravelAmount clientAddress" aria-live="polite"></output>
               </div>
             </div>
             <button type="button" class="secondary" id="orderQuoteButton" hidden>Подставить расчёт</button>
@@ -948,10 +949,10 @@
   <script src="/staff-invite.js?v=20261205-helper-role"></script>
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261124-stable-reads"></script>
-  <script src="/order-model.js?v=20261211-booking"></script>
-  <script src="/modules/business-settings.js?v=20261211-booking"></script>
-  <script src="/booking-timeline.js?v=20261211-booking"></script>
-  <script src="/calendar-load.js?v=20261211-booking"></script>
+  <script src="/order-model.js?v=20261211-travel-tariffs"></script>
+  <script src="/modules/business-settings.js?v=20261211-travel-tariffs"></script>
+  <script src="/booking-timeline.js?v=20261211-travel-tariffs"></script>
+  <script src="/calendar-load.js?v=20261211-travel-tariffs"></script>
   <script src="/calendar-model.js?v=20261211-booking"></script>
   <script src="/finance-model.js?v=20261205-manager-payroll"></script>
   <script src="/master-ui.js?v=20261125-travel"></script>
@@ -2197,10 +2198,16 @@
       const quote=orderQuote();
       if(!quote)return;
       if(quote.price!==null)controls.price.value=String(quote.price);
-      if(quote.travel!==null)controls.travelAmount.value=String(quote.travel);
-      syncOrderTravelFields();
-      updateOrderQuote();
+      if(quote.travel!==null)setOrderTravelAmount(quote.travel);
+      else{
+        syncOrderTravelFields();
+        updateOrderQuote();
+      }
     });
+    function setOrderTravelAmount(fare){
+      controls.travelAmount.value=String(fare);
+      controls.travelAmount.dispatchEvent(new Event("input",{bubbles:true}));
+    }
     function orderHasTravelHistory(order){
       return window.__rdTravelAmount(order.travelAmount)>0||
         payrollLookup?.snapshot?.travelHistory?.some(entry=>entry.orderId===String(order.id));
@@ -2256,7 +2263,7 @@
         controls.date.value=existing.date||"";
         controls.time.value=existing.time||"";
         controls.price.value=existing.price??"";
-        controls.travelAmount.value=existing.travelAmount??0;
+        controls.travelAmount.value=existing.travelAmountKnown===false?"":(existing.travelAmount??0);
         controls.travelTaken.value=typeof existing.travelTaken==="boolean"?String(existing.travelTaken):"";
         controls.status.value=STATUSES.includes(existing.status)?existing.status:"Записан";
         controls.paid.checked=Boolean(existing.paid);
@@ -2806,7 +2813,7 @@
         const prices=window.__rdBusinessSettings.value("pricing"),model=window.__rdBusinessSettingsModel;
         const fare=lead.price>=model.freeTravelThreshold(prices)?0:
           ["Город","За городом"].includes(booking.zone)?model.estimateTravel(lead.price,booking.zone==="За городом",prices):null;
-        if(fare!==null&&fare>=0&&lead.price+fare<=10000000)controls.travelAmount.value=String(fare);
+        if(fare!==null&&fare>=0&&lead.price+fare<=10000000)setOrderTravelAmount(fare);
         const slot=booking.preferredSlot;
         if(slot&&window.__rdConsultationSlotAvailable?.(lead,slot,booking.zone)){
           controls.date.value=slot.date;controls.time.value=slot.time;controls.master.value=slot.master;
@@ -2830,7 +2837,7 @@
       if(currentRole!=="owner"||!canShowModule("leads")||!canShowModule("orders")||!ordersLoaded)return {ready:false,masters:[],orders:[]};
       return {ready:true,masters:assignableMasterNames(),masterRefs:bookingMasters(),orders:getOrders().map(o=>({
         id:o.id,date:o.date,time:o.time,master:o.master,assignedUserId:o.assignedUserId,status:o.status,
-        radiators:o.radiators,floorLoops:o.floorLoops,
+        radiators:o.radiators,floorLoops:o.floorLoops,travelAmount:o.travelAmount,travelAmountKnown:o.travelAmountKnown,
         address:window.__rdCalendarLoad.isOutOfTown(o.address)?"за городом":"город"
       }))};
     };
@@ -3603,12 +3610,12 @@
 
   </script>
   <script src="/order-payment.js?v=20261204-crm" defer></script>
-  <script src="/order-availability.js?v=20261211-quantity-defaults" defer></script>
+  <script src="/order-availability.js?v=20261211-travel-tariffs" defer></script>
   <script src="/quick-slots.js?v=20261211-booking" defer></script>
   <script src="/whatsapp-order.js?v=20261211-booking" defer></script>
   <script src="/whatsapp-client.js?v=20261128-contacts" defer></script>
   <script src="/whatsapp-settings.js?v=20261204-crm" defer></script>
-  <script src="/modules/business-settings-view.js?v=20261211-booking" defer></script>
+  <script src="/modules/business-settings-view.js?v=20261211-travel-tariffs" defer></script>
   <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
   <script src="/modules/system-settings.js?v=20261204" defer></script>
   <script src="/settings-hub.js?v=20261205-home-control" defer></script>
@@ -3626,7 +3633,7 @@
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261206-creator" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
-  <script src="/lead-assistant.js?v=20261211-booking" defer></script>
+  <script src="/lead-assistant.js?v=20261211-travel-tariffs" defer></script>
   <script src="/orders-workspace.js?v=20261211-booking" defer></script>
   <script src="/modules/helper.js?v=20261205-helper-role" defer></script>
   <script src="/app-start.js?v=20261206-android-handoff" defer></script>

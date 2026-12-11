@@ -114,7 +114,9 @@ function readOrder(row) {
         master:row.master || "",date:row.appointment_date || "",
         time:row.appointment_time ? row.appointment_time.slice(0,5) : "",
         price:row.price == null ? null : Number(row.price),assignedUserId:row.assigned_user_id || null,
-        travelAmount:Number(row.travel_amount??0),travelTaken:typeof row.travel_taken==="boolean"?row.travel_taken:null,
+        travelAmount:Number(row.travel_amount??0),
+        travelAmountKnown:row.travel_amount!=null&&String(row.travel_amount).trim()!=="",
+        travelTaken:typeof row.travel_taken==="boolean"?row.travel_taken:null,
         paid:Boolean(row.paid),status:row.status || "Записан",details:row.details || "",
         paymentMethod:row.payment_method||"",paymentAmount:row.payment_amount==null?null:Number(row.payment_amount),
         paymentReceivedBy:row.payment_received_by||"",paidAt:row.paid_at||null,paidBy:row.paid_by||null

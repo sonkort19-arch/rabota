@@ -43,11 +43,30 @@
   }
 
   function travelMinutes(address,rules=schedule()){
-    return isOutOfTown(address)?rules.outsideTravelMinutes:rules.cityTravelMinutes;
+    return tripMinutes(address,rules);
   }
 
-  function transitionMinutes(fromAddress,toAddress,rules=schedule()){
-    return travelMinutes(isOutOfTown(fromAddress)?fromAddress:toAddress,rules);
+  function route(order,rules){
+    const address=typeof order==="string"?order:order?.address;
+    const raw=order?.travelAmount;
+    const amount=order?.travelAmountKnown!==false&&
+      (typeof raw==="number"||typeof raw==="string"&&raw.trim()!=="")?Number(raw):NaN;
+    const tariff=rules.travelTariffs?.find(item=>item.amount===amount);
+    return {outside:isOutOfTown(address),tariffMinutes:tariff?.minutes??null};
+  }
+
+  function legMinutes(from,to,rules){
+    // The arriving client's fare sets the duration of this leg.
+    return to.tariffMinutes??(from.outside||to.outside?rules.outsideTravelMinutes:rules.cityTravelMinutes);
+  }
+
+  function tripMinutes(order,rules=schedule()){
+    const destination=route(order,rules);
+    return legMinutes(destination,destination,rules);
+  }
+
+  function transitionMinutes(from,to,rules=schedule()){
+    return legMinutes(route(from,rules),route(to,rules),rules);
   }
 
   function workMinutes(order,rules=schedule()){
@@ -85,7 +104,7 @@
     let city=null,outside=null;
     for(const block of blocks){
       previous.push({city,outside});
-      if(isOutOfTown(block.address)){
+      if(block.route.outside){
         if(!outside||block.finish>=outside.finish)outside=block;
       }else if(!city||block.finish>=city.finish)city=block;
     }
@@ -93,22 +112,22 @@
     return {blocks,previous};
   }
 
-  function previousBlock(index,i,address,rules){
+  function previousBlock(index,i,destination,rules){
     const {city,outside}=index.previous[i];
     if(!city||!outside)return city??outside;
-    const cityArrival=city.finish+transitionMinutes(city.address,address,rules);
-    const outsideArrival=outside.finish+rules.outsideTravelMinutes;
+    const cityArrival=city.finish+legMinutes(city.route,destination,rules);
+    const outsideArrival=outside.finish+legMinutes(outside.route,destination,rules);
     return cityArrival>=outsideArrival?city:outside;
   }
 
-  function buildWindows(index,start,end,duration,address,rules){
+  function buildWindows(index,start,end,duration,destination,rules,maxTravel){
     const windows=[];
     for(let i=lowerBound(index.blocks,start);i<=index.blocks.length;i++){
-      const before=previousBlock(index,i,address,rules),after=index.blocks[i];
-      const first=before?Math.max(start,before.finish+transitionMinutes(before.address,address,rules)):start;
-      const last=after?Math.min(end,after.arrival-transitionMinutes(address,after.address,rules)-duration):end;
+      const before=previousBlock(index,i,destination,rules),after=index.blocks[i];
+      const first=before?Math.max(start,before.finish+legMinutes(before.route,destination,rules)):start;
+      const last=after?Math.min(end,after.arrival-legMinutes(destination,after.route,rules)-duration):end;
       if(first<=last)windows.push({start:first,end:last});
-      if(!after||after.arrival>=end+duration+Math.max(rules.cityTravelMinutes,rules.outsideTravelMinutes))break;
+      if(!after||after.arrival>=end+duration+maxTravel)break;
     }
     return windows;
   }
@@ -133,7 +152,9 @@
     const general=!existingOrder&&(r===null||f===null||r+f===0);
     const minimum={radiators:rules.generalRadiators,floorLoops:0};
     const duration=workMinutes(general?minimum:draft,rules);
-    const address=String(draft.address??"");
+    const destination=route(draft,rules),city=route(null,rules);
+    const maxTravel=Math.max(rules.cityTravelMinutes,rules.outsideTravelMinutes,
+      ...(rules.travelTariffs??[]).map(tariff=>tariff.minutes));
     const startOfDay=minute(rules.start),lastArrival=minute(rules.lastArrival),closeOfDay=minute(rules.end);
     const byDay=new Map(),active=[];
     for(const row of forMaster(orders,draft,excludeId)){
@@ -155,7 +176,7 @@
       }
       const offset=number*MINUTES_PER_DAY,end=start+workMinutes(row,rules);
       const block={id:row.id,date:row.date,name:String(row.name||"Клиент"),address:row.address,
-        start,end,arrival:offset+start,finish:offset+end};
+        route:route(row,rules),start,end,arrival:offset+start,finish:offset+end};
       active.push(block);
       info.blocks.push(block);
     }
@@ -173,7 +194,7 @@
       const minStart=offset+Math.max(startOfDay,earliestMinute);
       const maxStart=offset+Math.min(lastArrival,closeOfDay-duration);
       const usable=Number.isFinite(offset)&&!info?.missingTime;
-      const availableWindows=(usable&&minStart<=maxStart?buildWindows(index,minStart,maxStart,duration,address,rules):[])
+      const availableWindows=(usable&&minStart<=maxStart?buildWindows(index,minStart,maxStart,duration,destination,rules,maxTravel):[])
         .map(window=>({start:window.start-offset,end:window.end-offset}));
       // The exact-start reservation remains in the database for a completed order.
       // This excludes a single timestamp. Its work and travel leave the schedule.
@@ -181,9 +202,9 @@
       const earliest=windows.length?format(windows[0].start):null;
       const first=lowerBound(active,offset),previous=index.previous[first];
       const spills=[previous.city,previous.outside].filter(block=>block&&
-        block.finish+transitionMinutes(block.address,address,rules)>offset);
+        block.finish+legMinutes(block.route,destination,rules)>offset);
       const carryover=spills.some(block=>
-        block.finish+transitionMinutes(block.address,address,rules)>offset+startOfDay);
+        block.finish+legMinutes(block.route,destination,rules)>offset+startOfDay);
       const dayBlocks=(info?.blocks??[]).slice().sort((a,b)=>a.start-b.start);
       const existingOverrun=dayBlocks.some(block=>block.end>closeOfDay)||
         spills.some(block=>block.finish>offset+closeOfDay);
@@ -197,13 +218,13 @@
 
       function nextAfter(at,end){
         const cityDuration=workMinutes(minimum,rules);
-        const firstPossible=at+duration+transitionMinutes(address,"",rules);
+        const firstPossible=at+duration+legMinutes(destination,city,rules);
         const finalPossible=offset+Math.min(lastArrival,closeOfDay-cityDuration);
         if(firstPossible>finalPossible)return null;
-        const inserted={arrival:at,finish:offset+end,address};
+        const inserted={arrival:at,finish:offset+end,route:destination};
         const insertion=lowerBound(active,at);
         const nextIndex=indexBlocks([...active.slice(0,insertion),inserted,...active.slice(insertion)]);
-        const next=buildWindows(nextIndex,firstPossible,finalPossible,cityDuration,"",rules)
+        const next=buildWindows(nextIndex,firstPossible,finalPossible,cityDuration,city,rules,maxTravel)
           .map(window=>({start:window.start-offset,end:window.end-offset}));
         const nextWindow=excludeStarts(next,exactStarts)[0];
         return nextWindow?format(nextWindow.start):null;
@@ -214,9 +235,9 @@
         const at=offset+start;
         const known=start!==null&&Number.isFinite(offset);
         const insertion=known?lowerBound(active,at):0;
-        const before=known?previousBlock(index,insertion,address,rules):null,after=known?active[insertion]:null;
-        const beforeConflict=before&&before.finish+transitionMinutes(before.address,address,rules)>at;
-        const afterConflict=after&&at+duration+transitionMinutes(address,after.address,rules)>after.arrival;
+        const before=known?previousBlock(index,insertion,destination,rules):null,after=known?active[insertion]:null;
+        const beforeConflict=before&&before.finish+legMinutes(before.route,destination,rules)>at;
+        const afterConflict=after&&at+duration+legMinutes(destination,after.route,rules)>after.arrival;
         const overlap=beforeConflict?before:afterConflict?after:null;
         const exactConflict=known&&exactStarts.includes(start);
         const conflict=Boolean(overlap)||exactConflict;
@@ -233,7 +254,7 @@
       }));
       const occupiedWork=dayBlocks.reduce((sum,block)=>sum+block.end-block.start,0);
       const occupiedTravel=dayBlocks.slice(1).reduce((sum,block,i)=>
-        sum+transitionMinutes(dayBlocks[i].address,block.address,rules),0);
+        sum+legMinutes(dayBlocks[i].route,block.route,rules),0);
       const result={date,level,available,earliest,windows,duration,general,check,label,blocks,existingOverrun,incomplete,
         activeCount,completedCount,count:activeCount||completedCount,
         workMinutes:occupiedWork,travelMinutes:occupiedTravel,minutes:occupiedWork+occupiedTravel};
@@ -248,7 +269,7 @@
     return createSchedule(orders,draft,options).day(date);
   }
 
-  const api={schedule,minute,quantity,format,appointmentMinute,isOutOfTown,travelMinutes,transitionMinutes,
+  const api={schedule,minute,quantity,format,appointmentMinute,isOutOfTown,travelMinutes,tripMinutes,transitionMinutes,
     workMinutes,forMaster,createSchedule,analyzeDay};
   if(root)root.__rdBookingTimeline=api;
   if(typeof module!=="undefined"&&module.exports)module.exports=api;

@@ -45,6 +45,16 @@ test("heating circuits and both addresses affect the exact transfer boundary",()
   assert.equal(state(move.date,"11:00",[booking({time:"14:15"})],outside),"available");
 });
 
+test("reschedule uses the saved destination fare on both sides of the work",()=>{
+  const order={...move,travelAmount:2000};
+  const earlier=booking({radiators:5,floorLoops:0,time:"11:00",travelAmount:0});
+  assert.equal(state(move.date,"16:59",[earlier],order),"busy");
+  assert.equal(state(move.date,"17:00",[earlier],order),"available");
+  const later=booking({time:"15:55",travelAmount:1000});
+  assert.equal(state(move.date,"11:00",[later],order),"available");
+  assert.equal(state(move.date,"11:01",[later],order),"busy");
+});
+
 test("completed work keeps only the timestamp protected by the existing server constraint",()=>{
   const unknown=booking({time:"11:00",address:"село Фиагдон",radiators:null,floorLoops:0});
   assert.equal(state(move.date,"15:54",[unknown]),"busy");

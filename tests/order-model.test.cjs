@@ -7,7 +7,7 @@ const {webcrypto}=require("node:crypto");
 const {createOrdersModel,orderReference,travelAmount,orderCustomerTotal,payableOrderTotal}=require("../order-model.js");
 const {createWriteIntents}=require("../app-services.js");
 const {defaults:businessDefaults,estimateTravel,validate}=require("../modules/business-settings.js");
-const {analyzeDay,isOutOfTown,travelMinutes}=require("../booking-timeline.js");
+const {analyzeDay,isOutOfTown,tripMinutes}=require("../booking-timeline.js");
 
 const STATUSES=["Записан","В работе","Выполнен","Отменён"];
 const base={
@@ -111,6 +111,8 @@ test("road is optional for legacy and new orders and totals use exact kopecks",(
  const {model}=setup();
  const legacy=model.readOrder(base);
  assert.equal(legacy.travelAmount,0);
+ assert.equal(legacy.travelAmountKnown,false);
+ assert.equal(tripMinutes({...legacy,address:"село Гизель"}),60);
  assert.equal(legacy.travelTaken,null);
  assert.equal(orderCustomerTotal(legacy),12000);
  for(const empty of [null,undefined,""])assert.equal(travelAmount(empty),0);
@@ -126,8 +128,10 @@ test("road is optional for legacy and new orders and totals use exact kopecks",(
  assert.equal(Object.hasOwn(draft,"payment_amount"),false);
  assert.throws(()=>model.serializeOrder({...legacy,travelAmount:10000000}),/вместе с дорогой/);
 });
-for(const fare of [0,500,1000,2000,5000]){
- test(`road tariff ${fare} ₽ survives order round-trip and arrival uses the address zone`,()=>{
+for(const [fare,minutes,earliest] of [
+ [0,40,"14:40"],[500,60,"15:00"],[1000,120,"16:00"],[2000,180,"17:00"],[5000,240,"18:00"]
+]){
+ test(`road tariff ${fare} ₽ survives order round-trip and allows arrival at ${earliest}`,()=>{
   const {model}=setup();
   const date="2027-01-10";
   const previous=model.readOrder({...base,appointment_date:date,appointment_time:"11:00:00",
@@ -135,10 +139,7 @@ for(const fare of [0,500,1000,2000,5000]){
   const pricing={...businessDefaults.pricing,cityFare:fare,outsideFare:fare};
   assert.equal(validate("pricing",pricing),true);
   assert.equal(previous.travelAmount,fare);
-  for(const {address,minutes,earliest} of [
-    {address:"Владикавказ, ул. Ардонская",minutes:40,earliest:"14:40"},
-    {address:"село Гизель",minutes:60,earliest:"15:00"}
-  ]){
+  for(const address of ["Владикавказ, ул. Ардонская","село Гизель"]){
     const quoted=estimateTravel(12000,isOutOfTown(address),pricing);
     assert.equal(quoted,fare);
     assert.equal(estimateTravel(20000,isOutOfTown(address),pricing),0);
@@ -147,9 +148,10 @@ for(const fare of [0,500,1000,2000,5000]){
     assert.equal(stored.travel_amount,fare);
     const restored=model.readOrder({...stored,id:draft.id});
     assert.equal(restored.travelAmount,fare);
+    assert.equal(restored.travelAmountKnown,true);
     assert.equal(orderCustomerTotal(restored),12000+fare);
     assert.equal(payableOrderTotal(restored),12000+fare);
-    assert.equal(travelMinutes(restored.address),minutes);
+    assert.equal(tripMinutes(restored),minutes);
     const schedule=analyzeDay([previous],date,restored);
     assert.equal(schedule.earliest,earliest);
     assert.equal(schedule.check(earliest).available,true);

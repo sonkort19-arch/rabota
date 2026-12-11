@@ -982,10 +982,12 @@ async function checkNonPayrollRefunds(browser){
 
 async function checkDraftAvailability(browser,kind){
   const fullDay="2026-12-06";
+  const tariffDay="2026-12-07";
   const today={...ORDERS[0],appointment_time:"11:00:00",radiators:5,floor_loops:0};
   const next={...ORDERS[4],appointment_time:"11:00:00",radiators:5,floor_loops:0};
+  const savedTariff=order(76,"Выезд с тарифом",tariffDay,"11:00:00","Записан",{travel_amount:2000});
   const rows=[today,next,ORDERS[7],ORDERS[8],
-    order(77,"Длинный выезд",fullDay,"11:00:00","Записан",{radiators:15,floor_loops:2})];
+    order(77,"Длинный выезд",fullDay,"11:00:00","Записан",{radiators:15,floor_loops:2}),savedTariff];
   const device=devices[kind==="webkit"?"iPhone 13":"Pixel 7"];
   const s=await session(browser,"manager",device.viewport.width,{rows,device});
   try{
@@ -1001,6 +1003,8 @@ async function checkDraftAvailability(browser,kind){
     const address=page.locator("#clientAddress");
     const radiators=page.locator("#radiators");
     const floor=page.locator("#floorLoops");
+    const travelAmount=page.locator("#orderTravelAmount");
+    const travelTime=page.locator("#orderTravelTime");
     const time=page.locator("#orderTime");
     const timing=page.locator("#oaTimingSummary");
     const warning=page.locator("#oaTimeWarning");
@@ -1015,6 +1019,41 @@ async function checkDraftAvailability(browser,kind){
     await address.fill("Тестовая улица, 2");
     assert.deepEqual([await radiators.inputValue(),await floor.inputValue()],["0","0"],
       "the untouched quantities are actual zero values");
+    const wash=page.locator("#price");
+    await wash.fill("12000");
+    await radiators.fill("2");
+    for(const [fare,duration,arrival] of [[0,"40 мин","14:40"],[500,"1 ч","15:00"],
+      [1000,"2 ч","16:00"],[2000,"3 ч","17:00"],[5000,"4 ч","18:00"]]){
+      await travelAmount.fill(String(fare));
+      assert.equal(await travelTime.textContent(),`Поездка · ${duration}`);
+      assert.equal(await firstTime(),arrival,`exact arrival with the ${fare} ₽ tariff`);
+      assert.equal(await wash.inputValue(),"12000","changing the road tariff keeps wash pricing");
+    }
+    const hintPosition=await travelTime.evaluate(hint=>{
+      const field=document.getElementById("orderTravelAmount").getBoundingClientRect();
+      const label=hint.getBoundingClientRect();
+      return label.top>=field.bottom-1&&label.right>=field.left&&label.left<=field.right;
+    });
+    assert.equal(hintPosition,true,"the travel estimate appears directly below its amount field");
+    await time.fill("18:00");
+    assert.match(await timing.textContent(),/19:45/);
+    assert.equal(await warning.isVisible(),false,"the longest tariff still allows an 18:00 arrival when work fits");
+    await radiators.fill("3");
+    assert.match(await timing.textContent(),/20:10/);
+    assert.match(await warning.textContent(),/20:00/);
+    await radiators.fill("1");
+    await floor.fill("4");
+    assert.match(await timing.textContent(),/20:00/);
+    assert.equal(await warning.isVisible(),false,"arriving at 18:00 and finishing at 20:00 are both valid");
+    await floor.fill("0");
+    await radiators.fill("10");
+    assert.deepEqual(await getLevels(TODAY,TOMORROW,EMPTY_DAY),["full","full","free"],
+      "a draft tariff can exhaust two days without consuming travel time in an empty day");
+    await travelAmount.fill("0");
+    assert.deepEqual(await getLevels(TODAY,TOMORROW,EMPTY_DAY),["light","light","free"],
+      "switching the draft tariff instantly reopens both days");
+    await radiators.fill("0");
+    await time.fill("");
     assert.deepEqual(await getLevels(TODAY,TOMORROW,EMPTY_DAY,CANCELLED_DAY,COMPLETED_DAY,fullDay),
       ["light","light","free","free","completed","full"],"general availability uses all dates and active orders only");
     await radiators.fill("17");
@@ -1031,7 +1070,9 @@ async function checkDraftAvailability(browser,kind){
     assert.deepEqual(await getLevels(TODAY,TOMORROW,EMPTY_DAY),["full","full","free"],
       "two unselected-date colors and the selected date use the same request volume");
     await floor.fill("0");
+    await travelAmount.fill("");
     await address.fill("село Гизель, 2");
+    assert.equal(await travelTime.textContent(),"Поездка · 1 ч");
     assert.deepEqual(await getLevels(TODAY,TOMORROW),["full","full"],"out-of-town travel changes both dates");
     await page.locator("#oaToggle").click();
     const month=page.locator("#oaMonthGrid");
@@ -1085,7 +1126,20 @@ async function checkDraftAvailability(browser,kind){
     assert.deepEqual(await getLevels(TODAY,TOMORROW),["free","light"],"editing excludes only its original slot");
     assert.equal(await time.inputValue(),"11:00");
     assert.equal(await warning.isVisible(),false);
-    assert.deepEqual(writes,[],"editing address, volume, master, and time performs no writes");
+    await page.locator("#closeOrderBtn").click();
+    await chooseDay(page,tariffDay);
+    await cards(page).filter({hasText:savedTariff.name}).locator("button").first().click();
+    await page.locator(".rd-order-dialog .action.edit").click();
+    assert.equal(await travelAmount.inputValue(),"2000");
+    assert.equal(await travelTime.textContent(),"Поездка · 3 ч");
+    await travelAmount.fill("500");
+    assert.equal(await travelTime.textContent(),"Поездка · 1 ч");
+    await page.locator("#closeOrderBtn").click();
+    await cards(page).filter({hasText:savedTariff.name}).locator("button").first().click();
+    await page.locator(".rd-order-dialog .action.edit").click();
+    assert.equal(await travelAmount.inputValue(),"2000","reopening keeps the stored tariff after discarding its edit");
+    assert.equal(await travelTime.textContent(),"Поездка · 3 ч");
+    assert.deepEqual(writes,[],"editing address, volume, master, travel tariff, and time performs no writes");
     assert.equal(await page.evaluate(()=>window.fixtureDraftDocument),documentMarker,"draft recalculation never reloads the document");
   }finally{await s.close();}
 }

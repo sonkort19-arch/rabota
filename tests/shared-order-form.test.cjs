@@ -9,7 +9,7 @@ const html=read("index.html"),availability=read("order-availability.js");
 const css=read("mobile-order-form.css");
 
 test("one owner-style editor retains all canonical inputs and a single save bar",()=>{
- for(const id of ["orderOverlay","orderForm","clientName","clientPhone","clientAddress","clientSource","radiators","floorLoops","price","orderTravelAmount","master","orderDate","orderTime","orderStatus","radiatorType","orderDetails","orderMasterNote","orderAdvanced","formStatus","oaWeekStrip","oaTimingSummary","oaTimeWarning"]){
+ for(const id of ["orderOverlay","orderForm","clientName","clientPhone","clientAddress","clientSource","radiators","floorLoops","price","orderTravelAmount","orderTravelTime","master","orderDate","orderTime","orderStatus","radiatorType","orderDetails","orderMasterNote","orderAdvanced","formStatus","oaWeekStrip","oaTimingSummary","oaTimeWarning"]){
    assert.equal((html.match(new RegExp('id="'+id+'"',"g"))||[]).length,1,id);
  }
  assert.match(html,/<div class="form-title">Система отопления<\/div>/);

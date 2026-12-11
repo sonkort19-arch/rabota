@@ -17,6 +17,15 @@ test("offers the exact earliest appointment for the actual draft volume and driv
   assert.equal(addDay("2026-12-31",1),"2027-01-01");
 });
 
+test("offers a slot using the known destination fare even for an out-of-town address",()=>{
+  const orders=[order("a","11:00",5)];
+  const outside={...draft,address:"село Гизель"};
+  assert.deepEqual(inspectDay({...options,orders,draft:{...outside,travelAmount:0}}).map(slot=>slot.time),["14:40"]);
+  assert.deepEqual(inspectDay({...options,orders,draft:{...outside,travelAmount:500}}),[]);
+  const later=order("later","13:00",2,{travelAmount:1000});
+  assert.deepEqual(inspectDay({...options,orders:[later],draft:{...draft,radiators:1}}).map(slot=>slot.time),["15:25"]);
+});
+
 test("returns the earliest minute of each fitting gap and checks the later appointment",()=>{
   const orders=[order("a","13:00",2)];
   const small={...options,orders,draft:{...draft,radiators:1}};

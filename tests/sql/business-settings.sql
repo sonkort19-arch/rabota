@@ -196,3 +196,72 @@ $applied$;
 
 ROLLBACK;
 \echo 'PASS: settings validation, role checks, optimistic revisions, replay, restore, historical ledger, payroll and configured moves'
+
+\ir ../../sql/20261211140000_rabota_travel_tariffs.sql
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+DO $manager$
+DECLARE
+  current_schedule jsonb := public.rabota_business_settings_v1()->'schedule';
+BEGIN
+  ASSERT current_schedule->>'revision'='3';
+  ASSERT current_schedule->'settings'->'travelTariffs'='[
+    {"amount":0,"minutes":40},{"amount":500,"minutes":60},{"amount":1000,"minutes":120},
+    {"amount":2000,"minutes":180},{"amount":5000,"minutes":240}
+  ]'::jsonb;
+  BEGIN
+    PERFORM public.rabota_business_settings_save_v1('schedule',3,current_schedule->'settings',gen_random_uuid());
+    RAISE EXCEPTION 'Manager changed travel tariffs';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END
+$manager$;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+DO $owner$
+DECLARE
+  initial jsonb := public.rabota_business_settings_v1()->'schedule'->'settings';
+  tariff jsonb;
+  updated jsonb;
+  saved jsonb;
+  operation uuid := gen_random_uuid();
+BEGIN
+  FOR tariff IN SELECT value FROM jsonb_array_elements('[
+    {"amount":500,"minutes":50},{"amount":500.001,"minutes":50},{"amount":"501","minutes":50},
+    {"amount":501,"minutes":50.1},{"amount":501,"minutes":481},{"amount":501,"minutes":50,"extra":1},
+    {"minutes":50},{"amount":501},{"amount":501,"minutes":null},null
+  ]'::jsonb) LOOP
+    BEGIN
+      PERFORM public.rabota_business_settings_save_v1('schedule',3,
+        jsonb_set(initial,'{travelTariffs,0}',tariff),gen_random_uuid());
+      RAISE EXCEPTION 'Accepted invalid travel tariff: %',tariff;
+    EXCEPTION WHEN invalid_parameter_value THEN NULL;
+    END;
+  END LOOP;
+  updated := jsonb_set(initial,'{travelTariffs,1}','{"amount":550.5,"minutes":65}');
+  saved := public.rabota_business_settings_save_v1('schedule',3,updated,operation);
+  ASSERT saved->>'revision'='4' AND saved->'settings'=updated;
+  ASSERT public.rabota_business_settings_save_v1('schedule',3,updated,operation)=saved;
+  saved := public.rabota_business_settings_save_v1('schedule',4,NULL,gen_random_uuid(),2);
+  ASSERT saved->>'revision'='5' AND NOT (saved->'settings' ? 'travelTariffs');
+  saved := public.rabota_business_settings_save_v1('schedule',5,NULL,gen_random_uuid(),4);
+  ASSERT saved->>'revision'='6' AND saved->'settings'=updated;
+END
+$owner$;
+RESET ROLE;
+DO $preservation$
+BEGIN
+  ASSERT (SELECT orders FROM settings_test_before)
+    IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id) FROM public.rabota_orders o);
+  ASSERT (SELECT earnings FROM settings_test_before)
+    IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.order_id) FROM private.rabota_payroll_earnings_v3 e);
+  ASSERT (SELECT travel FROM settings_test_before)
+    IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM private.rabota_payroll_travel_events e);
+  ASSERT (SELECT ledger FROM settings_test_before)
+    IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM public.rabota_finance_operations e);
+  ASSERT (SELECT cashbook FROM settings_test_before)
+    IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id) FROM public.rabota_cashbook_entries e);
+END
+$preservation$;
+ROLLBACK;
+\echo 'PASS: travel tariffs, validation, owner save/retry/restore, manager read only and data preservation'

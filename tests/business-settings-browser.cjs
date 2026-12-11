@@ -136,16 +136,33 @@ async function scenario(browser){
       assert.equal(await input.inputValue(),baseline);
       await input.fill(updated);
     }
+    const fare=schedule.getByLabel("Стоимость тарифа 2, ₽",{exact:true});
+    const duration=schedule.getByLabel("Время поездки по тарифу 2, мин",{exact:true});
+    assert.equal(await fare.inputValue(),"500");
+    assert.equal(await duration.inputValue(),"60");
+    await fare.fill("0");
+    await schedule.getByRole("button",{name:"Сохранить",exact:true}).click();
+    await schedule.getByText(/Суммы тарифов должны быть разными/).waitFor();
+    assert.equal(latest("schedule").revision,1);
+    await fare.fill("550.50");
+    await duration.fill("65");
     await schedule.getByRole("button",{name:"Сохранить",exact:true}).click();
     await schedule.getByText("Действует версия 2.").waitFor();
     assert.equal(latest("schedule").settings.generalRadiators,3);
     assert.equal(latest("schedule").settings.bookingTravelMinutes,20);
     assert.equal(latest("schedule").settings.end,"19:30");
+    assert.deepEqual(latest("schedule").settings.travelTariffs[1],{amount:550.5,minutes:65});
     const offer=await page.evaluate(()=>{
       const result=window.__rdBookingTimeline.analyzeDay([],"2027-01-10");
       return {earliest:result.earliest,duration:result.duration,lastStart:result.windows.at(-1).end};
     });
     assert.deepEqual(offer,{earliest:"10:30",duration:155,lastStart:1015});
+    await schedule.getByText("История изменений",{exact:true}).click();
+    await schedule.getByText(/^Версия 1 ·/).click();
+    await schedule.getByRole("button",{name:"Восстановить версию 1"}).click();
+    await schedule.getByText("Действует версия 3.").waitFor();
+    assert.equal(await fare.inputValue(),"500");
+    assert.equal(await duration.inputValue(),"60");
     await page.getByRole("button",{name:"Назад к настройкам"}).click();
     await page.locator('#rdSettings [data-settings-page="account"]').click();
     await page.locator('[data-settings-panel="account"]').getByText("owner@example.invalid").waitFor();
