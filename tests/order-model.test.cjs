@@ -6,6 +6,8 @@ const path=require("node:path");
 const {webcrypto}=require("node:crypto");
 const {createOrdersModel,orderReference,travelAmount,orderCustomerTotal,payableOrderTotal}=require("../order-model.js");
 const {createWriteIntents}=require("../app-services.js");
+const {defaults:businessDefaults,estimateTravel,validate}=require("../modules/business-settings.js");
+const {analyzeDay,isOutOfTown,travelMinutes}=require("../booking-timeline.js");
 
 const STATUSES=["Записан","В работе","Выполнен","Отменён"];
 const base={
@@ -124,6 +126,36 @@ test("road is optional for legacy and new orders and totals use exact kopecks",(
  assert.equal(Object.hasOwn(draft,"payment_amount"),false);
  assert.throws(()=>model.serializeOrder({...legacy,travelAmount:10000000}),/вместе с дорогой/);
 });
+for(const fare of [0,500,1000,2000,5000]){
+ test(`road tariff ${fare} ₽ survives order round-trip and arrival uses the address zone`,()=>{
+  const {model}=setup();
+  const date="2027-01-10";
+  const previous=model.readOrder({...base,appointment_date:date,appointment_time:"11:00:00",
+    floor_loops:0,travel_amount:fare});
+  const pricing={...businessDefaults.pricing,cityFare:fare,outsideFare:fare};
+  assert.equal(validate("pricing",pricing),true);
+  assert.equal(previous.travelAmount,fare);
+  for(const {address,minutes,earliest} of [
+    {address:"Владикавказ, ул. Ардонская",minutes:40,earliest:"14:40"},
+    {address:"село Гизель",minutes:60,earliest:"15:00"}
+  ]){
+    const quoted=estimateTravel(12000,isOutOfTown(address),pricing);
+    assert.equal(quoted,fare);
+    assert.equal(estimateTravel(20000,isOutOfTown(address),pricing),0);
+    const draft={...previous,id:"112",address,radiators:2,floorLoops:0,time:earliest,travelAmount:quoted};
+    const stored=model.serializeOrder(draft);
+    assert.equal(stored.travel_amount,fare);
+    const restored=model.readOrder({...stored,id:draft.id});
+    assert.equal(restored.travelAmount,fare);
+    assert.equal(orderCustomerTotal(restored),12000+fare);
+    assert.equal(payableOrderTotal(restored),12000+fare);
+    assert.equal(travelMinutes(restored.address),minutes);
+    const schedule=analyzeDay([previous],date,restored);
+    assert.equal(schedule.earliest,earliest);
+    assert.equal(schedule.check(earliest).available,true);
+  }
+ });
+}
 test("cancellation with a positive road amount requires an explicit outcome",()=>{
  const {model}=setup();
  const order={...model.readOrder(base),travelAmount:900,status:"Отменён"};
