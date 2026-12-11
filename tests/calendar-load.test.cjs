@@ -55,3 +55,13 @@ test("changing the temporary minimum can make a previously available day red",()
   assert.equal(estimateDay([order()],date).level,"light");
   assert.equal(estimateDay([order()],date,{...schedule,generalRadiators:11}).level,"full");
 });
+
+test("an all-orders calendar counts visible unassigned work without blocking an assignable master",()=>{
+  const rows=[order({master:"Архивный мастер",assignedUserId:"former",radiators:17})];
+  const masters=[{master:"Рауль",assignedUserId:"ra"}];
+  const all=createCalendar(rows,{masters,countAllOrders:true}).day(date);
+  assert.equal(all.level,"light");
+  assert.equal(all.activeCount,1);
+  assert.equal(all.earliest,"11:00");
+  assert.equal(createCalendar(rows,{masters}).day(date).level,"free");
+});

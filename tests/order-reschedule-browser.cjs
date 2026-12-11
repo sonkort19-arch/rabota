@@ -157,6 +157,16 @@ async function recommendedAndHistory(browser, engine) {
   const f = await setup(browser);
   const { page, state, original } = f;
   try {
+    await page.evaluate(date => window.__rdQuickSlots.open({date}), today);
+    const quick = page.locator('#rdQuickSlots .qs-slot-available');
+    await quick.first().waitFor();
+    assert.deepEqual(await quick.locator("strong").allTextContents(), ["14:40"]);
+    await quick.first().click();
+    await page.locator("#orderOverlay").waitFor();
+    assert.equal(await page.locator("#orderDate").inputValue(), today);
+    assert.equal(await page.locator("#orderTime").inputValue(), "14:40");
+    await page.locator("#closeOrderBtn").click();
+    assert.equal(state.writes.length, 0, "quick selection pre-fills the unsaved order form");
     const order = await card(page);
     const button = order.getByRole("button", { name: "Перенести", exact: true });
     assert.equal(await button.evaluate(element => element.previousElementSibling?.textContent), "Изменить");
