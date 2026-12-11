@@ -36,5 +36,6 @@
     "deploymentEnabled": {
       "test/booking-availability-preview-2a23dba": false
     }
-  }
+  },
+  "outputDirectory": "public"
 }
