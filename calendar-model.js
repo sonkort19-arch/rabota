@@ -1,7 +1,4 @@
-/* CRM «Работа»: календарь и проверка выбранных свободных окон.
- * Stage 4: isolate week rendering and date navigation without changing booking rules.
- * Database checks / availability remain in the existing modules and Supabase.
- */
+/* CRM «Работа»: навигация по датам и отображение доступности записи. */
 "use strict";
 (function(root){
   function localDate(date){
@@ -216,43 +213,56 @@
       getCurrentTab,setCurrentTab,render}=deps;
     // The highlighted appointment date, today's Moscow date and visible days
     // are independent. Native scrolling must never change the appointment date.
-    let stripOrdersRef=null,stripRevision=null,stripScheduleRevision=null,stripOrdersByDate=new Map();
-    let stripDayData=new Map();
+    let stripOrdersRef=null,stripRevision=null,stripScheduleRevision=null,stripAvailabilityRevision=null;
+    let stripClock=null,stripOrdersByDate=new Map(),stripDayData=new Map(),stripAvailability=null;
     // The existing Orders day strip is shared by all three roles. Legacy non-Orders views retain their layout.
     const usesScrollableStrip=()=>getCurrentRole()==="master"||Boolean(deps.isUnified?.());
     const activeStrip=()=>usesScrollableStrip()&&getCurrentTab()==="calendar";
     function updateSource(orders){
       const revision=deps.getOrdersRevision?.()??null;
       const scheduleRevision=deps.getScheduleRevision?.()??null;
-      const scheduleChanged=stripScheduleRevision!==scheduleRevision;
-      stripScheduleRevision=scheduleRevision;
-      if(scheduleChanged)stripDayData.clear();
-      if(stripOrdersRef===orders&&stripRevision===revision)return scheduleChanged;
-      stripOrdersRef=orders;stripRevision=revision;
-      stripDayData.clear();stripOrdersByDate=new Map();
-      for(const order of orders){
-        const date=order?.date;
-        if(!date)continue;
-        if(!stripOrdersByDate.has(date))stripOrdersByDate.set(date,[]);
-        stripOrdersByDate.get(date).push(order);
+      const availabilityRevision=deps.getAvailabilityRevision?.()??null;
+      const sourceChanged=stripOrdersRef!==orders||stripRevision!==revision;
+      const availabilityChanged=sourceChanged||stripScheduleRevision!==scheduleRevision||
+        stripAvailabilityRevision!==availabilityRevision;
+      const clock=deps.masterClock?.();
+      const clockChanged=clock?.date!==stripClock?.date||clock?.minutes!==stripClock?.minutes;
+      stripClock=clock;
+      if(sourceChanged){
+        stripOrdersRef=orders;stripRevision=revision;stripOrdersByDate=new Map();
+        for(const order of orders){
+          const date=order?.date;
+          if(!date)continue;
+          if(!stripOrdersByDate.has(date))stripOrdersByDate.set(date,[]);
+          stripOrdersByDate.get(date).push(order);
+        }
       }
-      return true;
+      if(availabilityChanged){
+        stripScheduleRevision=scheduleRevision;stripAvailabilityRevision=availabilityRevision;
+        stripAvailability=deps.createAvailability?.(orders)??null;
+      }
+      if(availabilityChanged||clockChanged)stripDayData.clear();
+      return availabilityChanged||clockChanged;
     }
     function dayData(date){
       if(stripDayData.has(date))return stripDayData.get(date);
       const orders=stripOrdersByDate.get(date)||[];
       const hasOrders=orders.some(order=>order.status!=="Отменён");
-      const load=typeof deps.estimateDayLoad==="function"
-        ?deps.estimateDayLoad(orders,date):null;
+      let load=stripAvailability?.day(date);
+      if(load?.level==="completed"&&stripClock?.date&&date<=stripClock.date){
+        const earliestMinute=date<stripClock.date?24*60:stripClock.minutes;
+        load=stripAvailability.day(date,{earliestMinute});
+      }
       const info={hasOrders,load};
       stripDayData.set(date,info);
       return info;
     }
-    function paintStripTile(button,date,selectedDate){
+    function paintDayTile(button,date,selectedDate,baseClass,selectedClass){
       const {hasOrders,load}=dayData(date);
       const isSelected=date===selectedDate;
-      const cls="day"+(isSelected?" active":"")+
-        (hasOrders?" has-orders":"")+(load?" workload-"+load.level:"");
+      const cls=baseClass+(isSelected?" "+selectedClass:"")+
+        (hasOrders?" has-orders":"")+(load?" workload-"+load.level:"")+
+        (load?.level==="completed"&&load.available?" completed-with-availability":"");
       if(button.className!==cls)button.className=cls;
       const label=load?parseDate(date).toLocaleDateString("ru-RU")+". "+load.label:
         parseDate(date).toLocaleDateString("ru-RU");
@@ -260,6 +270,9 @@
       if(load)button.setAttribute("title",label);
       else button.removeAttribute?.("title");
       button.setAttribute("aria-pressed",String(isSelected));
+    }
+    function paintStripTile(button,date,selectedDate){
+      paintDayTile(button,date,selectedDate,"day","active");
     }
     function createStripTile(date,selectedDate){
       const day=parseDate(date),button=make("button","day");
@@ -310,7 +323,8 @@
     function clearStrip(){nativeStrip.reset();}
     function reset(){
       clearStrip();
-      stripOrdersRef=null;stripRevision=null;stripScheduleRevision=null;
+      stripOrdersRef=null;stripRevision=null;stripScheduleRevision=null;stripAvailabilityRevision=null;
+      stripAvailability=null;stripClock=null;
       stripOrdersByDate.clear();stripDayData.clear();ordersWeekDays.replaceChildren();
     }
     function renderCalendar(){
@@ -337,26 +351,12 @@
       ordersWeekDays.replaceChildren();
       for(const date of days){
         const day=parseDate(date);
-        const dayOrders=stripOrdersByDate.get(date)||[];
-        const hasOrders=dayOrders.some(order=>order.status!=="Отменён");
-        if(!scrollable){
-          const btn=make("button","day"+(date===selectedDate?" active":"")+
-            (hasOrders?" has-orders":""));
-          btn.type="button";btn.dataset.date=date;
-          btn.setAttribute("aria-label",day.toLocaleDateString("ru-RU"));
-          btn.setAttribute("aria-pressed",String(date===selectedDate));
-          btn.append(make("span","weekday",day.toLocaleDateString("ru-RU",{weekday:"short"})));
-          btn.append(make("strong","",day.getDate()));
-          btn.addEventListener("click",()=>selectDay(date,true));
-          weekDays.append(btn);
-        }
-        const chip=make("button","rd-orders-weekday"+(date===selectedDate?" is-selected":"")+
-          (hasOrders?" has-orders":""));
+        if(!scrollable)weekDays.append(createStripTile(date,selectedDate));
+        const chip=make("button","rd-orders-weekday");
         chip.type="button";
-        chip.setAttribute("aria-label",day.toLocaleDateString("ru-RU"));
-        chip.setAttribute("aria-pressed",String(date===selectedDate));
         chip.append(make("span","",day.toLocaleDateString("ru-RU",{weekday:"short"})));
         chip.append(make("strong","",day.getDate()));
+        paintDayTile(chip,date,selectedDate,"rd-orders-weekday","is-selected");
         chip.addEventListener("click",()=>selectDay(date,false));
         ordersWeekDays.append(chip);
       }

@@ -1,4 +1,4 @@
-/* Shared settings model. Defaults match the pre-migration application. */
+/* Shared settings model and defaults. */
 "use strict";
 (function(root){
   const defaults=Object.freeze({
@@ -7,13 +7,19 @@
       cityFare:null,outsideFare:null,freeTravelFrom:null
     }),
     schedule:Object.freeze({
-      start:"10:00",end:"18:00",radiatorMinutes:20,loopMinutes:10,
-      defaultWorkMinutes:180,cityTravelMinutes:30,outsideTravelMinutes:60,bookingTravelMinutes:20
+      start:"11:00",lastArrival:"18:00",end:"20:00",
+      setupMinutes:25,radiatorMinutes:25,loopMinutes:10,packMinutes:30,
+      cityTravelMinutes:40,outsideTravelMinutes:60,generalRadiators:1,
+      defaultWorkMinutes:180,bookingTravelMinutes:20
     }),
     expenses:Object.freeze({categories:Object.freeze([
       "Запчасти","Расходники","Реклама","Оборудование","Транспорт","Прочее"
     ])}),
     payments:Object.freeze({methods:Object.freeze(["cash","card"])})
+  });
+  const legacySchedule=Object.freeze({
+    start:"10:00",end:"18:00",radiatorMinutes:20,loopMinutes:10,
+    defaultWorkMinutes:180,cityTravelMinutes:30,outsideTravelMinutes:60,bookingTravelMinutes:20
   });
   const hour=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
   const money=(value,max=10000000)=>typeof value==="number"&&Number.isFinite(value)&&
@@ -22,20 +28,41 @@
   const isCategory=value=>typeof value==="string"&&Array.from(value).length>=1&&
     Array.from(value).length<=25&&value.trim()===value&&!/[\x00-\x1f\x7f\[\]]/.test(value);
 
+  function sameFields(baseline,values){
+    return Boolean(baseline&&values&&typeof values==="object"&&
+      Object.keys(baseline).length===Object.keys(values).length&&
+      Object.keys(baseline).every(key=>Object.hasOwn(values,key)));
+  }
+  const time=value=>typeof value==="string"&&hour.test(value);
+  const legacyMinutes=values=>["radiatorMinutes","loopMinutes","defaultWorkMinutes"].every(key=>minutes(values[key],1))&&
+    ["cityTravelMinutes","outsideTravelMinutes","bookingTravelMinutes"].every(key=>minutes(values[key],0));
+
+  function normalizeSchedule(values){
+    if(!sameFields(legacySchedule,values)||!time(values.start)||!time(values.end)||
+      values.start>=values.end||!legacyMinutes(values))return values;
+    const rules={...defaults.schedule};
+    // Legacy `end` was an arrival suggestion. Preserve historical owner edits
+    // with their original meaning, using the new default when that value was untouched.
+    for(const [key,value] of Object.entries(values)){
+      if(value!==legacySchedule[key])rules[key==="end"?"lastArrival":key]=value;
+    }
+    if(rules.lastArrival<rules.start)rules.lastArrival=rules.start;
+    if(rules.end<rules.lastArrival)rules.end=rules.lastArrival;
+    return rules;
+  }
+
   function validate(section,values){
     const baseline=section==="payroll"?{ratePercent:0,bonus:0}:defaults[section];
-    if(!baseline||!values||typeof values!=="object"||
-       Object.keys(baseline).length!==Object.keys(values).length||
-       Object.keys(baseline).some(key=>!Object.hasOwn(values,key)))return false;
+    if(!sameFields(baseline,values))return false;
     switch(section){
       case "pricing":
         return ["radiatorPrice","loopPrice","minimumPrice"].every(key=>money(values[key]))&&
           ["cityFare","outsideFare","freeTravelFrom"].every(key=>values[key]===null||money(values[key]));
       case "schedule":
-        return typeof values.start==="string"&&hour.test(values.start)&&
-          typeof values.end==="string"&&hour.test(values.end)&&values.start<values.end&&
-          ["radiatorMinutes","loopMinutes","defaultWorkMinutes"].every(key=>minutes(values[key],1))&&
-          ["cityTravelMinutes","outsideTravelMinutes","bookingTravelMinutes"].every(key=>minutes(values[key],0));
+        return time(values.start)&&time(values.lastArrival)&&time(values.end)&&
+          values.start<=values.lastArrival&&values.lastArrival<=values.end&&values.start<values.end&&
+          legacyMinutes(values)&&minutes(values.setupMinutes,0)&&minutes(values.packMinutes,0)&&
+          Number.isInteger(values.generalRadiators)&&values.generalRadiators>=1&&values.generalRadiators<=500;
       case "expenses":
         return Array.isArray(values.categories)&&values.categories.length>=1&&values.categories.length<=20&&
           values.categories.every(isCategory)&&new Set(values.categories).size===values.categories.length;
@@ -64,21 +91,14 @@
     if(typeof price==="number"&&Number.isFinite(price)&&price>=freeTravelThreshold(pricing))return 0;
     return outside?pricing.outsideFare:pricing.cityFare;
   }
-  function suggestedTimes(schedule=defaults.schedule){
-    const preferred=["10:00","15:00","18:00"];
-    return [...new Set([schedule.start,...preferred.filter(time=>time>schedule.start&&time<schedule.end),schedule.end])];
-  }
-  function bookingGapMinutes(schedule=defaults.schedule){
-    return schedule.defaultWorkMinutes+schedule.bookingTravelMinutes;
-  }
-
   function createStore({request,getRole,onChange=()=>{}}){
     let snapshot={},generation=0,pending=null;
     function parseEntry(section,row){
-      if(!Number.isSafeInteger(row?.revision)||row.revision<1||!validate(section,row.settings))
+      const values=section==="schedule"?normalizeSchedule(row?.settings):row?.settings;
+      if(!Number.isSafeInteger(row?.revision)||row.revision<1||!validate(section,values))
         throw Error("Сервер вернул недопустимые настройки.");
-      for(const value of Object.values(row.settings))if(Array.isArray(value))Object.freeze(value);
-      return {revision:row.revision,settings:Object.freeze(row.settings)};
+      for(const value of Object.values(values))if(Array.isArray(value))Object.freeze(value);
+      return {revision:row.revision,settings:Object.freeze(values)};
     }
     function accept(section,row){
       if((snapshot[section]?.revision||0)>=row.revision)return false;
@@ -133,7 +153,7 @@
       reset(){generation++;snapshot={};pending=null;}
     };
   }
-  const api={defaults,validate,estimatePrice,estimateTravel,freeTravelThreshold,suggestedTimes,bookingGapMinutes,createStore};
+  const api={defaults,validate,normalizeSchedule,estimatePrice,estimateTravel,freeTravelThreshold,createStore};
   if(root)root.__rdBusinessSettingsModel=api;
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(typeof window!=="undefined"?window:null);

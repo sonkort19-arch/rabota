@@ -96,7 +96,6 @@
     const getCurrentUserId=deps.getCurrentUserId;
     const getScope=deps.getScope||getCurrentUserId;
     const getFinanceOperations=deps.getFinanceOperations;
-    const getBookingGapMinutes=deps.getBookingGapMinutes||(()=>200);
     const writeIntents=deps.writeIntents||root?.__rdCreateWriteIntents?.("order-create");
     const paymentAttempts=new Map(),unconfirmedPayments=new Set(),confirmedPayments=new Map();
     const refundAttempts=new Map();
@@ -485,22 +484,8 @@ function hasConflict(date, time, master, excludeId) {
         String(order.master||"").trim().toLocaleLowerCase("ru") === selectedMaster);
     }
 
-function findTightBookings(date,time,master,excludeId) {
-      const minutes=t=>{
-        const p=String(t||"").split(":");
-        return p.length>=2 ? Number(p[0])*60+Number(p[1]) : NaN;
-      };
-      const target=minutes(time),name=String(master||"").trim().toLowerCase();
-      if(!date||!Number.isFinite(target)||!name)return [];
-      const gap=getBookingGapMinutes();
-      return getOrders().filter(o=>
-        String(o.id)!==String(excludeId) && o.status!=="Отменён" &&
-        o.date===date && String(o.master||"").trim().toLowerCase()===name &&
-        Number.isFinite(minutes(o.time)) && Math.abs(minutes(o.time)-target)<gap);
-    }
-
     return {readOrder,serializeOrder,orderHasFinancialHistory,persistOrder,importUnpaidLegacyOrders,recordFullPayment,recordFullRefund,
-      resetPaymentAttempts,hasConflict,findTightBookings};
+      resetPaymentAttempts,hasConflict};
   }
 
   if(root){

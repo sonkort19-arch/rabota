@@ -7,17 +7,22 @@
   const masterInput=$("master"), message=$("oaAvailabilityMessage");
   const toggle=$("oaToggle"), calendarBody=$("oaCalendarBody"), dayLoad=$("oaDayLoad");
   const weekStrip=$("oaWeekStrip");
+  const addressInput=$("clientAddress"),radiatorsInput=$("radiators"),loopsInput=$("floorLoops");
+  const timingSummary=$("oaTimingSummary"),timeWarning=$("oaTimeWarning");
+  const timeline=window.__rdBookingTimeline;
   if(!grid||!dayInput||!timeInput||!masterInput||!message||!toggle||!calendarBody||!dayLoad)return;
 
-  const rules=()=>window.__rdBusinessSettings?.value("schedule");
   let orders=[],editingId=null,visible=false,viewYear=null,viewMonth=null;
-  let rejectEstimatedOverlap=false;
-  let bookingsByDate=new Map(),renderedDate=null,weekViewport=null,weekSource=null;
+  let getAssigneeId=()=>null,isReady=()=>true;
+  let plan=null,planSource=null,canPlan=false;
+  let renderedDate=null,renderedMonth=null,weekViewport=null;
 
   const masterKey=value=>String(value||"").trim().toLocaleLowerCase("ru");
+  const loadLabels={free:"Свободно",light:"Есть окно",full:"Нет окна",completed:"Все выполнены"};
   const moscowDateFormatter=new Intl.DateTimeFormat("en-GB",{
     timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"
   });
+  const dateFormatter=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",year:"numeric"});
   const iso=(year,month,day)=>[String(year).padStart(4,"0"),String(month).padStart(2,"0"),String(day).padStart(2,"0")].join("-");
   function parseDay(value){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||"")))return null;
@@ -31,41 +36,22 @@
   }
   const dateText=value=>{
     const date=parseDay(value);
-    return date?date.toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"}):"Выберите дату";
+    return date?dateFormatter.format(date):"Выберите дату";
   };
-  const mins=value=>{
-    const match=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value||""));
-    return match?Number(match[1])*60+Number(match[2]):null;
-  };
-  const isOwn=order=>editingId!==null&&String(order.id)===String(editingId);
-  function setOrders(rows){
-    if(rows===orders)return;
-    orders=rows;
-    bookingsByDate=new Map();
-    for(const order of rows){
-      if(order.status==="Отменён"||!order.date)continue;
-      const key=masterKey(order.master);
-      if(!key)continue;
-      if(!bookingsByDate.has(order.date))bookingsByDate.set(order.date,new Map());
-      const bookings=bookingsByDate.get(order.date);
-      if(!bookings.has(key))bookings.set(key,[]);
-      bookings.get(key).push(order);
-    }
-    for(const bookings of bookingsByDate.values()){
-      for(const group of bookings.values())
-        group.sort((a,b)=>String(a.time||"").localeCompare(String(b.time||"")));
-    }
+  function updatePlan(){
+    const master=masterInput.value.trim(),assignedUserId=master?getAssigneeId(master):null;
+    const draft={master,assignedUserId,address:addressInput.value,
+      radiators:radiatorsInput.value,floorLoops:loopsInput.value};
+    const rules=timeline.schedule(),ready=isReady();
+    const source=[orders,editingId,masterKey(master),assignedUserId,draft.address,draft.radiators,draft.floorLoops,rules,ready];
+    if(planSource&&source.every((value,i)=>value===planSource[i]))return false;
+    planSource=source;
+    canPlan=Boolean(master)&&ready;
+    plan=timeline.createSchedule(canPlan?orders:[],draft,{rules,excludeId:editingId});
+    return true;
   }
-  function bookingsFor(date,master){
-    const key=masterKey(master);
-    if(!key)return null;
-    return bookingsByDate.get(date)?.get(key)??[];
-  }
-  function availability(date,master){
-    const all=bookingsFor(date,master);
-    if(!all)return null;
-    return {all,count:all.length};
-  }
+  const dayPlan=date=>canPlan&&parseDay(date)?plan.day(date):null;
+  const unavailableLabel=()=>masterKey(masterInput.value)?"Расписание недоступно":"Выберите мастера";
   function setExpanded(expanded){
     calendarBody.hidden=!expanded;
     toggle.setAttribute("aria-expanded",String(expanded));
@@ -73,31 +59,13 @@
     updateHeader();
   }
   function updateHeader(){
-    const stats=availability(dayInput.value,masterInput.value);
+    const stats=dayPlan(dayInput.value);
     $("oaSelectedDate").textContent=dateText(dayInput.value);
-    const count=stats?stats.count:null;
-    const state=count===null?"unknown":count>0?"partial":"free";
+    const state=stats?.level||"unknown";
     dayLoad.className="oa-load oa-load-"+state;
-    dayLoad.textContent=count===null?"Выберите мастера":count+" "+(count===1?"заказ":count>=2&&count<=4?"заказа":"заказов");
-    toggle.setAttribute("aria-label","Дата: "+dateText(dayInput.value)+". "+
-      (stats?stats.count+" записей":"Мастер не выбран")+
+    dayLoad.textContent=stats?.existingOverrun?"Вне графика":loadLabels[state]||unavailableLabel();
+    toggle.setAttribute("aria-label",dateText(dayInput.value)+". "+(stats?.label||unavailableLabel())+
       (calendarBody.hidden?". Открыть календарь":". Свернуть календарь"));
-  }
-  function timeState(time,date,master){
-    const bookings=bookingsFor(date,master),start=mins(time);
-    if(!bookings||start===null)return "unknown";
-    // Check ALL existing starts before warning about near-time bookings:
-    // otherwise the earlier 10:00 booking can hide an exact 13:00 collision.
-    const estimatedGap=window.__rdBusinessSettingsModel?.bookingGapMinutes(rules())??200;
-    let unknown=false,tight=false;
-    for(const order of bookings){
-      if(isOwn(order))continue;
-      const booked=mins(order.time);
-      if(booked===start)return "busy";
-      if(booked===null)unknown=true;
-      else if(Math.abs(start-booked)<estimatedGap)tight=true;
-    }
-    return unknown?"unknown":tight?"tight":"available";
   }
   function el(tag,cls,value){
     const node=document.createElement(tag);
@@ -129,14 +97,16 @@
   // Reuse the same native scrolling controller as the Orders calendar.
   // Browsing changes only the visible month label, never the draft's date or time.
   const weekMonth=$("oaWeekMonthLabel");
-  function paintWeekTile(button,date,selectedDate){
-    const stats=availability(date,masterInput.value);
-    const load=stats&&window.__rdCalendarLoad?.estimateDay(stats.all,date);
-    const level=load?.level||"unknown";
-    button.className="oa-week-day oa-week-"+level+(date===selectedDate?" is-selected":"");
+  function paintDateTile(button,date,selectedDate,base,prefix){
+    const stats=dayPlan(date),level=stats?.level||"unknown";
+    button.className=base+" "+prefix+level+(date===selectedDate?" is-selected":"");
+    button.dataset.available=String(Boolean(stats?.available));
     button.setAttribute("aria-pressed",String(date===selectedDate));
-    button.setAttribute("aria-label",dateText(date)+": "+
-      (load?.label||"Выберите мастера для оценки загруженности"));
+    button.setAttribute("aria-label",dateText(date)+". "+(stats?.label||unavailableLabel()));
+    return stats;
+  }
+  function paintWeekTile(button,date,selectedDate){
+    paintDateTile(button,date,selectedDate,"oa-week-day","oa-week-");
   }
   function createWeekTile(date,selectedDate){
     const day=parseDay(date),names=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
@@ -169,46 +139,44 @@
     }
   });
   nativeWeek?.bind();
-  function renderWeek(){
+  function renderWeek(dataChanged){
     if(!nativeWeek)return;
     const selected=dayInput.value;
-    if(!parseDay(selected)){nativeWeek.reset();weekViewport=null;weekSource=null;if(weekMonth)weekMonth.textContent="";return;}
-    const source=[orders,masterKey(masterInput.value),rules()];
-    const dataChanged=!weekSource||source.some((value,i)=>value!==weekSource[i]);
-    weekSource=source;
+    if(!parseDay(selected)){nativeWeek.reset();weekViewport=null;if(weekMonth)weekMonth.textContent="";return;}
     nativeWeek.render(selected,dataChanged);
   }
   function renderMonth(){
     const first=new Date(viewYear,viewMonth,1,12);
-    const monthName=first.toLocaleDateString("ru-RU",{month:"long",year:"numeric"});
-    $("oaMonthTitle").textContent=monthName.charAt(0).toUpperCase()+monthName.slice(1);
-    $("oaSelectedDate").textContent=dateText(dayInput.value);
-    const firstColumn=(first.getDay()+6)%7;
-    const days=new Date(viewYear,viewMonth+1,0).getDate();
-    const frag=document.createDocumentFragment();
-    for(let i=0;i<firstColumn;i++)frag.append(el("span","oa-empty-day"));
-    const chosen=dayInput.value;
-    const today=moscowToday();
-    for(let day=1;day<=days;day++){
-      const date=iso(viewYear,viewMonth+1,day);
-      const stats=availability(date,masterInput.value);
-      const severity=stats?(stats.count>0?"partial":"free"):"unknown";
-      const button=el("button","oa-day oa-"+severity+(date===chosen?" is-selected":"")+(date===today?" is-today":""));
-      button.type="button";
-      button.dataset.date=date;
-      button.setAttribute("aria-pressed",String(date===chosen));
-      button.setAttribute("aria-label",dateText(date)+(stats?": "+stats.count+" записей":" — выберите мастера"));
-      button.append(el("span","oa-day-number",day));
-      button.append(el("span","oa-day-count",stats?String(stats.count):"—"));
-      button.addEventListener("click",()=>selectDate(date));
-      frag.append(button);
+    const month=iso(viewYear,viewMonth+1,1);
+    if(renderedMonth!==month){
+      renderedMonth=month;
+      const monthName=first.toLocaleDateString("ru-RU",{month:"long",year:"numeric"});
+      $("oaMonthTitle").textContent=monthName.charAt(0).toUpperCase()+monthName.slice(1);
+      const firstColumn=(first.getDay()+6)%7;
+      const days=new Date(viewYear,viewMonth+1,0).getDate();
+      const frag=document.createDocumentFragment();
+      for(let i=0;i<firstColumn;i++)frag.append(el("span","oa-empty-day"));
+      for(let day=1;day<=days;day++){
+        const date=iso(viewYear,viewMonth+1,day),button=el("button","oa-day");
+        button.type="button";
+        button.dataset.date=date;
+        button.append(el("span","oa-day-number",day),el("span","oa-day-count"));
+        button.addEventListener("click",()=>selectDate(date));
+        frag.append(button);
+      }
+      grid.replaceChildren(frag);
     }
-    grid.replaceChildren(frag);
+    const today=moscowToday();
+    for(const button of grid.querySelectorAll(".oa-day")){
+      const date=button.dataset.date;
+      const stats=paintDateTile(button,date,dayInput.value,"oa-day","oa-");
+      button.classList.toggle("is-today",date===today);
+      button.lastElementChild.textContent=stats?String(stats.count):"—";
+    }
   }
   function renderDay(){
     const date=dayInput.value;
-    const master=masterInput.value;
-    const stats=availability(date,master);
+    const stats=dayPlan(date);
     const existing=$("oaExistingBookings"),slots=$("oaSlotSuggestions");
     existing.replaceChildren();slots.replaceChildren();
     message.className="oa-message";
@@ -216,97 +184,113 @@
       message.textContent="Выберите день в календаре.";
       return;
     }
-    if(!masterKey(master)){
-      message.textContent="Укажите мастера, чтобы увидеть его занятость.";
+    if(!stats){
+      message.textContent=unavailableLabel();
       return;
     }
-    if(!stats)return;
-    const timeline=window.__rdBookingTimeline;
-    const blocks=timeline?timeline.forDay(orders,date,master,editingId,
-      window.__rdCalendarLoad?.travelMinutes):[];
-    const spillovers=blocks.filter(block=>block.date!==date);
-    if(stats.count>0){
-      message.classList.add("oa-message-partial");
-      message.textContent="На день уже назначено "+stats.count+" заказ(ов). Дополнительная запись допускается, но проверьте время работы и дорогу.";
-    }else if(spillovers.length){
-      message.classList.add("oa-message-partial");
-      message.textContent="Работа с предыдущей даты может закончиться в этот день.";
-    }else{
-      message.classList.add("oa-message-free");
-      message.textContent="Записей пока нет. Выберите удобное время.";
-    }
-    if(stats.all.length||spillovers.length){
-      existing.append(el("div","oa-subtitle","Занято:"));
-      for(const block of spillovers){
+    if(!stats.incomplete||stats.level==="full")message.classList.add("oa-message-"+stats.level);
+    message.textContent=stats.existingOverrun?"Запланированные работы выходят за рабочее время.":
+      stats.incomplete?"Уточните время и объём действующих заказов.":
+      stats.level==="completed"?"Все заказы выполнены. "+(stats.available?"Запись доступна.":"Подходящего окна нет."):
+      stats.available?"Есть подходящее окно.":"Подходящего окна нет.";
+    if(stats.blocks.length){
+      existing.append(el("div","oa-subtitle","Назначенные заказы"));
+      for(const block of stats.blocks){
         const row=el("div","oa-booking-row");
-        row.append(el("strong","",dateText(block.date)+" · ≈ "+timeline.format(block.start)+"–"+timeline.format(block.end)),
-          el("span","",block.name));
-        existing.append(row);
-      }
-      for(const order of stats.all){
-        const row=el("div","oa-booking-row");
-        row.append(el("strong","",order.time||"Время не указано"));
-        row.append(el("span","",order.name||"Клиент"));
-        if(isOwn(order))row.append(el("small","","Этот заказ"));
+        const start=timeline.format(block.start);
+        const caption=block.date===date?start:
+          dateText(block.date)+" · ≈ "+start+"–"+timeline.format(block.end);
+        row.append(el("strong","",caption),el("span","",block.name));
         existing.append(row);
       }
     }
-    slots.append(el("div","oa-subtitle","Выберите время"));
-    let available=0;
-    // The owner's configured suggestions are shared by every creator.
-    const times=window.__rdBusinessSettingsModel?.suggestedTimes(rules())??["10:00","15:00","18:00"];
-    for(const time of times){
-      const state=timeState(time,date,master);
-      const estimatedBusy=rejectEstimatedOverlap?timeline?.findInDay(blocks,time):null;
-      const displayState=estimatedBusy?"busy":state;
-      const label=estimatedBusy?"Занято по расчёту":
-        displayState==="busy"?"Занято":displayState==="tight"?"Рядом с заказом":
-        displayState==="unknown"?"Уточнить":"Свободно";
-      const selectable=!estimatedBusy&&(state==="available"||state==="tight");
-      const button=el("button","oa-slot oa-slot-"+displayState+(selectable&&timeInput.value===time?" is-selected":""));
+    if(stats.available)slots.append(el("div","oa-subtitle",stats.general?"Ориентировочное время":"Ближайшее время"));
+    for(const {start} of stats.windows.slice(0,3)){
+      const time=timeline.format(start);
+      const button=el("button","oa-slot "+(stats.general?"oa-slot-general":"oa-slot-available"));
       button.type="button";
-      button.disabled=!selectable;
-      button.setAttribute("aria-label",time+": "+(estimatedBusy?"Занято по расчёту, окончание примерное":label));
-      button.setAttribute("aria-pressed",String(timeInput.value===time));
-      button.dataset.baseLabel=label;
-      button.append(el("strong","",time),el("small","",timeInput.value===time&&selectable?(state==="tight"?"Выбрано · плотно":"Выбрано"):label));
-      if(!button.disabled){
-        available++;
-        button.addEventListener("click",()=>{
-          timeInput.value=time;
-          timeInput.dispatchEvent(new Event("change",{bubbles:true}));
-          renderSlots();
-        });
-      }
+      button.dataset.time=time;
+      button.dataset.baseLabel=stats.general?"По тестовому объёму":"Свободно";
+      button.setAttribute("aria-label",time+" · "+button.dataset.baseLabel);
+      button.append(el("strong","",time),el("small","",button.dataset.baseLabel));
+      button.addEventListener("click",()=>{
+        timeInput.value=time;
+        timeInput.dispatchEvent(new Event("change",{bubbles:true}));
+      });
       slots.append(button);
     }
-    if(!available)
-      slots.append(el("p","oa-no-slots","На стандартных часах есть совпадения или неизвестная занятость. Уточните время вручную."));
-    slots.append(el("p","oa-slot-note",
-      "Точное совпадение времени запрещено. Плотная запись допускается после подтверждения; проверка повторится при сохранении."));
+    if(stats.general)slots.append(el("p","oa-slot-note","Укажите оба количества. Для отсутствующей услуги введите 0."));
+  }
+  function setLiveText(node,text){
+    if(!node)return;
+    if(node.textContent!==text)node.textContent=text;
+    node.hidden=!text;
+  }
+  function durationLabel(duration){
+    const hours=Math.floor(duration/60),minutes=duration%60;
+    return [hours&&hours+" ч",minutes&&minutes+" мин"].filter(Boolean).join(" ")||"0 мин";
+  }
+  function renderTiming(){
+    const date=dayInput.value;
+    if(!visible||!plan||!parseDay(date)){
+      setLiveText(timingSummary,"");
+      setLiveText(timeWarning,"");
+      timeInput.removeAttribute("aria-invalid");
+      return;
+    }
+    const stats=plan.day(date),manualTime=timeInput.value;
+    const time=manualTime||(canPlan?stats.earliest:null);
+    const check=time?stats.check(time):null;
+    const timing=[];
+    if(time&&!manualTime)timing.push("При записи на "+time);
+    timing.push("Работы "+durationLabel(stats.duration));
+    if(check)timing.push("Окончание "+timeline.format(check.end));
+    if(canPlan&&check?.available)timing.push("Следующая запись "+(check.next||"недоступна"));
+    setLiveText(timingSummary,stats.general?"":timing.join(" · "));
+    const warnings=[];
+    if(manualTime&&check){
+      const rules=timeline.schedule();
+      if(canPlan&&check.conflict)warnings.push(check.exactConflict?"На это время уже есть заказ.":
+        stats.general?"Возможно пересечение по тестовому объёму.":"Пересечение заказов с учётом дороги.");
+      if(check.arrivalOutsideHours)warnings.push("Время прибытия с "+rules.start+" до "+rules.lastArrival+".");
+      if(check.afterClosing&&!stats.general)warnings.push("Работы закончатся после "+rules.end+".");
+      if(!warnings.length&&canPlan&&!check.available&&!stats.general)
+        warnings.push(stats.incomplete?"Проверьте занятость мастера.":"Выбранное время недоступно.");
+      if(warnings.length&&canPlan&&check.alternative&&check.alternative!==manualTime)
+        warnings.push("Ближайшее окно "+check.alternative+".");
+    }
+    setLiveText(timeWarning,warnings.join(" "));
+    if(warnings.length)timeInput.setAttribute("aria-invalid","true");
+    else timeInput.removeAttribute("aria-invalid");
   }
   function renderSlots(){
     for(const button of $("oaSlotSuggestions").querySelectorAll(".oa-slot")){
-      const selected=button.querySelector("strong")?.textContent===timeInput.value&&!button.disabled;
+      const selected=button.dataset.time===timeInput.value;
       button.classList.toggle("is-selected",selected);
       button.setAttribute("aria-pressed",String(selected));
       const caption=button.querySelector("small");
-      if(caption)caption.textContent=selected?(button.classList.contains("oa-slot-tight")?
-        "Выбрано · плотно":"Выбрано"):button.dataset.baseLabel||"";
+      caption.textContent=selected?"Выбрано":button.dataset.baseLabel;
     }
+    renderTiming();
   }
   function render(){
     if(!visible)return;
+    const dataChanged=updatePlan();
     if(viewYear===null)setMonthFromDate(dayInput.value);
+    const dateChanged=renderedDate!==dayInput.value;
     renderedDate=dayInput.value;
     updateHeader();
     if(!calendarBody.hidden)renderMonth();
-    renderWeek();
-    renderDay();
+    renderWeek(dataChanged);
+    if(dataChanged||dateChanged)renderDay();
+    renderSlots();
   }
   toggle.addEventListener("click",()=>{
     if(calendarBody.hidden){
-      setMonthFromDate(weekViewport||dayInput.value);
+      const selected=dayInput.value;
+      const inView=weekViewport&&selected>=weekViewport&&
+        selected<=window.__rdCalendarUtils.addDays(weekViewport,6);
+      setMonthFromDate(inView?selected:weekViewport||selected);
       setExpanded(true);
       renderMonth();
     }else setExpanded(false);
@@ -318,23 +302,26 @@
     setMonthFromDate(today);
     selectDate(today);
   });
-  masterInput.addEventListener("input",render);
-  masterInput.addEventListener("change",render);
+  for(const input of [masterInput,addressInput,radiatorsInput,loopsInput]){
+    input.addEventListener("input",render);
+    input.addEventListener("change",render);
+  }
   timeInput.addEventListener("input",renderSlots);
   timeInput.addEventListener("change",renderSlots);
   window.__rdOrderAvailability={
-    open(rows,id,{rejectEstimatedOverlap:strict=false}={}){
-      rejectEstimatedOverlap=strict===true;
-      setOrders(Array.isArray(rows)?rows:[]);
+    open(rows,id,options={}){
+      getAssigneeId=options.getAssigneeId||(()=>null);
+      isReady=options.isReady||(()=>true);
+      orders=Array.isArray(rows)?rows:[];
       editingId=id==null?null:String(id);
-      nativeWeek?.reset();weekViewport=null;weekSource=null;
+      nativeWeek?.reset();weekViewport=null;planSource=null;
       visible=true;
       setMonthFromDate(dayInput.value);
       setExpanded(false);
       render();
     },
     refresh(rows){
-      if(Array.isArray(rows))setOrders(rows);
+      if(Array.isArray(rows))orders=rows;
       if(!visible)return;
       if(renderedDate!==dayInput.value){
         setMonthFromDate(dayInput.value);
@@ -344,16 +331,23 @@
     },
     close(){
       visible=false;
-      rejectEstimatedOverlap=false;
-      nativeWeek?.reset();weekViewport=null;weekSource=null;
+      nativeWeek?.reset();weekViewport=null;plan=null;planSource=null;canPlan=false;
       if(weekMonth)weekMonth.textContent="";
       editingId=null;
+      renderTiming();
       setExpanded(false);
     },
     inspect(date,master){
-      const stats=availability(date,master);
-      return stats?{...stats,all:stats.all.slice()}:null;
+      if(!masterKey(master)||!parseDay(date)||!isReady())return null;
+      const draft={master,assignedUserId:getAssigneeId(master)};
+      const all=timeline.forMaster(orders,draft).filter(order=>order.date===date&&order.status!=="Отменён");
+      return {...timeline.analyzeDay(orders,date,draft),all};
     },
-    checkTime(time,date,master){return timeState(time,date,master)}
+    checkTime(time,date,master,draft={}){
+      if(!masterKey(master)||!parseDay(date)||timeline.minute(time)===null||!isReady())return "unknown";
+      const stats=timeline.analyzeDay(orders,date,{assignedUserId:getAssigneeId(master),...draft,master});
+      const check=stats.check(time);
+      return check.available?"available":stats.incomplete&&!check.conflict&&!check.outsideHours?"unknown":"busy";
+    }
   };
 })();

@@ -376,7 +376,7 @@
   window.__rdOrdersWorkspace={isActive,currentMode,beforeRender,filterOrders,calendarOrders,
     pageList,listPosition,revealOrder,renderListPages,dayCounts:()=>listDayCounts,
     selectMode,show,refresh,refreshOverview:refreshNext,renderCancelled,closeFilters,resetForAccount,
-    overdueOrders,status:()=>state.status};
+    overdueOrders,status:()=>state.status,master:()=>state.master};
   const previousRefresh=window.__rdRefresh;
   window.__rdRefresh=(...args)=>{const value=previousRefresh?.(...args);refresh();return value;};
   const previousAccess=window.__rdAccess;

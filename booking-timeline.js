@@ -1,109 +1,255 @@
-/* Estimated booking time ranges for Raul's visual calendar.
- * These ranges are planning hints, NOT measured finish times or server locks.
- * The existing RPC/duplicate-start checks remain authoritative. */
+/* Work duration and arrival windows for CRM appointments in Moscow local time. */
 "use strict";
 (function(root){
   const MINUTES_PER_DAY=24*60;
-  const baseline=(root?.__rdBusinessSettingsModel??require("./modules/business-settings.js")).defaults.schedule;
-  function schedule(){
-    return root?.__rdBusinessSettings?.value("schedule")??baseline;
-  }
+  const settings=root?.__rdBusinessSettingsModel??require("./modules/business-settings.js");
+  const schedule=()=>root?.__rdBusinessSettings?.value("schedule")??settings.defaults.schedule;
+
   function dayNumber(date){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||"")))return NaN;
-    return Date.parse(date+"T00:00:00Z")/86400000;
+    const timestamp=Date.parse(date+"T00:00:00Z");
+    return Number.isFinite(timestamp)&&new Date(timestamp).toISOString().slice(0,10)===date
+      ?timestamp/86400000:NaN;
   }
+
   function minute(value){
-    const m=/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(String(value||""));
-    return m?Number(m[1])*60+Number(m[2]):null;
+    const match=/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(String(value||"").trim());
+    return match?Number(match[1])*60+Number(match[2]):null;
   }
+
+  function appointmentMinute(date,time){
+    const day=dayNumber(date),start=minute(time);
+    return Number.isFinite(day)&&start!==null?day*MINUTES_PER_DAY+start:null;
+  }
+
   function quantity(value){
     if(value===null||value===undefined||String(value).trim()==="")return null;
-    const n=Number(value);
-    return Number.isInteger(n)&&n>=0&&n<=500?n:null;
+    const number=Number(value);
+    return Number.isInteger(number)&&number>=0&&number<=500?number:null;
   }
-  function format(mins){
-    if(!Number.isFinite(mins)||mins<0)return "—";
-    const days=Math.floor(mins/MINUTES_PER_DAY),within=mins%MINUTES_PER_DAY;
+
+  function format(minutes){
+    if(!Number.isFinite(minutes)||minutes<0)return "—";
+    const days=Math.floor(minutes/MINUTES_PER_DAY),within=minutes%MINUTES_PER_DAY;
     const value=String(Math.floor(within/60)).padStart(2,"0")+":"+
       String(within%60).padStart(2,"0");
     return days?value+" (+"+days+" дн.)":value;
   }
-  function workMinutes(order,rules){
-    return (quantity(order.radiators)||0)*rules.radiatorMinutes+
-      (quantity(order.floorLoops)||0)*rules.loopMinutes;
+
+  function isOutOfTown(address){
+    // Place names are matched as words so "Ардонская улица" stays a city address.
+    const distant=/(?:^|[\s,.;])(?:за\s+город(?:ом)?|вне\s+города|с(?:ело)?\.\s*\S+|село\s+|снт\s+|пос(?:елок|ёлок)?\.\s*\S+|пос[её]лок\s+|ст(?:аница)?\.\s*\S+|станица\s+|(?:верхний\s+)?фиагдон(?=$|[\s,.;])|гизель(?=$|[\s,.;])|беслан(?=$|[\s,.;])|ардон(?=$|[\s,.;])|чермен(?=$|[\s,.;]))/i;
+    return distant.test(String(address||"").trim());
   }
-  function estimate(order,travelFn){
-    if(!order||order.status==="Отменён"||order.status==="Выполнен")return null;
-    const start=minute(order.time);
-    if(start===null)return null;
-    const rules=schedule();
-    const work=workMinutes(order,rules);
-    const travel=typeof travelFn==="function"?travelFn(order.address):rules.cityTravelMinutes;
-    const end=work>0&&Number.isFinite(travel)?start+work+travel:null;
-    return {id:order.id,start,end,estimated:end!==null,time:order.time,
-      name:String(order.name||"Клиент")};
+
+  function travelMinutes(address,rules=schedule()){
+    return isOutOfTown(address)?rules.outsideTravelMinutes:rules.cityTravelMinutes;
   }
-  function forDay(orders,date,master,excludeId,travelFn){
-    const masterKey=String(master||"").trim().toLocaleLowerCase("ru-RU");
-    const selectedDay=dayNumber(date);
-    if(!masterKey||!Number.isFinite(selectedDay)||!Array.isArray(orders))return [];
-    const blocks=[];
-    for(const order of orders){
-      if(!order?.date||order.date>date||
-        String(order.master||"").trim().toLocaleLowerCase("ru-RU")!==masterKey||
-        (excludeId!=null&&String(order.id)===String(excludeId)))continue;
-      const offsetMinutes=(dayNumber(order.date)-selectedDay)*MINUTES_PER_DAY;
-      if(!Number.isFinite(offsetMinutes))continue;
-      const block=estimate(order,travelFn);
-      if(block&&(offsetMinutes===0||(block.end!==null&&block.end+offsetMinutes>0)))
-        blocks.push({...block,date:order.date,offsetMinutes});
+
+  function transitionMinutes(fromAddress,toAddress,rules=schedule()){
+    return travelMinutes(isOutOfTown(fromAddress)?fromAddress:toAddress,rules);
+  }
+
+  function workMinutes(order,rules=schedule()){
+    const services=(quantity(order?.radiators)??0)*rules.radiatorMinutes+
+      (quantity(order?.floorLoops)??0)*rules.loopMinutes;
+    return rules.setupMinutes+(services||rules.defaultWorkMinutes)+rules.packMinutes;
+  }
+
+  function masterKey(name){
+    return String(name??"").trim().toLocaleLowerCase("ru-RU");
+  }
+
+  function forMaster(orders,masterOrDraft,excludeId){
+    const master=typeof masterOrDraft==="string"?{master:masterOrDraft}:masterOrDraft??{};
+    const name=masterKey(master.master);
+    return (Array.isArray(orders)?orders:[]).filter(row=>{
+      if(!row||(excludeId!=null&&String(row.id)===String(excludeId)))return false;
+      if(master.assignedUserId&&row.assignedUserId)return master.assignedUserId===row.assignedUserId;
+      return !name&&!master.assignedUserId||Boolean(name)&&masterKey(row.master)===name;
+    });
+  }
+
+  function lowerBound(blocks,start){
+    let lo=0,hi=blocks.length;
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2);
+      if(blocks[mid].arrival<start)lo=mid+1;
+      else hi=mid;
     }
-    return blocks.sort((a,b)=>(a.offsetMinutes+a.start)-(b.offsetMinutes+b.start));
+    return lo;
   }
-  function findInDay(blocks,time){
-    const selected=minute(time);
-    if(selected===null)return null;
-    return blocks.find(block=>block.end!==null&&
-      selected>=block.start+block.offsetMinutes&&selected<block.end+block.offsetMinutes)||null;
-  }
-  function findAt(orders,time,date,master,excludeId,travelFn){
-    return findInDay(forDay(orders,date,master,excludeId,travelFn),time);
-  }
-  function appointmentMinute(date,time){
-    const day=dayNumber(date),start=minute(time);
-    if(!Number.isFinite(day)||start===null||new Date(day*86400000).toISOString().slice(0,10)!==date)
-      return null;
-    return day*MINUTES_PER_DAY+start;
-  }
-  function rescheduleCheck(orders,order,travelFn){
-    const masterName=value=>String(value||"").trim().toLocaleLowerCase("ru-RU");
-    if(order?.id==null||(!order.assignedUserId&&!masterName(order.master))||
-      typeof travelFn!=="function"||!Array.isArray(orders))
-      return ()=>"unknown";
-    const master=masterName(order.master);
-    const sameMaster=row=>order.assignedUserId&&row.assignedUserId?
-      order.assignedUserId===row.assignedUserId:Boolean(master)&&master===masterName(row.master);
-    const rules=schedule();
-    const visitMinutes=row=>(workMinutes(row,rules)||rules.defaultWorkMinutes)+travelFn(row.address);
-    const blocks=[];
-    for(const row of orders){
-      if(!row||String(row.id)===String(order.id)||row.status==="Отменён"||!sameMaster(row))continue;
-      const start=appointmentMinute(row.date,row.time);
-      if(start!==null)blocks.push({
-        start,end:row.status==="Выполнен"?start:start+visitMinutes(row)
-      });
+
+  function indexBlocks(blocks){
+    const previous=[];
+    let city=null,outside=null;
+    for(const block of blocks){
+      previous.push({city,outside});
+      if(isOutOfTown(block.address)){
+        if(!outside||block.finish>=outside.finish)outside=block;
+      }else if(!city||block.finish>=city.finish)city=block;
     }
-    const duration=visitMinutes(order),original=appointmentMinute(order.date,order.time);
-    return (date,time)=>{
-      const start=appointmentMinute(date,time);
-      if(start===null)return "unknown";
-      if(start===original)return "same";
-      const end=start+duration;
-      return blocks.some(block=>start===block.start||
-        (block.end>block.start&&start<block.end&&end>block.start))?"busy":"available";
-    };
+    previous.push({city,outside});
+    return {blocks,previous};
   }
-  const api={minute,quantity,format,estimate,forDay,findInDay,findAt,appointmentMinute,rescheduleCheck};
+
+  function previousBlock(index,i,address,rules){
+    const {city,outside}=index.previous[i];
+    if(!city||!outside)return city??outside;
+    const cityArrival=city.finish+transitionMinutes(city.address,address,rules);
+    const outsideArrival=outside.finish+rules.outsideTravelMinutes;
+    return cityArrival>=outsideArrival?city:outside;
+  }
+
+  function buildWindows(index,start,end,duration,address,rules){
+    const windows=[];
+    for(let i=lowerBound(index.blocks,start);i<=index.blocks.length;i++){
+      const before=previousBlock(index,i,address,rules),after=index.blocks[i];
+      const first=before?Math.max(start,before.finish+transitionMinutes(before.address,address,rules)):start;
+      const last=after?Math.min(end,after.arrival-transitionMinutes(address,after.address,rules)-duration):end;
+      if(first<=last)windows.push({start:first,end:last});
+      if(!after||after.arrival>=end+duration+Math.max(rules.cityTravelMinutes,rules.outsideTravelMinutes))break;
+    }
+    return windows;
+  }
+
+  function excludeStarts(windows,exactStarts){
+    const allowed=[];
+    for(const {start,end} of windows){
+      let first=start;
+      for(const booked of exactStarts){
+        if(booked<first||booked>end)continue;
+        if(booked>first)allowed.push({start:first,end:booked-1});
+        first=booked+1;
+      }
+      if(first<=end)allowed.push({start:first,end});
+    }
+    return allowed;
+  }
+
+  function createSchedule(orders,draft={},options={}){
+    const {rules=schedule(),excludeId,existingOrder=false}=options;
+    const r=quantity(draft.radiators),f=quantity(draft.floorLoops);
+    const general=!existingOrder&&(r===null||f===null||r+f===0);
+    const minimum={radiators:rules.generalRadiators,floorLoops:0};
+    const duration=workMinutes(general?minimum:draft,rules);
+    const address=String(draft.address??"");
+    const startOfDay=minute(rules.start),lastArrival=minute(rules.lastArrival),closeOfDay=minute(rules.end);
+    const byDay=new Map(),active=[];
+    for(const row of forMaster(orders,draft,excludeId)){
+      if(row.status==="Отменён")continue;
+      const number=dayNumber(row.date);
+      if(!Number.isFinite(number))continue;
+      if(!byDay.has(row.date))byDay.set(row.date,{blocks:[],exactStarts:[],missingTime:0,unknownVolume:false,activeCount:0,completedCount:0});
+      const info=byDay.get(row.date),start=minute(row.time);
+      if(start!==null)info.exactStarts.push(start);
+      if(row.status==="Выполнен"){
+        info.completedCount++;
+        continue;
+      }
+      info.activeCount++;
+      if(!(quantity(row.radiators)||quantity(row.floorLoops)))info.unknownVolume=true;
+      if(start===null){
+        info.missingTime++;
+        continue;
+      }
+      const offset=number*MINUTES_PER_DAY,end=start+workMinutes(row,rules);
+      const block={id:row.id,date:row.date,name:String(row.name||"Клиент"),address:row.address,
+        start,end,arrival:offset+start,finish:offset+end};
+      active.push(block);
+      info.blocks.push(block);
+    }
+    active.sort((a,b)=>a.arrival-b.arrival);
+    const index=indexBlocks(active),days=new Map();
+
+    function day(date,{earliestMinute=options.earliestMinute??startOfDay}={}){
+      const key=date+"T"+earliestMinute;
+      if(days.has(key))return days.get(key);
+      const offset=dayNumber(date)*MINUTES_PER_DAY;
+      const info=byDay.get(date);
+      const activeCount=info?.activeCount??0,completedCount=info?.completedCount??0;
+      const finished=completedCount>0&&!activeCount;
+      const exactStarts=[...new Set(info?.exactStarts??[])].sort((a,b)=>a-b);
+      const minStart=offset+Math.max(startOfDay,earliestMinute);
+      const maxStart=offset+Math.min(lastArrival,closeOfDay-duration);
+      const usable=Number.isFinite(offset)&&!info?.missingTime;
+      const availableWindows=(usable&&minStart<=maxStart?buildWindows(index,minStart,maxStart,duration,address,rules):[])
+        .map(window=>({start:window.start-offset,end:window.end-offset}));
+      // The exact-start reservation remains in the database for a completed order.
+      // This excludes a single timestamp. Its work and travel leave the schedule.
+      const windows=excludeStarts(availableWindows,exactStarts);
+      const earliest=windows.length?format(windows[0].start):null;
+      const first=lowerBound(active,offset),previous=index.previous[first];
+      const spills=[previous.city,previous.outside].filter(block=>block&&
+        block.finish+transitionMinutes(block.address,address,rules)>offset);
+      const carryover=spills.some(block=>
+        block.finish+transitionMinutes(block.address,address,rules)>offset+startOfDay);
+      const dayBlocks=(info?.blocks??[]).slice().sort((a,b)=>a.start-b.start);
+      const existingOverrun=dayBlocks.some(block=>block.end>closeOfDay)||
+        spills.some(block=>block.finish>offset+closeOfDay);
+      const incomplete=Boolean(info?.missingTime||info?.unknownVolume);
+      const available=earliest!==null;
+      const level=finished?"completed":!available||existingOverrun?"full":activeCount||carryover?"light":"free";
+      let label=finished?"Все заказы выполнены":existingOverrun?"Запланированные работы заканчиваются после "+rules.end:
+        activeCount?activeCount+" заказ(ов)":"Заказов нет";
+      if(incomplete)label+=". Оценка неполная";
+      label+=available?". Можно записать с "+earliest:". Нет подходящего времени";
+
+      function nextAfter(at,end){
+        const cityDuration=workMinutes(minimum,rules);
+        const firstPossible=at+duration+transitionMinutes(address,"",rules);
+        const finalPossible=offset+Math.min(lastArrival,closeOfDay-cityDuration);
+        if(firstPossible>finalPossible)return null;
+        const inserted={arrival:at,finish:offset+end,address};
+        const insertion=lowerBound(active,at);
+        const nextIndex=indexBlocks([...active.slice(0,insertion),inserted,...active.slice(insertion)]);
+        const next=buildWindows(nextIndex,firstPossible,finalPossible,cityDuration,"",rules)
+          .map(window=>({start:window.start-offset,end:window.end-offset}));
+        const nextWindow=excludeStarts(next,exactStarts)[0];
+        return nextWindow?format(nextWindow.start):null;
+      }
+
+      function check(time){
+        const start=minute(time),end=start===null?null:start+duration;
+        const at=offset+start;
+        const known=start!==null&&Number.isFinite(offset);
+        const insertion=known?lowerBound(active,at):0;
+        const before=known?previousBlock(index,insertion,address,rules):null,after=known?active[insertion]:null;
+        const beforeConflict=before&&before.finish+transitionMinutes(before.address,address,rules)>at;
+        const afterConflict=after&&at+duration+transitionMinutes(address,after.address,rules)>after.arrival;
+        const overlap=beforeConflict?before:afterConflict?after:null;
+        const exactConflict=known&&exactStarts.includes(start);
+        const conflict=Boolean(overlap)||exactConflict;
+        const arrivalOutsideHours=known&&(start<startOfDay||start>lastArrival);
+        const afterClosing=known&&end>closeOfDay;
+        const outsideHours=arrivalOutsideHours||afterClosing;
+        const selected=known&&usable&&start>=earliestMinute&&!conflict&&!outsideHours;
+        return {available:selected,conflict,exactConflict,overlap,arrivalOutsideHours,afterClosing,outsideHours,
+          duration,end,next:selected?nextAfter(at,end):null,alternative:selected?null:earliest};
+      }
+
+      const blocks=[...spills,...dayBlocks].map(block=>({
+        ...block,offsetMinutes:block.arrival-block.start-offset
+      }));
+      const occupiedWork=dayBlocks.reduce((sum,block)=>sum+block.end-block.start,0);
+      const occupiedTravel=dayBlocks.slice(1).reduce((sum,block,i)=>
+        sum+transitionMinutes(dayBlocks[i].address,block.address,rules),0);
+      const result={date,level,available,earliest,windows,duration,general,check,label,blocks,existingOverrun,incomplete,
+        activeCount,completedCount,count:activeCount||completedCount,
+        workMinutes:occupiedWork,travelMinutes:occupiedTravel,minutes:occupiedWork+occupiedTravel};
+      days.set(key,result);
+      return result;
+    }
+
+    return {day};
+  }
+
+  function analyzeDay(orders,date,draft,options){
+    return createSchedule(orders,draft,options).day(date);
+  }
+
+  const api={schedule,minute,quantity,format,appointmentMinute,isOutOfTown,travelMinutes,transitionMinutes,
+    workMinutes,forMaster,createSchedule,analyzeDay};
   if(root)root.__rdBookingTimeline=api;
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(typeof window!=="undefined"?window:null);

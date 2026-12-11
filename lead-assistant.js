@@ -25,6 +25,18 @@
   const nowClock=(date=new Date())=>clockFormat.format(date);
   const humanDate=iso=>iso?new Date(iso+"T12:00:00Z").toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}):"не назначена";
   const number=x=>x===null||x===undefined||x===""?null:Number(x);
+  function displayDuration(minutes){
+    const hours=Math.floor(minutes/60),remainder=minutes%60;
+    return [hours?hours+" ч":"",remainder?remainder+" мин":""].filter(Boolean).join(" ")||"0 мин";
+  }
+  function consultationDuration(lead){
+    const engine=window.__rdBookingTimeline;
+    const store=window.__rdBusinessSettings;
+    if(!engine||!store?.ready?.("schedule"))return null;
+    const radiators=engine.quantity(lead.radiators),floorLoops=engine.quantity(lead.loops);
+    if(radiators===null||floorLoops===null||radiators+floorLoops===0)return null;
+    return engine.workMinutes({radiators,floorLoops},store.value("schedule"));
+  }
   const {defaults:{pricing:basePricing},estimatePrice}=window.__rdBusinessSettingsModel;
   const pricing=()=>window.__rdBusinessSettings?.value("pricing")??basePricing;
   function calc(r,c,prices=pricing()){
@@ -615,11 +627,11 @@
   function previewSlots(){
     const wrap=node("section","la-box la-slots"),head=node("strong","","Возможные окна мастера");
     const out=node("div","la-slot-list");
-    const masters=window.__rdQuickSlotsSnapshot?.()?.masters??[];
-    const slots=window.__rdQuickSlots?.core.candidateSlots({masters,horizon:3,limit:9,
-      checkTime:(time,date,master)=>window.__rdOrderAvailability?.checkTime(time,date,master)})??[];
+    const snapshot=window.__rdQuickSlotsSnapshot?.();
+    const slots=snapshot?.ready?window.__rdQuickSlots?.core.candidateSlots({...snapshot,horizon:3,limit:9,
+      draft:{radiators:draft.radiators,floorLoops:draft.loops,address:draft.address}})??[]:[];
     wrap.append(head,node("p","la-muted","Уточните вариант с клиентом. Доступность проверяется повторно при записи заказа."));
-    for(const {date,time,master,tight} of slots)out.append(btn(humanDate(date)+" · "+time+" · "+master+(tight?" · Плотная запись":""),"la-slot",()=>{
+    for(const {date,time,master} of slots)out.append(btn(humanDate(date)+" · "+time+" · "+master,"la-slot",()=>{
       notice="Вариант визита добавлен в заметку.";
       draft.notes=cap(draft.notes+"\nЖелаемый визит: "+date+" "+time+"; мастер: "+master,4000);render();
     }));
@@ -791,13 +803,11 @@
     if(travel)travel.textContent=!p.agreement?p.warning:
       (p.free?"Выезд бесплатный.":p.travel!==null?"Дорога: "+money(p.travel)+". Итого: "+money(p.amount+p.travel)+".":"Стоимость дороги уточнить до записи.")+
       " Бесплатный выезд от "+money(p.threshold)+".";
-    const duration=$("laConsultationDuration"),store=window.__rdBusinessSettings;
+    const duration=$("laConsultationDuration");
     if(duration){
-      const r=number(draft.radiators),l=number(draft.loops);
-      if(store?.ready?.("schedule")&&r!==null&&l!==null&&[r,l].every(n=>Number.isInteger(n)&&n>=0&&n<=999)&&r+l>0){
-        const s=store.value("schedule"),m=r*s.radiatorMinutes+l*s.loopMinutes;
-        duration.textContent="Ориентир промывки: "+Math.floor(m/60)+" ч "+m%60+" мин. Без дороги, подключения и проверки.";
-      }else duration.textContent="Время уточняется после загрузки расписания и ввода объёма.";
+      const minutes=consultationDuration(draft);
+      duration.textContent=minutes===null?"Время уточняется после загрузки расписания и ввода объёма.":
+        "Работы на месте: "+displayDuration(minutes)+".";
     }
   }
 
@@ -822,46 +832,15 @@
     return Boolean(slot&&typeof slot.master==="string"&&slot.master.trim()&&slot.master.length<=100&&
       /^\d{4}-\d{2}-\d{2}$/.test(slot.date||"")&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(slot.time||""));
   }
-  // Planning only. The existing order form and server recheck the booking.
-  // Reuse the authoritative schedule model and overlap estimator, including
-  // existing jobs crossing midnight. No separate calendar or writes.
+  // The existing order form and server verify the booking again.
   function consultationSlotPlanner(lead,zone,suppliedSnapshot=null){
-    const store=window.__rdBusinessSettings,calendar=window.__rdCalendarLoad,timeline=window.__rdBookingTimeline;
     const quick=window.__rdQuickSlots?.core,snapshot=suppliedSnapshot??window.__rdConsultationSchedule?.();
-    const r=number(lead.radiators),l=number(lead.loops);
-    if(!accountId()||!canOpenOrders()||!snapshot?.ready||!store?.ready?.("schedule")||
-      !quick||!timeline||!calendar||!Array.isArray(snapshot.orders)||!Array.isArray(snapshot.masters)||
-      !["Город","За городом"].includes(zone)||!text(lead.address)||r===null||l===null||
-      ![r,l].every(n=>Number.isInteger(n)&&n>=0&&n<=500)||r+l===0)return null;
-    const rules=store.value("schedule"),clock=quick.moscowClock(new Date());
-    const start=timeline.minute(rules.start),end=timeline.minute(rules.end);
-    if(start===null||end===null)return null;
-    const work=r*rules.radiatorMinutes+l*rules.loopMinutes;
-    const duration=work+(zone==="За городом"?rules.outsideTravelMinutes:rules.cityTravelMinutes);
-    const names=quick.normalizeMasterNames(snapshot.masters);
-    const now=timeline.appointmentMinute(clock.today,Math.floor(clock.minutes/60).toString().padStart(2,"0")+":"+String(clock.minutes%60).padStart(2,"0"));
-    const checkers=new Map(names.map(master=>[master,timeline.rescheduleCheck(snapshot.orders,
-      {id:"__new_consultation__",master,radiators:r,floorLoops:l,address:zone==="За городом"?"за городом":"город"},
-      address=>calendar.travelMinutes(address,rules))]));
-    const check=slot=>{
-      if(!validConsultationSlot(slot)||!checkers.has(slot.master))return false;
-      const minute=timeline.minute(slot.time),absolute=timeline.appointmentMinute(slot.date,slot.time);
-      return minute!==null&&absolute!==null&&absolute>now+20&&minute>=start&&minute+duration<=end&&
-        checkers.get(slot.master)(slot.date,slot.time)==="available";
-    };
-    const forDate=(date,master)=>{
-      if(!names.includes(master)||date<clock.today||!validConsultationSlot({date,time:"10:00",master}))return [];
-      const slots=[];
-      let last=-Infinity;
-      for(let min=start;min+duration<=end;min+=30){
-        if(min-last<60)continue;
-        const time=String(Math.floor(min/60)).padStart(2,"0")+":"+String(min%60).padStart(2,"0");
-        const slot={date,time,master};
-        if(check(slot)){slots.push(slot);last=min;}
-      }
-      return slots;
-    };
-    return {check,forDate,duration,work,names,clock};
+    const duration=consultationDuration(lead);
+    if(!accountId()||!canOpenOrders()||!snapshot?.ready||!quick||!Array.isArray(snapshot.orders)||
+      !Array.isArray(snapshot.masters)||!text(lead.address)||duration===null||
+      !["Город","За городом"].includes(zone))return null;
+    return {...quick.createPlanner({...snapshot,rules:window.__rdBusinessSettings.value("schedule"),draft:{radiators:lead.radiators,
+      floorLoops:lead.loops,address:zone==="За городом"?"за городом":"город"}}),duration};
   }
   window.__rdConsultationSlotAvailable=(lead,slot,zone)=>consultationSlotPlanner(lead,zone)?.check(slot)===true;
   // The preview calendar uses only fabricated orders. It runs the same load and
@@ -870,12 +849,12 @@
     const base=today(),master="Рауль (тест)";
     const row=(d,r,loops,time,status="Записан")=>({id:"demo-"+d+"-"+time,date:shifted(base,d),time,master,radiators:r,floorLoops:loops,address:"город",status});
     return {ready:true,masters:[master],orders:[
-      row(0,7,0,"10:00"),row(2,7,0,"10:00"),row(3,14,0,"10:00"),row(3,7,0,"15:30"),
-      row(4,2,0,"10:00"),row(5,5,0,"10:00","Выполнен"),row(6,7,0,"10:00"),row(7,5,2,"10:00")
+      row(0,7,0,"11:00"),row(2,7,0,"11:00"),row(3,18,0,"11:00"),
+      row(4,2,0,"11:00"),row(5,5,0,"11:00","Выполнен"),row(6,7,0,"11:00"),row(7,5,2,"11:00")
     ]};
   }
   function consultationSlots(){
-    const preview=consultationPreview(),calendar=window.__rdCalendarLoad,utils=window.__rdCalendarUtils;
+    const preview=consultationPreview(),utils=window.__rdCalendarUtils;
     const wrap=node("section","la-consultation-calendar");wrap.id="laConsultationCalendar";
     const source=()=>preview?demoConsultationSchedule():window.__rdConsultationSchedule?.();
     let snapshot=source(),planner=consultationPricing().agreement?consultationSlotPlanner(draft,draft.consultationZone,snapshot):null;
@@ -886,29 +865,18 @@
     strip.setAttribute("role","group");strip.setAttribute("aria-label","Загруженность мастера по датам");
     const detail=node("div","la-calendar-detail"),times=node("div","la-calendar-times"),duration=node("div","la-calendar-duration");
     const feedback=node("p","la-muted");feedback.setAttribute("role","status");
-    let byDay=new Map(),native=null,active=true,refreshing=false;
+    let native=null,active=true,refreshing=false;
     const owner=accountVersion,original=draft;
     const current=()=>active&&ownsAccount(owner)&&draft===original&&draft.consultationQuestion==="slots";
     const monthText=date=>{
       const value=new Date(date+"T12:00:00Z").toLocaleDateString("ru-RU",{month:"long",year:"numeric",timeZone:"UTC"}).replace(/\s*г\.?$/i,"").trim();
       return value.charAt(0).toUpperCase()+value.slice(1);
     };
-    const masterKey=value=>text(value).toLocaleLowerCase("ru");
-    function indexOrders(){
-      byDay=new Map();
-      for(const row of snapshot?.orders||[]){
-        if(masterKey(row.master)!==masterKey(selectedMaster)||!row.date)continue;
-        if(!byDay.has(row.date))byDay.set(row.date,[]);
-        byDay.get(row.date).push(row);
-      }
-    }
-    function loadFor(date){
-      if(!snapshot?.ready||!selectedMaster||!calendar||!window.__rdBusinessSettings?.ready?.("schedule"))return null;
-      return calendar.estimateDay(byDay.get(date)||[],date,window.__rdBusinessSettings.value("schedule"));
-    }
+    const loadFor=date=>planner?.day(date,selectedMaster);
     function paint(button,date,chosen){
       const load=loadFor(date);
       button.className="oa-week-day oa-week-"+(load?.level||"unknown")+(date===chosen?" is-selected":"");
+      button.dataset.available=String(Boolean(load?.available));
       button.setAttribute("aria-pressed",String(date===chosen));
       button.setAttribute("aria-label",humanDate(date)+". "+(load?.label||"Загрузка не определена"));
       button.disabled=Boolean(write)||refreshing;
@@ -925,9 +893,6 @@
       native?.render(selected);
       paintTimes();
     }
-    function displayDuration(min){
-      return [(Math.floor(min/60)?Math.floor(min/60)+" ч":""),(min%60?min%60+" мин":"")].filter(Boolean).join(" ")||"0 мин";
-    }
     function pick(slot){
       if(!current()||refreshing||write)return false;
       const latest=consultationSlotPlanner(draft,draft.consultationZone,source());
@@ -942,11 +907,10 @@
       const load=loadFor(selected);
       if(load){
         detail.setAttribute("title",load.label);
-        const loadText={free:"Свободно",light:"Небольшая загрузка",busy:"Средняя загрузка",full:"Высокая загрузка",completed:"Все заказы выполнены"}[load.level];
-        if(loadText)detail.append(node("small","la-muted",loadText+(load.incomplete?" · данные неполные":"")));
+        detail.append(node("small","la-muted",load.label));
       }else detail.removeAttribute?.("title");
       duration.replaceChildren();
-      if(planner)duration.append(node("span","la-muted","Промывка: "+displayDuration(planner.work)),node("strong","","С дорогой: "+displayDuration(planner.duration)));
+      if(planner)duration.append(node("strong","","Работы на месте: "+displayDuration(planner.duration)));
       times.replaceChildren();
       if(refreshing){times.append(node("p","la-muted","Проверяем расписание…"));return;}
       if(!planner){times.append(node("p","la-warn","Расписание пока недоступно. Уточните адрес, объём работ или обновите данные."));return;}
@@ -980,14 +944,13 @@
           if(!current())return;
           snapshot=source();planner=consultationPricing().agreement?consultationSlotPlanner(draft,draft.consultationZone,snapshot):null;
           if(!planner?.names.includes(selectedMaster))selectedMaster=planner?.names[0]||"";
-          indexOrders();feedback.textContent="Расписание обновлено.";
+          feedback.textContent="Расписание обновлено.";
         }catch{
           if(!current())return;
-          planner=null;snapshot=null;indexOrders();feedback.textContent="Не удалось обновить расписание. Не подтверждайте время.";
+          planner=null;snapshot=null;feedback.textContent="Не удалось обновить расписание. Не подтверждайте время.";
         }finally{if(current()){refreshing=false;repaint(true);}}
       })();
     }
-    indexOrders();
     if(planner?.names.length>1){
       const label=node("label","la-field"),select=node("select","la-input");
       label.append(node("span","","Мастер"));
@@ -995,7 +958,7 @@
       select.value=selectedMaster;
       select.addEventListener("change",()=>{
         if(!current()||refreshing||write)return;
-        selectedMaster=select.value;draft.consultationCalendarMaster=selectedMaster;draft.consultationSlot=null;indexOrders();repaint(true);
+        selectedMaster=select.value;draft.consultationCalendarMaster=selectedMaster;draft.consultationSlot=null;repaint(true);
       });
       label.append(select);wrap.append(label);
     }
@@ -1008,7 +971,7 @@
     wrap.append(detail,times,feedback);
     if(!preview&&typeof window.__rdQuickSlotsRead==="function")wrap.append(btn("Обновить расписание","la-neutral la-dialog-answer",refresh));
     if(preview)wrap.append(node("p","la-muted","Тестовое расписание, без реальной записи."));
-    else wrap.append(node("p","la-muted","Цвет — загрузка дня. Окно предварительное."));
+
     consultationCalendarView={mount(){
       if(!current())return;
       native?.bind();
@@ -1285,11 +1248,8 @@
     const summary=dialogSummary();if(summary)body.append(summary);
     if(p.agreement)body.append(node("p","la-muted","Бесплатный выезд от "+money(p.threshold)+"."));
     else if(p.warning)body.append(node("p","la-muted",p.warning));
-    const store=window.__rdBusinessSettings;
-    if(store?.ready?.("schedule")&&r!==null&&l!==null&&counts&&r+l>0){
-      const rules=store.value("schedule"),m=r*rules.radiatorMinutes+l*rules.loopMinutes;
-      body.append(node("p","la-muted","Ориентир промывки: "+Math.floor(m/60)+" ч "+m%60+" мин. Без дороги, подключения и проверки."));
-    }
+    const duration=consultationDuration(draft);
+    if(duration!==null)body.append(node("p","la-muted","Работы на месте: "+displayDuration(duration)+"."));
   }
   // All answer tiles use one renderer. Labels and icons are presentation only;
   // the existing handlers, values, order and accessibility names are preserved.

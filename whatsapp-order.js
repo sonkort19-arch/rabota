@@ -127,17 +127,11 @@
     return lines.join("\n");
   }
   function isActive(order){return !INACTIVE.has(clean(order.status));}
-  function timeMinutes(time){
-    const m=/^(\d{2}):(\d{2})/.exec(clean(time));
-    if(!m)return null;
-    const h=Number(m[1]),minutes=Number(m[2]);
-    return h<24&&minutes<60?h*60+minutes:null;
-  }
-  const bookingGap=()=>root.__rdBusinessSettingsModel?.bookingGapMinutes(
-    root.__rdBusinessSettings?.value("schedule"))??200;
-  function describeGap(minutes){
-    const hours=Math.floor(minutes/60),remaining=minutes%60;
-    return [hours?hours+" ч":"",remaining?remaining+" мин":""].filter(Boolean).join(" ");
+  const timeline=()=>typeof module==="object"&&module.exports?
+    require("./booking-timeline.js"):root.__rdBookingTimeline;
+  const timeMinutes=time=>timeline()?.minute(time)??null;
+  function conflictsWith(other,order){
+    return timeline()?.analyzeDay([other],order.date,order,{existingOrder:true}).check(order.time).conflict===true;
   }
   // Only confirmed assignment gaps and exact-time collisions require agreement.
   // Nearby appointments are shown to the owner, but an estimate must not
@@ -160,7 +154,6 @@
       String(other.id)!==String(order.id)
     );
     const time=timeMinutes(order.time);
-    const estimatedGap=bookingGap();
     if(time!==null){
       const matching=sameDate.filter(other=>timeMinutes(other.time)===time);
       if(matching.length){
@@ -169,7 +162,7 @@
       }
       const nearby=sameDate.filter(other=>{
         const otherTime=timeMinutes(other.time);
-        return otherTime!==null&&otherTime!==time&&Math.abs(otherTime-time)<estimatedGap;
+        return otherTime!==null&&otherTime!==time&&conflictsWith(other,order);
       });
       if(nearby.length){
         warnings.push("Рядом по времени записи Рауля: "+
@@ -199,7 +192,6 @@
     const relevant=[...new Map([...items,...all].filter(o=>isRaul(o)&&isActive(o))
       .map(o=>[String(o.id),o])).values()];
     const sameDay=relevant.filter(o=>items.some(chosen=>clean(chosen.date)===clean(o.date)));
-    const estimatedGap=bookingGap();
     const pairs=[];
     for(let i=0;i<sameDay.length;i++)for(let j=i+1;j<sameDay.length;j++){
       const a=sameDay[i],b=sameDay[j];
@@ -207,7 +199,7 @@
       const aTime=timeMinutes(a.time),bTime=timeMinutes(b.time);
       if(aTime===null||bTime===null)continue;
       const gap=Math.abs(aTime-bTime);
-      if(gap<estimatedGap)pairs.push({first:aTime<=bTime?a:b,last:aTime<=bTime?b:a,gap});
+      if(gap===0||conflictsWith(a,b))pairs.push({first:aTime<=bTime?a:b,last:aTime<=bTime?b:a,gap});
     }
     pairs.sort((a,b)=>a.gap-b.gap||timeMinutes(a.first.time)-timeMinutes(b.first.time));
     if(pairs.length){
@@ -215,10 +207,9 @@
         const interval=displayTime(pair.first.time)+"–"+displayTime(pair.last.time);
         notes.push(pair.gap===0?
           "Совпадение времени "+interval+": "+(clean(pair.first.name)||"клиент")+" и "+(clean(pair.last.name)||"клиент")+"."
-          :"Плотно "+interval+": "+Math.floor(pair.gap/60)+" ч "+String(pair.gap%60).padStart(2,"0")+
-          " мин между началом работ (ориентир "+describeGap(estimatedGap)+").");
+          :"Пересечение "+interval+": времени на работы и дорогу недостаточно.");
       }
-      if(pairs.length>2)notes.push("Другие близкие записи: ещё "+(pairs.length-2)+".");
+      if(pairs.length>2)notes.push("Другие пересечения: ещё "+(pairs.length-2)+".");
     }
     const requiresAgreement=reviews.some(r=>r.requiresAgreement);
     return {notes,reviews,requiresAgreement};

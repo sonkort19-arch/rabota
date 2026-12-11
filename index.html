@@ -342,9 +342,9 @@
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
   <link rel="stylesheet" href="/mobile-order-form.css?v=20261206-shared-order-form">
-  <link rel="stylesheet" href="/order-availability.css?v=20261207-consultation-calendar-v1">
-  <link rel="stylesheet" href="/quick-slots.css?v=20261126-pwa">
-  <link rel="stylesheet" href="/order-reschedule.css?v=20261125-reschedule">
+  <link rel="stylesheet" href="/order-availability.css?v=20261211-booking">
+  <link rel="stylesheet" href="/quick-slots.css?v=20261211-booking">
+  <link rel="stylesheet" href="/order-reschedule.css?v=20261211-booking">
   <link rel="stylesheet" href="/order-payment.css?v=20261125-travel">
   <link rel="stylesheet" href="/master-notifications.css?v=20261203-settings-hub">
   <link rel="stylesheet" href="/orders-list.css?v=20261125-travel">
@@ -471,7 +471,7 @@
       body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week{gap:3px}
     }
   </style>
-  <link rel="stylesheet" href="/master-calendar-load.css?v=20261207-consultation-calendar-v1">
+  <link rel="stylesheet" href="/master-calendar-load.css?v=20261211-booking">
   <link rel="stylesheet" href="/whatsapp-settings.css?v=20261203-settings-hub">
   <link rel="stylesheet" href="/client-source.css?v=20261206-shared-order-form">
   <!-- Reports inherit the final light CRM palette, including on dark-mode iPhones. -->
@@ -879,9 +879,10 @@
               </div>
               <div id="oaMonthGrid" class="oa-month-grid" role="group" aria-label="Доступность дней"></div>
               <div class="oa-legend">
-                <span><i class="oa-dot oa-free"></i>0 записей</span>
-                <span><i class="oa-dot oa-partial"></i>Есть записи</span>
-                <span><i class="oa-dot oa-full"></i>Выбранное время занято</span>
+                <span><i class="oa-dot oa-free"></i>Свободно</span>
+                <span><i class="oa-dot oa-light"></i>Есть окно</span>
+                <span><i class="oa-dot oa-full"></i>Нет окна</span>
+                <span><i class="oa-dot oa-completed"></i>Все выполнены</span>
               </div>
             </div>
             <div class="oa-day-summary">
@@ -892,8 +893,10 @@
           </section>
           <div class="order-time-field">
             <label for="orderTime">Время *</label>
-            <input id="orderTime" name="orderTime" type="time" required>
-            <p class="oa-time-hint">Выберите время выше или укажите своё. Длительность промывки зависит от числа радиаторов, контуров и дороги.</p>
+            <input id="orderTime" name="orderTime" type="time" required aria-describedby="oaTimingSummary oaTimeWarning">
+            <p class="oa-time-hint">Время прибытия к клиенту.</p>
+            <p id="oaTimingSummary" class="oa-timing-summary" aria-live="polite" hidden></p>
+            <p id="oaTimeWarning" class="oa-time-warning" aria-live="polite" hidden></p>
           </div>
           <details class="order-advanced" id="orderAdvanced">
             <summary>Дополнительные параметры <span>Тип радиаторов, статус, оплата, комментарии</span></summary>
@@ -945,15 +948,16 @@
   <script src="/staff-invite.js?v=20261205-helper-role"></script>
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261124-stable-reads"></script>
-  <script src="/order-model.js?v=20261206-creator"></script>
-  <script src="/modules/business-settings.js?v=20261206-consultation-v2"></script>
-  <script src="/calendar-load.js?v=20261204-crm"></script>
-   <script src="/calendar-model.js?v=20261207-consultation-calendar-v1"></script>
+  <script src="/order-model.js?v=20261211-booking"></script>
+  <script src="/modules/business-settings.js?v=20261211-booking"></script>
+  <script src="/booking-timeline.js?v=20261211-booking"></script>
+  <script src="/calendar-load.js?v=20261211-booking"></script>
+  <script src="/calendar-model.js?v=20261211-booking"></script>
   <script src="/finance-model.js?v=20261205-manager-payroll"></script>
   <script src="/master-ui.js?v=20261125-travel"></script>
   <script src="/lead-ai-bridge.js?v=20261206-consultation-v3"></script>
   <script src="/app-services.js?v=20261128-contacts"></script>
-  <script src="/order-reschedule.js?v=20261125-reschedule"></script>
+  <script src="/order-reschedule.js?v=20261211-booking"></script>
   <script src="/modules/staff.js?v=20261207-consultation-owner-only-v1"></script>
   <script>
 
@@ -1064,14 +1068,19 @@
       elements:{calendarDate,weekDays,ordersWeekDays,ordersDayDateLabel},
       make,getOrders:()=>window.__rdOrdersWorkspace?.calendarOrders(getOrders())||getOrders(),getOrdersRevision:()=>window.__rdOrdersRevision||0,
       getScheduleRevision:()=>window.__rdBusinessSettings?.ready("schedule")?window.__rdBusinessSettings.revision("schedule"):0,
+      getAvailabilityRevision:()=>JSON.stringify([ordersLoaded,currentRole,currentUser?.id,
+        window.__rdOrdersWorkspace?.master?.(),assignableMasterNames()]),
+      createAvailability:orders=>ordersLoaded?window.__rdCalendarLoad.createCalendar(
+        currentRole==="master"?orders.filter(order=>currentUser?.id&&order.assignedUserId===currentUser.id):orders,
+        {masters:bookingMasters(window.__rdOrdersWorkspace?.master?.()),
+          countAllOrders:currentRole!=="master"&&!window.__rdOrdersWorkspace?.master?.()}
+      ):null,
       isUnified:()=>window.__rdOrdersWorkspace?.isActive()||false,
       getSelectedDate:()=>selectedDate,setSelectedDate:date=>{
          selectedDate=date;
          if(currentRole==="master")masterFollowsToday=(date===masterClock().date);
        },
       getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,
-      estimateDayLoad:(orders,day)=>ordersLoaded?window.__rdCalendarLoad.estimateDay(
-        currentRole==="master"?orders.filter(order=>currentUser?.id&&order.assignedUserId===currentUser.id):orders,day):null,
       setCurrentTab:tab=>{currentTab=tab;},render:()=>render(),
       verticalScrollPosition:()=>verticalScrollPosition(),
       restoreVerticalScroll:value=>restoreVerticalScroll(value),
@@ -1298,8 +1307,7 @@
       getOrders:()=>getOrders(),
       getCurrentUserId:()=>currentUser?.id||null,
       getScope:()=>accessGeneration,
-      getFinanceOperations:()=>financeOperations,
-      getBookingGapMinutes:()=>window.__rdBusinessSettingsModel.bookingGapMinutes(window.__rdBusinessSettings.value("schedule"))
+      getFinanceOperations:()=>financeOperations
     });
     window.__rdOrderReschedule=window.__rdCreateReschedule?.({
       request:(path,method,payload)=>sharedServices.withRequestDeadline(
@@ -1452,10 +1460,6 @@
     function hasConflict(date,time,master,excludeId) {
       return orderModel.hasConflict(date,time,master,excludeId);
     }
-    // Интервал предупреждения рассчитывается по оценке работы и дороги из настроек.
-    function findTightBookings(date,time,master,excludeId) {
-      return orderModel.findTightBookings(date,time,master,excludeId);
-    }
     function assignableMasterNames(){
       if(currentRole==="master")return currentMasterName?[currentMasterName]:[];
       if(assignableMasters?.legacy){
@@ -1463,6 +1467,20 @@
         return legacyStaff??[...new Set(getOrders().map(order=>String(order.master||"").trim()).filter(Boolean))].sort();
       }
       return assignableMasters?.names??[];
+    }
+    const bookingMasterKey=name=>String(name||"").trim().toLocaleLowerCase("ru-RU");
+    function bookingAssigneeId(master,preferred){
+      const key=bookingMasterKey(master);
+      if(!key)return null;
+      if(currentRole==="master"&&key===bookingMasterKey(currentMasterName))return currentUser?.id??null;
+      if(preferred?.assignedUserId&&key===bookingMasterKey(preferred.master))return preferred.assignedUserId;
+      const ids=new Set(getOrders().filter(order=>bookingMasterKey(order.master)===key&&order.assignedUserId)
+        .map(order=>order.assignedUserId));
+      return ids.size===1?ids.values().next().value:null;
+    }
+    function bookingMasters(filter){
+      const names=filter?[filter]:assignableMasterNames();
+      return names.map(master=>({master,assignedUserId:bookingAssigneeId(master)}));
     }
     function updateMasters(){
       const list=document.getElementById("masterNames");
@@ -1498,6 +1516,7 @@
         if(request!==assignableMasterRead)return;
         assignableMasterRead=null;
         updateMasters();
+        if(ordersLoaded&&!document.getElementById("ordersArea").hidden)renderCalendar();
         window.__rdQuickSlotsRefresh?.();
       });
       assignableMasterRead=request;
@@ -2266,7 +2285,9 @@
       syncOrderTravelFields();
       overlay.hidden=false;
       updateOrderQuote();
-      window.__rdOrderAvailability?.open(getOrders(),editingId,{rejectEstimatedOverlap:raulCreating});
+      window.__rdOrderAvailability?.open(getOrders(),editingId,{
+        getAssigneeId:master=>bookingAssigneeId(master,existing),isReady:()=>ordersLoaded
+      });
       document.getElementById("orderFormScroll").scrollTop=0;
       // На iPhone автоматический фокус открывал клавиатуру и сдвигал форму.
       const dialog=overlay.querySelector('[role="dialog"]');
@@ -2492,30 +2513,10 @@
       }
       const assignedMaster=raulCreating?currentMasterName.trim():controls.master.value.trim();
       const beforeWrite=excludeId=>{
-        if(raulCreating&&status!=="Отменён"){
-          // Manual time input and the suggested times use the same estimate.
-          const overlap=window.__rdBookingTimeline?.findAt(
-            getOrders(),time,date,assignedMaster,excludeId,
-            window.__rdCalendarLoad?.travelMinutes);
-          if(overlap){
-            formStatus.textContent="По расчёту мастер занят примерно "+(overlap.date===date?"":formatDate(overlap.date)+", ")+
-              window.__rdBookingTimeline.format(overlap.start)+
-              "–"+window.__rdBookingTimeline.format(overlap.end)+" у клиента "+overlap.name+
-              ". Выберите другое время или уточните окончание промывки.";
-            controls.time.focus();return false;
-          }
-        }
         if(status!=="Отменён"&&hasConflict(date,time,assignedMaster,excludeId)) {
           formStatus.textContent="У этого мастера уже есть заказ на выбранное время.";controls.time.focus();return false;
         }
         if(status!=="Отменён") {
-          const busy=findTightBookings(date,time,assignedMaster,excludeId);
-          if(busy.length) {
-            const neighbor=busy.map(o=>String(o.time||"")+" — "+(o.name||"Без имени")).join("; ");
-            if(!confirm("Внимание: у "+assignedMaster+" уже есть близкая запись: "+neighbor+
-              ".\n\nПроверьте продолжительность работ и время на дорогу.\n"+
-              "Если новая работа начнётся вовремя и без пересечения, нажми ОК. Иначе выбери другое время."))return false;
-          }
           if(assignedMaster&&!assignableMasterNames().some(name=>name.toLowerCase()===assignedMaster.toLowerCase())&&
             !getOrders().some(o=>String(o.master||"").trim().toLowerCase()===assignedMaster.toLowerCase())&&
             !confirm("Исполнитель «"+assignedMaster+"» ещё не встречается в заказах. Проверь его имя и доступ к приложению: иначе он может не увидеть заявку. Продолжить?"))return false;
@@ -2827,7 +2828,7 @@
     window.__rdLeadContext=()=>canShowModule("leads")?leadAIBridge.context():{};
     window.__rdConsultationSchedule=()=>{
       if(currentRole!=="owner"||!canShowModule("leads")||!canShowModule("orders")||!ordersLoaded)return {ready:false,masters:[],orders:[]};
-      return {ready:true,masters:assignableMasterNames(),orders:getOrders().map(o=>({
+      return {ready:true,masters:assignableMasterNames(),masterRefs:bookingMasters(),orders:getOrders().map(o=>({
         id:o.id,date:o.date,time:o.time,master:o.master,assignedUserId:o.assignedUserId,status:o.status,
         radiators:o.radiators,floorLoops:o.floorLoops,
         address:window.__rdCalendarLoad.isOutOfTown(o.address)?"за городом":"город"
@@ -2838,8 +2839,10 @@
     // Phone-call booking: reuse the live calendar checks and the original order editor.
     // Selection only pre-fills an unsaved order. No direct database write.
     window.__rdQuickSlotsSnapshot=()=>{
-      if(!["owner","manager"].includes(currentRole)||!canShowModule("orders"))return {masters:[]};
-      return {masters:window.__rdQuickSlots?.core.normalizeMasterNames(assignableMasterNames())??[]};
+      if(!["owner","manager"].includes(currentRole)||!canShowModule("orders")||!ordersLoaded)
+        return {ready:false,masters:[],masterRefs:[],orders:[]};
+      return {ready:true,masters:window.__rdQuickSlots?.core.normalizeMasterNames(assignableMasterNames())??[],
+        masterRefs:bookingMasters(),orders:getOrders()};
     };
     window.__rdQuickSlotsRead=async()=>{
       if(!["owner","manager"].includes(currentRole))throw new Error("Доступ только для менеджера и владельца");
@@ -2851,9 +2854,10 @@
       return window.__rdQuickSlotsSnapshot();
     };
     window.__rdQuickSlotFill=({date,time,master})=>{
-      if(!canCreateOrder()||!window.__rdCalendarUtils.canPrefillSlot(
+      if(!ordersLoaded||!canCreateOrder()||!window.__rdCalendarUtils.canPrefillSlot(
         {role:currentRole,date,time,master},
-        (slotTime,slotDate,slotMaster)=>window.__rdOrderAvailability?.checkTime(slotTime,slotDate,slotMaster)
+        (slotTime,slotDate,slotMaster)=>window.__rdOrderAvailability?.checkTime(slotTime,slotDate,slotMaster,
+          {assignedUserId:bookingAssigneeId(slotMaster)})
       ))return false;
       openForm();
       controls.date.value=date;
@@ -3599,13 +3603,12 @@
 
   </script>
   <script src="/order-payment.js?v=20261204-crm" defer></script>
-  <script src="/booking-timeline.js?v=20261204-crm" defer></script>
-  <script src="/order-availability.js?v=20261206-shared-order-form" defer></script>
-  <script src="/quick-slots.js?v=20261204-crm" defer></script>
-  <script src="/whatsapp-order.js?v=20261204-crm" defer></script>
+  <script src="/order-availability.js?v=20261211-booking" defer></script>
+  <script src="/quick-slots.js?v=20261211-booking" defer></script>
+  <script src="/whatsapp-order.js?v=20261211-booking" defer></script>
   <script src="/whatsapp-client.js?v=20261128-contacts" defer></script>
   <script src="/whatsapp-settings.js?v=20261204-crm" defer></script>
-  <script src="/modules/business-settings-view.js?v=20261206-consultation-v2" defer></script>
+  <script src="/modules/business-settings-view.js?v=20261211-booking" defer></script>
   <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
   <script src="/modules/system-settings.js?v=20261204" defer></script>
   <script src="/settings-hub.js?v=20261205-home-control" defer></script>
@@ -3623,8 +3626,8 @@
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261206-creator" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
-  <script src="/lead-assistant.js?v=20261207-consultation-owner-only-v1" defer></script>
-  <script src="/orders-workspace.js?v=20261206-clean-status" defer></script>
+  <script src="/lead-assistant.js?v=20261211-booking" defer></script>
+  <script src="/orders-workspace.js?v=20261211-booking" defer></script>
   <script src="/modules/helper.js?v=20261205-helper-role" defer></script>
   <script src="/app-start.js?v=20261206-android-handoff" defer></script>
   <script src="/finance-payroll.js?v=20261205-helper-role" defer></script>

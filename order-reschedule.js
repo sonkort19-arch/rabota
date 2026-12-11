@@ -171,20 +171,30 @@
         status.textContent="";
         showSlots();
       });
-      time.addEventListener("change",()=>{
+      function checkManualTime(){
         selection=null;
         const option={date:date.value,time:time.value};
-        if(date.value&&time.value){
-          const result=core.rescheduleTimeState({...slotInput(),...option});
-          if(result==="available")selection=option;
-          status.textContent={
-            busy:"Это время занято. Выберите другое.",same:"Заказ уже записан на это время.",
+        status.textContent="";
+        if(option.date&&option.time){
+          const result=core.rescheduleTimeCheck({...slotInput(),...option});
+          if(Number.isFinite(result.end))selection=option;
+          const warnings=[];
+          if(result.conflict)warnings.push("Запись пересекается с другим заказом с учётом дороги.");
+          if(result.arrivalOutsideHours||result.afterClosing){
+            const rules=root.__rdBookingTimeline.schedule();
+            if(result.arrivalOutsideHours)warnings.push("Время прибытия должно быть с "+rules.start+" до "+rules.lastArrival+".");
+            if(result.afterClosing)warnings.push("Работы закончатся после "+rules.end+".");
+          }
+          status.textContent=warnings.join(" ")||{
+            rejected:"Сервер отклонил это время. Выберите другое окно.",same:"Заказ уже записан на это время.",
             past:"Выберите время в будущем с запасом не менее 20 минут.",
             unknown:"Проверьте дату, время и доступность мастера."
-          }[result]||"";
+          }[result.state]||"";
         }
         syncControls();
-      });
+      }
+      time.addEventListener("input",checkManualTime);
+      time.addEventListener("change",checkManualTime);
       function isCurrent(){return active?.overlay===overlay;}
       function slotInput(){return {order:current,orders:getOrders(),unavailable};}
       function renderOrder(){

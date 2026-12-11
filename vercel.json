@@ -5,6 +5,7 @@
       "codex/rabota-architecture": false,
       "codex/crm-reorganization": false,
       "codex/staff-management": false,
+      "test/booking-availability": false,
       "main": true
     }
   }

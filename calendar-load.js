@@ -1,97 +1,65 @@
-/* CRM Работа: estimated calendar workload for the assigned master.
- * Display only. It never forbids early, late or additional bookings.
- * Moscow-local appointment times are already persisted as local HH:MM.
- */
+/* Calendar availability across the masters shown in the current view. */
 "use strict";
 (function(root){
-  const baseline=(root?.__rdBusinessSettingsModel??require("./modules/business-settings.js")).defaults.schedule;
-  const settings=()=>root?.__rdBusinessSettings?.value("schedule")??baseline;
+  const timeline=root?.__rdBookingTimeline??require("./booking-timeline.js");
 
-  function quantity(value){
-    if(value===null||value===undefined||String(value).trim()==="")return null;
-    const result=Number(value);
-    return Number.isInteger(result)&&result>=0&&result<=500?result:null;
-  }
-  function appointmentMinutes(value){
-    const match=/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(String(value||"").trim());
-    return match?Number(match[1])*60+Number(match[2]):null;
-  }
-  function isOutOfTown(address){
-    const text=String(address||"").trim();
-    // An explicitly out-of-town address is the only cue for the 60-minute estimate.
-    // Don't treat street names like "Ардонская" as the city "Ардон".
-    const distant=/(?:^|[\s,.;])(?:за\s+город(?:ом)?|вне\s+города|с(?:ело)?\.\s*\S+|село\s+|снт\s+|пос(?:елок|ёлок)?\.\s*\S+|пос[её]лок\s+|ст(?:аница)?\.\s*\S+|станица\s+|(?:верхний\s+)?фиагдон(?=$|[\s,.;])|гизель(?=$|[\s,.;])|беслан(?=$|[\s,.;])|ардон(?=$|[\s,.;])|чермен(?=$|[\s,.;]))/i;
-    return distant.test(text);
-  }
-  function travelMinutes(address,schedule=settings()){
-    return isOutOfTown(address)?schedule.outsideTravelMinutes:schedule.cityTravelMinutes;
-  }
-  function minutesDescription(minutes){
-    const h=Math.floor(minutes/60),m=minutes%60;
-    return h?(h+" ч"+(m?" "+m+" мин":"")):(m+" мин");
-  }
-  function longestAvailableWindow(intervals,schedule=settings()){
-    const startOfDay=appointmentMinutes(schedule.start),endOfDay=appointmentMinutes(schedule.end);
-    const sorted=intervals.map(([start,end])=>
-      [Math.max(startOfDay,start),Math.min(endOfDay,end)])
-      .filter(([start,end])=>end>start).sort((a,b)=>a[0]-b[0]);
-    let cursor=startOfDay,best=0;
-    for(const [start,end] of sorted){
-      best=Math.max(best,start-cursor);
-      cursor=Math.max(cursor,end);
+  function masterList(orders,masters){
+    if(Array.isArray(masters)&&masters.length)return masters;
+    const names=new Map(),assigned=new Map(),assignedNames=new Set();
+    for(const row of orders){
+      const name=String(row?.master??"").trim().toLocaleLowerCase("ru-RU");
+      if(row?.assignedUserId){
+        assigned.set(row.assignedUserId,{master:row.master,assignedUserId:row.assignedUserId});
+        assignedNames.add(name);
+      }else if(name)names.set(name,{master:row.master});
     }
-    return Math.max(best,endOfDay-cursor);
+    return [...assigned.values(),...[...names].filter(([name])=>!assignedNames.has(name)).map(([,master])=>master)];
   }
-  function estimateDay(orders,day,schedule=settings()){
-    const workday=appointmentMinutes(schedule.end)-appointmentMinutes(schedule.start);
-    const list=Array.isArray(orders)?orders.filter(order=>
-      order&&order.date===day&&order.status!=="Отменён"):[];
-    if(!list.length)return {
-      level:"free",count:0,minutes:0,workMinutes:0,travelMinutes:0,
-      incomplete:false,percent:0,longestFreeMinutes:workday,
-      label:"Свободно: заказов нет"
-    };
-    // Completed work must never make the schedule appear busy.
-    // A day is grey only if it contains real completed orders and no active work.
-    // Cancelled jobs are excluded above and cannot turn an empty day grey.
-    const pending=list.filter(order=>order.status!=="Выполнен");
-    if(!pending.length)return {
-      level:"completed",count:list.length,minutes:0,workMinutes:0,travelMinutes:0,
-      incomplete:false,percent:0,longestFreeMinutes:workday,
-      label:"Все заказы выполнены: "+list.length
-    };
-    let work=0,travel=0,missingWork=0,missingTime=0;
-    const blocks=[];
-    for(const order of pending){
-      const r=quantity(order.radiators),f=quantity(order.floorLoops);
-      const jobMinutes=(r||0)*schedule.radiatorMinutes+(f||0)*schedule.loopMinutes;
-      const trip=travelMinutes(order.address,schedule);
-      work+=jobMinutes;travel+=trip;
-      if(!jobMinutes)missingWork++;
-      const time=appointmentMinutes(order.time);
-      if(time===null)missingTime++;
-      else if(jobMinutes)blocks.push([time-trip,time+jobMinutes]);
+
+  function createCalendar(orders,{rules=timeline.schedule(),masters,countAllOrders=false}={}){
+    const rows=Array.isArray(orders)?orders:[];
+    const scope=masterList(rows,masters);
+    const plans=(scope.length?scope:[{}]).map(master=>timeline.createSchedule(rows,
+      typeof master==="string"?{master}:master,{rules}));
+    const counts=new Map();
+    if(countAllOrders)for(const row of rows){
+      if(!row?.date||row.status==="Отменён")continue;
+      if(!counts.has(row.date))counts.set(row.date,{activeCount:0,completedCount:0});
+      const count=counts.get(row.date);
+      if(row.status==="Выполнен")count.completedCount++;
+      else count.activeCount++;
     }
-    const minutes=work+travel;
-    const incomplete=missingWork>0||missingTime>0;
-    const longestFreeMinutes=longestAvailableWindow(blocks,schedule);
-    const standardVisit=5*schedule.radiatorMinutes+schedule.cityTravelMinutes;
-    // Red also means no room for a typical five-radiator service in working hours.
-    // Only use the fragmentation rule when all arrival times and durations are known.
-    const noTypicalSlot=pending.length>1&&!incomplete&&longestFreeMinutes<standardVisit;
-    const level=minutes>=workday*.85||noTypicalSlot?"full":
-      (minutes>=workday*.35||pending.length>=3)?"busy":"light";
-    const names={light:"Небольшая загрузка",busy:"Средняя загрузка",full:"Высокая загрузка"};
-    return {
-      level,count:pending.length,minutes,workMinutes:work,travelMinutes:travel,
-      incomplete,percent:Math.min(100,Math.round(minutes/workday*100)),
-      longestFreeMinutes,
-      label:names[level]+": "+pending.length+" заказ(ов), примерно "+minutesDescription(minutes)+
-        " работы и дороги"+(incomplete?". Оценка неполная — уточните время и объём работ.":"")+
-        ". Можно записать по договорённости."
-    };
+
+    function day(date,options){
+      if(plans.length===1&&!countAllOrders)return plans[0].day(date,options);
+      const results=plans.map(plan=>plan.day(date,options));
+      const activeCount=countAllOrders?counts.get(date)?.activeCount??0:
+        results.reduce((count,result)=>count+result.activeCount,0);
+      const completedCount=countAllOrders?counts.get(date)?.completedCount??0:
+        results.reduce((count,result)=>count+result.completedCount,0);
+      const offered=results.filter(result=>result.available)
+        .sort((a,b)=>a.earliest.localeCompare(b.earliest));
+      const result=offered.find(item=>!item.existingOverrun)??offered[0]??results[0];
+      const finished=completedCount>0&&!activeCount;
+      const level=finished?"completed":!result.available||result.existingOverrun?"full":
+        activeCount||results.some(item=>item.level==="light")?"light":"free";
+      const incomplete=results.some(item=>item.incomplete);
+      let label=finished?"Все заказы выполнены":activeCount?activeCount+" заказ(ов)":"Заказов нет";
+      if(result.existingOverrun)label+=". Запланированные работы заканчиваются после "+rules.end;
+      if(incomplete)label+=". Оценка неполная";
+      label+=result.available?". Можно записать с "+result.earliest:". Нет подходящего времени";
+      return {...result,level,label,activeCount,completedCount,incomplete,count:activeCount||completedCount};
+    }
+
+    return {day};
   }
-  const api={estimateDay,travelMinutes,isOutOfTown,quantity,appointmentMinutes,longestAvailableWindow};
+
+  function estimateDay(orders,day,rules=timeline.schedule(),draft){
+    return draft?timeline.analyzeDay(orders,day,draft,{rules}):createCalendar(orders,{rules}).day(day);
+  }
+
+  const api={createCalendar,estimateDay,travelMinutes:timeline.travelMinutes,isOutOfTown:timeline.isOutOfTown,
+    quantity:timeline.quantity,appointmentMinutes:timeline.minute};
   if(root)root.__rdCalendarLoad=api;
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(typeof window!=="undefined"?window:null);

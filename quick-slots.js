@@ -1,13 +1,8 @@
 /* Fast phone-booking assistant. Reads current CRM orders, never writes business data. */
 (function () {
   "use strict";
-  const TIMES=["10:00","15:00","18:00"];
   const MIN_BOOKING_LEAD=20;
-  const schedule=()=>typeof window==="undefined"?null:window.__rdBusinessSettings?.value("schedule");
-  function scheduleTimes(){
-    const rules=schedule();
-    return rules?window.__rdBusinessSettingsModel.suggestedTimes(rules):TIMES;
-  }
+  const timeline=()=>typeof window==="undefined"?require("./booking-timeline.js"):window.__rdBookingTimeline;
   const moscowFormatter=new Intl.DateTimeFormat("en-GB",{
     timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit",
     hour:"2-digit",minute:"2-digit",hourCycle:"h23"
@@ -27,15 +22,11 @@
     const [year,month,day]=iso.split("-").map(Number);
     return new Date(Date.UTC(year,month-1,day+days,12)).toISOString().slice(0,10);
   }
-  function timeMinutes(value) {
-    const match=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
-    return match?Number(match[1])*60+Number(match[2]):NaN;
-  }
-  function isPastSlot(date,time,clock){
-    const start=timeMinutes(time),boundary=clock.minutes+MIN_BOOKING_LEAD;
-    if(!Number.isFinite(start)||date<clock.today)return true;
-    if(date===clock.today)return start<=boundary;
-    return boundary>=1440&&date===addDay(clock.today,1)&&start<=boundary-1440;
+  function earliestMinute(date,clock){
+    if(date<clock.today)return 1440;
+    const boundary=clock.minutes+MIN_BOOKING_LEAD+1;
+    if(date===clock.today)return boundary;
+    return date===addDay(clock.today,1)?Math.max(0,boundary-1440):0;
   }
   function normalizeMasterNames(masters){
     const names=[],seen=new Set();
@@ -46,72 +37,81 @@
     }
     return names;
   }
-  // A suggested slot is an estimate, never a confirmed reservation.
-  // Keep the real chronology within each class, but show non-tight slots first.
-  function candidateSlots({masters,now=new Date(),checkTime,horizon=14,limit=14,sort="free-first"}) {
-    const max=Math.max(0,Math.trunc(Number(limit))||0);
-    if(!max||typeof checkTime!=="function")return [];
-    const clock=moscowClock(now),free=[],tight=[];
-    const names=normalizeMasterNames(masters),earliest=sort==="earliest",times=scheduleTimes();
-    if(earliest)names.sort((a,b)=>a.localeCompare(b,"ru"));
-    for(let day=0;day<horizon;day++){
-      const date=addDay(clock.today,day);
-      for(const time of times){
-        if(isPastSlot(date,time,clock))continue;
-        for(const master of names){
-          const state=checkTime(time,date,master);
-          if(state!=="available"&&state!=="tight")continue;
-          const slot={date,time,master,tight:state==="tight"};
-          if(earliest||state==="available"){
-            free.push(slot);
-            if(free.length===max)return free;
-          }else if(tight.length<max)tight.push(slot);
-        }
-      }
+  function starts(windows,skip=new Set()){
+    return windows.flatMap(({start,end})=>{
+      let minute=start;
+      while(minute<=end&&skip.has(minute))minute++;
+      return minute<=end?[minute]:[];
+    });
+  }
+  function createPlanner({masters,masterRefs=[],orders,draft={},rules,now=new Date()}){
+    const engine=timeline(),clock=moscowClock(now),names=normalizeMasterNames(masters);
+    const refs=new Map(masterRefs.map(ref=>[ref.master,ref.assignedUserId]));
+    const plans=new Map(names.map(master=>[master,engine.createSchedule(orders,
+      {...draft,master,assignedUserId:refs.get(master)},{rules})]));
+    function day(date,master){
+      if(engine.appointmentMinute(date,"00:00")===null)return null;
+      return plans.get(master)?.day(date,{earliestMinute:earliestMinute(date,clock)})??null;
     }
-    return free.concat(tight).slice(0,max);
+    function forDate(date,master){
+      const result=day(date,master);
+      if(!result?.available)return [];
+      return starts(result.windows).map(minute=>({date,time:engine.format(minute),master}));
+    }
+    function check({date,time,master}){
+      if(!/^\d{2}:\d{2}$/.test(time||""))return false;
+      const minute=engine.minute(time);
+      return minute!==null&&minute>=earliestMinute(date,clock)&&day(date,master)?.check(time).available===true;
+    }
+    return {day,forDate,check,clock,names};
   }
-  // An explicitly selected day also displays blocked and uncertain hours.
-  function inspectDay({date,masters,now=new Date(),checkTime}){
-    if(typeof checkTime!=="function"||!/^\d{4}-\d{2}-\d{2}$/.test(date||""))return [];
-    const clock=moscowClock(now);
-    const names=normalizeMasterNames(masters);
-    return scheduleTimes().flatMap(time=>names.map(master=>{
-      const state=isPastSlot(date,time,clock)
-        ?"past":checkTime(time,date,master);
-      return {date,time,master,state,
-        tight:state==="tight",selectable:state==="available"||state==="tight"};
-    }));
+  const byTime=(a,b)=>a.time.localeCompare(b.time)||a.master.localeCompare(b.master,"ru");
+  function candidateSlots({horizon=14,limit=14,...options}){
+    const max=Math.max(0,Math.trunc(Number(limit))||0);
+    if(!max)return [];
+    const planner=createPlanner(options),slots=[];
+    for(let offset=0;offset<horizon;offset++){
+      const date=addDay(planner.clock.today,offset);
+      slots.push(...planner.names.flatMap(master=>planner.forDate(date,master)).sort(byTime));
+      if(slots.length>=max)break;
+    }
+    return slots.slice(0,max);
   }
-  function rescheduleChecker(order,orders,now,unavailable){
-    const commonJs=typeof module!=="undefined"&&module.exports;
-    const timeline=commonJs?require("./booking-timeline.js"):window.__rdBookingTimeline;
-    const calendar=commonJs?require("./calendar-load.js"):window.__rdCalendarLoad;
-    const check=timeline.rescheduleCheck(orders,order,calendar.travelMinutes);
-    const clock=moscowClock(now);
-    const rejected=new Set(unavailable.map(slot=>slot.date+"T"+slot.time));
-    return (time,date)=>{
-      const proposed=timeline.appointmentMinute(date,time);
-      if(!Number.isFinite(timeMinutes(time))||proposed===null)return "unknown";
-      if(isPastSlot(date,time,clock))return "past";
-      if(rejected.has(date+"T"+time))return "busy";
-      return check(date,time);
-    };
+  function inspectDay({date,...options}){
+    const planner=createPlanner(options);
+    return planner.names.flatMap(master=>planner.forDate(date,master)).sort(byTime);
   }
   function rescheduleSlots({order,orders,now=new Date(),date,unavailable=[]}){
     const master=String(order?.master??"").trim()||order?.assignedUserId;
     if(!master)return [];
-    const masters=[master],checkTime=rescheduleChecker(order,orders,now,unavailable);
-    const slots=date
-      ?inspectDay({masters,date,now,checkTime}).filter(slot=>slot.selectable)
-      :candidateSlots({masters,now,checkTime,limit:3,sort:"earliest"});
-    return slots.map((slot,index)=>({...slot,recommended:index===0}));
+    const engine=timeline(),clock=moscowClock(now);
+    const plan=engine.createSchedule(orders,order,{existingOrder:true,excludeId:order.id});
+    function forDate(day){
+      if(day<clock.today||engine.appointmentMinute(day,"00:00")===null)return [];
+      const result=plan.day(day,{earliestMinute:earliestMinute(day,clock)});
+      if(!result.available)return [];
+      const skip=new Set(unavailable.filter(slot=>slot.date===day).map(slot=>engine.minute(slot.time)));
+      if(order.date===day)skip.add(engine.minute(order.time));
+      return starts(result.windows,skip).map(minute=>({date:day,time:engine.format(minute),master}));
+    }
+    const slots=date?forDate(date):[];
+    if(!date){
+      for(let offset=0;offset<14&&slots.length<3;offset++)slots.push(...forDate(addDay(clock.today,offset)));
+    }
+    return (date?slots:slots.slice(0,3)).map((slot,index)=>({...slot,recommended:index===0}));
   }
-  function rescheduleTimeState({order,orders,date,time,now=new Date(),unavailable=[]}){
-    return rescheduleChecker(order,orders,now,unavailable)(time,date);
+  function rescheduleTimeCheck({order,orders,date,time,now=new Date(),unavailable=[]}){
+    const engine=timeline(),absolute=engine.appointmentMinute(date,time);
+    if(!order?.id||!/^\d{2}:\d{2}$/.test(time||"")||absolute===null)return {state:"unknown"};
+    if(engine.minute(time)<earliestMinute(date,moscowClock(now)))return {state:"past"};
+    if(absolute===engine.appointmentMinute(order.date,order.time))return {state:"same"};
+    if(unavailable.some(slot=>slot.date===date&&slot.time===time))return {state:"rejected"};
+    const check=engine.analyzeDay(orders,date,order,{existingOrder:true,excludeId:order.id}).check(time);
+    return {...check,state:check.available?"available":check.conflict?"busy":check.outsideHours?"outside":"unknown"};
   }
-  const core={candidateSlots,inspectDay,moscowClock,addDay,TIMES,normalizeMasterNames,
-    rescheduleSlots,rescheduleTimeState};
+  const rescheduleTimeState=options=>rescheduleTimeCheck(options).state;
+  const core={candidateSlots,inspectDay,moscowClock,addDay,normalizeMasterNames,createPlanner,
+    rescheduleSlots,rescheduleTimeState,rescheduleTimeCheck};
   if(typeof module!=="undefined"&&module.exports)module.exports=core;
   if(typeof document==="undefined")return;
 
@@ -150,9 +150,8 @@
   const dates=make("div","qs-date-controls");
   const modeControls=make("div","qs-mode-controls");
   const nearest=make("button","qs-date-chip is-active","Ближайшие свободные");
-  const earliest=make("button","qs-date-chip","Самое раннее");
-  for(const button of [nearest,earliest])button.type="button";
-  modeControls.append(nearest,earliest);
+  nearest.type="button";
+  modeControls.append(nearest);
   const dayControls=make("div","qs-day-controls");
   const today=make("button","qs-date-chip","Сегодня");
   const tomorrow=make("button","qs-date-chip","Завтра");
@@ -170,7 +169,7 @@
   status.setAttribute("aria-live","polite");
   const list=make("div","qs-list");
   const foot=make("p","qs-footnote",
-    "Свободные окна рассчитаны по настройкам работ и дороги. Уточните длительность работ и маршрут перед записью.");
+    "Расчёт по тестовому объёму из настроек. Укажите фактический объём и адрес в заказе.");
   dialog.append(heading,actions,dates,status,list,foot);
   host.append(dialog);
   document.body.append(host);
@@ -182,7 +181,6 @@
     dateInput.min=clock.today;
     dateLabel.hidden=!customDateOpen;
     nearest.classList.toggle("is-active",mode==="free");
-    earliest.classList.toggle("is-active",mode==="earliest");
     today.classList.toggle("is-active",mode==="day"&&selectedDay===clock.today);
     tomorrow.classList.toggle("is-active",mode==="day"&&selectedDay===addDay(clock.today,1));
     custom.classList.toggle("is-active",customDateOpen||
@@ -195,7 +193,6 @@
     mode="day";selectedDay=date;customDateOpen=false;updateDateControls();paint();
   }
   nearest.addEventListener("click",()=>selectMode("free"));
-  earliest.addEventListener("click",()=>selectMode("earliest"));
   today.addEventListener("click",()=>selectDay(moscowClock(new Date()).today));
   tomorrow.addEventListener("click",()=>selectDay(addDay(moscowClock(new Date()).today,1)));
   custom.addEventListener("click",()=>{
@@ -227,30 +224,19 @@
     select.value=choice;
   }
   function slotRow(slot){
-    const state=slot.state||(slot.tight?"tight":"available");
-    const text={
-      available:"Свободно · записать",
-      tight:"Плотно · проверить",
-      busy:"Занято",
-      unknown:"Уточнить",
-      past:"Время прошло"
-    };
-    const row=make("button","qs-slot qs-slot-"+state);
+    const row=make("button","qs-slot qs-slot-available");
     row.type="button";
-    row.disabled=!["available","tight"].includes(state);
-    row.setAttribute("aria-label",formatDay(slot.date)+" "+slot.time+", "+slot.master+
-      ". "+text[state]);
+    row.setAttribute("aria-label",formatDay(slot.date)+" "+slot.time+", "+slot.master+". Свободно");
     row.append(make("strong","",slot.time),
       make("span","qs-slot-meta",slot.master+" · "+formatDay(slot.date)),
-      make("span","qs-action",text[state]));
-    if(!row.disabled)row.addEventListener("click",()=>chooseSlot(slot));
+      make("span","qs-action","Записать"));
+    row.addEventListener("click",()=>chooseSlot(slot));
     return row;
   }
   function paint(message=""){
     if(!visible||!latest)return;
     const all=namesFrom(latest);
     const names=choice==="*"?all:all.filter(name=>name===choice);
-    const api=window.__rdOrderAvailability;
     list.replaceChildren();
     list.scrollTop=0;
     updateDateControls();
@@ -258,70 +244,30 @@
       status.textContent="Нет доступных мастеров. Проверьте сотрудников и заказы.";
       return;
     }
-    if(mode==="day"&&selectedDay){
-      const slots=inspectDay({
-        date:selectedDay,masters:names,now:new Date(),
-        checkTime:(time,date,master)=>api?.checkTime(time,date,master)
-      });
-      status.textContent=message||"Доступность на "+formatDay(selectedDay)+" · предварительно";
-      if(!slots.length){
-        list.append(make("p","qs-empty","Для выбранной даты вариантов нет."));
-        return;
-      }
-      for(const slot of slots)list.append(slotRow(slot));
+    if(!latest.ready){
+      status.textContent="Расписание недоступно. Обновите заказы.";
       return;
     }
-    const slots=candidateSlots({
-      masters:names,now:new Date(),limit:1000,
-      sort:mode==="earliest"?"earliest":"free-first",
-      checkTime:(time,date,master)=>api?.checkTime(time,date,master)
-    });
-    if(mode==="earliest"){
-      status.textContent=message||"Самое раннее время, включая плотные записи · 14 дней";
-      if(!slots.length){
-        list.append(make("p","qs-empty","Типовых вариантов в ближайшие 14 дней не найдено."));
-        return;
-      }
-      list.append(make("p","qs-early-note",
-        "Оранжевое время требует проверки дороги и длительности заказа."));
-      for(const slot of slots.slice(0,7))list.append(slotRow(slot));
-      if(slots.length>7)list.append(make("p","qs-more-note","Первые 7 вариантов по времени."));
-      return;
-    }
-    const free=slots.filter(slot=>!slot.tight);
-    const tight=slots.filter(slot=>slot.tight);
-    status.textContent=message||"Сначала варианты без близких записей · ближайшие 14 дней";
+    const options={masters:names,orders:latest.orders,masterRefs:latest.masterRefs};
+    const singleDay=mode==="day"&&selectedDay;
+    const slots=singleDay?inspectDay({...options,date:selectedDay}):candidateSlots({...options,limit:8});
+    status.textContent=message||(singleDay?"Свободное время на "+formatDay(selectedDay):"Ближайшие свободные окна · 14 дней");
     if(!slots.length){
-      list.append(make("p","qs-empty","В ближайшие 14 дней нет стандартных вариантов. Выберите дату или уточните другое время в календаре."));
+      list.append(make("p","qs-empty",singleDay?"На выбранную дату свободных окон нет.":
+        "В ближайшие 14 дней свободных окон нет."));
       return;
     }
-    if(free.length){
-      list.append(make("h3","qs-group-title","Свободно по типовой оценке · "+free.length));
-      for(const slot of free.slice(0,7))list.append(slotRow(slot));
-      if(free.length>7)
-        list.append(make("p","qs-more-note","Показаны первые 7 вариантов. Для другого дня выберите дату выше."));
-    }else{
-      list.append(make("p","qs-empty","Без плотных соседних записей вариантов нет. Ниже можно проверить плотные окна."));
-    }
-    if(tight.length){
-      const details=make("details","qs-tight-group");
-      const summary=make("summary","","Плотные записи · "+tight.length+" (требуют проверки)");
-      details.append(summary);
-      const contents=make("div","qs-tight-rows");
-      for(const slot of tight.slice(0,6))contents.append(slotRow(slot));
-      if(tight.length>6)contents.append(make("p","qs-more-note","Другие варианты доступны через выбор даты."));
-      details.append(contents);
-      list.append(details);
-    }
+    for(const slot of singleDay?slots:slots.slice(0,7))list.append(slotRow(slot));
+    if(!singleDay&&slots.length>7)list.append(make("p","qs-more-note","Первые 7 вариантов по времени."));
   }
   function setBusy(value) {
     busy=value;
     refresh.disabled=value;
     select.disabled=value;
     dateInput.disabled=value;
-    for(const button of [nearest,earliest,today,tomorrow,custom])button.disabled=value;
+    for(const button of [nearest,today,tomorrow,custom])button.disabled=value;
     for(const btn of list.querySelectorAll(".qs-slot"))
-      btn.disabled=value||!btn.matches(".qs-slot-available,.qs-slot-tight");
+      btn.disabled=value;
   }
   async function readFresh(overrideChoice=false) {
     const token=++runId;
@@ -345,16 +291,13 @@
   }
   async function chooseSlot(slot) {
     if(busy||!visible)return;
-    const expected=slot.tight?"tight":"available";
     const data=await readFresh();
     if(!data||!visible)return;
     if(!namesFrom(data).includes(slot.master)){
       paint("Мастер больше недоступен. Выберите другой вариант.");
       return;
     }
-    const state=window.__rdOrderAvailability?.checkTime(slot.time,slot.date,slot.master);
-    const clock=moscowClock(new Date());
-    if(!scheduleTimes().includes(slot.time)||isPastSlot(slot.date,slot.time,clock)||state!==expected){
+    if(!data.ready||!createPlanner(data).check(slot)){
       paint("Расписание изменилось. Время перепроверено — выберите актуальный вариант.");
       return;
     }
@@ -369,11 +312,8 @@
     booking=true;
     try{
       const data=await window.__rdQuickSlotsRead();
-      const members=namesFrom(data),clock=moscowClock(new Date());
-      const expected=slot.tight?"tight":"available";
-      if(!members.includes(slot.master)||!scheduleTimes().includes(slot.time)||
-        isPastSlot(slot.date,slot.time,clock)||slot.date>addDay(clock.today,13)||
-        window.__rdOrderAvailability?.checkTime(slot.time,slot.date,slot.master)!==expected){
+      const planner=createPlanner(data);
+      if(!data.ready||slot.date>addDay(planner.clock.today,13)||!planner.check(slot)){
         open();
         return false;
       }
@@ -408,7 +348,7 @@
     if(!visible)return;
     if(event.key==="Escape"){event.preventDefault();close()}
     if(event.key==="Tab") {
-      const focusables=[closeButton,select,refresh,nearest,earliest,today,tomorrow,custom,
+      const focusables=[closeButton,select,refresh,nearest,today,tomorrow,custom,
         ...(!dateLabel.hidden?[dateInput]:[]),...list.querySelectorAll("button")]
         .filter(node=>!node.disabled);
       if(!focusables.length)return;

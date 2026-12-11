@@ -1,20 +1,28 @@
-/* One workload palette for both native date strips, independent of selection.
-   Existing calendar-load.js remains the source of each day's workload level. */
-:where(#weekDays>.day.workload-free,#orderForm .oa-week-day.oa-week-free,#laConsultationCalendar .oa-week-day.oa-week-free){
+/* One workload palette, independent of the selected date. */
+:where(#weekDays>.day.workload-free,#rdOrdersWeekDays>.rd-orders-weekday.workload-free,#orderForm .oa-week-day.oa-week-free,#laConsultationCalendar .oa-week-day.oa-week-free){
   --rd-day-fill:#24b36b;--rd-day-edge:#15965a;--rd-day-ink:#fff;
 }
-:where(#weekDays>.day.workload-light,#weekDays>.day.workload-yellow,#orderForm .oa-week-day.oa-week-light,#laConsultationCalendar .oa-week-day.oa-week-light){
+:where(#weekDays>.day.workload-light,#rdOrdersWeekDays>.rd-orders-weekday.workload-light,#orderForm .oa-week-day.oa-week-light,#laConsultationCalendar .oa-week-day.oa-week-light){
   --rd-day-fill:#c4b5fd;--rd-day-edge:#8b5cf6;--rd-day-ink:#3b1a72;
 }
-:where(#weekDays>.day.workload-busy,#weekDays>.day.workload-orange,#orderForm .oa-week-day.oa-week-busy,#laConsultationCalendar .oa-week-day.oa-week-busy){
-  --rd-day-fill:#ee8a2b;--rd-day-edge:#d16d12;--rd-day-ink:#fff;
-}
-:where(#weekDays>.day.workload-full,#weekDays>.day.workload-red,#orderForm .oa-week-day.oa-week-full,#laConsultationCalendar .oa-week-day.oa-week-full){
+:where(#weekDays>.day.workload-full,#rdOrdersWeekDays>.rd-orders-weekday.workload-full,#orderForm .oa-week-day.oa-week-full,#laConsultationCalendar .oa-week-day.oa-week-full){
   --rd-day-fill:#dd4d4d;--rd-day-edge:#bd3737;--rd-day-ink:#fff;
 }
 /* Grey: completed-only dates; cancelled bookings do not occupy a day. */
-:where(#weekDays>.day.workload-completed,#weekDays>.day.workload-gray,#orderForm .oa-week-day.oa-week-completed,#laConsultationCalendar .oa-week-day.oa-week-completed){
+:where(#weekDays>.day.workload-completed,#rdOrdersWeekDays>.rd-orders-weekday.workload-completed,#orderForm .oa-week-day.oa-week-completed,#laConsultationCalendar .oa-week-day.oa-week-completed){
   --rd-day-fill:#D6DCE5;--rd-day-edge:#BAC3D1;--rd-day-ink:#475569;
+}
+:is(#weekDays>.day,#rdOrdersWeekDays>.rd-orders-weekday)[class*="workload-"]{
+  background:var(--rd-day-fill,#fff);border-color:var(--rd-day-edge,#dce5f7);color:var(--rd-day-ink,#273857);
+}
+:is(#weekDays>.day,#rdOrdersWeekDays>.rd-orders-weekday)[class*="workload-"] :is(span,strong){color:inherit}
+:is(#weekDays>.day.active,#rdOrdersWeekDays>.rd-orders-weekday.is-selected)[class*="workload-"]{
+  border-color:#3154d4;box-shadow:inset 0 0 0 1px #3154d4;
+}
+:is(#weekDays>.day,#rdOrdersWeekDays>.rd-orders-weekday).completed-with-availability{position:relative}
+:is(#weekDays>.day,#rdOrdersWeekDays>.rd-orders-weekday).completed-with-availability::before{
+  content:"";position:absolute;inset-block-start:4px;inset-inline-end:4px;
+  width:6px;height:6px;border-radius:50%;background:#16834e;
 }
 body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week .day[class*="workload-"]{
   background:var(--rd-day-fill,#fff);border-color:var(--rd-day-edge,#dce5f7);color:var(--rd-day-ink,#273857);

@@ -14,13 +14,16 @@
       ]
     },
     schedule:{
-      hint:"Рабочие часы указаны по Москве. Расписание использует их для оценки загрузки и подбора времени. Доступна ручная запись по договорённости.",
+      hint:"Время указано по Москве. Временный объём используется для оценки загрузки, пока объём новой заявки не указан.",
       fields:[
-        clock("start","Начало рабочего времени"),clock("end","Конец рабочего времени"),
+        clock("start","Начало рабочего дня"),clock("lastArrival","Последнее время прибытия"),
+        clock("end","Крайнее время завершения работ"),
+        minutes("setupMinutes","Подъём и подключение оборудования, мин",0),
         minutes("radiatorMinutes","Промывка радиатора, мин"),minutes("loopMinutes","Промывка контура, мин"),
-        minutes("defaultWorkMinutes","Работа при неизвестном объёме, мин"),
+        minutes("packMinutes","Сбор оборудования, мин",0),
         minutes("cityTravelMinutes","Дорога по городу, мин",0),minutes("outsideTravelMinutes","Дорога за город, мин",0),
-        minutes("bookingTravelMinutes","Запас на дорогу при записи, мин",0)
+        {...minutes("generalRadiators","Общий календарь: радиаторов в тестовой заявке"),max:500},
+        minutes("defaultWorkMinutes","Промывка по сохранённому заказу без объёма, мин")
       ]
     },
     expenses:{
@@ -40,7 +43,7 @@
   };
   const errorMessages={
     pricing:"Проверьте суммы. Допустимо до 10 000 000 ₽ с точностью до копейки.",
-    schedule:"Время окончания должно быть позже начала. Проверьте длительности работ и дороги.",
+    schedule:"Последнее прибытие должно быть в пределах рабочего дня. Проверьте длительности и тестовый объём.",
     expenses:"Укажите от 1 до 20 уникальных категорий длиной до 25 символов без квадратных скобок.",
     payments:"Оставьте хотя бы один способ оплаты.",
     payroll:"Укажите долю от 0 до 100 % и доплату от 0 до 10 000 000 ₽."
@@ -69,14 +72,14 @@
       refresh.disabled=Boolean(busy);
       more.disabled=Boolean(busy);
     }
-    function currentValues(){
-      return Object.fromEntries(definition.fields.map(field=>{
+    function currentValues(preserved=base?.values){
+      return {...preserved,...Object.fromEntries(definition.fields.map(field=>{
         const widget=inputs.get(field.key);
         if(field.type==="checks")return [field.key,widget.filter(input=>input.checked).map(input=>input.value)];
         if(field.type==="textarea")return [field.key,widget.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)];
         if(field.type==="number")return [field.key,field.optional&&widget.value===""?null:widget.valueAsNumber];
         return [field.key,widget.value];
-      }));
+      }))};
     }
     const dirty=()=>base&&!equal(currentValues(),base.values);
     function apply(row){
@@ -86,7 +89,7 @@
         else if(field.type==="textarea")widget.value=value.join("\n");
         else widget.value=value??"";
       }
-      base={revision:row.revision,values:currentValues()};
+      base={revision:row.revision,values:currentValues(row.settings)};
     }
     function summary(document,values){
       const summaryList=document.createElement("dl");
