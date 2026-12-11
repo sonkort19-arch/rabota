@@ -216,8 +216,7 @@
 #orderForm .oa-slot strong { font-size:14px; line-height:1.15; }
 #orderForm .oa-slot small { font-size:10px; line-height:1.15; text-align:center; }
 #orderForm .oa-slot.is-selected { outline:2px solid #5365f1; outline-offset:0; }
-#orderForm .oa-slot-note,
-#orderForm .oa-time-hint {
+#orderForm .oa-slot-note {
   flex:0 0 100%;
   margin:6px 0 0;
   font-size:11px;
@@ -316,7 +315,6 @@
 #orderForm .order-time-field { display:grid; grid-template-columns:90px minmax(0,1fr); align-items:center; gap:5px 10px; margin-top:10px; }
 #orderForm .order-time-field label { margin:0; font-size:12px; }
 #orderForm .order-time-field input[type="time"] { width:100%; min-height:44px; }
-#orderForm .order-time-field .oa-time-hint { grid-column:1/-1; margin:0; font-size:10px; }
 #orderForm .oa-travel-time {
   display:block;
   margin-top:4px;
@@ -415,6 +413,20 @@
   #laConsultationCalendar .oa-week-name{font-size:11px}
   #orderForm .oa-week-number,
   #laConsultationCalendar .oa-week-number{font-size:17px}
+}
+@media(max-width:699px){
+  #orderForm .oa-calendar { margin-top:5px; }
+  #orderForm .oa-toggle { min-height:44px; padding-block:4px; }
+  #orderForm .oa-week-month { margin-top:4px; }
+  #orderForm .oa-week-strip { margin-block:2px 3px; }
+  #orderForm .oa-day-summary { padding-block:4px 7px; }
+  #orderForm .oa-existing { margin-bottom:2px; }
+  #orderForm .oa-slots { display:flex; align-items:center; gap:4px 6px; margin-top:3px; }
+  #orderForm .oa-slots .oa-subtitle { flex:0 1 auto; margin:0 3px 0 0; }
+  #orderForm .oa-slot { flex:0 0 auto; width:auto; min-width:56px; min-height:44px; padding:4px 8px; }
+  #orderForm .oa-slot small { display:none; }
+  #orderForm .oa-slot-note { margin:0; }
+  #orderForm .order-time-field, #orderForm .order-advanced { margin-top:7px; }
 }
 
 

@@ -341,8 +341,8 @@
   <link rel="stylesheet" href="/polished-v2.css?v=20261128-ui-tokens">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
-  <link rel="stylesheet" href="/mobile-order-form.css?v=20261206-shared-order-form">
-  <link rel="stylesheet" href="/order-availability.css?v=20261211-travel-tariffs">
+  <link rel="stylesheet" href="/mobile-order-form.css?v=20261211-compact-order">
+  <link rel="stylesheet" href="/order-availability.css?v=20261211-compact-order">
   <link rel="stylesheet" href="/quick-slots.css?v=20261211-booking">
   <link rel="stylesheet" href="/order-reschedule.css?v=20261211-booking">
   <link rel="stylesheet" href="/order-payment.css?v=20261125-travel">
@@ -893,9 +893,8 @@
             </div>
           </section>
           <div class="order-time-field">
-            <label for="orderTime">Время *</label>
+            <label for="orderTime">Прибытие *</label>
             <input id="orderTime" name="orderTime" type="time" required aria-describedby="oaTimingSummary oaTimeWarning">
-            <p class="oa-time-hint">Время прибытия к клиенту.</p>
             <p id="oaTimingSummary" class="oa-timing-summary" aria-live="polite" hidden></p>
             <p id="oaTimeWarning" class="oa-time-warning" aria-live="polite" hidden></p>
           </div>
