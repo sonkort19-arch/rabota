@@ -29,12 +29,12 @@ const dates={
   parse:s=>{const p=s.split("-").map(Number);return new Date(p[0],p[1]-1,p[2],12);},
   format:s=>s||"Без даты"
 };
-function fixture({tab="all",rows=[],collections={}}={}){
+function fixture({tab="all",rows=[],collections={},unified=false}={}){
   const ordersNode=make("div","orders"),opened=[];
   const ui=createMasterUI({
     make,parseDate:dates.parse,formatDate:dates.format,
     getOrders:()=>rows,collectionForOrder:id=>collections[id]||null,
-    getCurrentRole:()=>"master",getCurrentTab:()=>tab,
+    getCurrentRole:()=>"master",getCurrentTab:()=>tab,isUnified:()=>unified,
     doc:{getElementById:()=>make("div"),querySelectorAll:()=>[]},
     ordersNode,openMasterOrderDialog:order=>opened.push(order.id),
     STATUSES:["Записан","В работе","Выполнен","Отменён"]
@@ -61,6 +61,20 @@ test("Raul card retains compact name, avatar, address, time, work, status and pr
   assert.equal(card.children.length,1,"interactive modal is not rendered while a card is closed");
   toggle.listeners.click();
   assert.deepEqual(f.opened,["booking-42"],"card opens existing master modal");
+});
+test("Shared schedule keeps full text and price without hidden avatar and layout wrappers",()=>{
+  const f=fixture({unified:true});
+  const order={id:"visit",name:"Тестовый клиент",address:"Дом 16, подъезд 2, этаж 5",
+    price:98765432.19,time:"12:05",status:"Записан",radiators:2,floorLoops:3};
+  const toggle=f.ui.makeMasterScheduleRow(order).children[0];
+  const field=cls=>toggle.children.find(n=>n.className==="master-schedule-"+cls);
+  assert.equal(field("name").textContent,order.name);
+  assert.equal(field("address").textContent,order.address);
+  assert.equal(field("time").textContent,order.time);
+  assert.equal(field("price").textContent.replace(/\s/g,""),"98765432,19₽");
+  assert.ok(!flat(toggle).some(n=>/master-schedule-(avatar|main|identity|chevron)/.test(n.className)));
+  toggle.listeners.click();
+  assert.deepEqual(f.opened,["visit"]);
 });
 test("Unpaid completed card preserves its warning without owner controls",()=>{
   const f=fixture(),card=f.ui.makeMasterScheduleRow({

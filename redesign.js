@@ -838,7 +838,10 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
  if(changed&&activePage==="settings")settingsHub?.deactivate();
  if(changed&&activePage==="salary"){managerSalaryReport?.dispose();managerSalaryReport=null;}
  if(!changed&&ownerModules.has(key))return true;
- if(changed||financeSectionChanged){
+ // At startup "home" is only a placeholder. Reading scrollTop before the
+ // first Orders view forces WebKit to lay out all the unfinished sections.
+ const openingOrders=key==="orders"&&window.__rdCurrentPage===undefined;
+ if(!openingOrders&&(changed||financeSectionChanged)){
   sectionScroll.set(financeWorkspace?.activeSection()||activePage,verticalScrollPosition());
  }
  if(activePage==="orders"&&key!=="orders"){

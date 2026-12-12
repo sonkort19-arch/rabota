@@ -121,14 +121,22 @@
       "Ждём оплату",
       "rd-order-payment-state "+(order.paid?"is-paid":"is-unpaid"));
   }
+  function takeActions(card){
+    // Reuse the original role-aware controls. Attach the close handler once per edit button.
+    const actions=card.querySelector(".actions");
+    const controls=card.querySelector(".card-controls");
+    const edit=actions?.querySelector(".action.edit");
+    if(edit)edit.addEventListener("click",()=>closeDialog({focus:false}),true);
+    return {actions,controls};
+  }
   function paintDialog(resetScroll=false){
     if(!activeDialog||!activeId)return;
     const row=orderCard(activeId);
     if(!row){closeDialog();return;}
     const order=row.__rdOrder;
-    const payload=row.__rdActions;
     const inside=activeDialog.querySelector(".rd-order-content");
     if(!order||!inside)return;
+    const payload=row.__rdActions??=takeActions(makeCard(order));
     const previousCreator=inside.querySelector(".rd-order-creator");
     const previousHistory=inside.querySelector(".rd-reschedule-history");
     const previousHelper=inside.querySelector(".rd-helper-assignment");
@@ -177,8 +185,6 @@
     const actions=text("div","","rd-order-actions");
     if(payload?.actions){
       payload.actions.classList.add("rd-order-actions-list");
-      const edit=payload.actions.querySelector(".action.edit");
-      if(edit)edit.addEventListener("click",()=>closeDialog({focus:false}),true);
       actions.append(payload.actions);
     }
     inside.append(actions);
@@ -319,10 +325,11 @@
     node.append(...children);
     return node;
   }
+  let priceFormatter;
   function formatMoney(value){
     if(value===null||value===undefined||value==="")return "Не указана";
     const number=Number(value);
-    return Number.isFinite(number)?number.toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽":"Не указана";
+    return Number.isFinite(number)?(priceFormatter??=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2})).format(number)+" ₽":"Не указана";
   }
   function compactDate(value){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||"")))return String(value||"Без даты");
@@ -341,35 +348,37 @@
     }
     const id=String(order.id||"");
     const name=String(order.name||"Без имени");
-    const initial=Array.from(name)[0]?.toLocaleUpperCase("ru-RU")||"К";
-    const person=cell("person",
-      text("span",initial,"rd-list-avatar"),
-      cell("identity",text("strong",name,"rd-list-name"),
-        text("small",order.address||"Адрес не указан","rd-list-address")));
-    const time=cell("when",
-      text("strong",order.date?compactDate(order.date):"Без даты"),
-      text("small",order.time||"Время не указано"));
-    const master=cell("master",text("small","Мастер"),text("strong",order.master||"Не назначен"));
+    const toggle=text("button","","rd-list-toggle");
+    toggle.type="button";
+    toggle.setAttribute("aria-haspopup","dialog");
     const total=formatMoney(window.__rdOrderCustomerTotal(order));
-    const cost=cell("price",text("small",window.__rdTravelAmount(order.travelAmount)>0?"Итого":"Стоимость"),text("strong",total));
-    const meta=cell("meta",
-      text("span",(order.master||"Не назначен")+" · "+total,"rd-list-meta-text"));
+    const identity=cell("identity",text("strong",name,"rd-list-name"),
+      text("small",order.address||"Адрес не указан","rd-list-address"));
+    const time=text("small",order.time||"Время не указано");
+    const price=text("strong",total);
+    if(!card.children.length){
+      // Day headings and the work line already supply the date and master.
+      toggle.append(identity,cell("when",time),cell("price",price));
+    }else{
+      const initial=Array.from(name)[0]?.toLocaleUpperCase("ru-RU")||"К";
+      toggle.append(
+        cell("person",text("span",initial,"rd-list-avatar"),identity),
+        cell("when",text("strong",order.date?compactDate(order.date):"Без даты"),time),
+        cell("master",text("small","Мастер"),text("strong",order.master||"Не назначен")),
+        cell("price",text("small",window.__rdTravelAmount(order.travelAmount)>0?"Итого":"Стоимость"),price),
+        cell("meta",text("span",(order.master||"Не назначен")+" · "+total,"rd-list-meta-text")));
+    }
     const state=cell("state",text("span",order.status||"Записан",
       "rd-list-status "+(colorByStatus[order.status]||"s-booked")));
     const paymentLabel=order.status==="Выполнен"?
       (order.paid?"Оплачено":"Ждём оплату"):"";
-    const paid=cell("paid",text("span",paymentLabel,
-      "rd-list-pay "+(order.paid?"is-paid":"is-unpaid")));
-    if(!paymentLabel)paid.setAttribute("aria-hidden","true");
-    const arrow=cell("arrow",text("span","›","rd-list-chevron"));
-    const toggle=text("button","","rd-list-toggle");
-    toggle.type="button";
-    toggle.setAttribute("aria-haspopup","dialog");
-    toggle.append(person,time,master,cost,meta,state,paid,arrow);
-    // The original controls are moved to the dialog, not cloned: their database handlers still work.
-    const actions=Array.from(card.children).find(node=>node.classList.contains("actions"))||null;
-    const controls=Array.from(card.children).find(node=>node.classList.contains("card-controls"))||null;
-    card.__rdActions={actions,controls};
+    toggle.append(state);
+    if(paymentLabel)toggle.append(cell("paid",text("span",paymentLabel,
+      "rd-list-pay "+(order.paid?"is-paid":"is-unpaid"))));
+    if(card.children.length){
+      toggle.append(cell("arrow",text("span","›","rd-list-chevron")));
+      card.__rdActions=takeActions(card);
+    }
     card.__rdOrder=order;
     card.dataset.rdOrderId=id;
     toggle.setAttribute("aria-label","Открыть заказ: "+name);

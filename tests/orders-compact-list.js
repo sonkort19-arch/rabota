@@ -50,7 +50,7 @@ class Element {
  querySelector(selector){return this.querySelectorAll(selector)[0]||null}
 }
 function el(tag,cls="",label=""){const e=new Element(tag);e.className=cls;e.textContent=label;return e}
-function fixture(role){
+function fixture(role,{lazy=false}={}){
  const root=el("section"),body=el("body");let legacy=0,refreshed=0,edits=0,pays=0;
  const document={
   body,activeElement:null,createElement:tag=>el(tag),getElementById:id=>id==="orders"?root:id==="orderOverlay"?{hidden:true}:null,
@@ -63,21 +63,45 @@ function fixture(role){
   __rdOrderCustomerTotal:orderCustomerTotal,__rdTravelAmount:travelAmount,__rdTravelOutcomeLabel:travelOutcomeLabel,
   __rdPayableOrderAmount:payableAmount,__rdPayableOrderTotal:payableOrderTotal,
   __rdOrderNotes:{display:()=>""}};
- vm.runInNewContext(script,{document,window,currentRole:role,Intl,Date,Number,String,Array,Event});
+ let cardsBuilt=0;
+ function makeCard(){
+  cardsBuilt++;
+  const full=el("article","order-card");
+  full.append(actions,controls);
+  return full;
+ }
+ vm.runInNewContext(script,{document,window,makeCard,currentRole:role,Intl,Date,Number,String,Array,Event});
  const card=el("article","order-card"),actions=el("div","actions");
  const edit=el("button","action edit","Изменить"),payment=el("button","payment","Оплатить");
  edit.addEventListener("click",()=>edits++);payment.addEventListener("click",()=>pays++);
  actions.append(edit);
  const controls=el("div","card-controls");controls.append(payment);
- card.append(el("div","card-top"),el("div","info","Адрес: тестовый"),actions,controls);
+ if(!lazy)card.append(el("div","card-top"),el("div","info","Адрес: тестовый"),actions,controls);
  const order={id:"synthetic-id",name:"Тестовая запись",address:"Тестовый адрес",
   date:"2026-11-02",time:"11:00",master:"Рауль",price:12345,status:"Записан",paid:false};
  window.__rdDecorateOrder(card,order);root.append(card);
  window.__rdRefresh();window.__rdRefresh();
- return {root,body,card,edit,payment,window,get legacy(){return legacy},
+ return {root,body,card,edit,payment,window,get cardsBuilt(){return cardsBuilt},get legacy(){return legacy},
   get refreshed(){return refreshed},get edits(){return edits},get pays(){return pays}};
 }
 for(const role of ["owner","manager"]){
+ test(role+" — shared list creates and wires actions only on first open",()=>{
+  const f=fixture(role,{lazy:true});
+  assert.equal(f.cardsBuilt,0);
+  assert.equal(f.card.querySelector(".rd-list-meta"),null);
+  const trigger=f.card.querySelector(".rd-list-toggle");
+  trigger.click();
+  assert.equal(f.cardsBuilt,1);
+  assert.equal(f.body.querySelector(".action.edit"),f.edit);
+  f.window.__rdRefresh();
+  f.body.querySelector(".rd-order-close").click();
+  trigger.click();
+  assert.equal(f.cardsBuilt,1);
+  assert.equal(f.edit.events.click.length,2,"one edit and one close listener");
+  f.edit.click();
+  assert.equal(f.edits,1);
+  assert.equal(f.body.querySelector(".rd-order-overlay"),null);
+ });
  test(role+" — compact row opens a dialog with original actions",()=>{
   const f=fixture(role),button=f.card.querySelector(".rd-list-toggle");
   assert.equal(f.legacy,0);

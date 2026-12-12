@@ -13,6 +13,7 @@
       !deps.doc||!deps.ordersNode)throw new TypeError("Нет зависимостей интерфейса мастера");
     const DateImpl=deps.DateImpl||Date; // deterministic tests; production uses native Date
     const orderCustomerTotal=deps.orderCustomerTotal||root?.__rdOrderCustomerTotal||(order=>order.price);
+    let priceFormatter;
     const {make,parseDate,formatDate,getOrders,
       getCurrentRole,getCurrentTab,doc,ordersNode,
       openMasterOrderDialog,STATUSES}=deps;
@@ -117,20 +118,24 @@ function makeMasterScheduleRow(order,isNext=false) {
 
       toggle.setAttribute("aria-label","Открыть заказ "+(order.name||"Без имени")+", "+(order.time||"время не указано"));
 
-
-
-      // Use the owner's compact card geometry, while retaining master's own action handlers.
       const name=String(order.name||"Без имени");
-      const main=make("span","master-schedule-main");
-      const avatar=make("span","master-schedule-avatar",Array.from(name)[0]?.toLocaleUpperCase("ru-RU")||"К");
-      avatar.setAttribute("aria-hidden","true");
-      const identity=make("span","master-schedule-identity");
-      identity.append(make("span","master-schedule-name",name),
-        make("span","master-schedule-address",order.address||"Адрес не указан"));
-      main.append(avatar,identity);
+      const client=make("span","master-schedule-name",name);
+      const address=make("span","master-schedule-address",order.address||"Адрес не указан");
       const time=make("span","master-schedule-time",order.time||"—:—");
-      const chevron=make("span","master-schedule-chevron","›");
-      chevron.setAttribute("aria-hidden","true");
+      if(deps.isUnified?.()){
+        // The shared grid draws its own chevron and needs no avatar or identity wrappers.
+        toggle.append(client,address,time);
+      }else{
+        const main=make("span","master-schedule-main");
+        const avatar=make("span","master-schedule-avatar",Array.from(name)[0]?.toLocaleUpperCase("ru-RU")||"К");
+        avatar.setAttribute("aria-hidden","true");
+        const identity=make("span","master-schedule-identity");
+        identity.append(client,address);
+        main.append(avatar,identity);
+        const chevron=make("span","master-schedule-chevron","›");
+        chevron.setAttribute("aria-hidden","true");
+        toggle.append(main,time,chevron);
+      }
 
       const work=[];
       if(order.radiators!==""&&order.radiators!=null)work.push("Радиаторы: "+order.radiators);
@@ -143,9 +148,9 @@ function makeMasterScheduleRow(order,isNext=false) {
       meta.append(make("span","status-badge "+classes[state],state));
       const total=orderCustomerTotal(order);
       const priceText=total==null||total===""?
-        "Стоимость не указана":Number(total).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽";
+        "Стоимость не указана":(priceFormatter??=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2})).format(Number(total))+" ₽";
       const price=make("span","master-schedule-price",priceText);
-      toggle.append(main,time,chevron,workNode,meta,price);
+      toggle.append(workNode,meta,price);
       if(state==="Выполнен"&&!order.paid)
         toggle.append(make("span","master-money-note","Оплата ещё не отмечена"));
       toggle.addEventListener("click",()=>openMasterOrderDialog(order));

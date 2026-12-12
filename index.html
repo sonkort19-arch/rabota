@@ -483,7 +483,7 @@
   <link rel="stylesheet" href="/staff.css?v=20261205-staff-card-menu">
   <link rel="stylesheet" href="/expenses.css?v=20261204-crm">
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
-  <link rel="stylesheet" href="/orders-workspace.css?v=20261206-shared-order-form">
+  <link rel="stylesheet" href="/orders-workspace.css?v=20261212-orders-compact">
   <link rel="stylesheet" href="/app-shell.css?v=20261211-consultation-removed">
   <script src="/app-viewport.js?v=20261207-consultation-keyboard-v1" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
@@ -955,7 +955,7 @@
   <script src="/calendar-load.js?v=20261211-travel-tariffs"></script>
   <script src="/calendar-model.js?v=20261212-render"></script>
   <script src="/finance-model.js?v=20261205-manager-payroll"></script>
-  <script src="/master-ui.js?v=20261125-travel"></script>
+  <script src="/master-ui.js?v=20261212-orders-compact"></script>
   <script src="/lead-ai-bridge.js?v=20261211-quantity-defaults"></script>
   <script src="/app-services.js?v=20261128-contacts"></script>
   <script src="/order-reschedule.js?v=20261211-booking"></script>
@@ -1123,6 +1123,7 @@
       const appOpen=which==="appScreen"||which==="helperScreen";
       document.getElementById("rdScreenHeader").hidden=!appOpen;
       document.documentElement.classList.toggle("rd-app-open",appOpen);
+      if(!appOpen)document.body.classList.remove("rd-orders-open");
       if(appOpen)document.body.dataset.rdRole=currentRole;
       else{
         delete document.body.dataset.rdRole;
@@ -1869,6 +1870,7 @@
       make,parseDate,formatDate,getOrders:()=>getOrders(),
       getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,
       doc:document,ordersNode,STATUSES,
+      isUnified:()=>window.__rdOrdersWorkspace?.isActive()||false,
       openMasterOrderDialog:order=>openMasterOrderDialog(order)
     });
     function masterDayLabel(day){return masterUI.masterDayLabel(day);}
@@ -2152,17 +2154,20 @@
       else {
         ordersNode.removeAttribute("aria-busy");
         if(!shown.length)ordersNode.append(make("div","empty",currentTab==="history"?"Выполненных заказов нет":"Заказов нет"));
-        else pageRows.forEach(o=>ordersNode.append(makeCompactOwnerOrder(o)));
+        else pageRows.forEach(o=>ordersNode.append(makeCompactOwnerOrder(o,unified)));
       }
       if(cancelledForDay.length)workspace.renderCancelled(cancelledForDay,
-        currentRole==="master"?makeMasterScheduleRow:makeCompactOwnerOrder);
+        currentRole==="master"?makeMasterScheduleRow:order=>makeCompactOwnerOrder(order,unified));
       if(unified)workspace.renderListPages();
       window.__rdMasterOrdersRefresh?.();
       refreshMasterOrderDialog();
       window.__rdRefresh?.();
     }
-    function makeCompactOwnerOrder(order){
-      const card=makeCard(order);window.__rdDecorateOrder?.(card,order);
+    function makeCompactOwnerOrder(order,unified){
+      // The shared list only needs a row. Its controls are built when the detail sheet opens.
+      const lazy=unified&&typeof window.__rdOpenOrderDetail==="function";
+      const card=lazy?make("article","order-card"):makeCard(order);
+      window.__rdDecorateOrder?.(card,order);
       card.dataset.search=[order.name,order.phone,order.address,order.master,order.referenceCode||"",order.id||""].join(" ").toLocaleLowerCase("ru");
       card.dataset.date=order.date||"";card.dataset.master=order.master||"";
       card.dataset.status=order.status||"";
@@ -3052,7 +3057,11 @@
       showScreen("appScreen");
       if(window.__rdAccess?.()===false)return;
       window.__rdInitMasterPush?.();
+      const previousRow=ordersNode.firstElementChild;
       window.__rdMoneyAccess?.();
+      // Initial master navigation can already have drawn this snapshot. On
+      // re-entry the navigation may be unchanged, so still refresh old rows.
+      if(currentRole==="master"&&ordersNode.firstElementChild&&ordersNode.firstElementChild!==previousRow)return;
       // navigate() already drew the dashboard or rendered the selected order tab.
       if(currentRole==="master"||!["home","orders"].includes(window.__rdCurrentPage))render();
     }
@@ -3645,13 +3654,13 @@
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261207-consultation-owner-only-v1" defer></script>
   <script src="/modules/dashboard.js?v=20261207-consultation-owner-only-v1" defer></script>
-  <script src="/redesign.js?v=20261212-role-reset" defer></script>
+  <script src="/redesign.js?v=20261212-orders-compact" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
-  <script src="/orders-list.js?v=20261206-creator" defer></script>
+  <script src="/orders-list.js?v=20261212-orders-compact" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
   <script src="/lead-assistant.js?v=20261211-consultation-removed-v2" defer></script>
-  <script src="/orders-workspace.js?v=20261212-render" defer></script>
-  <script src="/modules/helper.js?v=20261205-helper-role" defer></script>
+  <script src="/orders-workspace.js?v=20261212-orders-compact" defer></script>
+  <script src="/modules/helper.js?v=20261212-orders-compact" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261212-compact-payroll" defer></script>
   <script src="/money-workspace.js?v=20261205-manager-payroll-access" defer></script>
