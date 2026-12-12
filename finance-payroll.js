@@ -7,6 +7,7 @@
  const div=(cls,...children)=>{const n=el("div",cls);n.append(...children);return n};
  const button=(label,cls,fn)=>{const n=el("button",cls,label);n.type="button";n.addEventListener("click",fn);return n};
  const money=n=>new Intl.NumberFormat("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n)||0)+" ₽";
+ const displayMoney=n=>Number.isInteger(Number(n))?new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(Number(n))+" ₽":money(n);
  const localDate=s=>{if(!s)return "—";const d=new Date(String(s).length===10?s+"T12:00:00Z":s);
    return Number.isFinite(d.getTime())?new Intl.DateTimeFormat("ru-RU",{timeZone:String(s).length===10?"UTC":"Europe/Moscow",day:"2-digit",month:"2-digit",year:"numeric"}).format(d):String(s)};
  const isPreview=()=>/^rabota-(?:git-[a-z0-9-]+-|[a-z0-9]{7,}-)sonkort19-6069s-projects\.vercel\.app$/i.test(String(window.location?.hostname||""));
@@ -264,7 +265,7 @@
    }
    review.append(list);return review;
  }
- function managerPeriodCard(m,period){
+ function managerPeriodCard(m,period,periodTotals){
    const month=period==="all"?m.today?.slice(0,7):period;
    const value=m.managerMonths?.find(row=>row.month===month);
    if(!value)return null;
@@ -273,14 +274,27 @@
    progress.setAttribute("aria-label","Начислено относительно гарантированного минимума");
    const last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate();
    const firstDate=month+"-"+String(value.firstDay).padStart(2,"0"),lastDate=month+"-"+last;
+   // Forecast and payable balance deliberately remain separate. Only hide duplicate
+   // display values when they represent the same open, selected month's earnings.
+   const forecast=Math.round((value.earned+value.topup)*100)/100;
+   const sameMoney=(a,b)=>Math.round(a*100)===Math.round(b*100);
+   const minimumIsForecast=value.minimum>0&&sameMoney(forecast,value.minimum);
+   const alreadyShown=period!=="all"&&!value.closed&&sameMoney(periodTotals.earned,value.earned);
    const section=el("section","fp-guarantee");
-   section.append(el("h3","",value.closed?"Итого за месяц":"Ожидаемая зарплата за месяц"),
-     el("strong","fp-forecast-value",money(Math.round((value.earned+value.topup)*100)/100)),
-     ...(period==="all"?[el("small","fp-forecast-month",monthLabel.format(new Date(month+"-01T12:00:00Z")))]:[]),
-     div("fp-guarantee-line",el("span","","Заказы с учётом возвратов"),el("strong","",money(value.earned))),
-     progress,div("fp-guarantee-line",el("span","","Гарантированный минимум"),el("strong","",money(value.minimum))),
-     div("fp-guarantee-line",el("span","",value.closed?"Начислена доплата":"Ожидаемая доплата"),el("strong","",money(value.topup))),
-     el("p","fp-hint",value.closed?"Месяц закрыт.":"Доплата предварительная. Начисляется при закрытии месяца."));
+   const forecastHead=div("fp-forecast-head",el("h3","",value.closed?"Итого за месяц":"Ожидаемая зарплата за месяц"),
+     el("strong","fp-forecast-value",displayMoney(forecast)));
+   section.append(forecastHead);
+   if(period==="all")section.append(el("small","fp-forecast-month",monthLabel.format(new Date(month+"-01T12:00:00Z"))));
+   if(minimumIsForecast)section.append(el("small","fp-forecast-month","Гарантированный минимум включён в сумму выше"));
+   else section.append(div("fp-guarantee-line",el("span","","Гарантированный минимум"),el("strong","",displayMoney(value.minimum))));
+   if(!alreadyShown)section.append(div("fp-guarantee-line",el("span","","По заказам с учётом возвратов"),el("strong","",displayMoney(value.earned))));
+   if(value.minimum>0){
+     const percent=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:1}).format(progress.value/value.minimum*100)+"%";
+     progress.setAttribute("aria-valuetext",displayMoney(value.earned)+" по заказам с учётом возвратов из "+displayMoney(value.minimum));
+     section.append(div("fp-guarantee-line fp-progress-caption",el("span","","Заработано от минимума"),el("strong","",percent)),progress);
+   }
+   section.append(div("fp-guarantee-line",el("span","",value.closed?"Начислена доплата":"Ожидаемая доплата"),el("strong","",displayMoney(value.topup))),
+     el("p","fp-hint",value.closed?"Месяц закрыт.":"Доплата начисляется при закрытии месяца."));
    const schedule=el("section","fp-payday-card");
    const dateShort=new Intl.DateTimeFormat("ru-RU",{month:"short",day:"numeric",timeZone:"UTC"});
    const row=(date,title,description)=>div("fp-payday-row",
@@ -290,7 +304,7 @@
    schedule.append(el("h3","","График выплат"),
      row(firstDate,"Первая выплата",value.closed||past?"Плановая дата прошла":today?"Плановая дата сегодня":"Сумма заранее не определена"),
      row(lastDate,"Окончательный расчёт",value.closed?"Месяц закрыт":lastDate<m.today?"Плановая дата прошла":"Закрытие месяца"),
-     el("p","fp-hint","Плановые даты. Выплаты подтверждает владелец."));
+     el("p","fp-hint","Даты плановые, выплаты подтверждает владелец."));
    return [section,schedule];
  }
  function managerTermsCard(m,state){
@@ -302,9 +316,9 @@
    const heading=el("summary","","Как формируется зарплата");
    details.append(heading,
      el("p","fp-hint","Действующие условия. Ранее начисленные суммы не пересчитываются."),
-     div("fp-guarantee-line",el("span","","Заказ менее "+money(t.threshold1)),el("strong","",money(t.fee1))),
-     div("fp-guarantee-line",el("span","","От "+money(t.threshold1)+" до "+money(t.threshold2)+" (не включая)"),el("strong","",money(t.fee2))),
-     div("fp-guarantee-line",el("span","","От "+money(t.threshold2)),el("strong","",money(t.fee3))),
+     div("fp-guarantee-line",el("span","","Заказ менее "+displayMoney(t.threshold1)),el("strong","",displayMoney(t.fee1))),
+     div("fp-guarantee-line",el("span","","От "+displayMoney(t.threshold1)+" до "+displayMoney(t.threshold2)+" (не включая)"),el("strong","",displayMoney(t.fee2))),
+     div("fp-guarantee-line",el("span","","От "+displayMoney(t.threshold2)),el("strong","",displayMoney(t.fee3))),
      el("p","fp-hint","Начисление после выполнения и полной оплаты заказа."));
    return details;
  }
@@ -315,12 +329,12 @@
    const periodTotals=payrollPeriod(m,state.month);
    const hero=el("section","fp-balance-hero fp-v3-balance");
    hero.append(div("fp-balance-headline",
-     el("h2","fp-balance-label",owner?name:"Моя зарплата"),
-     el("span","fp-balance-eyebrow",owner?"Осталось выплатить":"Осталось получить"),
-     el("strong","fp-balance-value",money(m.due)),
-     el("small","fp-balance-scope","Текущий баланс за всё время")));
+     el("h2","fp-balance-label",owner?name:"Осталось получить"),
+     ...(owner?[el("span","fp-balance-eyebrow","Осталось выплатить")]:[]),
+     el("strong","fp-balance-value",displayMoney(m.due)),
+     el("small","fp-balance-scope","Баланс за всё время")));
    if(m.overpaid>0){
-     const overpayment=el("p","fp-hint fp-travel-overpayment","Переплата "+money(m.overpaid)+
+     const overpayment=el("p","fp-hint fp-travel-overpayment","Переплата "+displayMoney(m.overpaid)+
        ". Учтём в следующих начислениях.");
      hero.append(overpayment);
    }
@@ -339,20 +353,20 @@
      hero.append(actions);
    }
    const summary=div("fp-person-summary",
-     div("fp-person-summary-item",el("span","",state.month==="all"?"Начислено за всё время":"Начислено за месяц"),el("strong","",money(periodTotals.earned))),
-     div("fp-person-summary-item",el("span","",state.month==="all"?"Выплачено за всё время":"Выплачено за месяц"),el("strong","",money(periodTotals.paid))));
+     div("fp-person-summary-item",el("span","",state.month==="all"?"Начислено за всё время":"Начислено за месяц"),el("strong","",displayMoney(periodTotals.earned))),
+     div("fp-person-summary-item",el("span","",state.month==="all"?"Выплачено за всё время":"Выплачено за месяц"),el("strong","",displayMoney(periodTotals.paid))));
    if(m.travelHistory?.length){
      summary.append(
-       div("fp-person-summary-item",el("span","","Начислено за промывку"),el("strong","",money(periodTotals.base))),
-       div("fp-person-summary-item",el("span","","Начислено за дорогу"),el("strong","",money(periodTotals.travel))));
+       div("fp-person-summary-item",el("span","","Начислено за промывку"),el("strong","",displayMoney(periodTotals.base))),
+       div("fp-person-summary-item",el("span","","Начислено за дорогу"),el("strong","",displayMoney(periodTotals.travel))));
    }
    hero.append(summary);
    wrap.append(periodControl,hero);
    if(m.managerPayroll){
-     const cards=managerPeriodCard(m,state.month);if(cards)wrap.append(...cards);
+     const cards=managerPeriodCard(m,state.month,periodTotals);if(cards)wrap.append(...cards);
      const terms=managerTermsCard(m,state);if(terms)wrap.append(terms);
    }
-   if(m.helperPayroll)wrap.append(div("fp-guarantee",el("h3","","Условия оплаты"),el("strong","fp-forecast-value",money(m.fee)),el("p","fp-hint","За подтверждённое участие в выполненном и полностью оплаченном заказе.")));
+   if(m.helperPayroll)wrap.append(div("fp-guarantee",el("h3","","Условия оплаты"),el("strong","fp-forecast-value",displayMoney(m.fee)),el("p","fp-hint","За подтверждённое участие в выполненном и полностью оплаченном заказе.")));
    if(owner&&m.holds?.length)wrap.append(cutoverReview(m.holds));
    wrap.append(div("fp-title-row fp-history-title",el("h3","","История операций")));
    const tabs=el("div","fp-subtabs");
@@ -376,7 +390,7 @@
      detail:item.kind==="minimum"?"Автоматическое закрытие месяца":
        item.kind==="refund"?"Корректировка начисления при возврате":
        m.helperPayroll?"Участие подтверждено, заказ оплачен":
-       (travelOrders.has(item.orderId)?"Промывка оплачена клиентом ":"Оплачено клиентом ")+money(item.actualPaid),
+       (travelOrders.has(item.orderId)?"Промывка оплачена клиентом ":"Оплачено клиентом ")+displayMoney(item.actualPaid),
      amount:item.earned
    })).concat((m.travelHistory??[]).map(item=>({
      stamp:item.occurredAt,title:"Дорога · "+(item.reference||window.__rdOrderReference?.code(item.orderNumber)||
@@ -385,12 +399,12 @@
      amount:item.delta,travel:true
    }))):refunds?m.refunds.map(item=>({
      stamp:item.occurredAt,title:orderTitle(item),
-     detail:"Возвращено клиенту "+money(item.amount)+(item.earnedAt?" · Начисление от "+localDate(item.earnedAt):""),
+     detail:"Возвращено клиенту "+displayMoney(item.amount)+(item.earnedAt?" · Начисление от "+localDate(item.earnedAt):""),
      amount:item.earnedReversed
    })):(m.payouts??[]).map(item=>{
      const method=item.method==="cash"?"Наличные":item.method==="card"?"Карта":"";
      const details=[item.kind==="legacy_on_behalf"?"Учтено по исторической сверке":"",method,
-       owner&&item.held>0?"Из исходной выплаты на сверке "+money(item.held):""].filter(Boolean);
+       owner&&item.held>0?"Из исходной выплаты на сверке "+displayMoney(item.held):""].filter(Boolean);
      return {stamp:item.occurredAt,title:item.note||"Выплата зарплаты",
        detail:details.join(" · ")||"Способ не указан",amount:item.amount};
    });
@@ -409,9 +423,10 @@
      const ledger=el("div","fp-ledger");
      for(const row of selected){
        const positive=accruals&&row.amount>=0;
-       const amount=row.amount==null?"—":(Number(row.amount)===0?"":positive?"+":"−")+money(Math.abs(row.amount));
-       ledger.append(div("fp-ledger-row"+(row.travel?" fp-travel-row":""),el("span","fp-date",localDate(row.stamp)),
-         div("fp-ledger-description",el("strong","",row.title),el("small","",row.detail)),
+       const amount=row.amount==null?"—":(Number(row.amount)===0?"":positive?"+":"−")+displayMoney(Math.abs(row.amount));
+       ledger.append(div("fp-ledger-row"+(row.travel?" fp-travel-row":""),
+         div("fp-ledger-description",el("strong","",row.title),
+           div("fp-ledger-meta",el("span","fp-date",localDate(row.stamp)),el("small",""," · "+row.detail))),
          el("strong",positive?"fp-positive":"fp-negative",amount)));
      }
      wrap.append(ledger);

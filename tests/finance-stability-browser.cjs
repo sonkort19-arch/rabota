@@ -766,14 +766,15 @@ async function orderAnalytics(browser){
 const v3Report=page=>page.locator(".fp-v3-payroll");
 const formatMoney=value=>value.toFixed(2).replace(".",",")+"₽";
 const cleanMoney=value=>value.replace(/\s/g,"");
+const formatPayrollMoney=value=>Number.isInteger(value)?value+"₽":formatMoney(value);
 function signedAmount(text,sign,amount){
   const precise=sign+formatMoney(amount),whole=Number.isInteger(amount)?sign+amount+"₽":precise;
   assert.ok([precise,whole].includes(cleanMoney(text)),text);
 }
 async function salaryValues(report,paid,due){
-  assert.equal(cleanMoney(await report.locator(".fp-balance-value").innerText()),formatMoney(due));
+  assert.equal(cleanMoney(await report.locator(".fp-balance-value").innerText()),formatPayrollMoney(due));
   const sums=await report.locator(".fp-person-summary-item strong").allTextContents();
-  assert.deepEqual(sums.map(cleanMoney),[formatMoney(salaryEarned),formatMoney(paid)]);
+  assert.deepEqual(sums.map(cleanMoney),[formatPayrollMoney(salaryEarned),formatPayrollMoney(paid)]);
 }
 async function assertPhoneFit(node){
   const layout=await node.evaluate(el=>{
@@ -795,8 +796,8 @@ async function assertAccrual(report){
   assert.equal(await accrual.count(),1);
   const text=await accrual.innerText();
   assert.match(text,/Прямой платёж/);
-  assert.ok(cleanMoney(text).includes(formatMoney(paidOrderValue)));
-  assert.ok(cleanMoney(text).includes("+"+formatMoney(salaryEarned)));
+  assert.ok(cleanMoney(text).includes(formatPayrollMoney(paidOrderValue)));
+  assert.ok(cleanMoney(text).includes("+"+formatPayrollMoney(salaryEarned)));
   assert.doesNotMatch(await report.innerText(),/Тимур|Незавершённый оплаченный заказ|Заказ с возвратом|Оплата на карту мастера/);
 }
 async function assertRefunds(report){
@@ -805,8 +806,8 @@ async function assertRefunds(report){
   await refund.waitFor();
   const text=await refund.innerText();
   assert.match(text,/Заказ с возвратом/);
-  assert.ok(cleanMoney(text).includes("Возвращеноклиенту"+formatMoney(refundedAmount)));
-  assert.ok(cleanMoney(text).includes("−"+formatMoney(reversedEarnings)));
+  assert.ok(cleanMoney(text).includes("Возвращеноклиенту"+formatPayrollMoney(refundedAmount)));
+  assert.ok(cleanMoney(text).includes("−"+formatPayrollMoney(reversedEarnings)));
   await report.getByRole("button",{name:"Начисления",exact:true}).click();
 }
 async function v3Revalidation(f,report){
@@ -883,7 +884,7 @@ async function v3Owner(browser,width){
     assert.ok(cleanMoney(await receipt.innerText()).includes(formatMoney(left)));
     await receipt.getByRole("button",{name:"Закрыть",exact:true}).click();
     await page.waitForFunction(expected=>document.querySelector(".fp-v3-balance .fp-balance-value")
-      ?.textContent.replace(/\s/g,"")===expected,formatMoney(left));
+      ?.textContent.replace(/\s/g,"")===expected,formatPayrollMoney(left));
     await salaryValues(report,paid,left);
     assert.equal(payoutReceipts.size,1);
     assert.equal(writes[0].data.p_amount,partial);
@@ -898,7 +899,7 @@ async function v3Owner(browser,width){
     assert.ok(cleanMoney(await receipt.innerText()).includes(formatMoney(0)));
     await receipt.getByRole("button",{name:"Закрыть",exact:true}).click();
     await page.waitForFunction(expected=>document.querySelector(".fp-v3-balance .fp-balance-value")
-      ?.textContent.replace(/\s/g,"")===expected,formatMoney(0));
+      ?.textContent.replace(/\s/g,"")===expected,formatPayrollMoney(0));
     await salaryValues(report,salaryEarned,0);
     assert.equal(await report.getByRole("button",{name:"Выплатить всё",exact:true}).isDisabled(),true);
     assert.equal(writes.length,interrupted?3:2);
