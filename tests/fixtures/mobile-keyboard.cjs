@@ -28,14 +28,20 @@ async function assertKeyboardField(field) {
       focused: document.activeElement === node,
       visible: rect.top >= offsetTop - 1 && rect.bottom <= offsetTop + height + 1 &&
         document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === node,
-      border: [style.borderTopWidth, style.borderTopStyle, style.borderTopColor],
+      border: [style.borderTopStyle, style.borderTopColor],
+      width: parseFloat(style.borderTopWidth),
+      density: window.devicePixelRatio,
       rings: [style.outlineStyle, style.boxShadow],
     };
   });
   assert.equal(state.dock, false, state.name + ": keyboard hides navigation");
   assert.ok(Math.abs(state.gap) <= 1, state.name + ": no dock-sized gap below the workspace");
   assert.ok(state.focused && state.visible, state.name + ": focused field stays visible and tappable");
-  assert.deepEqual(state.border, ["1px", "solid", "rgb(70, 86, 245)"], state.name + ": a single thin focus line");
+  // WebKit snaps 1 CSS px down to whole physical pixels (Pixel 7 DPR 2.625).
+  const snapped = Math.floor(state.density) / state.density;
+  assert.ok(state.width === 1 || Math.abs(state.width - snapped) < 0.001,
+    state.name + ": expected a 1px border at DPR " + state.density + ", got " + state.width);
+  assert.deepEqual(state.border, ["solid", "rgb(70, 86, 245)"], state.name + ": a single thin focus line");
   assert.deepEqual(state.rings, ["none", "none"], state.name + ": no second focus ring");
 }
 

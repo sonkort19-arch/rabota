@@ -857,16 +857,6 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
     await popup.waitFor({state:"hidden"});
     assert.ok(await page.locator("#appScreen").evaluate((node, dockTop) =>
       node.getBoundingClientRect().bottom <= dockTop + 1, dock.top), "content stops above the fixed dock");
-    await assertWorkScroll(page, header);
-    const scrolled = await page.locator("#appScreen").evaluate(node => {
-      node.scrollTop = 280;
-      window.scrollTo(0, 280);
-      return {content:node.scrollTop, document:document.scrollingElement.scrollTop};
-    });
-    assert.deepEqual(scrolled, {content:280, document:0}, "only the shared working area scrolls");
-    await assertHeaderLayout(page, "orders", header);
-    assertDockInsets(await assertDock(page, role, "orders"), insets);
-    await assertInlineOrderAction(page,dock,insets);
     if (width > height && role === "owner") {
       await page.locator("#newOrderBtn").click();
       const price = page.locator("#price");
@@ -877,6 +867,16 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
       }), "the active field is still reachable when the landscape sheet regains its footer");
       await page.locator("#closeOrderBtn").click();
     }
+    await assertWorkScroll(page, header);
+    const scrolled = await page.locator("#appScreen").evaluate(node => {
+      node.scrollTop = 280;
+      window.scrollTo(0, 280);
+      return {content:node.scrollTop, document:document.scrollingElement.scrollTop};
+    });
+    assert.deepEqual(scrolled, {content:280, document:0}, "only the shared working area scrolls");
+    await assertHeaderLayout(page, "orders", header);
+    assertDockInsets(await assertDock(page, role, "orders"), insets);
+    await assertInlineOrderAction(page,dock,insets);
 
     if (role === "owner") {
       await switchSection(page, role, "expenses");
