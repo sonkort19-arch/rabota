@@ -1470,14 +1470,27 @@
       return assignableMasters?.names??[];
     }
     const bookingMasterKey=name=>String(name||"").trim().toLocaleLowerCase("ru-RU");
+    // Both an order update and an account reset replace the array. Keep the
+    // name index only for the lifetime of that specific order snapshot.
+    const bookingIdsByOrders=new WeakMap();
     function bookingAssigneeId(master,preferred){
       const key=bookingMasterKey(master);
       if(!key)return null;
       if(currentRole==="master"&&key===bookingMasterKey(currentMasterName))return currentUser?.id??null;
       if(preferred?.assignedUserId&&key===bookingMasterKey(preferred.master))return preferred.assignedUserId;
-      const ids=new Set(getOrders().filter(order=>bookingMasterKey(order.master)===key&&order.assignedUserId)
-        .map(order=>order.assignedUserId));
-      return ids.size===1?ids.values().next().value:null;
+      const orders=getOrders();
+      let ids=bookingIdsByOrders.get(orders);
+      if(!ids){
+        ids=new Map();
+        for(const {master,assignedUserId} of orders){
+          if(!assignedUserId)continue;
+          const name=bookingMasterKey(master);
+          if(!ids.has(name))ids.set(name,assignedUserId);
+          else if(ids.get(name)!==assignedUserId)ids.set(name,null); // Ambiguous even if the first ID occurs again.
+        }
+        bookingIdsByOrders.set(orders,ids);
+      }
+      return ids.get(key)??null;
     }
     function bookingMasters(filter){
       const names=filter?[filter]:assignableMasterNames();
