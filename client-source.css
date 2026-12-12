@@ -10,6 +10,3 @@
   padding:10px 34px 10px 12px;background:#fff;color:#243653;
   border:1px solid #d5e0ef;border-radius:12px;font-size:15px;font-weight:580;
 }
-#orderOverlay #orderForm .mq-client-source select:focus-visible{
-  outline:2px solid #6a96e8;outline-offset:1px;
-}

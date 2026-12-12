@@ -1,85 +1,87 @@
-/* Keep the fixed workspace inside the viewport visible to the user. */
+/* One visual viewport for the workspace, dialogs and mobile navigation. */
 "use strict";
 (() => {
-  const viewport = window.visualViewport;
-  if (!viewport) return;
-
   const root = document.documentElement;
+  const viewport = window.visualViewport;
+  const narrow = window.matchMedia("(max-width:790px)");
+  const touch = window.matchMedia("(pointer:coarse)");
   let pending = false;
-  let previousTop = 0;
-  let previousBottom = 0;
-  let previousHeight = 0;
   let restingWidth = 0;
   let restingHeight = 0;
-  let previousKeyboard = false;
+  let keyboardOpen = false;
   let previousField = null;
-  const keyboardThreshold = 100;
-  const editableSelector = "textarea,input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=range]):not([type=color]):not([type=file])";
+  let previousHeight = 0;
+  let previousTop = 0;
+  let previousBottom = 0;
 
   function focusedField() {
     const field = document.activeElement;
-    return field?.matches(editableSelector) && !field.disabled && !field.readOnly &&
-      field.getClientRects().length ? field : null;
+    if (!field || field.disabled || field.readOnly || field.inputMode === "none") return null;
+    if (field.isContentEditable || field.matches("textarea") ||
+        (field.matches("input") && /^(text|search|tel|url|email|password|number|date|time|datetime-local|month|week)$/.test(field.type)))
+      return field;
+    return null;
   }
 
   function revealField(field) {
-    const scroller = document.getElementById("appScreen");
-    if (!scroller || scroller.hidden || !scroller.contains(field)) return;
-    // Scroll only the existing workspace, never the outer iOS document.
-    const bounds = scroller.getBoundingClientRect();
-    const rect = field.getBoundingClientRect();
-    const margin = 8;
-    const available = bounds.height - margin * 2;
-    if (rect.height > available || rect.top < bounds.top + margin)
-      scroller.scrollTop += rect.top - bounds.top - margin;
-    else if (rect.bottom > bounds.bottom - margin)
-      scroller.scrollTop += rect.bottom - bounds.bottom + margin;
+    // Limit scrolling to the field's own form or workspace. Scrolling the
+    // document would compete with Safari's automatic visual viewport pan.
+    for (let box = field.parentElement; box && box !== document.body; box = box.parentElement) {
+      if (box.scrollHeight <= box.clientHeight || !/^(auto|scroll)$/.test(getComputedStyle(box).overflowY)) continue;
+      const bounds = box.getBoundingClientRect();
+      const rect = field.getBoundingClientRect();
+      const top = bounds.top + box.clientTop + 8;
+      const bottom = top + box.clientHeight - 16;
+      if (rect.top < top || rect.height > bottom - top) box.scrollTop += rect.top - top;
+      else if (rect.bottom > bottom) box.scrollTop += rect.bottom - bottom;
+    }
   }
 
   function update() {
     pending = false;
-    const height = Math.round(viewport.height);
-    if (height <= 0) return;
-    // Pinch zoom keeps native browser positioning and scrolling.
-    const unzoomed = Math.abs(viewport.scale - 1) < 0.01;
-    const top = unzoomed ? Math.max(0, Math.round(viewport.offsetTop)) : 0;
-    const bottom = unzoomed ? Math.max(0, root.clientHeight - top - height) : 0;
-    const visibleHeight = top || bottom ? height : 0;
-    const geometryChanged = top !== previousTop || bottom !== previousBottom || visibleHeight !== previousHeight;
-    if (geometryChanged) {
-      previousTop = top;
-      previousBottom = bottom;
-      previousHeight = visibleHeight;
+    const layoutHeight = root.clientHeight;
+    const height = Math.round(viewport?.height ?? layoutHeight);
+    if (height <= 0 || !layoutHeight) return;
+    const field = focusedField();
+    const unzoomed = !viewport || Math.abs(viewport.scale - 1) < 0.01;
+    const top = unzoomed ? Math.max(0, Math.round(viewport?.offsetTop || 0)) : 0;
+    const bottom = unzoomed ? Math.max(0, layoutHeight - top - height) : 0;
+
+    // Safari shrinks and pans visualViewport. Android may shrink both
+    // viewports, so retain the pre-edit height at the current orientation.
+    if (unzoomed) {
+      if (restingWidth !== root.clientWidth || (!field && !keyboardOpen)) {
+        restingWidth = root.clientWidth;
+        restingHeight = height;
+      }
+      restingHeight = Math.max(restingHeight, height);
+    }
+    // A window resize on a narrow desktop must not hide navigation.
+    const lostHeight = (touch.matches ? Math.max(layoutHeight, restingHeight) : layoutHeight) - height;
+    // Focus alone also happens with hardware keyboards. Once open, wait
+    // for the viewport to recover even during blur or a focus transfer.
+    const open = unzoomed && (narrow.matches || touch.matches) &&
+      (keyboardOpen ? lostHeight >= 80 : field !== null && lostHeight >= 100);
+    const visibleHeight = top || bottom || open ? height : 0;
+    const resized = previousHeight !== visibleHeight;
+    if (previousTop !== top || previousBottom !== bottom || resized) {
       root.style.setProperty("--rd-viewport-top", top + "px");
       root.style.setProperty("--rd-viewport-bottom", bottom + "px");
       if (visibleHeight) root.style.setProperty("--rd-visual-height", visibleHeight + "px");
       else root.style.removeProperty("--rd-visual-height");
+      previousHeight = visibleHeight;
+      previousTop = top;
+      previousBottom = bottom;
     }
-
-    const mobile = window.matchMedia("(max-width:790px), (pointer:coarse) and (orientation:landscape) and (max-height:500px)").matches;
-    root.toggleAttribute("data-rd-search-raised", mobile && bottom > 0 && document.activeElement?.id === "owSearchInput");
-    const field = focusedField();
-    if (unzoomed) {
-      // Android can resize the layout viewport itself, while iOS usually
-      // shrinks only visualViewport. Keep the pre-edit height for both.
-      if (restingWidth !== root.clientWidth) {
-        restingWidth = root.clientWidth;
-        restingHeight = height;
-      }
-      if (!field && !previousKeyboard && root.clientHeight - height < keyboardThreshold)
-        restingHeight = height;
-      else restingHeight = Math.max(restingHeight, height);
+    if (open !== keyboardOpen) root.toggleAttribute("data-rd-keyboard-open", open);
+    // Short dialogs may switch scroll containers as the keyboard closes.
+    // Preserve deliberate scrolling through search results outside dialogs.
+    if (field && unzoomed) {
+      const restoreDialog = keyboardOpen && !open && field.closest('dialog,[role="dialog"]');
+      if (restoreDialog || (open && (!keyboardOpen || resized || field !== previousField))) revealField(field);
     }
-    const consultationField = field && field.closest("#rdLeadsMount .la-dialog-compact") &&
-      root.classList.contains("rd-app-open") && !document.getElementById("appScreen")?.hidden;
-    const keyboardOpen = Boolean(unzoomed && mobile && consultationField &&
-      Math.max(root.clientHeight - height, restingHeight - height) >= keyboardThreshold);
-    if (keyboardOpen !== previousKeyboard) root.toggleAttribute("data-rd-consultation-keyboard", keyboardOpen);
-    const keyboardChanged = previousKeyboard !== keyboardOpen;
-    const focusChanged = field !== previousField;
-    previousKeyboard = keyboardOpen;
     previousField = field;
-    if (keyboardOpen && (keyboardChanged || focusChanged || geometryChanged)) revealField(field);
+    keyboardOpen = open;
   }
 
   function schedule() {
@@ -89,8 +91,8 @@
   }
 
   update();
-  viewport.addEventListener("resize", schedule);
-  viewport.addEventListener("scroll", schedule);
+  viewport?.addEventListener("resize", schedule);
+  viewport?.addEventListener("scroll", schedule);
   window.addEventListener("resize", schedule);
   window.addEventListener("pageshow", schedule);
   document.addEventListener("visibilitychange", schedule);

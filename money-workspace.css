@@ -92,11 +92,10 @@ body.rd #appScreen.rd-master.master-mode #ordersArea > .mw-master-filterbar[hidd
 body.rd #appScreen.rd-master.master-mode .mw-master-payments[hidden] {display:none!important}
 .mw-filter-search{
   box-sizing:border-box;display:block;width:100%;height:43px;
-  padding:10px 13px;outline:none;
+  padding:10px 13px;
   border:1px solid #d7e1f3;border-radius:13px;
   background:#fff;color:#203552;font-size:14px;
 }
-.mw-filter-search:focus{border-color:#5c80e9;box-shadow:0 0 0 3px #6085ec1d}
 .mw-status-filters,.mw-payment-filters{
   display:flex;align-items:center;gap:6px;
   width:100%;padding:0 0 3px;
@@ -177,7 +176,6 @@ body.rd #appScreen.rd-master.master-mode #orders .master-day-heading[hidden]{
   background:#f1f5ff;appearance:none;-webkit-appearance:none;color:var(--mw-blue);
   font:inherit;font-size:13px;font-weight:650;line-height:1.25;cursor:pointer;
 }
-.mw-method-select:focus-visible{outline:2px solid var(--mw-blue);outline-offset:2px}
 .mw-payment-breakdown>summary:focus-visible,.mw-payment-row:focus-visible{
   outline:2px solid var(--mw-blue);outline-offset:-3px;
 }

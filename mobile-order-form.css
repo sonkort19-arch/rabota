@@ -266,6 +266,19 @@
 }
 #orderConflict .order-conflict-actions button { min-height: 44px; }
 
+/* A landscape keyboard can leave less space than the header and actions.
+   In that case scroll the sheet as a whole so every control stays reachable. */
+html[data-rd-keyboard-open] #orderOverlay {
+  container: order-editor / size;
+}
+@container order-editor (max-height: 260px) {
+  #orderOverlay .sheet { overflow-y: auto; }
+  #orderForm, #orderForm .order-form-scroll {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 @media (max-width: 699px) {
   #orderOverlay .sheet {
     width: 100%;

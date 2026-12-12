@@ -22,7 +22,7 @@ body.rd .rd-sidefoot{margin-top:auto;border:1px solid #2c3442;border-radius:14px
 body.rd .rd-sidefoot strong{font-size:14px;color:#f0f5ff;display:block;margin-bottom:7px}
 body.rd .rd-sidefoot button{margin-top:9px;width:100%;background:#1f2838;border:1px solid #3a4557;color:#d6ddec;border-radius:10px;min-height:40px}
 body.rd .rd-top{position:fixed;z-index:14;top:0;left:242px;right:0;height:70px;display:flex;align-items:center;gap:16px;padding:0 27px;background:#111620e8;backdrop-filter:blur(20px);border-bottom:1px solid #283242}
-body.rd .rd-top-search{height:41px;flex:1;max-width:530px;border:1px solid #303c50;background:#202837;border-radius:12px;padding:0 16px;color:#eff4fa;outline:none}
+body.rd .rd-top-search{height:41px;flex:1;max-width:530px;border:1px solid #303c50;background:#202837;border-radius:12px;padding:0 16px;color:#eff4fa}
 body.rd .rd-top-search::placeholder{color:#8291a6}
 body.rd .rd-user{margin-left:auto;display:flex;align-items:center;gap:11px;font-size:13px;color:#9daabe}
 body.rd .rd-user strong{color:#e9eff9;font-weight:650}
@@ -177,7 +177,6 @@ body.rd .rd-more-sheet[hidden],body.rd .rd-more-veil[hidden]{display:none!import
 body.rd .rd-week-strip,body.rd .rd-selected-day{display:none}
 body.rd .rd-date-filter{display:flex;align-items:center;gap:10px;flex:1;min-width:185px;height:43px;padding:0 12px;background:#1e293b;border:1px solid #39465a;border-radius:11px;color:#9eb2cf;font-size:13px}
 body.rd .rd-date-filter input{background:transparent;border:0;padding:0;color:#eef4fd;min-width:0;width:100%;height:40px;font-size:14px}
-body.rd .rd-date-filter input:focus{outline:2px solid #607bf6;outline-offset:2px;border-radius:4px}
 body.rd .rd-order-expand{display:none}
 body.rd .rd-order-extra[hidden]{display:block!important}
 body.rd .rd-order-extra .info{margin:8px 0}

@@ -59,10 +59,6 @@
   background-repeat:no-repeat;
   background-size:5px 5px;
 }
-.wa-settings-editor :is(.wa-settings-textarea,.wa-settings-url):focus {
-  outline:2px solid #8da7e6;
-  outline-offset:1px;
-}
 .wa-settings-editor .wa-template-tokens {
   display:flex;
   flex-wrap:wrap;

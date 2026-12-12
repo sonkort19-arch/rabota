@@ -15,10 +15,9 @@ body.rd #rdLeadsMount .la-field{display:flex;min-width:0;flex-direction:column;g
 body.rd #rdLeadsMount .la-input{
  appearance:auto;display:block;width:100%;min-width:0;max-width:100%;
  min-height:43px;border:1px solid #d9e2f1;border-radius:10px;background:#fff;
- color:#20314b;font-size:14px;font-weight:500;line-height:1.4;padding:9px 11px;outline:none;
+ color:#20314b;font-size:14px;font-weight:500;line-height:1.4;padding:9px 11px;
 }
 body.rd #rdLeadsMount textarea.la-input{min-height:112px;resize:vertical}
-body.rd #rdLeadsMount .la-input:focus{border-color:#6e91ec;box-shadow:0 0 0 3px rgba(71,105,218,.11)}
 body.rd #rdLeadsMount .la-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
 body.rd #rdLeadsMount button{font:inherit;cursor:pointer;transition:background .12s ease,border-color .12s ease}
 body.rd #rdLeadsMount button:focus-visible{outline:3px solid #a4baff;outline-offset:2px}
@@ -526,7 +525,7 @@ body.rd #rdLeadsMount .la-consultation-list .la-actions>*{min-height:44px}
 
 
 /* A sticky footer must not cover an edited field on a shortened viewport. */
-html.rd-app-open[data-rd-consultation-keyboard] body.rd #rdLeadsMount .la-dialog-compact .la-dialog-footer {
+html.rd-app-open[data-rd-keyboard-open] body.rd #rdLeadsMount .la-dialog-compact .la-dialog-footer {
   display:none!important;
   position:static;
 }

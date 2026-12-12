@@ -73,7 +73,6 @@ body.rd .team-name{
 }
 body.rd .rd-date-filter{color:#636870}
 body.rd .rd-date-filter input{background:transparent;border:0;color:#242424}
-body.rd .rd-date-filter input:focus{outline-color:#8aa9df}
 body.rd .rd-calendar-day.is-today{background:#f5f7fc;border-color:#a8bbdd}
 body.rd .rd-calendar-day h3{color:#4b5563}
 body.rd .rd-event{background:#f3f6fb;color:#273145;border-color:#dbe4f2}
@@ -159,7 +158,7 @@ body.rd .rd-more-veil:not([hidden]){background:#17171755}
 body.rd .rd-more-sheet:not([hidden]){background:#fff;border-color:#e8e8eb;box-shadow:0 -12px 35px #00000019}
 body.rd .rd-more-sheet h2{color:#252525}
 body.rd .rd-user strong,body.rd #appScreen.rd-master>header h1{color:#252525}
-body.rd :is(input,select,textarea,button,a):focus-visible{outline:2px solid #75a0e4;outline-offset:2px}
+body.rd :is(button,a):focus-visible{outline:2px solid #75a0e4;outline-offset:2px}
 @media(max-width:790px){
  body.rd .rd-top{background:#fffffff5;border-bottom-color:#e8e8ea}
  body.rd .rd-mobilebar{

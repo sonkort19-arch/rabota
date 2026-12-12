@@ -13,7 +13,7 @@
 }
 .of-report[hidden],
 .of-report [hidden] { display: none !important; }
-.of-report :is(button, select, input, summary, .of-scroll):focus-visible {
+.of-report :is(button, summary, .of-scroll):focus-visible {
   outline: 2px solid var(--of-accent);
   outline-offset: 2px;
 }

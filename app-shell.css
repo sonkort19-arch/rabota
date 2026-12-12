@@ -482,13 +482,26 @@ body.rd #rdMobileNav .rd-nav-btn[data-page="leads"] .rd-icon{position:relative}
 body.rd #rdMobileNav .rd-nav-btn[data-page="leads"][data-due-count]:not([data-due-count=""]) .rd-icon::after{content:"";position:absolute;right:-3px;top:-2px;width:7px;height:7px;background:#c13b34;border:1px solid #fff;border-radius:50%}
 
 
-/* Mobile consultation text entry: reserve the whole visible workspace for
-   the keyboard and input, not a dock raised above the keyboard. */
-html.rd-app-open[data-rd-consultation-keyboard] body.rd {
+/* Release the dock and home-indicator area in the same frame as the resize. */
+html.rd-app-open[data-rd-keyboard-open] body.rd {
   --rd-content-bottom:0px;
 }
-html.rd-app-open[data-rd-consultation-keyboard] body.rd > #rdMobileNav {
-  display:none!important;
+html.rd-app-open[data-rd-keyboard-open] body.rd :is(#rdMobileNav,#mwMasterNav,.rd-helper-nav) {
+  display:none;
+}
+
+/* Fixed dialog backdrops share the viewport measured by app-viewport.js. */
+body.rd :is(#orderOverlay,.fp-backdrop,.rd-pay-overlay,.mw-modal-backdrop,.rd-reschedule,.qs-backdrop) {
+  top:var(--rd-viewport-top, 0px);
+  bottom:auto;
+  height:var(--rd-visible-height);
+}
+
+html[data-rd-keyboard-open] body.rd :is(#orderOverlay,.mw-modal-backdrop,.qs-backdrop,.rd-reschedule) {
+  padding-bottom:8px;
+}
+html[data-rd-keyboard-open] body.rd :is(#orderOverlay .sheet,.mw-modal,.qs-dialog) {
+  max-height:100%;
 }
 
 /* Unreleased consultation: same neutral appearance for owner and employees.

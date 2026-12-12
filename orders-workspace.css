@@ -20,11 +20,6 @@ html.rd-app-open body.rd #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.
   html.rd-app-open body.rd #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode){padding-inline:clamp(12px,4.44vw,20px)}
 }
 
-/* The keyboard already lifts the dock. Reserve only the remaining home indicator inset. */
-html[data-rd-search-raised] body.rd.rd-orders-open{
-  --rd-dock-bottom:max(4px,calc(var(--rd-safe-bottom) - var(--rd-viewport-bottom,0px)));
-}
-
 /* The fixed shell keeps its safe-area offsets, hit targets and role-specific links. */
 body.rd.rd-orders-open #rdScreenHeader{
   background:var(--ow-background);border-color:#eef0fb;
@@ -369,7 +364,7 @@ body.rd #appScreen.rd-unified-orders #owFilterForm .ow-filter-actions{display:gr
 body.rd #appScreen.rd-unified-orders #owFilterForm .ow-filter-actions button{display:flex;align-items:center;justify-content:center;min-width:0;min-height:44px;padding:8px 10px;border:1px solid #d4e0f4;border-radius:11px;background:#fff;color:#47618e;font-size:14px;font-weight:700}
 body.rd #appScreen.rd-unified-orders #owFilterForm #owFilterApply{border-color:transparent;background:#4165df;color:#fff}
 /* Existing appointment utilities keep their own handlers in Settings. */
-body.rd #appScreen.rd-unified-orders :is(button,input,select):focus-visible{outline:3px solid #92aff4;outline-offset:2px}
+body.rd #appScreen.rd-unified-orders button:focus-visible{outline:3px solid #92aff4;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){body.rd #appScreen.rd-unified-orders *{animation:none!important;scroll-behavior:auto!important}}
 
 
