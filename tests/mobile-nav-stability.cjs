@@ -110,7 +110,7 @@ async function setVisualViewport(page,geometry){
   viewport.dispatchEvent(new Event("scroll"));
  },geometry);
 }
-async function assertVisualViewport(page){
+async function assertVisualViewport(page,searchOpen){
  const layoutHeight=await page.evaluate(()=>document.documentElement.clientHeight);
  const keyboard={offsetTop:28,height:layoutHeight-260,scale:1};
  const safeTop=47,safeBottom=34;
@@ -120,7 +120,7 @@ async function assertVisualViewport(page){
  },{safeTop,safeBottom});
  // The iOS keyboard can resize the visual viewport without resizing the layout viewport.
  await setVisualViewport(page,keyboard);
- await page.waitForFunction(({offsetTop,height,safeTop,safeBottom})=>{
+ await page.waitForFunction(({offsetTop,height,safeTop,safeBottom,searchOpen})=>{
   const header=document.getElementById("rdScreenHeader").getBoundingClientRect();
   const profile=document.getElementById("rdProfileTrigger").getBoundingClientRect();
   const content=document.getElementById("appScreen").getBoundingClientRect();
@@ -130,8 +130,9 @@ async function assertVisualViewport(page){
   const aligned=(a,b)=>Math.abs(a-b)<2;
   return aligned(header.top,offsetTop)&&aligned(content.top,header.bottom)&&
    aligned(content.bottom,dock.top)&&aligned(dock.bottom,offsetTop+height)&&add.bottom<dock.top&&
-   profile.top>=header.top+safeTop&&dockButton.bottom<=dock.bottom-safeBottom;
- },{...keyboard,safeTop,safeBottom},{timeout:3000});
+   profile.top>=header.top+safeTop&&dockButton.bottom<=document.documentElement.clientHeight-safeBottom&&
+   aligned(dock.bottom-dockButton.bottom,searchOpen?4:safeBottom);
+ },{...keyboard,safeTop,safeBottom,searchOpen},{timeout:3000});
  assert.equal(await page.evaluate(()=>document.documentElement.clientHeight),layoutHeight);
 
  await setVisualViewport(page,{...keyboard,scale:2});
@@ -142,6 +143,9 @@ async function assertVisualViewport(page){
  await setVisualViewport(page,null);
  await page.waitForFunction(()=>document.getElementById("rdScreenHeader").getBoundingClientRect().top===0);
  await assertDocked(page,"visual viewport restored after dismissing keyboard");
+ assert.equal(await page.locator("#rdMobileNav").evaluate(nav=>getComputedStyle(nav).paddingBottom),
+  safeBottom+"px","home indicator clearance returns even if the input is still focused");
+ if(searchOpen)assert.equal(await page.evaluate(()=>document.activeElement.id),"owSearchInput");
  await page.evaluate(()=>{
   document.body.style.removeProperty("--rd-safe-top");
   document.body.style.removeProperty("--rd-safe-bottom");
@@ -219,10 +223,11 @@ async function runOne(browser,label,device){
    await assertDocked(page,label+" restored viewport");
    await assertHeaderLayout(page,"orders",header);
   }
+  await assertVisualViewport(page,false);
   await page.locator("#owSearchToggle").click();
   await page.locator("#owSearchInput").focus();
   await assertDocked(page,label+" search focused");
-  await assertVisualViewport(page);
+  await assertVisualViewport(page,true);
   await page.locator("#owSearchInput").blur();
   await page.locator("#owSearchClose").click();
 
