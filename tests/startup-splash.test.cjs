@@ -13,6 +13,7 @@ const normalSplash=splash.replace(scheduleControls,"").replace(bootstrapControls
 
 test("startup screen contains the logo only, without captions or progress bar", () => {
   assert.ok(splash, "startupScreen must remain present");
+  assert.equal((splash.match(/<svg\b/g)||[]).length,1,"one in-app logo");
   assert.ok(splash.includes('<svg class="rd-startup-radiator"'));
   assert.ok(splash.includes('class="rd-startup-droplet"'));
   assert.ok(splash.includes('class="rd-startup-flow"'));
@@ -53,7 +54,38 @@ test("premium splash softly animates halo, water, and droplet without adding vis
   assert.doesNotMatch(normalSplash,/<img|<video|<script|<h1|<p[\s>]/);
 });
 
-test("iOS Home Screen launch images are pixel-exact PNGs and linked in HTML",()=>{
+function decodeOpaqueRgb(png, width, height) {
+  const { inflateSync } = require("node:zlib");
+  assert.deepEqual([...png.subarray(24, 29)], [8, 2, 0, 0, 0]); // opaque RGB
+  let pos = 8;
+  const idat = [];
+  while (pos + 12 <= png.length) {
+    const length = png.readUInt32BE(pos);
+    const type = png.toString("ascii", pos + 4, pos + 8);
+    if (type === "IDAT") idat.push(png.subarray(pos + 8, pos + 8 + length));
+    pos += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * 3;
+  assert.equal(raw.length, height * (stride + 1));
+  const rgb = Buffer.alloc(height * stride);
+  const paeth = (a,b,c) => {
+    const p=a+b-c, pa=Math.abs(p-a), pb=Math.abs(p-b), pc=Math.abs(p-c);
+    return pa<=pb && pa<=pc ? a : pb<=pc ? b : c;
+  };
+  for (let y=0;y<height;y++) {
+    const row=y*(stride+1), filter=raw[row];
+    assert.ok(filter>=0 && filter<=4);
+    for (let x=0;x<stride;x++) {
+      const k=y*stride+x, a=x>=3?rgb[k-3]:0, b=y?rgb[k-stride]:0, c=y&&x>=3?rgb[k-stride-3]:0;
+      const predictor=[0,a,b,Math.floor((a+b)/2),paeth(a,b,c)][filter];
+      rgb[k]=(raw[row+1+x]+predictor)&255;
+    }
+  }
+  return rgb;
+}
+
+test("iOS launch backgrounds match the theme at every pixel and leave the logo to the app",()=>{
   const sizes=[
     [390,844,1170,2532],
     [393,852,1179,2556],
@@ -70,7 +102,10 @@ test("iOS Home Screen launch images are pixel-exact PNGs and linked in HTML",()=
     assert.deepEqual([...png.subarray(0,8)],[137,80,78,71,13,10,26,10],pathName+" signature");
     assert.equal(png.readUInt32BE(16),w,pathName+" width");
     assert.equal(png.readUInt32BE(20),h,pathName+" height");
-    const tag=startupLinks.find(m=>m[0].includes('href="/'+pathName+'"'))?.[0];
+    const rgb=decodeOpaqueRgb(png,w,h);
+    const background=Buffer.alloc(w*h*3,Buffer.from("fbfcff","hex"));
+    assert.ok(rgb.equals(background),pathName+" should be solid #fbfcff without a logo");
+    const tag=startupLinks.find(m=>m[0].includes('href="/'+pathName+'?v=plain-1"'))?.[0];
     assert.ok(tag,pathName+" linked");
     assert.ok(tag.includes("device-width: "+logicalW+"px"));
     assert.ok(tag.includes("device-height: "+logicalH+"px"));
@@ -86,7 +121,6 @@ test("iOS Home Screen launch images are pixel-exact PNGs and linked in HTML",()=
 });
 
 test("Android native launch icons use the exact splash background and a safe maskable logo", () => {
-  const { inflateSync } = require("node:zlib");
   const root = path.join(__dirname, "..");
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
   assert.equal(manifest.id, "/");
@@ -102,32 +136,7 @@ test("Android native launch icons use the exact splash background and a safe mas
     assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
     assert.equal(png.readUInt32BE(16), size);
     assert.equal(png.readUInt32BE(20), size);
-    assert.deepEqual([...png.subarray(24, 29)], [8, 2, 0, 0, 0]); // opaque RGB
-    let pos = 8;
-    const idat = [];
-    while (pos + 12 <= png.length) {
-      const length = png.readUInt32BE(pos);
-      const type = png.toString("ascii", pos + 4, pos + 8);
-      if (type === "IDAT") idat.push(png.subarray(pos + 8, pos + 8 + length));
-      pos += length + 12;
-    }
-    const raw = inflateSync(Buffer.concat(idat));
-    const stride = size * 3;
-    assert.equal(raw.length, size * (stride + 1));
-    const rgb = Buffer.alloc(size * stride);
-    const paeth = (a,b,c) => {
-      const p=a+b-c, pa=Math.abs(p-a), pb=Math.abs(p-b), pc=Math.abs(p-c);
-      return pa<=pb && pa<=pc ? a : pb<=pc ? b : c;
-    };
-    for (let y=0;y<size;y++) {
-      const row=y*(stride+1), filter=raw[row];
-      assert.ok(filter>=0 && filter<=4);
-      for (let x=0;x<stride;x++) {
-        const k=y*stride+x, a=x>=3?rgb[k-3]:0, b=y?rgb[k-stride]:0, c=y&&x>=3?rgb[k-stride-3]:0;
-        const predictor=[0,a,b,Math.floor((a+b)/2),paeth(a,b,c)][filter];
-        rgb[k]=(raw[row+1+x]+predictor)&255;
-      }
-    }
+    const rgb = decodeOpaqueRgb(png, size, size);
     const bg=Buffer.from(manifest.background_color.slice(1),"hex");
     let colored=0;
     for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
@@ -144,7 +153,7 @@ test("Android native launch icons use the exact splash background and a safe mas
   assert.match(html, /rel="apple-touch-icon" sizes="180x180" href="\/icons\/rabota-soft-blue-180\.png"/);
 });
 
-test("Android installed splash matches the native canvas with a stable first frame; iOS art is unchanged", () => {
+test("Android installed splash matches the native canvas with a stable first frame; the in-app animation remains available on iOS", () => {
   assert.match(html, /dataset\.rdAndroidLaunch = ""/);
   assert.match(html, /android && installed/);
   assert.match(html, /\["standalone", "fullscreen", "minimal-ui"\]/);
