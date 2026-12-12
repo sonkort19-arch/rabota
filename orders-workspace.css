@@ -39,7 +39,7 @@ body.rd.rd-orders-open :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav){
   border-radius:17px 17px 0 0;border-color:#fff;background:#fafaff;box-shadow:0 -4px 12px #474b8a09;
 }
 body.rd.rd-orders-open :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button[aria-current="page"]{
-  border-radius:11px;color:#3120bb;background:linear-gradient(135deg,#eeefff,#e0e4fc);
+  border-radius:11px;color:#3120bb;background:#e5e8fd;
 }
 body.rd.rd-orders-open > #rdMobileNav .rd-mobile-more-trigger{color:var(--rd-dock-ink)}
 body.rd[data-rd-role="owner"].rd-orders-open > #rdMobileNav > button{
@@ -234,9 +234,7 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-row .rd-list-toggle{
   min-height:0;height:auto;margin:0;padding:8px 10px;border:0;border-radius:0;
   color:var(--ow-ink);background:transparent;box-shadow:none;text-align:left;
 }
-body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle :is(.master-schedule-main,.master-schedule-identity),
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle :is(.rd-list-person,.rd-list-identity,.rd-list-when){display:contents}
-body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-avatar,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle :is(.rd-list-avatar,.rd-list-master,.rd-list-meta),
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-when>strong,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-price>small{display:none!important}
@@ -296,11 +294,10 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-price{
   line-height:1.3;text-align:right;white-space:normal;overflow-wrap:anywhere;
 }
 body.rd #appScreen.rd-unified-orders #ordersArea #orders .rd-list-toggle .rd-list-price strong{color:inherit;font:inherit;white-space:normal;overflow-wrap:anywhere}
-body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-chevron,
-body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-arrow{grid-area:arrow;justify-self:end;width:8px;height:8px;margin-right:4px;
-  border:solid #777a91;border-width:2px 2px 0 0;transform:rotate(45deg);font-size:0;
+body.rd #appScreen.rd-unified-orders #orders :is(.rd-list-toggle,.master-schedule-toggle)::after{
+  content:"";grid-area:arrow;justify-self:end;box-sizing:border-box;width:8px;height:8px;margin-right:4px;
+  border:solid #777a91;border-width:2px 2px 0 0;transform:rotate(45deg);
 }
-body.rd #appScreen.rd-unified-orders #orders .rd-list-chevron{display:none}
 body.rd #appScreen.rd-unified-orders #orders :is(.rd-list-toggle,.master-schedule-toggle) .s-booked{
   background:#e6ecff;color:#2146b2;
 }

@@ -325,10 +325,11 @@
     node.append(...children);
     return node;
   }
+  let priceFormatter;
   function formatMoney(value){
     if(value===null||value===undefined||value==="")return "Не указана";
     const number=Number(value);
-    return Number.isFinite(number)?number.toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽":"Не указана";
+    return Number.isFinite(number)?(priceFormatter??=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2})).format(number)+" ₽":"Не указана";
   }
   function compactDate(value){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||"")))return String(value||"Без даты");
@@ -374,8 +375,10 @@
     toggle.append(state);
     if(paymentLabel)toggle.append(cell("paid",text("span",paymentLabel,
       "rd-list-pay "+(order.paid?"is-paid":"is-unpaid"))));
-    toggle.append(cell("arrow",text("span","›","rd-list-chevron")));
-    if(card.children.length)card.__rdActions=takeActions(card);
+    if(card.children.length){
+      toggle.append(cell("arrow",text("span","›","rd-list-chevron")));
+      card.__rdActions=takeActions(card);
+    }
     card.__rdOrder=order;
     card.dataset.rdOrderId=id;
     toggle.setAttribute("aria-label","Открыть заказ: "+name);

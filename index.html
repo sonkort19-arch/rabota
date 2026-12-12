@@ -955,7 +955,7 @@
   <script src="/calendar-load.js?v=20261211-travel-tariffs"></script>
   <script src="/calendar-model.js?v=20261212-render"></script>
   <script src="/finance-model.js?v=20261205-manager-payroll"></script>
-  <script src="/master-ui.js?v=20261125-travel"></script>
+  <script src="/master-ui.js?v=20261212-orders-compact"></script>
   <script src="/lead-ai-bridge.js?v=20261211-quantity-defaults"></script>
   <script src="/app-services.js?v=20261128-contacts"></script>
   <script src="/order-reschedule.js?v=20261211-booking"></script>
@@ -1870,6 +1870,7 @@
       make,parseDate,formatDate,getOrders:()=>getOrders(),
       getCurrentRole:()=>currentRole,getCurrentTab:()=>currentTab,
       doc:document,ordersNode,STATUSES,
+      isUnified:()=>window.__rdOrdersWorkspace?.isActive()||false,
       openMasterOrderDialog:order=>openMasterOrderDialog(order)
     });
     function masterDayLabel(day){return masterUI.masterDayLabel(day);}
