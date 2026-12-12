@@ -823,6 +823,78 @@ function assertDockInsets(dock, insets) {
   }
 }
 
+// Playwright's touchscreen API supports taps. Send the same swipe sequence in both engines.
+async function swipeOn(target, dx, {x=195, dy=5, cancel=false, multi=false, stale=false} = {}) {
+  await target.evaluate((node, {x,dx,dy,cancel,multi,stale}) => {
+    function send(type, progress, extra=false, delayed=false) {
+      const finger = {identifier:1, target:node, clientX:x+dx*progress, clientY:delayed?100:350+dy*progress};
+      const touches = type === "touchend" || type === "touchcancel" ? [] : [finger];
+      if (extra) touches.push({...finger, identifier:2, clientY:420});
+      const event = Object.assign(new Event(type, {bubbles:true, cancelable:true}), {touches, changedTouches:[finger]});
+      if (delayed) Object.defineProperty(event, "timeStamp", {value:0});
+      node.dispatchEvent(event);
+    }
+    send("touchstart", 0);
+    if (multi) send("touchstart", 0, true);
+    send("touchmove", .5);
+    if (stale) send("touchmove", .5, false, true);
+    send(cancel ? "touchcancel" : "touchend", 1);
+  }, {x,dx,dy,cancel,multi,stale});
+}
+
+async function moduleSwipes(browser) {
+  for (const [role, tabs, hiddenModules = []] of [
+    ["owner", ["home","orders","finance"]],
+    ["manager", ["orders","home","clients","salary"]],
+    ["manager", ["orders","clients","salary"], ["home"]],
+    ["master", ["orders","payments","reports","salary","settings"]],
+  ]) {
+    const f = await fixture(browser, root, 390, role, {standalone:true, hiddenModules});
+    const {page} = f;
+    try {
+      await page.goto(origin);
+      await switchSection(page, role, "orders");
+      const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
+      async function swipe(dx, expected, {target="#appScreen", ...options} = {}) {
+        await swipeOn(page.locator(target).first(), dx, options);
+        assert.equal(await nav.locator('[aria-current="page"]').evaluate(node => node.dataset.page || node.dataset.mwPage),
+          expected, JSON.stringify({role,target,dx,...options}));
+      }
+      if (role === "owner") {
+        await swipe(-16, "orders");
+        await swipe(-100, "orders", {dy:180});
+        await swipe(120, "orders", {x:4});
+        await swipe(-120, "orders", {cancel:true});
+        await swipe(-120, "orders", {multi:true});
+        await swipe(-120, "orders", {target:"#weekDays"});
+        await page.locator("#owFilterToggle").click();
+        await swipe(-120, "orders");
+        await page.locator("#owFilterCancel").click();
+        await page.locator("#owSearchToggle").click();
+        await swipe(-120, "orders", {target:"#owSearchInput"});
+        await checkFieldKeyboard(page.locator("#owSearchInput"), () => swipe(-120, "orders"));
+        await page.locator("#owSearchClose").click();
+        await page.locator("#newOrderBtn").click();
+        await swipe(-120, "orders");
+        await page.locator("#closeOrderBtn").click();
+      }
+      const card = "#orders :is(.rd-list-toggle, .master-schedule-toggle)";
+      await swipe(-120, tabs[tabs.indexOf("orders")+1], {target:card, stale:true});
+      assert.equal(await page.locator("dialog[open]:visible,[role=dialog]:visible").count(), 0);
+      assert.equal(await page.locator("#appScreen").evaluate(el=>el.getAnimations().length), 0,
+        "reduced motion switches tabs without sliding");
+      await switchSection(page, role, tabs[0]);
+      await swipe(120, tabs[0]);
+      for (const tab of tabs.slice(1)) await swipe(-120, tab);
+      await swipe(-120, tabs.at(-1));
+      assert.equal(await page.locator("#rdMobileMoreSheet:visible,#mwMasterMoreSheet:visible").count(), 0);
+      for (const tab of tabs.slice(0,-1).reverse()) await swipe(120, tab);
+      assert.equal(f.documents.length, 1);
+      assert.deepEqual(f.writes, []);
+    } finally { await f.close(); }
+  }
+}
+
 async function checkModuleWaves(page, role) {
   const svg = page.locator("#rdWorkspaceBackdrop svg");
   const other = role === "master" ? "payments" : "home";
@@ -1798,7 +1870,7 @@ async function ownerPayrollOverview(browser){
     }finally{await f.close();}
   }
 }
-module.exports = { fixture, go, assertHeaderLayout, modalFocus, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview };
+module.exports = { fixture, go, assertHeaderLayout, moduleSwipes, swipeOn, modalFocus, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,
@@ -1823,6 +1895,7 @@ if (require.main === module) (async () => {
     }
     console.log(browserName, "candidate", JSON.stringify(summarize(results)));
     if (process.env.BENCHMARK_ONLY === "1") return;
+    await moduleSwipes(browser);
     for (const role of roles) await safeAreaLayout(browser, 320, role);
     for (const role of ["owner", "master"])
       await safeAreaLayout(browser, 844, role, 390, {top:21, right:44, bottom:21, left:44});
