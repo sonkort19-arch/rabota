@@ -315,9 +315,9 @@ body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading h3,.owner-d
 body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading h3,.owner-day-label):before{display:none;content:none}
 body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading .muted,.owner-day-count){font-size:11px;color:#8290a8}
 @media(max-width:790px){
-  /* Search can have less than half the viewport above the software keyboard. */
-  body.rd #appScreen.rd-unified-orders #owTools:has(#owSearch:not([hidden])) ~ #orders{min-height:0}
-  body.rd #appScreen.rd-unified-orders #owTools:has(#owSearch:not([hidden])) ~ #orders > :is(.owner-day-heading,.master-day-heading):first-child{
+  /* Let short lists fit the space above the keyboard without a viewport-height spacer. */
+  body.rd #appScreen.rd-unified-orders #orders{min-height:0}
+  body.rd #appScreen.rd-unified-orders #orders > :is(.owner-day-heading,.master-day-heading):first-child{
     min-height:0;margin-top:0;
   }
 }
