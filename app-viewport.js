@@ -56,6 +56,8 @@
       else root.style.removeProperty("--rd-visual-height");
     }
 
+    const mobile = window.matchMedia("(max-width:790px), (pointer:coarse) and (orientation:landscape) and (max-height:500px)").matches;
+    root.toggleAttribute("data-rd-search-raised", mobile && bottom > 0 && document.activeElement?.id === "owSearchInput");
     const field = focusedField();
     if (unzoomed) {
       // Android can resize the layout viewport itself, while iOS usually
@@ -68,7 +70,6 @@
         restingHeight = height;
       else restingHeight = Math.max(restingHeight, height);
     }
-    const mobile = window.matchMedia("(max-width:790px), (pointer:coarse) and (orientation:landscape) and (max-height:500px)").matches;
     const consultationField = field && field.closest("#rdLeadsMount .la-dialog-compact") &&
       root.classList.contains("rd-app-open") && !document.getElementById("appScreen")?.hidden;
     const keyboardOpen = Boolean(unzoomed && mobile && consultationField &&

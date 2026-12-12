@@ -21,7 +21,7 @@ html.rd-app-open body.rd #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.
 }
 
 /* The keyboard already lifts the dock. Reserve only the remaining home indicator inset. */
-body.rd.rd-orders-open:has(#owSearch:not([hidden])){
+html[data-rd-search-raised] body.rd.rd-orders-open{
   --rd-dock-bottom:max(4px,calc(var(--rd-safe-bottom) - var(--rd-viewport-bottom,0px)));
 }
 
