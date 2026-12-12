@@ -713,6 +713,9 @@ async function managerCannotOpenHiddenModules(browser) {
   const s = await session(browser, {role: "manager", view: "calendar", hiddenModules: ["orders", "leads"],
     legacyVisibilitySchema: true});
   try {
+    // The scenario checks access after startup, not delayed finance/notification loading.
+    // Release fixture-only response gates before waiting for network idle.
+    s.finance.release(); s.notices.release();
     const {page} = s;
     await page.locator("#rdHome").waitFor();
     assert.equal(await page.locator('#rdMobileNav [data-page="orders"]').isVisible(), false);
