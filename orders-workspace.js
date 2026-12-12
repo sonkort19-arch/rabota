@@ -325,15 +325,18 @@
     }
     $("calendarPanel").hidden=currentTab!=="calendar"||state.searchOpen;
     $("rdOrdersDayPicker").hidden=true;
-    if(currentTab==="calendar"){
-      // The shared calendar model owns the month label; refreshing the orders list
-      // must not replace the month currently being browsed with the selected month.
-      $("listTitle").textContent=masterDayLabel(selectedDate);
-    }else $("listTitle").textContent=state.searchOpen?"Результаты поиска":"Все заказы";
     const quickNames={active:"Активные заказы",unassigned:"Без мастера",overdue:"Просроченные заказы"};
     const filters=[quickNames[state.quick],state.status==="unpaid"?"Ожидают оплаты":state.status,
       state.master,currentTab!=="calendar"&&!state.searchOpen&&state.date?formatDate(state.date):""].filter(Boolean);
     const hasFilters=filters.length;
+    if(currentTab==="calendar"){
+      // The shared calendar model owns the month label; refreshing the orders list
+      // must not replace the month currently being browsed with the selected month.
+      $("listTitle").textContent=masterDayLabel(selectedDate);
+    }else{
+      const searching=state.searchOpen&&(state.query.trim()||hasFilters);
+      $("listTitle").textContent=searching?"Результаты поиска":"Все заказы";
+    }
     const summary=$("owFilterSummary");summary.hidden=!filters.length;summary.replaceChildren();
     if(filters.length){
       summary.append(node("span","",filters.join(" · ")));

@@ -503,10 +503,12 @@ async function checkInteraction(s) {
   await page.locator("#ordersArea #owTools #owSearchToggle").click();
   assert.equal(await page.locator("#ordersArea #owTools #owSearch").isVisible(), true);
   assert.equal(await page.getByRole("searchbox", { name: "Поиск по всем заказам" }).isVisible(), true);
+  assert.equal(await page.locator("#listTitle").innerText(), "Все заказы");
   // A phone with its software keyboard open has much less space above the dock.
   const viewport = page.viewportSize();
   await page.locator("#owSearchInput").fill("Клиент Сегодня");
   await namesInclude(page, ["Клиент Сегодня"]);
+  assert.equal(await page.locator("#listTitle").innerText(), "Результаты поиска");
   await page.setViewportSize({ width: viewport.width, height: 360 });
   try {
     await page.waitForFunction(() => window.innerHeight === 360);
@@ -517,6 +519,9 @@ async function checkInteraction(s) {
   } finally {
     await page.setViewportSize(viewport);
   }
+  await page.locator("#owSearchInput").fill("");
+  assert.equal(await page.locator("#listTitle").innerText(), "Все заказы");
+  await namesInclude(page, ["Клиент Сегодня", "Архив Завершён"]);
   await page.locator("#owSearchInput").fill("Архив");
   await namesInclude(page, ["Архив Завершён", "Архив Отмена"]);
   await checkTimeLayout(page, role + " search results");
