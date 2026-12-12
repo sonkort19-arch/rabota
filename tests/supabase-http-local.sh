@@ -63,6 +63,13 @@ CREATE TABLE public.rabota_order_notifications (
 );
 ALTER TABLE public.rabota_order_notifications ENABLE ROW LEVEL SECURITY;
 GRANT SELECT, UPDATE (read_at) ON public.rabota_order_notifications TO authenticated;
+-- The push test reads the actor's membership with their JWT. Match the QA
+-- schema's self/owner SELECT policy, absent from the legacy payment fixture.
+ALTER TABLE public.rabota_members ENABLE ROW LEVEL SECURITY;
+CREATE POLICY rabota_member_read_self_and_owner ON public.rabota_members
+  FOR SELECT TO authenticated
+  USING (user_id = (SELECT auth.uid()) OR (SELECT private.rabota_my_role()) = 'owner');
+GRANT SELECT ON public.rabota_members TO authenticated;
 GRANT SELECT ON public.rabota_members, public.rabota_orders TO service_role;
 GRANT SELECT, UPDATE ON public.rabota_order_notifications TO service_role;
 CREATE POLICY rabota_order_notifications_self_read ON public.rabota_order_notifications

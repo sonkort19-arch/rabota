@@ -1,5 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci --prefix scripts --ignore-scripts --no-audit --no-fund",
+  "buildCommand": "node scripts/build-shell.cjs",
+  "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/crm-:name([a-z0-9]+)-:hash([0-9a-f]{20}).:ext(js|css)",
+      "headers": [{"key":"Cache-Control","value":"public, max-age=31536000, immutable"}]
+    }
+  ],
   "git": {
     "deploymentEnabled": {
       "codex/rabota-architecture": false,

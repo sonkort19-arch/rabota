@@ -1,6 +1,10 @@
 /* CRM «Работа»: навигация по датам и отображение доступности записи. */
 "use strict";
 (function(root){
+  const shortDay=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"short"});
+  const weekday=new Intl.DateTimeFormat("ru-RU",{weekday:"short"});
+  const fullDate=new Intl.DateTimeFormat("ru-RU");
+  const monthName=new Intl.DateTimeFormat("ru-RU",{month:"long"});
   function localDate(date){
     return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");
   }
@@ -13,7 +17,7 @@
   }
   function formatDate(value){
     if(!value||!/^\d{4}-\d{2}-\d{2}$/.test(value))return "Дата не указана";
-    return parseDate(value).toLocaleDateString("ru-RU",{day:"numeric",month:"short"});
+    return shortDay.format(parseDate(value));
   }
   function weekDates(selectedDate){
     const base=parseDate(selectedDate);
@@ -264,8 +268,8 @@
         (hasOrders?" has-orders":"")+(load?" workload-"+load.level:"")+
         (load?.level==="completed"&&load.available?" completed-with-availability":"");
       if(button.className!==cls)button.className=cls;
-      const label=load?parseDate(date).toLocaleDateString("ru-RU")+". "+load.label:
-        parseDate(date).toLocaleDateString("ru-RU");
+      const label=load?fullDate.format(parseDate(date))+". "+load.label:
+        fullDate.format(parseDate(date));
       if(button.getAttribute?.("aria-label")!==label)button.setAttribute("aria-label",label);
       if(load)button.setAttribute("title",label);
       else button.removeAttribute?.("title");
@@ -277,7 +281,7 @@
     function createStripTile(date,selectedDate){
       const day=parseDate(date),button=make("button","day");
       button.type="button";button.dataset.date=date;
-      button.append(make("span","weekday",day.toLocaleDateString("ru-RU",{weekday:"short"})),
+      button.append(make("span","weekday",weekday.format(day)),
         make("strong","",day.getDate()));
       button.addEventListener("click",()=>selectDay(date,true));
       paintStripTile(button,date,selectedDate);
@@ -285,7 +289,7 @@
     }
     function visibleMonthLabel(date){
       const day=parseDate(date);
-      const month=day.toLocaleDateString("ru-RU",{month:"long"});
+      const month=monthName.format(day);
       return month.charAt(0).toLocaleUpperCase("ru-RU")+month.slice(1)+" "+day.getFullYear();
     }
     function showVisibleMonth(stripViewportDate){
@@ -335,12 +339,12 @@
       const compactLabel=deps.getElement?.("masterCalendarDateText");
       if(compactLabel){
         const date=parseDate(selectedDate);
-        compactLabel.textContent=date.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})+
+        compactLabel.textContent=shortDay.format(date)+
           " "+date.getFullYear();
       }
       const {monday,sunday,days}=weekDates(selectedDate);
       ordersDayDateLabel.textContent=parseDate(monday).getDate()+"–"+
-        parseDate(sunday).toLocaleDateString("ru-RU",{day:"numeric",month:"short"});
+        shortDay.format(parseDate(sunday));
       const orders=getOrders();
       const scrollable=usesScrollableStrip();
       if(scrollable)renderScrollableStrip(selectedDate,orders);
@@ -354,7 +358,7 @@
         if(!scrollable)weekDays.append(createStripTile(date,selectedDate));
         const chip=make("button","rd-orders-weekday");
         chip.type="button";
-        chip.append(make("span","",day.toLocaleDateString("ru-RU",{weekday:"short"})));
+        chip.append(make("span","",weekday.format(day)));
         chip.append(make("strong","",day.getDate()));
         paintDayTile(chip,date,selectedDate,"rd-orders-weekday","is-selected");
         chip.addEventListener("click",()=>selectDay(date,false));

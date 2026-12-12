@@ -6,7 +6,28 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { chromium, webkit, devices } = require("playwright");
 const { assertHeaderLayout } = require("./module-navigation-browser.cjs");
-const root = path.resolve(__dirname, "..");
+const built = process.argv.includes("--built");
+const root = path.resolve(__dirname, "..", built ? "dist" : ".");
+const bundleSources = {core:"/staff-invite.js", workspace:"/orders-workspace.js",
+  finance:"/money-workspace.js", style1:"/redesign.css"};
+function sourcePath(pathname) {
+  if (!built) return pathname;
+  const name = pathname.match(/^\/crm-([a-z0-9]+)-[a-f0-9]{20}\.(js|css)$/)?.[1];
+  return bundleSources[name] || pathname;
+}
+if (built) {
+  const html = fs.readFileSync(path.join(root,"index.html"),"utf8");
+  const links = [...html.matchAll(/(?:src|href)="(\/crm-[^"?]+)\?v=([a-f0-9]+)"/g)];
+  const paths = new Set(links.map(match=>match[1]));
+  assert.equal(paths.size,8);
+  for (const name of Object.values(bundleSources)) assert.ok([...paths].some(file=>sourcePath(file)===name));
+  for (const [,file,version] of links) {
+    const bytes=fs.readFileSync(path.join(root,file));
+    const hash=require("node:crypto").createHash("sha256").update(bytes).digest("hex").slice(0,20);
+    assert.equal(hash,version);
+    assert.ok(file.includes("-"+hash+"."));
+  }
+}
 const fixtureManagerUuid = "10000000-0000-4000-8000-000000000001";
 
 function gate() {
@@ -97,11 +118,11 @@ async function session(browser, {role = "master", active = true, delayModule = "
       const file = path.resolve(root, "." + (url.pathname === "/" ? "/index.html" : url.pathname));
       if (!file.startsWith(root + path.sep) || !fs.existsSync(file))
         return route.fulfill({status: 404, body: ""});
-      if (failEssentialBundle && url.pathname === "/orders-workspace.js" && !failedBundle) {
+      if (failEssentialBundle && sourcePath(url.pathname) === "/orders-workspace.js" && !failedBundle) {
         failedBundle = true;
         return route.fulfill({status: 503, body: "Temporary CDN failure"});
       }
-      if (url.pathname === delayModule && !heldModule) {
+      if (sourcePath(url.pathname) === delayModule && !heldModule) {
         heldModule = true;
         moduleRequested.release();
         await module.promise;
@@ -367,6 +388,52 @@ async function accessBoundaries(browser) {
   }
 }
 
+async function roleChangeHidesOrdersDuringReload(browser) {
+  const s = await session(browser, {role:"owner", view:"orders"});
+  const {page} = s, resume = gate(), observed = gate();
+  try {
+    await page.locator("#orders").getByText("Тестовый выезд",{exact:true}).first().waitFor();
+    const member = {role:"manager",active:true,user_id:"fixture-another-user"};
+    await page.route("https://*.supabase.co/**", route => {
+      const endpoint = new URL(route.request().url()).pathname.split("/").pop();
+      if(endpoint==="user")return route.fulfill({json:{id:member.user_id}});
+      if(endpoint==="rabota_members")return route.fulfill({json:[member]});
+      if(endpoint==="rabota_module_visibility")
+        return route.fulfill({json:[{hidden_modules:["orders"],shown_modules:[]}]});
+      if(endpoint==="rabota_orders")return route.fulfill({json:[]});
+      return route.fallback();
+    });
+    // Inspect the old document during the pending reload, before the next page commits.
+    await page.exposeFunction("recordAccountSwitch", observed.release);
+    await page.evaluate(()=>{
+      const observer = new MutationObserver(()=>{
+        if(currentRole!=="manager"||!ordersLoaded)return;
+        observer.disconnect();
+        const hidden=id=>document.getElementById(id).hidden;
+        window.recordAccountSwitch({app:hidden("appScreen"),header:hidden("rdScreenHeader"),
+          splash:hidden("startupScreen"),orders:document.getElementById("orders").childElementCount});
+      });
+      observer.observe(document.getElementById("appScreen"),{attributes:true,attributeFilter:["hidden"]});
+    });
+    await page.route("https://crm.test/?view=orders",async route=>{
+      await resume.promise;
+      await route.fallback();
+    });
+    const reload = page.waitForRequest(request=>request.isNavigationRequest());
+    const tab = await s.context.newPage();
+    await tab.goto("https://crm.test/session-observer");
+    await tab.evaluate(()=>localStorage.setItem("rabota-auth-session-v1",JSON.stringify({
+      access_token:"fixture-new",refresh_token:"fixture-new",expires_at:4102444800
+    })));
+    await reload;
+    const state = await Promise.race([observed.promise,new Promise(resolve=>setTimeout(resolve,1500))]);
+    assert.deepEqual(state,{app:true,header:true,splash:false,orders:0});
+    resume.release();
+    await page.locator('body[data-rd-role="manager"] #appScreen').waitFor();
+    assert.equal(await page.locator("#orders").isVisible(),false);
+  } finally { resume.release();await s.close(); }
+}
+
 async function reconnectAndSignOutAcrossTabs(browser) {
   const s = await session(browser,{role:"owner",view:"expenses",abortFirstAccess:true});
   try {
@@ -546,6 +613,7 @@ async function iphoneEntryMode(browser, mode, width) {
     s.finance.release(); s.notices.release();
     const {page} = s;
     await page.locator("#appScreen").waitFor();
+    assert.ok(!s.requests.includes("rabota_staff_list"), "Orders only needs the assignment roster");
     const launch = await page.evaluate(async () => {
       const manifest = document.querySelector('link[rel="manifest"]');
       const settings = await fetch(manifest.href).then(response => response.json());
@@ -917,6 +985,7 @@ async function androidSplashHandoff(browser, mode) {
       console.log("Passed Android Chrome and Samsung UA handoff, cold/reload, and early bundle recovery (browser emulation)");
     }
     await accessBoundaries(browser);
+    await roleChangeHidesOrdersDuringReload(browser);
     await reconnectAndSignOutAcrossTabs(browser);
     await logoutHidesBothTabsBeforeServerResponse(browser);
     await Promise.all(["master", "manager", "owner"].map(role => delayedScheduleOpensOnlyWhenReady(browser,role)));

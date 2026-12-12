@@ -79,6 +79,11 @@ async function fetchWithDeadline(request,options,timeout,consume=false){
 }
 async function revalidateAsset(asset,current,signal){
  const cached=current?await caches.match(asset,{cacheName:current}):null;
+ // Build output is content-addressed. Reuse an exact snapshot hit or the
+ // browser's fresh immutable response instead of downloading it a second time.
+ if(/^\/crm-[a-z0-9]+-[a-f0-9]{20}\.(js|css)$/.test(new URL(asset).pathname)){
+  return cached||fetch(asset,{credentials:"omit",cache:"default",redirect:"error",signal});
+ }
  const etag=cached?.headers.get("etag");
  // Release query parameters are manually maintained. An origin validator checks the bytes.
  const headers=etag?.startsWith('"')?{"If-None-Match":etag}:undefined;

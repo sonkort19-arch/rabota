@@ -893,7 +893,7 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
   currentTab=requestedCalendar||isCalendar?"calendar":window.__rdOrdersWorkspace?.currentMode()||"calendar";
   if(isOrders)restoreOrderFilters(currentTab);
   render(); // Legacy render triggers __rdRefresh, which rebuilds the selected view.
- }else if(key==="home"){dashboardView?.draw();void window.__rdLoadTeam?.();}
+ }else if(key==="home"){dashboardView?.draw();}
  else if(key==="clients"&&clientTab==="clients")clientsView?.draw();
  else if(currentLeadSurface()){window.__rdLeadsRender?.();window.__rdLeadsSearch?.($("rdLeadSearch")?.value||"");}
  else if(key==="reports")analyticsWorkspace?.activate(new URLSearchParams(window.location.search).get("section"));
@@ -1289,7 +1289,12 @@ function filterCards(){
 window.__rdGoToLeads=()=>false;
 window.__rdGoToLeadDirectory=()=>canOpen("leads")&&canOpen("clients")&&navigate("clients",true,null,"leads");
 window.__rdAccess=({visibilityChanged=false}={})=>{
- if(builtRole&&builtRole!==currentRole){window.location.reload();return}
+ if(builtRole&&builtRole!==currentRole){
+  // The old navigation must stay hidden even when the new document is slow.
+  showScreen("startupScreen");
+  window.location.reload();
+  return false;
+ }
  if(currentRole==="master"){builtRole=currentRole;app.classList.add("rd-master");return}
  if(!["owner","manager"].includes(currentRole))return;
  if(!ready)build();

@@ -294,3 +294,27 @@ test("manifest retains the installed standalone identity and scope",()=>{
   assert(new URL(reference,origin).searchParams.get("v"),reference+" needs an exact cache version");
  }
 });
+
+test("immutable build assets reuse only an exact URL across complete releases",async()=>{
+ const env=worker();
+ let release=1;
+ const file=hash=>"/crm-workspace-"+hash+".js?v="+hash;
+ const first=file("12345678901234567890"),second=file("abcdef0123456789abcd");
+ env.network=url=>{
+  const asset=release<3?first:second;
+  if(url.pathname==="/")return content('<form id="loginForm"></form><main id="appScreen">'+release+
+    '</main><script src="'+asset+'" defer></script>',"text/html");
+  assert.equal(url.pathname+url.search,asset);
+  return content("bundle "+release,"application/javascript");
+ };
+ await env.dispatch("message",{data:{type:"RABOTA_WARM_SHELL"}}).done;
+ for(release=2;release<=3;release++)await env.request("/").done;
+ const assets=env.requests.filter(r=>r.url!==shellUrl);
+ assert.deepEqual(assets.map(r=>r.url),[origin+first,origin+second]);
+ assert.ok(assets.every(r=>r.options.credentials==="omit"&&r.options.cache==="default"));
+ env.network=()=>{throw new TypeError("offline");};
+ for(const [url,version] of [[first,1],[second,3]]){
+  const response=await env.request(url,{mode:"same-origin",destination:"script"}).response;
+  assert.equal(await response.text(),"bundle "+version);
+ }
+});

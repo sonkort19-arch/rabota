@@ -161,6 +161,11 @@ async function run() {
   const push = (body, headers) => pushWorker(new Request("https://synthetic-edge.invalid/rabota-push", {
     method: "POST", headers, body: JSON.stringify(body),
   }));
+  const memberQuery = "/rabota_members?select=user_id&user_id=in.(" + [master.id, other.id].join(",") + ")";
+  assert.deepEqual(await request(rest, memberQuery, other), { status: 200, body: [{ user_id: other.id }] });
+  const revokedPush = await push({ action: "test" }, { authorization: "Bearer " + restored.token });
+  assert.equal(revokedPush.status, 401);
+  assert.equal(notices.length, 0);
   const testPush = await push({ action: "test" }, { authorization: "Bearer " + other.token });
   assert.equal(testPush.status, 200);
   assert.equal((await testPush.json()).sent, 1);

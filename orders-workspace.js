@@ -278,13 +278,13 @@
     state.mode="calendar";currentTab="calendar";
     const input=$("calendarDate");input.value=date;input.dispatchEvent(new Event("change",{bubbles:true}));
   }
-  function refreshNext(){
+  function refreshNext(empty=$("orders").querySelector(":scope > .empty")){
     const root=$("masterTodaySummary");
     // Keep the empty-day shortcut, but never render a separate nearest-order banner.
     if(root){
       root.hidden=true;root.replaceChildren();delete root.dataset.owNext;
     }
-    if(currentTab!=="calendar"||state.searchOpen){
+    if(!empty||currentTab!=="calendar"||state.searchOpen){
       nextOrder=null;return;
     }
     const now=masterClock();
@@ -341,8 +341,8 @@
     }
     $("owFilterToggle").classList.toggle("has-filters",hasFilters>0);
     $("owFilterToggle").setAttribute("aria-label","Фильтры заказов"+(hasFilters?", активно: "+hasFilters:""));
-    refreshNext();
     const empty=$("orders").querySelector(":scope > .empty");
+    refreshNext(empty);
     if(empty){
       const text=state.searchOpen?"Заказы не найдены":hasFilters?"По выбранным фильтрам заказов нет":currentTab==="calendar"?
         (selectedDate===masterClock().date?"На сегодня выездов нет":"На этот день выездов нет"):"Заказов пока нет";

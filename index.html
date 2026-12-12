@@ -953,7 +953,7 @@
   <script src="/modules/business-settings.js?v=20261211-travel-tariffs"></script>
   <script src="/booking-timeline.js?v=20261211-travel-tariffs"></script>
   <script src="/calendar-load.js?v=20261211-travel-tariffs"></script>
-  <script src="/calendar-model.js?v=20261211-booking"></script>
+  <script src="/calendar-model.js?v=20261212-render"></script>
   <script src="/finance-model.js?v=20261205-manager-payroll"></script>
   <script src="/master-ui.js?v=20261125-travel"></script>
   <script src="/lead-ai-bridge.js?v=20261211-quantity-defaults"></script>
@@ -1173,6 +1173,7 @@
       }
       if(ordersLoaded)window.__rdOrdersRevision=(window.__rdOrdersRevision||0)+1;
       currentUser=null;currentRole=null;currentMasterName="";cloudOrders=[];ordersLoaded=false;
+      ordersNode.replaceChildren();
       hiddenEmployeeModules=[];
       assignableMasters=null;assignableMasterRead=null;
       window.__rdBusinessSettings.reset();
@@ -1470,14 +1471,27 @@
       return assignableMasters?.names??[];
     }
     const bookingMasterKey=name=>String(name||"").trim().toLocaleLowerCase("ru-RU");
+    // Both an order update and an account reset replace the array. Keep the
+    // name index only for the lifetime of that specific order snapshot.
+    const bookingIdsByOrders=new WeakMap();
     function bookingAssigneeId(master,preferred){
       const key=bookingMasterKey(master);
       if(!key)return null;
       if(currentRole==="master"&&key===bookingMasterKey(currentMasterName))return currentUser?.id??null;
       if(preferred?.assignedUserId&&key===bookingMasterKey(preferred.master))return preferred.assignedUserId;
-      const ids=new Set(getOrders().filter(order=>bookingMasterKey(order.master)===key&&order.assignedUserId)
-        .map(order=>order.assignedUserId));
-      return ids.size===1?ids.values().next().value:null;
+      const orders=getOrders();
+      let ids=bookingIdsByOrders.get(orders);
+      if(!ids){
+        ids=new Map();
+        for(const {master,assignedUserId} of orders){
+          if(!assignedUserId)continue;
+          const name=bookingMasterKey(master);
+          if(!ids.has(name))ids.set(name,assignedUserId);
+          else if(ids.get(name)!==assignedUserId)ids.set(name,null); // Ambiguous even if the first ID occurs again.
+        }
+        bookingIdsByOrders.set(orders,ids);
+      }
+      return ids.get(key)??null;
     }
     function bookingMasters(filter){
       const names=filter?[filter]:assignableMasterNames();
@@ -1513,6 +1527,8 @@
           throw error;
         }
         assignableMasters={legacy:true};
+        // Only older deployments need the team list to populate the order form.
+        if(currentRole==="owner")void window.__rdLoadTeam();
       }).finally(()=>{
         if(request!==assignableMasterRead)return;
         assignableMasterRead=null;
@@ -3034,11 +3050,11 @@
       // The snapshot is authoritative (including a genuine empty list). The first
       // visible paint includes the role-specific navigation and populated calendar.
       showScreen("appScreen");
-      window.__rdAccess?.();
+      if(window.__rdAccess?.()===false)return;
       window.__rdInitMasterPush?.();
       window.__rdMoneyAccess?.();
-      if(currentRole==="owner")void window.__rdLoadTeam();
-      render();
+      // navigate() already drew the dashboard or rendered the selected order tab.
+      if(currentRole==="master"||!["home","orders"].includes(window.__rdCurrentPage))render();
     }
     function startInitialOrders(){
       if(initialOrderRead)return;
@@ -3579,7 +3595,7 @@
         void window.__rdBusinessSettings.load().catch(()=>{});
         if(foreground)window.dispatchEvent(new Event("rd:resume"));
         if(!ordersLoaded){startInitialOrders();return;}
-        if(currentRole==="owner"&&["home","settings"].includes(window.__rdCurrentPage))void window.__rdLoadTeam();
+        if(currentRole==="owner"&&window.__rdCurrentPage==="settings")void window.__rdLoadTeam();
         void readAssignableMasters().catch(()=>{});
         await reloadOrders({background:true});
       })().catch(error=>{
@@ -3629,14 +3645,14 @@
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261207-consultation-owner-only-v1" defer></script>
   <script src="/modules/dashboard.js?v=20261207-consultation-owner-only-v1" defer></script>
-  <script src="/redesign.js?v=20261211-consultation-removed" defer></script>
+  <script src="/redesign.js?v=20261212-role-reset" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261206-creator" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
   <script src="/lead-assistant.js?v=20261211-consultation-removed-v2" defer></script>
-  <script src="/orders-workspace.js?v=20261211-booking" defer></script>
+  <script src="/orders-workspace.js?v=20261212-render" defer></script>
   <script src="/modules/helper.js?v=20261205-helper-role" defer></script>
-  <script src="/app-start.js?v=20261206-android-handoff" defer></script>
+  <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261212-compact-payroll" defer></script>
   <script src="/money-workspace.js?v=20261205-manager-payroll-access" defer></script>
 </body>
