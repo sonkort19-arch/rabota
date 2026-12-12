@@ -713,12 +713,16 @@ async function managerCannotOpenHiddenModules(browser) {
   const s = await session(browser, {role: "manager", view: "calendar", hiddenModules: ["orders", "leads"],
     legacyVisibilitySchema: true});
   try {
+    // The scenario checks access after startup, not delayed finance/notification loading.
+    // Release fixture-only response gates before waiting for network idle.
+    s.finance.release(); s.notices.release();
     const {page} = s;
     await page.locator("#rdHome").waitFor();
-    for (const key of ["orders", "leads"]){
-      assert.equal(await page.locator(`#rdMobileNav [data-page="${key}"]`).isVisible(), false);
-      assert.equal(await page.locator(`#rdSideNav [data-page="${key}"]`).evaluate(el => el.hidden), true);
-    }
+    assert.equal(await page.locator('#rdMobileNav [data-page="orders"]').isVisible(), false);
+    assert.equal(await page.locator('#rdSideNav [data-page="orders"]').evaluate(el => el.hidden), true);
+    // Consultation was retired in main; ordinary leads remain permission-gated in Clients.
+    assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"],#rdMobileMoreSheet [data-page="leads"]').count(),0);
+    assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
     await page.evaluate(() => {
       window.__rdNavigate("calendar");
       history.replaceState(null, "", "/?view=leads");
@@ -728,6 +732,12 @@ async function managerCannotOpenHiddenModules(browser) {
     assert.equal(await page.locator("#rdLeads").isVisible(), false);
     await page.locator('#rdMobileNav [data-page="clients"]').click();
     await page.locator("#rdClients").waitFor();
+    assert.equal(await page.locator("#rdClientTabs").isVisible(),false);
+    assert.equal(await page.evaluate(()=>window.__rdLeadDirectoryAvailable()),false);
+    assert.equal(await page.evaluate(()=>window.__rdGoToLeadDirectory()),false);
+    assert.equal(await page.locator("#rdLeads").isVisible(),false);
+    await page.waitForLoadState("networkidle");
+    assert.equal(s.requests.includes("rabota_leads"),false);
   } finally { await s.close(); }
 }
 

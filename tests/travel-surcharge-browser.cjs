@@ -194,9 +194,9 @@ async function salary(page, expectedDue) {
   try {
     await page.waitForFunction(expected =>
       document.querySelector("#rdSalaryReport .fp-balance-value")?.textContent.replace(/\s/g, "") === expected,
-    money(expectedDue));
+    Number.isInteger(expectedDue) ? expectedDue + "₽" : money(expectedDue));
   } catch (error) {
-    throw new Error(`Expected salary balance ${money(expectedDue)}. Report shows: ` +
+    throw new Error(`Expected salary balance ${Number.isInteger(expectedDue) ? expectedDue + "₽" : money(expectedDue)}. Report shows: ` +
       await page.locator("#rdSalaryReport").innerText(), { cause: error });
   }
   return report;
@@ -241,7 +241,7 @@ async function paymentWorkflow(browser) {
     const travelRow = before.locator(".fp-ledger-row").filter({ hasText: /Дорога/ });
     await travelRow.waitFor();
     assert.match(await travelRow.innerText(), /№10121/);
-    assert.match(stripSpaces(await travelRow.innerText()), /\+1000,00₽/);
+    assert.match(stripSpaces(await travelRow.innerText()), /\+1000₽/);
 
     await go(page, "orders");
     await editOrder(page, name);
@@ -260,7 +260,7 @@ async function paymentWorkflow(browser) {
     const after = await salary(page, 7500);
     const washRow = after.locator(".fp-ledger-row").filter({ hasText: name }).filter({ hasNotText: /Дорога/ });
     await washRow.waitFor();
-    assert.match(stripSpaces(await washRow.innerText()), /\+6500,00₽/);
+    assert.match(stripSpaces(await washRow.innerText()), /\+6500₽/);
     assert.equal(await after.locator(".fp-ledger-row").filter({ hasText: /Дорога/ }).count(), 1);
 
     await go(page, "finance");
