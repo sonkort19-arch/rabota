@@ -278,6 +278,31 @@ async function assertWorkloadPalette(page,selector,prefix,selected,context){
   if(prefix==="workload-")assert.equal(result.active.border,"rgb(41, 78, 214)",context+": selected date retains blue border");
 }
 
+async function checkTimeLayout(page, context) {
+  const times = page.locator("#orders .rd-list-when > small:visible, #orders .master-schedule-time:visible");
+  const problems = await times.evaluateAll(nodes => {
+    const failures = [];
+    for (const time of nodes) {
+      const name = time.closest("button").querySelector(".rd-list-name, .master-schedule-name");
+      const range = document.createRange();
+      range.selectNodeContents(time);
+      const original = time.style.letterSpacing;
+      // Exercise wider digits even on CI machines without the iPhone system font.
+      for (const spacing of [original, "2px"]) {
+        time.style.letterSpacing = spacing;
+        const rects = Array.from(range.getClientRects());
+        const cell = time.getBoundingClientRect();
+        if (rects.length !== 1 || rects[0].right > cell.right + 1 ||
+            rects[0].right >= name.getBoundingClientRect().left || time.scrollWidth > time.clientWidth + 1)
+          failures.push([time.textContent, spacing, rects.length, cell.width]);
+      }
+      time.style.letterSpacing = original;
+    }
+    return nodes.length ? failures : ["no visible appointment times"];
+  });
+  assert.deepEqual(problems, [], context + ": the whole time fits on one line before the customer name");
+}
+
 async function checkGeometry(s) {
   const { page, role, width } = s;
   assert.equal(await selectedDay(page), TODAY, role + ": Moscow date, not UTC date");
@@ -366,6 +391,7 @@ async function checkGeometry(s) {
     assert.ok(addBox && navBox && addBox.y + addBox.height <= navBox.y + 2,
       role + ": add button stays above the bottom navigation");
   }
+  await checkTimeLayout(page, role + " day " + width);
   await capture(page, role + "-day-" + width);
 }
 
@@ -469,6 +495,7 @@ async function checkInteraction(s) {
   }
   await chooseMode(page, "all");
   await namesInclude(page, ["Клиент Сегодня", "Клиент Завтра", "Архив Завершён", "Архив Отмена"]);
+  await checkTimeLayout(page, role + " all orders");
   await capture(page, role + "-all-390");
   await chooseMode(page, "calendar");
   assert.equal(await selectedDay(page), TOMORROW, "day survives mode switch");
@@ -476,8 +503,23 @@ async function checkInteraction(s) {
   await page.locator("#ordersArea #owTools #owSearchToggle").click();
   assert.equal(await page.locator("#ordersArea #owTools #owSearch").isVisible(), true);
   assert.equal(await page.getByRole("searchbox", { name: "Поиск по всем заказам" }).isVisible(), true);
+  // A phone with its software keyboard open has much less space above the dock.
+  const viewport = page.viewportSize();
+  await page.locator("#owSearchInput").fill("Клиент Сегодня");
+  await namesInclude(page, ["Клиент Сегодня"]);
+  await page.setViewportSize({ width: viewport.width, height: 360 });
+  try {
+    await page.waitForFunction(() => window.innerHeight === 360);
+    const result = await cards(page).first().boundingBox();
+    const dock = await nav.boundingBox();
+    assert.ok(result && dock && result.y + result.height <= dock.y,
+      role + ": the first short search result including its price fits above the dock");
+  } finally {
+    await page.setViewportSize(viewport);
+  }
   await page.locator("#owSearchInput").fill("Архив");
   await namesInclude(page, ["Архив Завершён", "Архив Отмена"]);
+  await checkTimeLayout(page, role + " search results");
   assert.equal(await cards(page).count(), role === "master" ? 2 : 3,
     "search spans dates and completed/cancelled statuses while retaining role scope");
   await nav.locator('button[' + attribute + '="orders"]').click();

@@ -228,7 +228,8 @@ body.rd #appScreen.rd-unified-orders #ordersArea #orders :is(.master-schedule-ca
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-card .master-schedule-toggle,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-row .rd-list-toggle{
-  display:grid;grid-template-columns:71px minmax(0,1fr) minmax(0,43%) 11px;
+  /* Let the clock and the actual digits set the minimum width on iOS. */
+  display:grid;grid-template-columns:minmax(71px,min-content) minmax(0,1fr) minmax(0,43%) 11px;
   grid-template-areas:"time who who arrow" "address address address address" "work work work work" "state state price price";
   align-items:center;gap:4px 7px;box-sizing:border-box;width:100%;min-width:0;
   min-height:0;height:auto;margin:0;padding:8px 10px;border:0;border-radius:0;
@@ -242,7 +243,7 @@ body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-sch
 body.rd #appScreen.rd-unified-orders #ordersArea #orders .rd-list-toggle .rd-list-when>small{
   grid-area:time;justify-self:stretch;display:flex;align-items:center;gap:7px;min-width:0;padding:0;margin:0;
   color:var(--ow-blue);font-size:16px;line-height:1.25;font-weight:700;letter-spacing:-.15px;
-  font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:normal;word-break:normal;
 }
 body.rd.rd-orders-open #helperScreen article .rd-helper-row strong::before,
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-time:before,
@@ -313,6 +314,13 @@ body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading,.owner-day-
 body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading h3,.owner-day-label){font-size:14px;font-weight:750;line-height:1.3;margin:0}
 body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading h3,.owner-day-label):before{display:none;content:none}
 body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading .muted,.owner-day-count){font-size:11px;color:#8290a8}
+@media(max-width:790px){
+  /* Search can have less than half the viewport above the software keyboard. */
+  body.rd #appScreen.rd-unified-orders #owTools:has(#owSearch:not([hidden])) ~ #orders{min-height:0}
+  body.rd #appScreen.rd-unified-orders #owTools:has(#owSearch:not([hidden])) ~ #orders > :is(.owner-day-heading,.master-day-heading):first-child{
+    min-height:0;margin-top:0;
+  }
+}
 body.rd #appScreen.rd-unified-orders #orders .empty{box-sizing:border-box;width:100%;min-height:0;margin:0;padding:20px 12px;border:0;border-radius:12px;background:#fafaff;box-shadow:var(--ow-shadow);color:var(--ow-muted);font-size:14px;line-height:1.5;text-align:center}
 body.rd #appScreen.rd-unified-orders #orders .ow-empty-next{display:block;width:auto;max-width:100%;min-height:40px;margin:9px auto 0;padding:8px 10px;border:1px solid #d3dff6;border-radius:10px;background:#fff;color:#365dc6;font-size:12px;line-height:1.35;font-weight:650}
 body.rd #appScreen.rd-unified-orders .ow-cancelled{width:100%;min-width:0;margin:1px 0 0}
@@ -333,7 +341,7 @@ body.rd > #orderOverlay{z-index:110}
   body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel #goToday.master-calendar-title-button{min-width:50px;font-size:11px}
   body.rd #appScreen.rd-unified-orders #ordersArea>.list-head #listTitle{font-size:15px}
   body.rd #appScreen.rd-unified-orders #orders .master-schedule-card .master-schedule-toggle,
-  body.rd #appScreen.rd-unified-orders #orders .rd-list-row .rd-list-toggle{grid-template-columns:70px minmax(0,1fr) minmax(0,43%) 10px;padding:8px;column-gap:4px}
+  body.rd #appScreen.rd-unified-orders #orders .rd-list-row .rd-list-toggle{grid-template-columns:minmax(70px,min-content) minmax(0,1fr) minmax(0,43%) 10px;padding:8px;column-gap:4px}
   body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-name,
   body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-name{font-size:14px;padding-left:8px}
   body.rd #appScreen.rd-unified-orders #masterTodaySummary .master-next-caption{font-size:10px}
