@@ -55,11 +55,13 @@ function build(output) {
     if (split<0 || !tags.slice(0,split).includes('/app-start.js?')) throw Error("Unexpected boot order");
     workspace = pack("workspace","js",tags.slice(0,split));
     const finance = pack("finance","js",tags.slice(split));
-    return '<script src="'+workspace+'" defer></script>\n  <script src="'+finance+'" defer fetchpriority="low"></script>\n';
+    return '<script src="'+finance+'" defer fetchpriority="low"></script>\n';
   });
+  // A failed preload can survive a WebKit reload. Discover the workspace in
+  // the head with defer instead. The blocking core stays after recovery UI.
+  html = html.replace(/<link rel="preload" as="script" href="\/staff-invite\.js[^"]+">\s*/, "");
+  html = html.replace("</head>", '  <script src="'+workspace+'" defer></script>\n</head>');
   if (!core || !workspace || styles!==3 || (html.match(/<script src="/g)||[]).length!==5) throw Error("Unexpected shell structure");
-  html = html.replace(/<link rel="preload" as="script" href="\/staff-invite\.js[^"]+">/,
-    '<link rel="preload" as="script" href="'+core+'">\n  <link rel="preload" as="script" href="'+workspace+'">');
   fs.writeFileSync(path.join(output,"index.html"),html);
 }
 if(require.main===module)build(path.join(root,"dist"));
