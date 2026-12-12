@@ -546,6 +546,7 @@ async function iphoneEntryMode(browser, mode, width) {
     s.finance.release(); s.notices.release();
     const {page} = s;
     await page.locator("#appScreen").waitFor();
+    assert.ok(!s.requests.includes("rabota_staff_list"), "Orders only needs the assignment roster");
     const launch = await page.evaluate(async () => {
       const manifest = document.querySelector('link[rel="manifest"]');
       const settings = await fetch(manifest.href).then(response => response.json());

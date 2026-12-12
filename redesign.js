@@ -893,7 +893,7 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
   currentTab=requestedCalendar||isCalendar?"calendar":window.__rdOrdersWorkspace?.currentMode()||"calendar";
   if(isOrders)restoreOrderFilters(currentTab);
   render(); // Legacy render triggers __rdRefresh, which rebuilds the selected view.
- }else if(key==="home"){dashboardView?.draw();void window.__rdLoadTeam?.();}
+ }else if(key==="home"){dashboardView?.draw();}
  else if(key==="clients"&&clientTab==="clients")clientsView?.draw();
  else if(currentLeadSurface()){window.__rdLeadsRender?.();window.__rdLeadsSearch?.($("rdLeadSearch")?.value||"");}
  else if(key==="reports")analyticsWorkspace?.activate(new URLSearchParams(window.location.search).get("section"));

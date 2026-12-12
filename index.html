@@ -1526,6 +1526,8 @@
           throw error;
         }
         assignableMasters={legacy:true};
+        // Only older deployments need the team list to populate the order form.
+        if(currentRole==="owner")void window.__rdLoadTeam();
       }).finally(()=>{
         if(request!==assignableMasterRead)return;
         assignableMasterRead=null;
@@ -3050,8 +3052,8 @@
       window.__rdAccess?.();
       window.__rdInitMasterPush?.();
       window.__rdMoneyAccess?.();
-      if(currentRole==="owner")void window.__rdLoadTeam();
-      render();
+      // navigate() already drew the dashboard or rendered the selected order tab.
+      if(currentRole==="master"||!["home","orders"].includes(window.__rdCurrentPage))render();
     }
     function startInitialOrders(){
       if(initialOrderRead)return;
@@ -3592,7 +3594,7 @@
         void window.__rdBusinessSettings.load().catch(()=>{});
         if(foreground)window.dispatchEvent(new Event("rd:resume"));
         if(!ordersLoaded){startInitialOrders();return;}
-        if(currentRole==="owner"&&["home","settings"].includes(window.__rdCurrentPage))void window.__rdLoadTeam();
+        if(currentRole==="owner"&&window.__rdCurrentPage==="settings")void window.__rdLoadTeam();
         void readAssignableMasters().catch(()=>{});
         await reloadOrders({background:true});
       })().catch(error=>{
@@ -3642,7 +3644,7 @@
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261207-consultation-owner-only-v1" defer></script>
   <script src="/modules/dashboard.js?v=20261207-consultation-owner-only-v1" defer></script>
-  <script src="/redesign.js?v=20261211-consultation-removed" defer></script>
+  <script src="/redesign.js?v=20261212-start" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261206-creator" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
