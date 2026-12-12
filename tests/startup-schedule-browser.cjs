@@ -834,14 +834,12 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
     await history.waitFor();
     assert.equal(await history.getByRole("heading",{name:"Связанные обращения"}).count(),0);
     await page.getByRole("button",{name:"Назад к клиентам"}).click();
-    assert.equal(await sheet.locator('[data-mw-page="leads"]').count(),0);
-    await page.evaluate(() => window.__rdMasterNavigate("leads"));
-    assert.equal(await clients.isVisible(),true,"retired consultation stays unavailable despite old visibility settings");
-    assert.equal(await page.locator("#rdLeads").isVisible(),false);
-    await more.click();
-    await sheet.locator('[data-mw-page="ai"]').click();
-    await restricted.waitFor();
-    assert.equal(await page.locator("#appTitle").innerText(), "ИИ-чат");
+    for (const [key,label] of [["leads","Лиды"],["ai","ИИ-чат"]]) {
+      await more.click();
+      await sheet.locator(`[data-mw-page="${key}"]`).click();
+      await restricted.waitFor();
+      assert.equal(await page.locator("#appTitle").innerText(), label);
+    }
     await page.evaluate(() => window.__rdMasterNavigate("expenses"));
     assert.equal(await page.locator("#appTitle").innerText(), "ИИ-чат", "unselected extras are denied");
     assert.equal(s.requests.includes("rabota_leads"), false);
