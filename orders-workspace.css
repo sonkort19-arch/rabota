@@ -4,7 +4,7 @@ body.rd{
   --ow-ink:#16182d;--ow-muted:#585c72;--ow-blue:#234bbe;
   --ow-border:#dee1f2;--ow-surface:#fff;--ow-background:#f3f4fd;
   --ow-accent:linear-gradient(155deg,#5b82f3,#2e57df 48%,#602ee1);
-  --ow-shadow:0 4px 10px #353f9210,0 1px 3px #353f9209;
+  --ow-shadow:0 3px 8px #353f9214;
   --ow-radius:12px;
 }
 body.rd.rd-orders-open{
@@ -14,7 +14,7 @@ html.rd-app-open body.rd #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.
   color:var(--ow-ink);padding-top:2px;
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 70' preserveAspectRatio='none'%3E%3Cpath d='M0 13C80 0 126 55 360 69V70H0Z' fill='%23c4cbfb' opacity='.25'/%3E%3Cpath d='M0 70C199 70 219 41 360 14V70Z' fill='%23cbd9ff' opacity='.3'/%3E%3C/svg%3E") bottom/100% 72px no-repeat,
-    radial-gradient(ellipse at 87% 68%,#e6eaff,transparent 65%),var(--ow-background);
+    #f0f2fd;
 }
 @media (max-width:790px){
   html.rd-app-open body.rd #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode){padding-inline:clamp(12px,4.44vw,20px)}

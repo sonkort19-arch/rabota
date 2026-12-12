@@ -3057,7 +3057,11 @@
       showScreen("appScreen");
       if(window.__rdAccess?.()===false)return;
       window.__rdInitMasterPush?.();
+      const previousRow=ordersNode.firstElementChild;
       window.__rdMoneyAccess?.();
+      // Initial master navigation can already have drawn this snapshot. On
+      // re-entry the navigation may be unchanged, so still refresh old rows.
+      if(currentRole==="master"&&ordersNode.firstElementChild&&ordersNode.firstElementChild!==previousRow)return;
       // navigate() already drew the dashboard or rendered the selected order tab.
       if(currentRole==="master"||!["home","orders"].includes(window.__rdCurrentPage))render();
     }
@@ -3650,7 +3654,7 @@
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261207-consultation-owner-only-v1" defer></script>
   <script src="/modules/dashboard.js?v=20261207-consultation-owner-only-v1" defer></script>
-  <script src="/redesign.js?v=20261212-role-reset" defer></script>
+  <script src="/redesign.js?v=20261212-orders-compact" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261212-orders-compact" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
