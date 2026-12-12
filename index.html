@@ -349,7 +349,7 @@
   <link rel="stylesheet" href="/master-notifications.css?v=20261203-settings-hub">
   <link rel="stylesheet" href="/orders-list.css?v=20261125-travel">
   <link rel="stylesheet" href="/finance-payroll.css?v=20261212-mobile-input">
-  <link rel="stylesheet" href="/helper.css?v=20261205-helper-role">
+  <link rel="stylesheet" href="/helper.css?v=20261213-waves">
   <link rel="stylesheet" href="/lead-assistant.css?v=20261212-mobile-input">
   <link rel="stylesheet" href="/ui-alignment.css?v=20261212-mobile-input">
   <link rel="stylesheet" href="/ui-alignment-orders.css?v=20261113-stage8">
@@ -483,8 +483,8 @@
   <link rel="stylesheet" href="/staff.css?v=20261205-staff-card-menu">
   <link rel="stylesheet" href="/expenses.css?v=20261212-mobile-input">
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
-  <link rel="stylesheet" href="/orders-workspace.css?v=20261212-mobile-input">
-  <link rel="stylesheet" href="/app-shell.css?v=20261212-mobile-input">
+  <link rel="stylesheet" href="/orders-workspace.css?v=20261213-waves">
+  <link rel="stylesheet" href="/app-shell.css?v=20261213-waves">
   <script src="/app-viewport.js?v=20261212-mobile-input" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -564,6 +564,28 @@
       <div class="auth-message" id="accessMessage" role="status"></div>
     </div>
   </section>
+  <div id="rdWorkspaceBackdrop" aria-hidden="true">
+    <svg viewBox="0 0 360 70" preserveAspectRatio="none" focusable="false">
+      <path fill="#c4cbfb" opacity=".25" d="M0 13C80 0 126 55 360 69V70H0Z">
+        <animate attributeName="d" begin="indefinite" dur="0.95s" restart="whenNotActive"
+          calcMode="spline" keyTimes="0;.36;.68;1"
+          keySplines=".35 0 .65 1;.35 0 .65 1;.3 0 .25 1"
+          values="M0 13C80 0 126 55 360 69V70H0Z;
+                  M0 37C92 67 124 -22 360 53V70H0Z;
+                  M0 29C116 -4 230 83 360 40V70H0Z;
+                  M0 13C80 0 126 55 360 69V70H0Z"/>
+      </path>
+      <path fill="#cbd9ff" opacity=".3" d="M0 70C199 70 219 41 360 14V70Z">
+        <animate attributeName="d" begin="indefinite" dur="1.05s" restart="whenNotActive"
+          calcMode="spline" keyTimes="0;.32;.66;1"
+          keySplines=".35 0 .65 1;.35 0 .65 1;.3 0 .25 1"
+          values="M0 70C199 70 219 41 360 14V70Z;
+                  M0 43C116 80 251 -3 360 30V70Z;
+                  M0 54C148 -17 265 68 360 37V70Z;
+                  M0 70C199 70 219 41 360 14V70Z"/>
+      </path>
+    </svg>
+  </div>
   <section id="helperScreen" hidden aria-label="Кабинет помощника"></section>
   <header id="rdScreenHeader" hidden>
     <div class="rd-header-heading">
@@ -1111,6 +1133,15 @@
       position:verticalScrollPosition,
       restore:restoreVerticalScroll
     };
+    const waves=document.querySelectorAll("#rdWorkspaceBackdrop animate");
+    const reducedMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
+    let waveModule=null;
+    window.__rdModuleWaves=key=>{
+      const changed=waveModule && key && key!==waveModule;
+      waveModule=key;
+      if(changed && !reducedMotion.matches)
+        for(const wave of waves)wave.beginElement?.();
+    };
     window.__rdSetActiveNavItem=(nav,selected)=>{
       for(const button of nav.querySelectorAll("[data-page], [data-mw-page], #rdMobileMoreBtn"))
         button.setAttribute("aria-current",button===selected?"page":"false");
@@ -1123,7 +1154,10 @@
       const appOpen=which==="appScreen"||which==="helperScreen";
       document.getElementById("rdScreenHeader").hidden=!appOpen;
       document.documentElement.classList.toggle("rd-app-open",appOpen);
-      if(!appOpen)document.body.classList.remove("rd-orders-open");
+      if(!appOpen){
+        waveModule=null;
+        document.body.classList.remove("rd-orders-open");
+      }
       if(appOpen)document.body.dataset.rdRole=currentRole;
       else{
         delete document.body.dataset.rdRole;
@@ -3654,15 +3688,15 @@
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261207-consultation-owner-only-v1" defer></script>
   <script src="/modules/dashboard.js?v=20261207-consultation-owner-only-v1" defer></script>
-  <script src="/redesign.js?v=20261212-orders-compact" defer></script>
+  <script src="/redesign.js?v=20261213-waves" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261212-orders-compact" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
   <script src="/lead-assistant.js?v=20261211-consultation-removed-v2" defer></script>
   <script src="/orders-workspace.js?v=20261212-orders-keyboard" defer></script>
-  <script src="/modules/helper.js?v=20261212-orders-compact" defer></script>
+  <script src="/modules/helper.js?v=20261213-waves" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261212-mobile-input" defer></script>
-  <script src="/money-workspace.js?v=20261205-manager-payroll-access" defer></script>
+  <script src="/money-workspace.js?v=20261213-waves" defer></script>
 </body>
 </html>
