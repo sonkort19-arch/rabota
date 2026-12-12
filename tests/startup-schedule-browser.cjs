@@ -6,7 +6,28 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { chromium, webkit, devices } = require("playwright");
 const { assertHeaderLayout } = require("./module-navigation-browser.cjs");
-const root = path.resolve(__dirname, "..");
+const built = process.argv.includes("--built");
+const root = path.resolve(__dirname, "..", built ? "dist" : ".");
+const bundleSources = {core:"/staff-invite.js", workspace:"/orders-workspace.js",
+  finance:"/money-workspace.js", style1:"/redesign.css"};
+function sourcePath(pathname) {
+  if (!built) return pathname;
+  const name = pathname.match(/^\/crm-([a-z0-9]+)-[a-f0-9]{20}\.(js|css)$/)?.[1];
+  return bundleSources[name] || pathname;
+}
+if (built) {
+  const html = fs.readFileSync(path.join(root,"index.html"),"utf8");
+  const links = [...html.matchAll(/(?:src|href)="(\/crm-[^"?]+)\?v=([a-f0-9]+)"/g)];
+  const paths = new Set(links.map(match=>match[1]));
+  assert.equal(paths.size,8);
+  for (const name of Object.values(bundleSources)) assert.ok([...paths].some(file=>sourcePath(file)===name));
+  for (const [,file,version] of links) {
+    const bytes=fs.readFileSync(path.join(root,file));
+    const hash=require("node:crypto").createHash("sha256").update(bytes).digest("hex").slice(0,20);
+    assert.equal(hash,version);
+    assert.ok(file.includes("-"+hash+"."));
+  }
+}
 const fixtureManagerUuid = "10000000-0000-4000-8000-000000000001";
 
 function gate() {
@@ -97,11 +118,11 @@ async function session(browser, {role = "master", active = true, delayModule = "
       const file = path.resolve(root, "." + (url.pathname === "/" ? "/index.html" : url.pathname));
       if (!file.startsWith(root + path.sep) || !fs.existsSync(file))
         return route.fulfill({status: 404, body: ""});
-      if (failEssentialBundle && url.pathname === "/orders-workspace.js" && !failedBundle) {
+      if (failEssentialBundle && sourcePath(url.pathname) === "/orders-workspace.js" && !failedBundle) {
         failedBundle = true;
         return route.fulfill({status: 503, body: "Temporary CDN failure"});
       }
-      if (url.pathname === delayModule && !heldModule) {
+      if (sourcePath(url.pathname) === delayModule && !heldModule) {
         heldModule = true;
         moduleRequested.release();
         await module.promise;
