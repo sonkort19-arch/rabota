@@ -1289,7 +1289,12 @@ function filterCards(){
 window.__rdGoToLeads=()=>false;
 window.__rdGoToLeadDirectory=()=>canOpen("leads")&&canOpen("clients")&&navigate("clients",true,null,"leads");
 window.__rdAccess=({visibilityChanged=false}={})=>{
- if(builtRole&&builtRole!==currentRole){window.location.reload();return}
+ if(builtRole&&builtRole!==currentRole){
+  // The old navigation must stay hidden even when the new document is slow.
+  showScreen("startupScreen");
+  window.location.reload();
+  return false;
+ }
  if(currentRole==="master"){builtRole=currentRole;app.classList.add("rd-master");return}
  if(!["owner","manager"].includes(currentRole))return;
  if(!ready)build();

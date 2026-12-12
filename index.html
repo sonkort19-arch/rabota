@@ -1173,6 +1173,7 @@
       }
       if(ordersLoaded)window.__rdOrdersRevision=(window.__rdOrdersRevision||0)+1;
       currentUser=null;currentRole=null;currentMasterName="";cloudOrders=[];ordersLoaded=false;
+      ordersNode.replaceChildren();
       hiddenEmployeeModules=[];
       assignableMasters=null;assignableMasterRead=null;
       window.__rdBusinessSettings.reset();
@@ -3049,7 +3050,7 @@
       // The snapshot is authoritative (including a genuine empty list). The first
       // visible paint includes the role-specific navigation and populated calendar.
       showScreen("appScreen");
-      window.__rdAccess?.();
+      if(window.__rdAccess?.()===false)return;
       window.__rdInitMasterPush?.();
       window.__rdMoneyAccess?.();
       // navigate() already drew the dashboard or rendered the selected order tab.
@@ -3644,7 +3645,7 @@
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261207-consultation-owner-only-v1" defer></script>
   <script src="/modules/dashboard.js?v=20261207-consultation-owner-only-v1" defer></script>
-  <script src="/redesign.js?v=20261212-start" defer></script>
+  <script src="/redesign.js?v=20261212-role-reset" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261206-creator" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>

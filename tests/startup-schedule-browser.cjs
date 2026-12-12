@@ -388,6 +388,52 @@ async function accessBoundaries(browser) {
   }
 }
 
+async function roleChangeHidesOrdersDuringReload(browser) {
+  const s = await session(browser, {role:"owner", view:"orders"});
+  const {page} = s, resume = gate(), observed = gate();
+  try {
+    await page.locator("#orders").getByText("Тестовый выезд",{exact:true}).first().waitFor();
+    const member = {role:"manager",active:true,user_id:"fixture-another-user"};
+    await page.route("https://*.supabase.co/**", route => {
+      const endpoint = new URL(route.request().url()).pathname.split("/").pop();
+      if(endpoint==="user")return route.fulfill({json:{id:member.user_id}});
+      if(endpoint==="rabota_members")return route.fulfill({json:[member]});
+      if(endpoint==="rabota_module_visibility")
+        return route.fulfill({json:[{hidden_modules:["orders"],shown_modules:[]}]});
+      if(endpoint==="rabota_orders")return route.fulfill({json:[]});
+      return route.fallback();
+    });
+    // Inspect the old document during the pending reload, before the next page commits.
+    await page.exposeFunction("recordAccountSwitch", observed.release);
+    await page.evaluate(()=>{
+      const observer = new MutationObserver(()=>{
+        if(currentRole!=="manager"||!ordersLoaded)return;
+        observer.disconnect();
+        const hidden=id=>document.getElementById(id).hidden;
+        window.recordAccountSwitch({app:hidden("appScreen"),header:hidden("rdScreenHeader"),
+          splash:hidden("startupScreen"),orders:document.getElementById("orders").childElementCount});
+      });
+      observer.observe(document.getElementById("appScreen"),{attributes:true,attributeFilter:["hidden"]});
+    });
+    await page.route("https://crm.test/?view=orders",async route=>{
+      await resume.promise;
+      await route.fallback();
+    });
+    const reload = page.waitForRequest(request=>request.isNavigationRequest());
+    const tab = await s.context.newPage();
+    await tab.goto("https://crm.test/session-observer");
+    await tab.evaluate(()=>localStorage.setItem("rabota-auth-session-v1",JSON.stringify({
+      access_token:"fixture-new",refresh_token:"fixture-new",expires_at:4102444800
+    })));
+    await reload;
+    const state = await Promise.race([observed.promise,new Promise(resolve=>setTimeout(resolve,1500))]);
+    assert.deepEqual(state,{app:true,header:true,splash:false,orders:0});
+    resume.release();
+    await page.locator('body[data-rd-role="manager"] #appScreen').waitFor();
+    assert.equal(await page.locator("#orders").isVisible(),false);
+  } finally { resume.release();await s.close(); }
+}
+
 async function reconnectAndSignOutAcrossTabs(browser) {
   const s = await session(browser,{role:"owner",view:"expenses",abortFirstAccess:true});
   try {
@@ -939,6 +985,7 @@ async function androidSplashHandoff(browser, mode) {
       console.log("Passed Android Chrome and Samsung UA handoff, cold/reload, and early bundle recovery (browser emulation)");
     }
     await accessBoundaries(browser);
+    await roleChangeHidesOrdersDuringReload(browser);
     await reconnectAndSignOutAcrossTabs(browser);
     await logoutHidesBothTabsBeforeServerResponse(browser);
     await Promise.all(["master", "manager", "owner"].map(role => delayedScheduleOpensOnlyWhenReady(browser,role)));
