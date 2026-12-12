@@ -823,12 +823,38 @@ function assertDockInsets(dock, insets) {
   }
 }
 
+async function checkModuleWaves(page, role) {
+  const svg = page.locator("#rdWorkspaceBackdrop svg");
+  const other = role === "master" ? "payments" : "home";
+  // Sample the SVG timeline deterministically, even on a busy runner.
+  const sample = seconds => svg.evaluate(async (node, delta) => {
+    node.setCurrentTime(node.getCurrentTime() + delta);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return Array.from(node.querySelectorAll("path"), path => path.getPointAtLength(0).y);
+  }, seconds);
+  await svg.evaluate(node => node.pauseAnimations());
+  const rest = await sample(0);
+  assert.deepEqual(rest, [13,70]);
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await switchSection(page, role, other);
+  const moving = await sample(.32);
+  assert.ok(moving[0] > rest[0] && moving[1] < rest[1], "the two waves move in opposite directions");
+  assert.deepEqual(await sample(1), rest, "the wave settles after a single transition");
+  await switchSection(page, role, other);
+  assert.deepEqual(await sample(.32), rest, "reselecting a module keeps the background still");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await switchSection(page, role, "orders");
+  assert.deepEqual(await sample(.32), rest, "reduced motion keeps the original curves");
+  await svg.evaluate(node => node.unpauseAnimations());
+}
+
 async function safeAreaLayout(browser, width, role, height = 760, insets = safeAreaInsets) {
   const s = await fixture(browser, root, width, role, {safeArea:insets, standalone:true, height});
   const {page, documents, writes} = s;
   try {
     await page.goto(origin);
     await switchSection(page, role, "orders");
+    if (width === 320) await checkModuleWaves(page, role);
     assert.match(await page.locator('meta[name="viewport"]').getAttribute("content"), /viewport-fit=cover/);
     assert.equal(await page.evaluate(() => navigator.standalone && matchMedia("(display-mode: standalone)").matches), true);
     await page.locator('#owViewSwitch [data-ow-mode="all"]').click();
@@ -844,6 +870,8 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
     assertDockInsets(dock, insets);
     await page.locator("#owSearchToggle").click();
     await checkFieldKeyboard(page.locator("#owSearchInput"));
+    const waves = await page.locator("#rdWorkspaceBackdrop svg").boundingBox();
+    assert.ok(Math.abs(waves.y + waves.height - dock.top) < 1, "waves sit just above the restored dock");
     await page.locator("#owSearchClose").click();
     assertDockInsets(await assertDock(page, role, "orders"), insets);
     const bell = page.locator("#rdScreenHeader #pushBellBtn"), popup = page.locator("#pushPopover");
