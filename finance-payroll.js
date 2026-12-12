@@ -27,20 +27,11 @@
    modal.setAttribute("aria-labelledby","fp-modal-title");modal.tabIndex=-1;
    const dialog={modal,busy:false,closed:false};
    const previous=document.activeElement;
-   const viewport=window.visualViewport;
-   const syncViewport=()=>{
-     if(dialog.closed)return;
-     backdrop.style.top=(viewport?.offsetTop||0)+"px";
-     backdrop.style.height=(viewport?.height||window.innerHeight)+"px";
-     backdrop.style.bottom="auto";
-   };
    const close=force=>{
      if((dialog.busy&&force!==true)||dialog.closed)return;
      dialog.closed=true;
      if(modal.contains(document.activeElement))document.activeElement.blur?.();
      document.removeEventListener("keydown",onEscape);
-     viewport?.removeEventListener("resize",syncViewport);
-     viewport?.removeEventListener("scroll",syncViewport);
      backdrop.remove();
      if(force!==true&&previous?.isConnected)previous.focus({preventScroll:true});
      if(resetPayoutDialog===reset)resetPayoutDialog=null;
@@ -50,11 +41,8 @@
    resetPayoutDialog=reset;
    const onEscape=event=>{if(event.key==="Escape")close()};
    document.addEventListener("keydown",onEscape);
-   viewport?.addEventListener("resize",syncViewport);
-   viewport?.addEventListener("scroll",syncViewport);
    backdrop.addEventListener("click",event=>{if(event.target===backdrop)close()});
    backdrop.append(modal);document.body.append(backdrop);
-   syncViewport();
    dialog.close=close;
    return dialog;
  }

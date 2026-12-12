@@ -31,10 +31,10 @@
 
 .ex-dialog {
   position:fixed;
-  inset:calc(var(--ex-viewport-top,0px) + var(--ex-viewport-height,100dvh) / 2) auto auto
+  inset:calc(var(--rd-viewport-top,0px) + var(--rd-visible-height,100dvh) / 2) auto auto
     calc(50% + (env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)) / 2);
   width:min(460px, calc(100% - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));
-  max-height:calc(var(--ex-viewport-height,100dvh) - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+  max-height:calc(var(--rd-visible-height,100dvh) - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
   margin:0;
   padding:14px 16px 16px;
   transform:translate(-50%, -50%);
@@ -73,7 +73,7 @@
 
 @media (max-width:699px) {
   .ex-dialog {
-    inset-block-start:calc(var(--ex-viewport-top,0px) + var(--ex-viewport-height,100dvh) - 10px - env(safe-area-inset-bottom,0px));
+    inset-block-start:calc(var(--rd-viewport-top,0px) + var(--rd-visible-height,100dvh) - 10px - env(safe-area-inset-bottom,0px));
     transform:translate(-50%, -100%);
   }
 }

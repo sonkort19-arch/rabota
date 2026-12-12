@@ -1,8 +1,8 @@
 /* Compact full-payment confirmation. */
 .rd-pay-overlay[hidden],.rd-pay-dialog [hidden]{display:none!important}
 .rd-pay-overlay{
-  position:fixed;left:0;right:0;top:var(--rd-pay-top,0px);height:var(--rd-pay-height,100dvh);
-  bottom:auto;z-index:12000;box-sizing:border-box;overflow:hidden;
+  position:fixed;left:0;right:0;
+  z-index:12000;box-sizing:border-box;overflow:hidden;
   background:rgba(16,30,55,.65);display:flex;justify-content:center;align-items:center;
   padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
   overscroll-behavior:contain

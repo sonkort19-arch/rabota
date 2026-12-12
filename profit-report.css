@@ -35,7 +35,7 @@ body.rd :is(#rdReports,.pr-report-scope) :is(.pr-detail,.pr-menu)[hidden],
   overflow-wrap:anywhere;
 }
 
-.pr-detail :is(button,input,select,summary):focus-visible,
+.pr-detail :is(button,summary):focus-visible,
 body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
   outline:2px solid var(--pr-blue);
   outline-offset:2px;
@@ -355,7 +355,6 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
   color:var(--pr-ink);
   font-size:16px;
 }
-.pr-search input:focus-visible {outline-offset:-2px}
 .pr-search input::placeholder {color:var(--pr-muted)}
 .pr-detail :is(.pr-list-actions,.pr-filter-status) select {
   max-width:100%;

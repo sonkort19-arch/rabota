@@ -3,6 +3,7 @@ const assert=require("node:assert/strict");
 const {existsSync}=require("node:fs");
 const path=require("node:path");
 const {chromium,webkit,devices}=require("playwright");
+const {setVisualViewport}=require("./fixtures/mobile-keyboard.cjs");
 
 const root=path.resolve(__dirname,"..");
 const origin="https://crm.test";
@@ -131,6 +132,12 @@ async function owner(browser,width){
   assert.doesNotMatch(await page.locator("#messageList").textContent(),/Старый чат A/);
 
   await page.locator("#input").fill("Проверка контекста");
+  await setVisualViewport(page,{offsetTop:26,height:340,scale:1});
+  assert.ok(await page.locator("#input").evaluate(input=>{
+   const rect=input.getBoundingClientRect();
+   return document.activeElement===input && rect.top>=26 && rect.bottom<=366;
+  }),"chat composer remains above the keyboard");
+  await setVisualViewport(page,null);
   await page.locator("#send").click();
   await page.getByText("Синтетический ответ ИИ",{exact:true}).waitFor();
   assert.equal(sentToAI.length,1);

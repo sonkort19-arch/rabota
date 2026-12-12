@@ -59,25 +59,11 @@
       confirm.disabled=!canPay||amount===null;
       if(!complete||!canUnpaid)$(".rd-pay-unpaid").hidden=true;
 
-      // iOS visual viewport shrinks when the numeric keyboard opens.
-      // Keep the payment sheet and its confirmation inside the visible area.
-      const viewport=window.visualViewport;
-      const syncViewport=()=>{
-        if(!viewport)return;
-        overlay.style.setProperty("--rd-pay-top",viewport.offsetTop+"px");
-        overlay.style.setProperty("--rd-pay-height",viewport.height+"px");
-      };
-      viewport?.addEventListener("resize",syncViewport);
-      viewport?.addEventListener("scroll",syncViewport);
-      syncViewport();
-
       let settled=false;
       const finish=value=>{
         if(settled)return;
         settled=true;active=false;cancelActive=null;
         document.removeEventListener("keydown",onKey,true);
-        viewport?.removeEventListener("resize",syncViewport);
-        viewport?.removeEventListener("scroll",syncViewport);
         overlay.remove();
         if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
         resolve(value);

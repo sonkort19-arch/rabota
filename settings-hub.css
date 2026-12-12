@@ -121,7 +121,7 @@ body.rd #appScreen .settings-hub {
 .settings-hub .team-visibility-fields .team-visibility-option {padding-block:3px}
 .settings-hub .team-visibility-action {margin-top:6px}
 .settings-hub :is(#refreshTeam,.team-approve,.team-name) {min-height:var(--rd-touch-target,44px)}
-.settings-hub :is(button,input,textarea,select):focus-visible {outline:2px solid var(--rd-brand);outline-offset:2px}
+.settings-hub button:focus-visible {outline:2px solid var(--rd-brand);outline-offset:2px}
 .settings-hub .business-settings {
   display:grid;
   gap:14px;

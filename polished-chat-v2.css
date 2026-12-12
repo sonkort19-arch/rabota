@@ -44,7 +44,7 @@ html,body{background:#fff;color:var(--ai-ink);-webkit-font-smoothing:antialiased
 .bubble.waiting{color:#7b89a5}
 .composer-wrap{background:linear-gradient(180deg,#fff9,#fff 30%);padding:8px 24px max(16px,env(safe-area-inset-bottom));width:min(100%,860px)}
 #composer{background:#fff;border:1px solid #dfe7f7;border-radius:23px;padding:9px 10px 9px 17px;box-shadow:0 6px 28px #26488712;gap:11px;min-height:61px}
-#composer:focus-within{border-color:#b3c1fd;box-shadow:0 0 0 3px #5466f313,0 6px 28px #26488712}
+#composer:focus-within{border-color:var(--ai-accent)}
 #input{color:#202e4b;line-height:1.6;font-size:15px;min-height:37px;padding:6px 0}
 #input::placeholder{color:#91a0ba}
 #mic{background:#f7f9fe;border:1px solid #e3eaf7;border-radius:13px;color:#6479a6;width:41px;height:41px;flex-basis:41px}
@@ -97,7 +97,7 @@ html,body{background:#fff;color:var(--ai-ink);-webkit-font-smoothing:antialiased
 .top h1 { min-width:0; flex:1 1 0; }
 .top>span,#menu { flex-shrink:0; }
 .composer-wrap {
-  max-height:calc(100dvh - 80px - env(safe-area-inset-top));
+  max-height:calc(var(--rd-visual-height,100dvh) - 80px - env(safe-area-inset-top));
   overflow-y:auto;
   overscroll-behavior:contain;
 }

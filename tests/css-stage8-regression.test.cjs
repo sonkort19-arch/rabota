@@ -49,7 +49,7 @@ test("the base alignment and scoped legacy staff rule survive Home layout change
   assert.doesNotMatch(css,/^#teamPanel\s*\{\s*display:\s*none/m);
   assert.equal(
     gitBlobSha(alignment.slice(0,2).map(read).join("")),
-    "0198a9a76379d799f5384753a32ceb7348913f1c"
+    "c1f95d5f174abbcff2bbfa8af1692a15c6fbec86"
   );
 });
 test("master-dense: preserves accepted CSS before the unified workspace",()=>{

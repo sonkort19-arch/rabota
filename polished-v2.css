@@ -156,7 +156,16 @@ body.rd .finance-hero-primary .finance-hero-value{color:#3c56dc}
 body.rd .finance-title{color:#223251}
 body.rd .rd-more-sheet h2{color:#26345c}
 body.rd .rd-footer{color:#92a0b7}
-body.rd :is(button,input,select,textarea,a):focus-visible{outline:3px solid var(--rd-focus-ring);outline-offset:2px}
+body.rd :is(button,a,input:where([type=checkbox],[type=radio])):focus-visible{outline:3px solid var(--rd-focus-ring);outline-offset:2px}
+/* Recolour the existing border, including fields whose border belongs to the label.
+   Keep native focus indicators in forced colours and on validation errors. */
+@media not all and (forced-colors:active){
+ :is(input:not([type=checkbox],[type=radio]),select,textarea):focus:not([aria-invalid=true]),
+ :is(.rd-date-filter,.pr-search,.pr-filter-status):focus-within{
+  border-color:var(--rd-brand)!important;
+  outline:0;
+ }
+}
 @media(max-width:1220px){
  body.rd .rd-grid-main{grid-template-columns:minmax(0,1fr) minmax(275px,.9fr)}
  body.rd .rd-stats{grid-template-columns:repeat(2,minmax(0,1fr))}

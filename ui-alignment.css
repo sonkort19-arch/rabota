@@ -220,8 +220,8 @@ body.rd .rd-more-sheet { max-height:calc(100dvh - 100px - env(safe-area-inset-to
   body.rd #rdCalendarBoard .rd-selected-heading { flex-wrap:wrap; }
 }
 @media (pointer:coarse) {
-  body.rd :is(input,select,textarea),
-  body.rd #rdLeadsMount .la-input { font-size:16px; }
+  /* Smaller module fonts make iOS zoom and pan the page on focus. */
+  body.rd :is(input,select,textarea) { font-size:16px !important; }
 }
 @media (max-width:360px) {
   body.rd #orderForm .form-grid { grid-template-columns:minmax(0,1fr); }

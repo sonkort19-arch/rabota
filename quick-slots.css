@@ -17,7 +17,7 @@
 .qs-slot strong{font-size:20px;font-variant-numeric:tabular-nums;letter-spacing:.2px}
 .qs-slot>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px;color:#64758d}
 .qs-action{font-size:12px;font-weight:700;color:#345fbb}
-.qs-slot:focus-visible,.qs-refresh:focus-visible,.qs-select:focus-visible,.qs-close:focus-visible{outline:2px solid #547ad4;outline-offset:2px}
+.qs-slot:focus-visible,.qs-refresh:focus-visible,.qs-close:focus-visible{outline:2px solid #547ad4;outline-offset:2px}
 .qs-slot:disabled,.qs-refresh:disabled,.qs-close:disabled{opacity:.6;cursor:wait}
 .qs-empty{margin:10px 0;color:#52627b;font-size:13px;line-height:1.6}
 .qs-footnote{margin:0;padding-top:10px;border-top:1px solid #edf0f6;font-size:11px;line-height:1.5;color:#718197}
@@ -89,7 +89,7 @@ body.rd .rd-calendar-titlebar .rd-cal-slots{margin-left:auto}
   font:inherit;
   font-size:13px;
 }
-.qs-date-chip:focus-visible,.qs-date-input:focus-visible{
+.qs-date-chip:focus-visible{
   outline:2px solid #547ad4;
   outline-offset:2px;
 }

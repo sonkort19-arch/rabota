@@ -10,7 +10,6 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
   const editor=id=>dialog.querySelector("#"+id);
   const form=editor("exForm");
   const historyFilter=$("exHistoryFilter");
-  const viewport=window.visualViewport;
   const writeIntents=window.__rdCreateWriteIntents("expense");
   const receiptId=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   let ownerId=null,rows=null,read=null,busy=false,generation=0,choice=null;
@@ -52,11 +51,6 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
     editor("exMessage").textContent=text;
     setSaving(busy);
   }
-  function syncDialogViewport(){
-    if(!viewport)return;
-    dialog.style.setProperty("--ex-viewport-top",viewport.offsetTop+"px");
-    dialog.style.setProperty("--ex-viewport-height",viewport.height+"px");
-  }
   function openEditor(){
     if(!ownerId||root.hidden||createButton.hidden||busy||dialog.open)return;
     const select=editor("exCategory");
@@ -66,16 +60,11 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
       return option;
     });
     select.replaceChildren(...options);
-    syncDialogViewport();
     dialog.showModal();
-    viewport?.addEventListener("resize",syncDialogViewport);
-    viewport?.addEventListener("scroll",syncDialogViewport);
     setStatus("");
   }
   function closeEditor(){
     if(dialog.open)dialog.close();
-    viewport?.removeEventListener("resize",syncDialogViewport);
-    viewport?.removeEventListener("scroll",syncDialogViewport);
     form.reset();
     setEditorStatus("");
   }
