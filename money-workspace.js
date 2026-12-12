@@ -334,6 +334,7 @@
     const key=masterModuleForPage(which);
     window.__rdMasterCurrentPage=page;
     window.__rdCurrentPage=key;
+    window.__rdModuleWaves?.(key);
     const noModules=$("rdNoModules"),restricted=$("rdRestrictedModule"),home=$("rdHome"),clients=$("rdClients");
     if(noModules)noModules.hidden=which!==null;
     if(restricted)restricted.hidden=!key||defaultMasterModules.has(key)||key==="home"||key==="clients";

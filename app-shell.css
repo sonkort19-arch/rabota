@@ -94,15 +94,27 @@ body.rd #rdHeaderActions {
 body.rd #rdHeaderActions #masterPushPanel,
 body.rd #rdHeaderActions #rdProfile {position:static}
 
+/* Shared background, behind both scrolling workspaces and above the dock. */
+html:not(.rd-app-open) #rdWorkspaceBackdrop {display:none}
+#rdWorkspaceBackdrop {pointer-events:none;overflow:hidden}
+#rdWorkspaceBackdrop svg {
+  position:absolute;
+  inset:auto 0 0;
+  width:100%;
+  height:72px;
+}
+html.rd-app-open body.rd #rdWorkspaceBackdrop,
 html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
   position:fixed;
   inset:var(--rd-header-edge) var(--rd-safe-right) var(--rd-bottom-edge) var(--rd-content-left);
+  max-width:var(--rd-content-max);
+  margin:0 auto;
+}
+html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
   width:auto;
   height:auto;
-  max-width:var(--rd-content-max);
   max-height:none;
   min-height:0;
-  margin:0 auto;
   padding:8px var(--rd-screen-gutter) var(--rd-screen-gutter);
   overflow:auto;
   background:transparent;

@@ -855,6 +855,7 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
  if(key!=="orders")rdSearchTerm="";
  // Update navigation and section visibility together.
  activePage=key;clientTab=nextClientTab;window.__rdCurrentPage=key;
+ window.__rdModuleWaves?.(key);
  if($("rdNoModules"))$("rdNoModules").hidden=!empty;
  if($("rdRestrictedModule"))$("rdRestrictedModule").hidden=!restricted;
  window.__rdSetScreenHeader?.(empty?"Работа":titles[key]);

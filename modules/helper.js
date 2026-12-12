@@ -209,6 +209,7 @@
    async function refresh(){
      if(!valid())return;
      document.body.classList.toggle("rd-orders-open",page==="orders");
+     root.__rdModuleWaves?.(page);
      if(page==="salary"){
        if(report){void report.refresh?.();return;}
        if(!root.__rdPayrollReport?.mountManager){

@@ -12,10 +12,8 @@ body.rd.rd-orders-open{
 }
 html.rd-app-open body.rd #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode){
   color:var(--ow-ink);padding-top:2px;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 70' preserveAspectRatio='none'%3E%3Cpath d='M0 13C80 0 126 55 360 69V70H0Z' fill='%23c4cbfb' opacity='.25'/%3E%3Cpath d='M0 70C199 70 219 41 360 14V70Z' fill='%23cbd9ff' opacity='.3'/%3E%3C/svg%3E") bottom/100% 72px no-repeat,
-    #f0f2fd;
 }
+body.rd.rd-orders-open #rdWorkspaceBackdrop{background:#f0f2fd}
 @media (max-width:790px){
   html.rd-app-open body.rd #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode){padding-inline:clamp(12px,4.44vw,20px)}
 }
@@ -439,7 +437,7 @@ body.rd.rd-orders-open .master-order-sheet .master-sheet-shortcuts.actions > a::
 
 /* A helper receives only the fields of the existing assignment view. */
 body.rd.rd-orders-open #helperScreen{
-  background:var(--ow-background);color:var(--ow-ink);
+  color:var(--ow-ink);
 }
 body.rd.rd-orders-open #helperScreen article.rd-helper-card{
   padding:10px 12px!important;gap:4px;color:var(--ow-ink);
