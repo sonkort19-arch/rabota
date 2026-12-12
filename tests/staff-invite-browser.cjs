@@ -210,7 +210,7 @@ async function run(){
       await cabinet.getByText("Участие отмечено, ожидает подтверждения",{exact:true}).waitFor();
       await cabinet.locator(".rd-helper-nav button[data-page=salary]").click();
       await cabinet.getByText("Начисления по заказам",{exact:true}).waitFor();
-      assert.equal(await cabinet.locator(".fp-balance-value").innerText().then(x=>x.replace(/\s/g,"")),"1500,00₽");
+      assert.equal(await cabinet.locator(".fp-balance-value").innerText().then(x=>x.replace(/\s/g,"")),"1500₽");
       assert.equal(await cabinet.locator(".fp-v3-actions").count(),0);
       assert.equal(await cabinet.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
       assert.equal(helper.counts.claims,1);

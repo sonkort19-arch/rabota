@@ -715,10 +715,11 @@ async function managerCannotOpenHiddenModules(browser) {
   try {
     const {page} = s;
     await page.locator("#rdHome").waitFor();
-    for (const key of ["orders", "leads"]){
-      assert.equal(await page.locator(`#rdMobileNav [data-page="${key}"]`).isVisible(), false);
-      assert.equal(await page.locator(`#rdSideNav [data-page="${key}"]`).evaluate(el => el.hidden), true);
-    }
+    assert.equal(await page.locator('#rdMobileNav [data-page="orders"]').isVisible(), false);
+    assert.equal(await page.locator('#rdSideNav [data-page="orders"]').evaluate(el => el.hidden), true);
+    // Consultation was retired in main; ordinary leads remain permission-gated in Clients.
+    assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"],#rdMobileMoreSheet [data-page="leads"]').count(),0);
+    assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
     await page.evaluate(() => {
       window.__rdNavigate("calendar");
       history.replaceState(null, "", "/?view=leads");
@@ -728,6 +729,12 @@ async function managerCannotOpenHiddenModules(browser) {
     assert.equal(await page.locator("#rdLeads").isVisible(), false);
     await page.locator('#rdMobileNav [data-page="clients"]').click();
     await page.locator("#rdClients").waitFor();
+    assert.equal(await page.locator("#rdClientTabs").isVisible(),false);
+    assert.equal(await page.evaluate(()=>window.__rdLeadDirectoryAvailable()),false);
+    assert.equal(await page.evaluate(()=>window.__rdGoToLeadDirectory()),false);
+    assert.equal(await page.locator("#rdLeads").isVisible(),false);
+    await page.waitForLoadState("networkidle");
+    assert.equal(s.requests.includes("rabota_leads"),false);
   } finally { await s.close(); }
 }
 
@@ -827,12 +834,14 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
     await history.waitFor();
     assert.equal(await history.getByRole("heading",{name:"Связанные обращения"}).count(),0);
     await page.getByRole("button",{name:"Назад к клиентам"}).click();
-    for (const [key,label] of [["leads","Лиды"],["ai","ИИ-чат"]]) {
-      await more.click();
-      await sheet.locator(`[data-mw-page="${key}"]`).click();
-      await restricted.waitFor();
-      assert.equal(await page.locator("#appTitle").innerText(), label);
-    }
+    assert.equal(await sheet.locator('[data-mw-page="leads"]').count(),0);
+    await page.evaluate(() => window.__rdMasterNavigate("leads"));
+    assert.equal(await clients.isVisible(),true,"retired consultation stays unavailable despite old visibility settings");
+    assert.equal(await page.locator("#rdLeads").isVisible(),false);
+    await more.click();
+    await sheet.locator('[data-mw-page="ai"]').click();
+    await restricted.waitFor();
+    assert.equal(await page.locator("#appTitle").innerText(), "ИИ-чат");
     await page.evaluate(() => window.__rdMasterNavigate("expenses"));
     assert.equal(await page.locator("#appTitle").innerText(), "ИИ-чат", "unselected extras are denied");
     assert.equal(s.requests.includes("rabota_leads"), false);
