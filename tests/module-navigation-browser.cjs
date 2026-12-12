@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const { existsSync, mkdirSync, readFileSync } = require("node:fs");
 const path = require("node:path");
 const { chromium, webkit, devices } = require("playwright");
+const { checkFieldKeyboard, setVisualViewport } = require("./fixtures/mobile-keyboard.cjs");
 
 const root = path.resolve(__dirname, "..");
 const browserName = process.env.TEST_BROWSER || "chromium";
@@ -841,6 +842,10 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
       "the shared scroller uses the phone's safe width");
     const dock = await assertDock(page, role, "orders");
     assertDockInsets(dock, insets);
+    await page.locator("#owSearchToggle").click();
+    await checkFieldKeyboard(page.locator("#owSearchInput"));
+    await page.locator("#owSearchClose").click();
+    assertDockInsets(await assertDock(page, role, "orders"), insets);
     const bell = page.locator("#rdScreenHeader #pushBellBtn"), popup = page.locator("#pushPopover");
     await bell.click();
     await popup.waitFor();
@@ -862,6 +867,16 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
     await assertHeaderLayout(page, "orders", header);
     assertDockInsets(await assertDock(page, role, "orders"), insets);
     await assertInlineOrderAction(page,dock,insets);
+    if (width > height && role === "owner") {
+      await page.locator("#newOrderBtn").click();
+      const price = page.locator("#price");
+      await checkFieldKeyboard(price);
+      assert.ok(await price.evaluate(node => {
+        const rect = node.getBoundingClientRect();
+        return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === node;
+      }), "the active field is still reachable when the landscape sheet regains its footer");
+      await page.locator("#closeOrderBtn").click();
+    }
 
     if (role === "owner") {
       await switchSection(page, role, "expenses");
@@ -871,6 +886,7 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
       assert.ok(box.x >= insets.left - 1 && box.x + box.width <= width - insets.right + 1 &&
         box.y >= insets.top - 1 && box.y + box.height <= height - insets.bottom + 1,
         "the expense form stays within the safe viewport in portrait and landscape");
+      if (width === 320) await checkFieldKeyboard(editor.locator("#exOrder"));
       await editor.locator("#exSave").click({trial:true});
       await editor.locator("#exClose").click();
       await editor.waitFor({state:"hidden"});
@@ -941,6 +957,12 @@ async function desktopScrollLayout(browser) {
     assert.equal(await page.locator("#appScreen").evaluate(node => node.scrollTop), 0);
     await page.locator('.rd-shell [data-page="orders"]').click();
     await page.waitForFunction(() => document.getElementById("appScreen").scrollTop === 300);
+    await page.locator("#owSearchToggle").click();
+    await page.locator("#owSearchInput").focus();
+    await setVisualViewport(page, {offsetTop: 0, height: 480, scale: 1});
+    assert.equal(await page.locator("html[data-rd-keyboard-open]").count(), 0, "desktop resizing isn't a keyboard");
+    assert.equal(await page.locator("#rdSideNav").isVisible(), true);
+    await setVisualViewport(page, null);
     assert.equal(s.documents.length, 1);
     assert.deepEqual(s.writes, []);
   } finally { await s.close(); }
@@ -1336,7 +1358,7 @@ async function clientsAndStaff(browser) {
         assert.equal(await page.getByRole("button",{name:"Начать консультацию",exact:true}).count(),0);
       }
       const search = page.getByRole("searchbox", {name:"Поиск клиентов"});
-      await search.fill("79001234567");
+      await checkFieldKeyboard(search, () => search.fill("79001234567"));
       const cards = page.locator("#rdClientsList .rd-client");
       await cards.nth(1).waitFor();
       assert.equal(await cards.count(), 2, "Shared numbers keep distinct client names");
@@ -1361,6 +1383,9 @@ async function clientsAndStaff(browser) {
       const lead=page.locator("#rdLeadsMount").getByPlaceholder("Имя клиента");
       await lead.waitFor();
       assert.equal(await lead.inputValue(),leads[0].name,"Client card opens the explicitly associated lead");
+      await checkFieldKeyboard(lead, () => lead.fill("Обновлённое имя"));
+      assert.equal(await lead.inputValue(), "Обновлённое имя", "client edits survive keyboard dismissal");
+      await lead.fill(leads[0].name);
       assert.equal(await page.getByRole("button",{name:"Начать консультацию",exact:true}).count(),0);
 
       await go(page, "settings");
@@ -1514,31 +1539,12 @@ async function settingsHubLayout(browser) {
             assert.equal(await panel.locator("#rdShareRaulTomorrow").isVisible(),role!=="master");
             if (role === "owner" && width === 390) {
               const booking = panel.getByRole("textbox",{name:"Текст сообщения",exact:true}).first();
-              await booking.focus();
+              await checkFieldKeyboard(booking);
               await page.evaluate(() => {
-                const viewport=window.visualViewport;
-                Object.defineProperty(viewport,"height",{value:innerHeight-300,configurable:true});
-                viewport.dispatchEvent(new Event("resize"));
+                document.getElementById("appTitle").focus({preventScroll:true});
+                document.getElementById("appScreen").scrollTop=0;
               });
-              try {
-                await page.waitForFunction(()=>document.getElementById("appScreen").getBoundingClientRect().bottom<innerHeight-250);
-                await booking.evaluate(node=>node.scrollIntoView({block:"center"}));
-                const inView=await booking.evaluate(node=>{
-                  const field=node.getBoundingClientRect(),app=document.getElementById("appScreen").getBoundingClientRect();
-                  return document.activeElement===node&&field.top>=app.top-1&&field.bottom<=app.bottom+1;
-                });
-                assert.equal(inView,true,"the focused template remains reachable with a shortened visual viewport");
-              } finally {
-                await page.evaluate(() => {
-                  const viewport=window.visualViewport;
-                  delete viewport.height;
-                  viewport.dispatchEvent(new Event("resize"));
-                  document.getElementById("appTitle").focus({preventScroll:true});
-                  document.getElementById("appScreen").scrollTop=0;
-                });
-                await page.waitForFunction(()=>document.getElementById("appScreen").getBoundingClientRect().bottom>innerHeight-250);
-                await booking.evaluate(node=>{node.scrollTop=0;});
-              }
+              await booking.evaluate(node=>{node.scrollTop=0;});
               await capture("settings-whatsapp-390");
               const reviewLink=panel.locator('input[id^="wa-review-source-avito-"]');
               const status=panel.locator('.wa-settings-editor > [role="status"]');
@@ -1730,6 +1736,7 @@ async function ownerPayrollOverview(browser){
       await modal.getByText("Выплата — Тестовый менеджер",{exact:true}).waitFor();
       const input=modal.getByRole("textbox",{name:"Сумма выплаты в рублях"});
       assert.equal(await input.inputValue(),"250,00");
+      if (width === 390) await checkFieldKeyboard(input);
       await input.fill("100");
       await modal.getByRole("button",{name:"Подтвердить выплату",exact:true}).click();
       await modal.getByText("Выплата проведена",{exact:true}).waitFor();

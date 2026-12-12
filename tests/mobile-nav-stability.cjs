@@ -4,6 +4,7 @@
 "use strict";
 const {chromium,webkit,devices}=require("playwright");
 const {mockAccountingSnapshot}=require("./fixtures/legacy-payroll.cjs");
+const {setVisualViewport,assertKeyboardField}=require("./fixtures/mobile-keyboard.cjs");
 const {assertHeaderLayout}=require("./module-navigation-browser.cjs");
 const {readFileSync,existsSync}=require("node:fs");
 const path=require("node:path");
@@ -99,17 +100,6 @@ async function assertDocked(page,label){
  assert.equal(state.visible,true,label+": dock remains visible");
  assert.ok(Math.abs(state.bottom-state.viewport)<=3,label+": dock touches bottom; "+JSON.stringify(state));
 }
-async function setVisualViewport(page,geometry){
- await page.evaluate(values=>{
-  const viewport=window.visualViewport;
-  for(const key of ["offsetTop","height","scale"]){
-   if(values)Object.defineProperty(viewport,key,{value:values[key],configurable:true});
-   else delete viewport[key];
-  }
-  viewport.dispatchEvent(new Event("resize"));
-  viewport.dispatchEvent(new Event("scroll"));
- },geometry);
-}
 async function assertVisualViewport(page,searchOpen){
  const layoutHeight=await page.evaluate(()=>document.documentElement.clientHeight);
  const keyboard={offsetTop:28,height:layoutHeight-260,scale:1};
@@ -128,10 +118,11 @@ async function assertVisualViewport(page,searchOpen){
   const dockButton=document.querySelector("#rdMobileNav .rd-nav-btn").getBoundingClientRect();
   const add=document.getElementById("newOrderBtn").getBoundingClientRect();
   const aligned=(a,b)=>Math.abs(a-b)<2;
-  return aligned(header.top,offsetTop)&&aligned(content.top,header.bottom)&&
-   aligned(content.bottom,dock.top)&&aligned(dock.bottom,offsetTop+height)&&add.bottom<dock.top&&
-   profile.top>=header.top+safeTop&&dockButton.bottom<=document.documentElement.clientHeight-safeBottom&&
-   aligned(dock.bottom-dockButton.bottom,searchOpen?4:safeBottom);
+  if(!aligned(header.top,offsetTop)||!aligned(content.top,header.bottom)||
+   profile.top<header.top+safeTop||add.bottom>=content.bottom)return false;
+  if(searchOpen)return dock.height===0&&aligned(content.bottom,offsetTop+height);
+  return aligned(content.bottom,dock.top)&&aligned(dock.bottom,offsetTop+height)&&
+   aligned(dock.bottom-dockButton.bottom,safeBottom);
  },{...keyboard,safeTop,safeBottom,searchOpen},{timeout:3000});
  assert.equal(await page.evaluate(()=>document.documentElement.clientHeight),layoutHeight);
 
@@ -140,6 +131,16 @@ async function assertVisualViewport(page,searchOpen){
  await assertDocked(page,"pinch zoom leaves the app in its normal layout");
  await setVisualViewport(page,keyboard);
  await page.waitForFunction(()=>document.getElementById("rdScreenHeader").getBoundingClientRect().top>0);
+ if(searchOpen){
+  const search=page.locator("#owSearchInput");
+  await assertKeyboardField(search);
+  await search.blur();
+  await setVisualViewport(page,{...keyboard,offsetTop:10});
+  assert.equal(await page.locator("#rdMobileNav").isVisible(),false,"no flicker between fields");
+  await search.focus();
+  await setVisualViewport(page,{...keyboard,offsetTop:0});
+  await assertKeyboardField(search);
+ }
  await setVisualViewport(page,null);
  await page.waitForFunction(()=>document.getElementById("rdScreenHeader").getBoundingClientRect().top===0);
  await assertDocked(page,"visual viewport restored after dismissing keyboard");
@@ -228,6 +229,10 @@ async function runOne(browser,label,device){
   await page.locator("#owSearchInput").focus();
   await assertDocked(page,label+" search focused");
   await assertVisualViewport(page,true);
+  await page.locator("#owFilterToggle").click();
+  await page.locator("#owSearchInput").focus();
+  await assertVisualViewport(page,true);
+  assert.equal(await page.locator("#owFilters").isVisible(),true,"another keyboard cycle preserves the filters");
   await page.locator("#owSearchInput").blur();
   await page.locator("#owSearchClose").click();
 

@@ -9,6 +9,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { chromium, webkit, devices } = require("playwright");
+const {assertKeyboardField, checkFieldKeyboard}=require("./fixtures/mobile-keyboard.cjs");
 const {mockAccountingSnapshot}=require("./fixtures/legacy-payroll.cjs");
 const {defaults:businessDefaults}=require("../modules/business-settings.js");
 
@@ -504,7 +505,7 @@ async function checkInteraction(s) {
   assert.equal(await page.locator("#ordersArea #owTools #owSearch").isVisible(), true);
   assert.equal(await page.getByRole("searchbox", { name: "Поиск по всем заказам" }).isVisible(), true);
   assert.equal(await page.locator("#listTitle").innerText(), "Все заказы");
-  // A phone with its software keyboard open has much less space above the dock.
+  // Android can resize the layout viewport itself with the keyboard open.
   const viewport = page.viewportSize();
   await page.locator("#owSearchInput").fill("Клиент Сегодня");
   await namesInclude(page, ["Клиент Сегодня"]);
@@ -512,13 +513,16 @@ async function checkInteraction(s) {
   await page.setViewportSize({ width: viewport.width, height: 360 });
   try {
     await page.waitForFunction(() => window.innerHeight === 360);
+    await nav.waitFor({state: "hidden"});
+    await assertKeyboardField(page.locator("#owSearchInput"));
     const result = await cards(page).first().boundingBox();
-    const dock = await nav.boundingBox();
-    assert.ok(result && dock && result.y + result.height <= dock.y,
-      role + ": the first short search result including its price fits above the dock");
+    assert.ok(result && result.y + result.height <= 360,
+      role + ": the first short search result including its price fits above the keyboard");
   } finally {
     await page.setViewportSize(viewport);
   }
+  await nav.waitFor({state: "visible"});
+  assert.equal(await page.evaluate(() => document.activeElement.id), "owSearchInput");
   await page.locator("#owSearchInput").fill("");
   assert.equal(await page.locator("#listTitle").innerText(), "Все заказы");
   await namesInclude(page, ["Клиент Сегодня", "Архив Завершён"]);
@@ -595,7 +599,19 @@ async function checkInteraction(s) {
     assert.equal(await page.locator("#master").evaluate(input => input.readOnly), true);
     assert.equal(await page.locator("#orderStatus").isDisabled(), true);
   }
-  await page.locator("#clientName").fill("Несохранённый тест");
+  const clientName = page.locator("#clientName");
+  await checkFieldKeyboard(clientName, async () => {
+    await clientName.fill("Несохранённый тест");
+    for (const id of ["price", "clientPhone"]) {
+      // Focus transfer must reveal the field in the nested form without document scrolling.
+      const next = page.locator("#" + id);
+      await next.evaluate(node => node.focus({preventScroll: true}));
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
+      await assertKeyboardField(next);
+    }
+    assert.equal(await page.evaluate(() => document.scrollingElement.scrollTop), 0);
+  });
+  assert.equal(await clientName.inputValue(), "Несохранённый тест");
   await page.locator("#closeOrderBtn").click();
   assert.equal(await page.locator("#orderOverlay").isVisible(), false);
   assert.deepEqual(s.writes, [], "creating and cancelling a draft writes nothing");
@@ -738,7 +754,8 @@ async function checkStaleOrderEdit(browser) {
     assert.equal(fixture.edited.price,17000);
 
     await edit();
-    await page.locator("#clientAddress").fill("Адрес из моего черновика");
+    const address = page.locator("#clientAddress");
+    await checkFieldKeyboard(address, () => address.fill("Адрес из моего черновика"));
     const overlapVersion="2026-12-02T09:00:00.000001+00:00";
     await remote({address:"Адрес с другого устройства"},overlapVersion);
     await save.click();
