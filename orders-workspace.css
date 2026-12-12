@@ -7,7 +7,7 @@ body.rd{
   --ow-shadow:0 4px 10px #353f9210,0 1px 3px #353f9209;
   --ow-radius:12px;
 }
-body.rd:has(> #appScreen.rd-unified-orders:not([hidden]),> #helperScreen:not([hidden]) .rd-helper-nav-button[data-page="orders"][aria-current="page"]){
+body.rd.rd-orders-open{
   background:var(--ow-background);
 }
 html.rd-app-open body.rd #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode){
@@ -21,28 +21,28 @@ html.rd-app-open body.rd #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.
 }
 
 /* The fixed shell keeps its safe-area offsets, hit targets and role-specific links. */
-body.rd:has(> #appScreen.rd-unified-orders:not([hidden]),> #helperScreen:not([hidden]) .rd-helper-nav-button[data-page="orders"][aria-current="page"]) #rdScreenHeader{
+body.rd.rd-orders-open #rdScreenHeader{
   background:var(--ow-background);border-color:#eef0fb;
 }
-body.rd:has(> #appScreen.rd-unified-orders:not([hidden]),> #helperScreen:not([hidden]) .rd-helper-nav-button[data-page="orders"][aria-current="page"]) #rdScreenHeader #appTitle{
+body.rd.rd-orders-open #rdScreenHeader #appTitle{
   padding-left:7px;font-size:clamp(23px,6.9vw,28px);font-weight:800;
   letter-spacing:-.7px;color:var(--ow-ink);
 }
-body.rd:has(> #appScreen.rd-unified-orders:not([hidden]),> #helperScreen:not([hidden]) .rd-helper-nav-button[data-page="orders"][aria-current="page"]) #rdScreenHeader :is(#pushBellBtn,#rdProfileTrigger,.rd-helper-bell){
+body.rd.rd-orders-open #rdScreenHeader :is(#pushBellBtn,#rdProfileTrigger,.rd-helper-bell){
   border-color:#cdd0ef;color:#4232c6;box-shadow:0 3px 6px #34408b12;
 }
-body.rd:has(> #appScreen.rd-unified-orders:not([hidden])) #rdScreenHeader #pushBellBtn{
+body.rd.rd-orders-open #rdScreenHeader #pushBellBtn{
   background:linear-gradient(140deg,#fff,#e7eaff);
 }
-body.rd:has(> #appScreen.rd-unified-orders:not([hidden]),> #helperScreen:not([hidden]) .rd-helper-nav-button[data-page="orders"][aria-current="page"]) :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav){
+body.rd.rd-orders-open :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav){
   --rd-dock-ink:#494d66;
   border-radius:17px 17px 0 0;border-color:#fff;background:#fafaff;box-shadow:0 -4px 12px #474b8a09;
 }
-body.rd:has(> #appScreen.rd-unified-orders:not([hidden]),> #helperScreen:not([hidden]) .rd-helper-nav-button[data-page="orders"][aria-current="page"]) :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button[aria-current="page"]{
+body.rd.rd-orders-open :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button[aria-current="page"]{
   border-radius:11px;color:#3120bb;background:linear-gradient(135deg,#eeefff,#e0e4fc);
 }
-body.rd:has(> #appScreen.rd-unified-orders:not([hidden])) > #rdMobileNav .rd-mobile-more-trigger{color:var(--rd-dock-ink)}
-body.rd[data-rd-role="owner"]:has(> #appScreen.rd-unified-orders:not([hidden])) > #rdMobileNav > button{
+body.rd.rd-orders-open > #rdMobileNav .rd-mobile-more-trigger{color:var(--rd-dock-ink)}
+body.rd[data-rd-role="owner"].rd-orders-open > #rdMobileNav > button{
   font-size:clamp(10px,2.7vw,12px);
 }
 
@@ -220,7 +220,7 @@ body.rd #appScreen.rd-unified-orders .ow-list-pages{
 }
 body.rd #appScreen.rd-unified-orders .ow-list-pages button{min-height:44px;margin:0;padding:8px 12px}
 body.rd #appScreen.rd-unified-orders .ow-list-pages button:disabled{opacity:.45}
-body.rd #helperScreen:has(.rd-helper-nav-button[data-page="orders"][aria-current="page"]) article.rd-helper-card,
+body.rd.rd-orders-open #helperScreen article.rd-helper-card,
 body.rd #appScreen.rd-unified-orders #ordersArea #orders :is(.master-schedule-card,.rd-list-row){
   box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:0!important;
   border:1px solid #fff;border-radius:var(--ow-radius);background:#fcfcff;
@@ -246,7 +246,7 @@ body.rd #appScreen.rd-unified-orders #ordersArea #orders .rd-list-toggle .rd-lis
   color:var(--ow-blue);font-size:16px;line-height:1.25;font-weight:700;letter-spacing:-.15px;
   font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;
 }
-body.rd #helperScreen:has(.rd-helper-nav-button[data-page="orders"][aria-current="page"]) article .rd-helper-row strong::before,
+body.rd.rd-orders-open #helperScreen article .rd-helper-row strong::before,
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-time:before,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-when>small:before{
   content:"";display:inline-block;flex:0 0 18px;width:18px;height:18px;border-radius:5px;
@@ -264,7 +264,7 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-address{
   color:var(--ow-muted);font-size:clamp(12px,3.2vw,14px);line-height:1.3;font-weight:400;
   white-space:normal;overflow-wrap:anywhere;
 }
-body.rd #helperScreen:has(.rd-helper-nav-button[data-page="orders"][aria-current="page"]) article h3+p::before,
+body.rd.rd-orders-open #helperScreen article h3+p::before,
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-address:before,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-address:before{
   content:"";position:absolute;left:2px;top:1px;width:14px;height:14px;
@@ -309,10 +309,7 @@ body.rd #appScreen.rd-unified-orders #orders :is(.rd-list-toggle,.master-schedul
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232146b2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8 12 3 3 5-6'/%3E%3C/svg%3E") center/contain no-repeat;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-money-note,
-body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-paid{grid-area:note;justify-self:start;min-width:0;margin:0;padding:0;font-size:11px;line-height:1.25;color:#63728b;background:transparent;overflow-wrap:anywhere}
-body.rd #appScreen.rd-unified-orders #orders :is(.rd-list-toggle:has(.rd-list-paid),.master-schedule-toggle:has(.master-money-note)){
-  grid-template-areas:"time who who arrow" "address address address address" "work work work work" "state state price price" "note note note note";
-}
+body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-paid{grid-column:1/-1;grid-row:5;justify-self:start;min-width:0;margin:0;padding:0;font-size:11px;line-height:1.25;color:#63728b;background:transparent;overflow-wrap:anywhere}
 body.rd #appScreen.rd-unified-orders #ordersArea #orders :is(.master-schedule-card,.order-card.rd-list-row)[data-status="Выполнен"]{background:#f2f4f8;border-color:#dde3ed;box-shadow:none}
 body.rd #appScreen.rd-unified-orders #orders [data-status="Выполнен"] :is(.status-badge,.rd-list-status){background:#e1e6ee;color:#505b6f}
 body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading,.owner-day-heading){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 1px 0;padding:0;color:#233656}
@@ -403,51 +400,51 @@ body.rd #appScreen.rd-unified-orders #owCalendarActions :is(#owFindSlots,#owWork
 body.rd #appScreen.rd-unified-orders #owCalendarActions #owWorkload summary {box-sizing:border-box;padding-block:13px}
 
 /* Details use the original controls, with a bounded header for long customer names. */
-body.rd:has(> #appScreen.rd-unified-orders) :is(.rd-order-heading,.master-order-sheet .mw-order-modal-headtext){
+body.rd.rd-orders-open :is(.rd-order-heading,.master-order-sheet .mw-order-modal-headtext){
   max-height:24dvh;overflow:auto;overflow-wrap:anywhere;
 }
-body.rd:has(> #appScreen.rd-unified-orders) :is(.rd-order-title,.master-order-sheet .mw-order-modal-title){
+body.rd.rd-orders-open :is(.rd-order-title,.master-order-sheet .mw-order-modal-title){
   color:var(--ow-ink);white-space:normal;font-size:20px;line-height:1.2;overflow-wrap:anywhere;
 }
-body.rd:has(> #appScreen.rd-unified-orders) .rd-order-total{
+body.rd.rd-orders-open .rd-order-total{
   white-space:normal;overflow-wrap:anywhere;min-width:0;color:var(--ow-ink);
 }
-body.rd:has(> #appScreen.rd-unified-orders) :is(.rd-order-primary,.master-order-sheet .master-action.primary){
+body.rd.rd-orders-open :is(.rd-order-primary,.master-order-sheet .master-action.primary){
   background:var(--ow-accent);border-radius:var(--ow-radius);box-shadow:none;
 }
-body.rd:has(> #appScreen.rd-unified-orders) :is(.rd-order-actions-list,.master-sheet-shortcuts).actions{
+body.rd.rd-orders-open :is(.rd-order-actions-list,.master-sheet-shortcuts).actions{
   gap:6px;
 }
-body.rd:has(> #appScreen.rd-unified-orders) :is(.rd-order-actions-list,.master-sheet-shortcuts).actions .action{
+body.rd.rd-orders-open :is(.rd-order-actions-list,.master-sheet-shortcuts).actions .action{
   min-width:0;min-height:44px!important;height:auto;white-space:normal;overflow-wrap:anywhere;
   border-radius:10px;font-size:12px;line-height:1.2;
 }
-body.rd:has(> #appScreen.rd-unified-orders) :is(.rd-order-actions-list,.master-sheet-shortcuts).actions .action:not(.wa,.rd-share-raul-wa,.refund){
+body.rd.rd-orders-open :is(.rd-order-actions-list,.master-sheet-shortcuts).actions .action:not(.wa,.rd-share-raul-wa,.refund){
   color:#2949ad;background:#f2f4ff;border:1px solid #e0e6fd;
 }
-body.rd:has(> #appScreen.rd-unified-orders) .master-order-sheet .master-sheet-shortcuts.actions{
+body.rd.rd-orders-open .master-order-sheet .master-sheet-shortcuts.actions{
   grid-template-columns:repeat(auto-fit,minmax(min(22%,85px),1fr));
 }
-body.rd:has(> #appScreen.rd-unified-orders) .master-order-sheet .master-sheet-shortcuts.actions > a{
+body.rd.rd-orders-open .master-order-sheet .master-sheet-shortcuts.actions > a{
   padding:6px 2px;gap:5px;
 }
-body.rd:has(> #appScreen.rd-unified-orders) .master-order-sheet .master-sheet-shortcuts.actions > a::before{
+body.rd.rd-orders-open .master-order-sheet .master-sheet-shortcuts.actions > a::before{
   flex-basis:20px;width:20px;height:20px;
 }
 
 /* A helper receives only the fields of the existing assignment view. */
-body.rd #helperScreen:has(.rd-helper-nav-button[data-page="orders"][aria-current="page"]){
+body.rd.rd-orders-open #helperScreen{
   background:var(--ow-background);color:var(--ow-ink);
 }
-body.rd #helperScreen:has(.rd-helper-nav-button[data-page="orders"][aria-current="page"]) article.rd-helper-card{
+body.rd.rd-orders-open #helperScreen article.rd-helper-card{
   padding:10px 12px!important;gap:4px;color:var(--ow-ink);
 }
-body.rd #helperScreen:has(.rd-helper-nav-button[data-page="orders"][aria-current="page"]) article .rd-helper-row strong{
+body.rd.rd-orders-open #helperScreen article .rd-helper-row strong{
   display:flex;align-items:center;gap:6px;color:var(--ow-blue);font-size:14px;
 }
-body.rd #helperScreen:has(.rd-helper-nav-button[data-page="orders"][aria-current="page"]) article h3+p{
+body.rd.rd-orders-open #helperScreen article h3+p{
   position:relative;padding-left:23px;font-size:13px;color:var(--ow-muted);
 }
-body.rd #helperScreen:has(.rd-helper-nav-button[data-page="orders"][aria-current="page"]) :is(.rd-helper-row>button,.primary){
+body.rd.rd-orders-open #helperScreen :is(.rd-helper-row>button,.primary){
   background:var(--ow-accent);color:#fff;border:0;border-radius:var(--ow-radius);
 }

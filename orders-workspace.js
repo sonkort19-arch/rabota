@@ -309,6 +309,7 @@
   }
   function refresh(){
     const active=isActive();$("appScreen")?.classList.toggle("rd-unified-orders",active);
+    if(currentRole!=="helper")document.body.classList.toggle("rd-orders-open",active);
     if($("owSearchToggle"))$("owSearchToggle").hidden=!active;
     if(!active){
       closeFilters();

@@ -1123,6 +1123,7 @@
       const appOpen=which==="appScreen"||which==="helperScreen";
       document.getElementById("rdScreenHeader").hidden=!appOpen;
       document.documentElement.classList.toggle("rd-app-open",appOpen);
+      if(!appOpen)document.body.classList.remove("rd-orders-open");
       if(appOpen)document.body.dataset.rdRole=currentRole;
       else{
         delete document.body.dataset.rdRole;
@@ -3653,8 +3654,8 @@
   <script src="/orders-list.js?v=20261212-orders-compact" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
   <script src="/lead-assistant.js?v=20261211-consultation-removed-v2" defer></script>
-  <script src="/orders-workspace.js?v=20261212-render" defer></script>
-  <script src="/modules/helper.js?v=20261205-helper-role" defer></script>
+  <script src="/orders-workspace.js?v=20261212-orders-compact" defer></script>
+  <script src="/modules/helper.js?v=20261212-orders-compact" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261212-compact-payroll" defer></script>
   <script src="/money-workspace.js?v=20261205-manager-payroll-access" defer></script>
