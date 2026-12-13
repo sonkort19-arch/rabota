@@ -42,3 +42,19 @@ test("worklist shortcuts, overdue and formatted search intersect role scope and 
   assert.deepEqual(filter({query:"№00123"}),["ours"]);
   assert.deepEqual(filter({status:"Выполнен",master:"Рауль",date:"2026-11-30"}),[]);
 });
+
+test("search text is built once per order object and never bypasses visibility or fresh data",()=>{
+  const cache=new WeakMap(),first={...base,id:"first",name:"Тест"},other={...base,id:"second",assignedUserId:"b"};
+  let terms=0;
+  const normalize=value=>{if(value.includes("2026-"))terms++;return orderReference.normalize(value);};
+  const find=(rows,query,options={})=>filterOrderRows(rows,{role:"master",userId:"master-a",normalize,
+    normalizePhone,query,...options},cache);
+  assert.deepEqual(find([first,other],"те"),[first]);
+  assert.equal(cache.has(other),false);
+  assert.deepEqual(find([first,other],"тест"),[first]);
+  assert.equal(terms,1);
+  assert.deepEqual(find([first],"тест",{userId:"b"}),[]);
+  assert.deepEqual(find([first],"тест",{status:"Выполнен"}),[]);
+  assert.deepEqual(find([{...first,name:"Новое имя"}],"тест"),[]);
+  assert.equal(terms,2);
+});

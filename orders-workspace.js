@@ -8,7 +8,7 @@
     const start=timeMinutes(order.time);
     return order.status==="Записан"&&start>=0&&start<now.minutes;
   }
-  function filterOrderRows(rows,{role,userId,master,status,quick,date,query,normalize,normalizePhone,now,timeMinutes}){
+  function filterOrderRows(rows,{role,userId,master,status,quick,date,query,normalize,normalizePhone,now,timeMinutes},searchText){
     const term=normalize(query);
     const phoneQuery=/^[+\d\s()-]{3,}$/.test(term)?term.replace(/\D/g,""):"";
     const fullPhone=phoneQuery&&normalizePhone(phoneQuery);
@@ -21,8 +21,12 @@
         (quick==="unassigned"&&String(order.master||"").trim())))return false;
       if(date&&order.date!==date)return false;
       if(!term)return true;
-      const haystack=normalize([order.name,order.phone,order.address,order.master,
-        order.date,order.time,order.status,order.referenceCode,order.orderNumber,order.id].join(" "));
+      let haystack=searchText?.get(order);
+      if(haystack===undefined){
+        haystack=normalize([order.name,order.phone,order.address,order.master,
+          order.date,order.time,order.status,order.referenceCode,order.orderNumber,order.id].join(" "));
+        searchText?.set(order,haystack);
+      }
       return haystack.includes(term)||Boolean(fullPhone&&fullPhone===normalizePhone(order.phone))||
         Boolean(phoneQuery&&String(order.phone||"").replace(/\D/g,"").includes(phoneQuery));
     });
@@ -41,6 +45,9 @@
   const initialState={mode:"calendar",searchOpen:false,query:"",status:"",master:"",date:"",quick:"",searchReturn:null,listPage:0};
   const state={...initialState};
   const cancelledOpen=new Set();
+  // Reads replace order objects. Index only searched records and let old
+  // snapshots be collected as soon as the application releases them.
+  let searchText=new WeakMap();
   let mounted=false,sourceCache=null,nextOrder=null,listRows=null,listDayCounts=null;
   const icon=kind=>{
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
@@ -87,7 +94,7 @@
       date:currentTab!=="calendar"&&!state.searchOpen?state.date:"",query:state.query,
       normalize:window.__rdOrderReference.normalize,normalizePhone,now:state.quick==="overdue"?masterClock():null,
       timeMinutes:masterTimeMinutes
-    });
+    },searchText);
   }
   function overdueOrders(rows){
     const now=masterClock();
@@ -223,6 +230,7 @@
     closeFilters();
     Object.assign(state,initialState);
     cancelledOpen.clear();
+    searchText=new WeakMap();
     sourceCache=null;nextOrder=null;listRows=null;listDayCounts=null;
     if($("owSearchInput"))$("owSearchInput").value="";
     if($("owSearch"))$("owSearch").hidden=true;

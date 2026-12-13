@@ -13,6 +13,7 @@
   const accountName=m=>m==="cash"?"Наличные":m==="card"?"Карта":"Не указан";
   const validMethod=m=>m==="cash"||m==="card";
   const api=()=>window.__rdMoneyUi;
+  const moneyContext=()=>api()?.snapshot({summaryOnly:true});
   const isPreview=()=>/^rabota-(?:git-[a-z0-9-]+-|[a-z0-9]{7,}-)sonkort19-6069s-projects\.vercel\.app$/i.test(String(window.location?.hostname||""));
   const masterModules=[["orders","Заказы","orders"],["payments","Платежи","payments"],
     ["reports","Отчёты","reports"],["salary","Зарплата","salary"],["settings","Настройки","settings"]];
@@ -80,7 +81,7 @@
     return icon;
   }
   function setupMaster(){
-    if(masterReady||api()?.snapshot()?.role!=="master")return;
+    if(masterReady||moneyContext()?.role!=="master")return;
     const app=$("appScreen"),orders=$("ordersArea"),finance=$("financePanel");
     if(!app||!orders||!finance)return;
     const reports=el("section","mw-master-reports");reports.id="mwMasterReports";reports.hidden=true;
@@ -93,7 +94,7 @@
     settings.setAttribute("aria-label","Настройки мастера");
     let whatsappSettings;
     masterSettingsHub=window.__rdCreateSettingsHub?.(settings,{
-      isActive:()=>page==="settings"&&!app.hidden&&api()?.snapshot()?.role==="master",
+      isActive:()=>page==="settings"&&!app.hidden&&moneyContext()?.role==="master",
       setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
       scrollToTop:()=>window.__rdViewportScroll.restore(0),back:$("rdScreenBack"),heading:$("appTitle"),
       sections:{
@@ -142,7 +143,7 @@
     nav.rdSwipePreview=key=>{
       if(app.hidden||nav.hidden||!canShowMasterModule(key)||
         key===masterModuleForPage(page)||!nav.querySelector('[data-mw-page="'+key+'"]')?.getClientRects().length)return null;
-      const member=api()?.snapshot();
+      const member=moneyContext();
       if(member?.role!=="master"||!navigationUser||member.actorId!==navigationUser)return null;
       if(key==="home")drawMasterHome({preview:true});
       if(key==="clients")drawMasterClients({preview:true});
@@ -172,7 +173,7 @@
   }
   function filterRows(){
     if(window.__rdOrdersWorkspace?.isActive?.())return;
-    if(page!=="orders"||api()?.snapshot()?.role!=="master")return;
+    if(page!=="orders"||moneyContext()?.role!=="master")return;
     const root=$("orders");if(!root)return;
     let heading=null,shown=0,visibleInGroup=0;
     const finishGroup=()=>{
@@ -296,7 +297,7 @@
     showMasterPage(first==="orders"?"day":first,false);
   }
   function switchPage(which,restore=true){
-    if(api()?.snapshot()?.role!=="master")return;
+    if(moneyContext()?.role!=="master")return;
     const destination=normalizeMasterPage(which);
     if(!canShowMasterModule(masterModuleForPage(destination)))return;
     showMasterPage(destination,restore);
@@ -516,7 +517,7 @@
   }
   function renderMaster({preview=false}={}){
     const root=$("mwMasterReports");if(!root||root.hidden&&!preview)return;
-    const m=api()?.snapshot();
+    const m=moneyContext();
     if(!m||m.role!=="master")return;
     const isRaul=String(m.masterName||"").trim().toLocaleLowerCase("ru")==="рауль";
     if(step==="orderProfit"&&!isRaul)step="menu";
@@ -568,8 +569,8 @@
       const container=el("div","mw-profit-report");root.append(container);
       const report=maker(container,{
         getOrders:()=>api()?.masterReportOrders?.()||[],
-        getRaulMasterId:()=>api()?.snapshot()?.masterId||null,
-        getFinanceStatus:()=>api()?.snapshot(),
+        getRaulMasterId:()=>moneyContext()?.masterId||null,
+        getFinanceStatus:()=>moneyContext(),
         getPayroll:()=>window.__rdPayrollSnapshot?.(),
         onRetry:financeRetry,
         onViewChange:updateMasterProfitHeader,
@@ -652,7 +653,7 @@
     if(activate)retryRead(()=>api()?.cashbook?.());
   }
   window.__rdPreviewCashbook=()=>{
-    const panel=$("financeContent"),member=api()?.snapshot();
+    const panel=$("financeContent"),member=moneyContext();
     if(!panel||!$("financePanel")?.hidden||$("appScreen")?.hidden||member?.role!=="owner"||
       !member.actorId||window.__rdCanShowModule?.("finance")===false)return false;
     mountOwnerPayments(panel);
@@ -766,7 +767,7 @@
   function openOwnerEntry(kind){
     const view=ownerView;
     if(isPreview()||view?.create.disabled!==false)return;
-    const actor=api()?.snapshot();
+    const actor=moneyContext();
     if(actor?.role!=="owner"||!actor.actorId)return;
     cashbookIntents??=window.__rdCreateWriteIntents("cashbook");
     view.receipt.hidden=true;
@@ -783,7 +784,7 @@
     const retryButton=btn("Проверить и повторить предыдущую операцию","mw-main-button");
     const newButton=btn("Создать отдельную операцию","mw-minor");
     let busy=false,choice=null;
-    const sameOwner=()=>ownerView===view&&api()?.snapshot()?.actorId===actor.actorId;
+    const sameOwner=()=>ownerView===view&&moneyContext()?.actorId===actor.actorId;
     function setSaving(saving){
       busy=saving;sheet.dataset.busy=saving?"1":"0";
       save.hidden=Boolean(choice);retryButton.hidden=newButton.hidden=!choice;
@@ -919,7 +920,7 @@
     if(page==="reports"&&step==="orderProfit")masterProfitReport?.api.render();
   };
   window.__rdMoneyAccess=()=>{
-    const member=api()?.snapshot();
+    const member=moneyContext();
     if(member?.role==="master"){
       const user=typeof currentUser!=="undefined"&&currentUser?.id||member.masterName||"master";
       setupMaster();
@@ -944,7 +945,7 @@
     }
   };
   window.__rdMoneyUpdated=()=>{
-    const master=api()?.snapshot();
+    const master=moneyContext();
     if(master?.role==="owner"&&ownerView?.panel.isConnected)updateOwnerPayments();
     const focus=document.activeElement;
     if(page==="reports"&&(step!=="menu"||!focus?.closest?.("#mwMasterReports")))renderMaster();

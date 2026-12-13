@@ -63,7 +63,7 @@ test("invalid metadata response cannot be treated as unchanged",async()=>{
 });
 test("index.html wires background reads without weakening deliberate full refresh",()=>{
   const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
-  assert.match(html,/src="\/order-sync\.js\?v=20261124-stable-reads"/);
+  assert.match(html,/src="\/order-sync\.js\?v=20261213-performance"/);
   assert.match(html,/select=id,updated_at&order=id\.asc/);
   assert.match(html,/select=\*&order=created_at\.desc,id\.desc&limit=/);
   assert.match(html,/async function reloadOrders\(\{background=false\}=\{\}\)/);
@@ -115,9 +115,9 @@ test("a full read checks every page and refuses a duplicated order",async()=>{
   const offsets=[];
   await assert.rejects(sync.readFull((offset,limit)=>{
     offsets.push([offset,limit]);
-    return offset===0?page:[page.at(-1)];
+    return offset===0?page:[page.at(-1),page[0]];
   }),/Список заказов изменился/);
-  assert.deepEqual(offsets,[[0,1000],[1000,1000]]);
+  assert.deepEqual(offsets,[[0,1000],[999,1000]]);
 });
 
 test("a complete full result at the supported limit does not silently truncate",async()=>{
@@ -125,7 +125,7 @@ test("a complete full result at the supported limit does not silently truncate",
     Array.from({length:Math.min(limit,100000-offset)},(_,i)=>({id:"id-"+(offset+i)}));
   assert.equal((await sync.readFull(read)).length,100000);
   await assert.rejects(sync.readFull((offset,limit)=>
-    offset===100000?[{id:"overflow"}]:read(offset,limit)),/Превышен предел/);
+    Array.from({length:Math.min(limit,100001-offset)},(_,i)=>({id:"id-"+(offset+i)}))),/Превышен предел/);
 });
 
 
@@ -167,4 +167,84 @@ test("large collection over maximum metadata scan is never trusted as unchanged"
   }),false);
   assert.equal(offsets.length,100);
   assert.equal(offsets.at(-1),99000);
+});
+
+function orders(size){
+  return Array.from({length:size},(_,i)=>({id:"id-"+i,updated_at:"v1"}));
+}
+
+test("a changed or duplicate ID ends the metadata scan before loading later pages",async()=>{
+  const all=orders(5500),sync=make();
+  sync.rememberFull(all);
+  for(const first of [{...all[0],updated_at:"v2"},all[1],{id:"new",updated_at:"v1"}]){
+    const page=[first,...all.slice(1,1000)];
+    assert.equal(await sync.isUnchanged(offset=>{assert.equal(offset,0);return page;}),false);
+  }
+  assert.equal(await sync.isUnchanged((offset,limit)=>all.slice(offset,offset+limit)),true);
+  const pending=deferred(),read=sync.isUnchanged(()=>pending.promise);
+  sync.reset();
+  pending.resolve(all.slice(0,1000));
+  assert.equal(await read,false);
+});
+
+test("parallel order pages finish out of order but publish one ordered snapshot",async()=>{
+  const all=orders(5500),sync=make(),waiting=deferred();
+  const offsets=[],counts=[];
+  let active=0,peak=0;
+  const result=await sync.readFull(async(offset,limit,onCount)=>{
+    offsets.push(offset);
+    if(onCount){counts.push(offset);onCount(all.length);}
+    peak=Math.max(peak,++active);
+    if(offset===1998)await waiting.promise;
+    if(offset===3996)waiting.resolve();
+    await Promise.resolve();
+    active--;
+    return all.slice(offset,offset+limit);
+  });
+  assert.deepEqual(counts,[999]);
+  assert.deepEqual(offsets,[0,999,1998,2997,3996,4995]);
+  assert.equal(peak,3);
+  assert.deepEqual(result,all);
+});
+
+test("no total and small lists remain serial, including exact page boundaries",async()=>{
+  const sync=make();
+  for(const n of [0,999,1000,1001,1999,2000,5500]){
+    const all=orders(n);
+    let active=0;
+    const result=await sync.readFull(async(offset,limit,onCount)=>{
+      assert.equal(++active,1);
+      if(!offset)assert.equal(onCount,undefined);
+      await Promise.resolve();
+      active--;
+      return all.slice(offset,offset+limit);
+    });
+    assert.deepEqual(result,all);
+  }
+});
+
+test("missing records, moved boundaries and interrupted reads cannot replace a full snapshot",async()=>{
+  const all=orders(5500),sync=make();
+  sync.rememberFull(all);
+  for(const fault of ["delete","insert","revision","total","short","late-failure"]){
+    await assert.rejects(sync.readFull((offset,limit,onCount)=>{
+      onCount?.(all.length+(fault==="total"?1:0));
+      if(offset===999&&fault==="delete")return all.slice(offset+1,offset+limit+1);
+      if(offset===2997&&fault==="insert")return all.slice(offset-1,offset+limit-1);
+      const page=all.slice(offset,offset+limit);
+      if(offset===1998&&fault==="revision")page[0]={...page[0],updated_at:"v2"};
+      if(offset===2997&&fault==="short")page.pop();
+      if(offset===3996&&fault==="late-failure")throw Error("offline");
+      return page;
+    }),/Список заказов изменился|offline/);
+    assert.equal(await sync.isUnchanged((o,k)=>all.slice(o,o+k)),true);
+  }
+  let current=true;
+  const result=await sync.readFull((offset,limit,onCount)=>{
+    onCount?.(all.length);
+    assert.ok(offset<=3996);
+    if(offset===2997)current=false;
+    return all.slice(offset,offset+limit);
+  },()=>current);
+  assert.equal(result,null);
 });

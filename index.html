@@ -968,7 +968,7 @@
        dependent scripts. Its early preload preserves parallel downloading. -->
   <script src="/staff-invite.js?v=20261205-helper-role"></script>
   <script src="/order-notes.js?v=20261111-notes1"></script>
-  <script src="/order-sync.js?v=20261124-stable-reads"></script>
+  <script src="/order-sync.js?v=20261213-performance"></script>
   <script src="/order-model.js?v=20261211-travel-tariffs"></script>
   <script src="/modules/business-settings.js?v=20261211-travel-tariffs"></script>
   <script src="/booking-timeline.js?v=20261211-travel-tariffs"></script>
@@ -977,7 +977,7 @@
   <script src="/finance-model.js?v=20261205-manager-payroll"></script>
   <script src="/master-ui.js?v=20261212-orders-compact"></script>
   <script src="/lead-ai-bridge.js?v=20261211-quantity-defaults"></script>
-  <script src="/app-services.js?v=20261128-contacts"></script>
+  <script src="/app-services.js?v=20261213-performance"></script>
   <script src="/order-reschedule.js?v=20261211-booking"></script>
   <script src="/modules/staff.js?v=20261207-consultation-owner-only-v1"></script>
   <script>
@@ -1420,8 +1420,8 @@
           window.__rdQuickSlotsRefresh?.();
           return;
         }
-        const items=await sync.readFull((offset,limit)=>
-          dbRequest("rabota_orders?select=*&order=created_at.desc,id.desc&limit="+limit+"&offset="+offset,"GET",undefined,{signal}),
+        const items=await sync.readFull((offset,limit,onCount)=>
+          dbRequest("rabota_orders?select=*&order=created_at.desc,id.desc&limit="+limit+"&offset="+offset,"GET",undefined,{signal,onCount}),
           isCurrent
         );
         if(!isCurrent()||signal.aborted)return;
@@ -3280,12 +3280,16 @@
       if(currentRole!=="owner")return Promise.reject(Error("Только владелец может видеть кассу"));
       return cashbookReader.refresh({maxAge:force?0:30000});
     }
-    function payrollView(){
-      const status=financeStatus();
+    function payrollView(options){
       if(currentRole!=="owner"&&currentRole!=="master")return null;
       const payroll=acceptedPayroll();
-      const base={...status,active:payroll?.state==="active",actorId:currentUser?.id??null,canPay:false};
+      const base={...financeStatus(),active:payroll?.state==="active",actorId:currentUser?.id??null,canPay:false};
       if(!base.active)return base;
+      // Navigation needs the current actor and revision, without rebuilding the ledger.
+      base.available=true;
+      base.employeeId=payroll.masterId;
+      base.canPay=currentRole==="owner"&&!financePreview;
+      if(options?.summaryOnly===true)return base;
       const ordersById=new Map(financeOrders.map(order=>[String(order.id),order]));
       const describeOrder=item=>{
         const order=ordersById.get(String(item.orderId));
@@ -3293,11 +3297,10 @@
           title:order?.name||item.title||"Заказ"};
       };
       return {
-        ...base,available:true,employeeId:payroll.masterId,
+        ...base,
         employeeName:payroll.masterName||"Рауль",earned:payroll.earned,paid:payroll.paid,due:payroll.due,
         baseEarned:payroll.baseEarned??payroll.earned,travelEarned:payroll.travelEarned??0,
         balance:payroll.balance??payroll.due,overpaid:payroll.overpaid??0,
-        canPay:currentRole==="owner"&&!financePreview,
         accruals:payroll.orders.map(describeOrder),
         travelHistory:(payroll.travelHistory??[]).map(describeOrder),
         refunds:(payroll.refunds??[]).map(describeOrder),
@@ -3333,8 +3336,8 @@
       payroll:payrollView,
       payrollPayout:recordPayrollPayout,
       reloadPayroll:()=>refreshFinance(true),
-      snapshot(){
-        const payroll=payrollView();
+      snapshot(options){
+        const payroll=payrollView(options);
         return {role:currentRole,masterName:currentMasterName,masterId:payroll?.employeeId??null,...payroll};
       },
       masterReportOrders(){
@@ -3701,18 +3704,18 @@
   <script src="/modules/finance-workspace.js?v=20261205-owner-payroll" defer></script>
   <script src="/expenses.js?v=20261212-mobile-input" defer></script>
   <script src="/growth.js?v=20261204-crm" defer></script>
-  <script src="/modules/clients.js?v=20261213-compact" defer></script>
+  <script src="/modules/clients.js?v=20261213-performance" defer></script>
   <script src="/modules/dashboard.js?v=20261213-pager" defer></script>
   <script src="/redesign.js?v=20261213-compact" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261212-orders-compact" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
   <script src="/lead-assistant.js?v=20261213-compact" defer></script>
-  <script src="/orders-workspace.js?v=20261213-pager" defer></script>
+  <script src="/orders-workspace.js?v=20261213-performance" defer></script>
   <script src="/modules/helper.js?v=20261213-pager" defer></script>
   <script src="/modules/module-swipe.js?v=20261213-strip" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261212-mobile-input" defer></script>
-  <script src="/money-workspace.js?v=20261213-clients" defer></script>
+  <script src="/money-workspace.js?v=20261213-performance" defer></script>
 </body>
 </html>
