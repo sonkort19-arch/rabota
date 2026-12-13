@@ -3280,12 +3280,16 @@
       if(currentRole!=="owner")return Promise.reject(Error("Только владелец может видеть кассу"));
       return cashbookReader.refresh({maxAge:force?0:30000});
     }
-    function payrollView(){
-      const status=financeStatus();
+    function payrollView(options){
       if(currentRole!=="owner"&&currentRole!=="master")return null;
       const payroll=acceptedPayroll();
-      const base={...status,active:payroll?.state==="active",actorId:currentUser?.id??null,canPay:false};
+      const base={...financeStatus(),active:payroll?.state==="active",actorId:currentUser?.id??null,canPay:false};
       if(!base.active)return base;
+      // Navigation needs the current actor and revision, without rebuilding the ledger.
+      base.available=true;
+      base.employeeId=payroll.masterId;
+      base.canPay=currentRole==="owner"&&!financePreview;
+      if(options?.summaryOnly===true)return base;
       const ordersById=new Map(financeOrders.map(order=>[String(order.id),order]));
       const describeOrder=item=>{
         const order=ordersById.get(String(item.orderId));
@@ -3293,11 +3297,10 @@
           title:order?.name||item.title||"Заказ"};
       };
       return {
-        ...base,available:true,employeeId:payroll.masterId,
+        ...base,
         employeeName:payroll.masterName||"Рауль",earned:payroll.earned,paid:payroll.paid,due:payroll.due,
         baseEarned:payroll.baseEarned??payroll.earned,travelEarned:payroll.travelEarned??0,
         balance:payroll.balance??payroll.due,overpaid:payroll.overpaid??0,
-        canPay:currentRole==="owner"&&!financePreview,
         accruals:payroll.orders.map(describeOrder),
         travelHistory:(payroll.travelHistory??[]).map(describeOrder),
         refunds:(payroll.refunds??[]).map(describeOrder),
@@ -3333,8 +3336,8 @@
       payroll:payrollView,
       payrollPayout:recordPayrollPayout,
       reloadPayroll:()=>refreshFinance(true),
-      snapshot(){
-        const payroll=payrollView();
+      snapshot(options){
+        const payroll=payrollView(options);
         return {role:currentRole,masterName:currentMasterName,masterId:payroll?.employeeId??null,...payroll};
       },
       masterReportOrders(){
@@ -3713,6 +3716,6 @@
   <script src="/modules/module-swipe.js?v=20261213-strip" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261212-mobile-input" defer></script>
-  <script src="/money-workspace.js?v=20261213-clients" defer></script>
+  <script src="/money-workspace.js?v=20261213-performance" defer></script>
 </body>
 </html>
