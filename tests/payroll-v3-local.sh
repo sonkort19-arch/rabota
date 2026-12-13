@@ -277,3 +277,25 @@ sed 's/ADD COLUMN full_name text/ADD COLUMN IF NOT EXISTS full_name text/' \
  sql/20261204110000_rabota_staff_lifecycle.sql | db
 db -f sql/20261204110100_rabota_staff_access.sql
 db -f tests/sql/helper-role.sql
+db -f tests/sql/reminders.sql
+
+# Two devices act on the same appointment before either has refreshed its list.
+reminder='e1000000-0000-4000-8000-000000000003'
+revision="$(db -c "INSERT INTO public.rabota_orders(id,name,phone,master,appointment_date,appointment_time)
+ VALUES('$reminder','Fixture reminder','70000000007','Другой',
+ (statement_timestamp() AT TIME ZONE 'Europe/Moscow')::date+1,'13:00') RETURNING updated_at")"
+handle="SELECT public.rabota_handle_reminder('$reminder','$revision')"
+PGAPPNAME=rabota_reminder_first db -c "BEGIN; $as_owner $handle; SELECT pg_sleep(1.4); COMMIT;" \
+  >"$cluster/reminder-first.log" 2>&1 &
+first_pid=$!
+wait_for "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE application_name='rabota_reminder_first' AND wait_event='PgSleep')"
+PGAPPNAME=rabota_reminder_second db -c "BEGIN; SET LOCAL ROLE authenticated;
+ SELECT set_config('request.jwt.claim.sub','$raul',true); $handle; COMMIT;" >"$cluster/reminder-second.log" 2>&1 &
+second_pid=$!
+wait_for "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE application_name='rabota_reminder_second' AND wait_event_type='Lock')"
+wait "$first_pid" || { cat "$cluster/reminder-first.log" >&2; exit 1; }
+wait "$second_pid" || { cat "$cluster/reminder-second.log" >&2; exit 1; }
+grep -qx 't' "$cluster/reminder-first.log"
+grep -qx 't' "$cluster/reminder-second.log"
+test "$(db -c "SELECT count(*) FROM private.rabota_handled_reminders WHERE order_id='$reminder'")" = 1
+echo 'PASS: concurrent owner and master reminder clicks commit one shared mark'
