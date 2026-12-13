@@ -3,6 +3,9 @@
  */
 "use strict";
 (function(root){
+  const services=root?.__rdOrderServices??
+    (typeof require==="function"?require("./order-model.js").orderServices:null);
+  const serviceInfo=row=>row.service_type?{serviceType:row.service_type}:{};
   const money=amount=>Number(amount||0).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽";
   const sumBy=(rows,fn)=>rows.reduce((total,row)=>total+Number(fn(row)||0),0);
   const roundMoney=value=>Math.round((Number(value)+Number.EPSILON)*100)/100;
@@ -19,6 +22,8 @@
     return price!==null&&price>=0&&travel!==null&&travel>=0&&payment>0&&
       payment===roundMoney(price+travel)?payment:null;
   }
+  // Reference formula for legacy washing tests. Production payroll comes from
+  // the saved per-order allocation, including any later policy revisions.
   function payrollSplitV3(actualPaid){
     const payment=monetaryValue(actualPaid);
     if(!(payment>0))return null;
@@ -49,7 +54,8 @@
          !Object.hasOwn(row??{},"master_id")||
          (masterId!=null&&(typeof masterId!=="string"||!masterId)))
         throw Error("Сервер вернул неверную запись поступления.");
-      const receipt={orderId,masterId:masterId??null,amount,method:method??null,paidAt:paidAt??null,occurredAt:occurredAt??null};
+      const receipt={orderId,masterId:masterId??null,amount,method:method??null,paidAt:paidAt??null,occurredAt:occurredAt??null,
+        ...serviceInfo(row)};
       if(travelAmount!==undefined)receipt.travelAmount=travelAmount;
       receiptByOrder.set(orderId,receipt);
       return receipt;
@@ -72,7 +78,8 @@
         if(typeof row?.id!=="string"||!row.id||ids.has(row.id)||amount===null||!payrollDate(row.occurred_at))
           throw Error("Сервер вернул неверное начисление менеджера.");
         ids.add(row.id);
-        return {id:row.id,amount,occurredAt:row.occurred_at};
+        return {id:row.id,amount,occurredAt:row.occurred_at,...serviceInfo(row),
+          ...(row.order_id?{orderId:row.order_id}:{})};
       });
     }
     if(hasRefunds){
@@ -124,12 +131,39 @@
     return {travelHistory,travelEarned,baseEarned:roundMoney(earned-travelEarned),balance,overpaid};
   }
   function normalizePayrollSnapshot(snapshot){
-    const {version,state,master_id:masterId,activated_at:activatedAt}=snapshot??{};
+    const {version,state}=snapshot??{};
     if(version!==3||!["active","inactive","not_applicable"].includes(state))
       throw Error("Неизвестный формат расчётов зарплаты.");
     const accounting=normalizeAccounting(snapshot);
     if(state!=="active")return {version,state,...accounting};
-    if(typeof masterId!=="string"||!masterId||typeof activatedAt!=="string"||!activatedAt||
+    const receipts=accounting.accounting?.receipts;
+    const byOrder=receipts&&new Map(receipts.map(row=>[row.orderId,row]));
+    const payroll={...normalizeMaster(snapshot,byOrder),...accounting};
+    if(snapshot.additional_masters===undefined)return payroll;
+    if(!Array.isArray(snapshot.additional_masters)||!accounting.accounting?.payouts)
+      throw Error("Сервер вернул неполные данные мастеров.");
+    if(!snapshot.additional_masters.length)return payroll;
+    // Keep individual balances separate. Company reports use one combined ledger.
+    const additional=snapshot.additional_masters.map(row=>normalizeMaster(row,byOrder));
+    const masters=[payroll,...additional];
+    if(new Set(masters.map(row=>row.masterId)).size!==masters.length)
+      throw Error("Сервер вернул повторный расчёт мастера.");
+    const combined=key=>masters.flatMap(master=>master[key]??[]);
+    const team={orders:combined("orders"),holds:combined("holds"),refunds:combined("refunds"),
+      travelHistory:combined("travelHistory"),travelEarned:roundMoney(sumBy(masters,row=>row.travelEarned))};
+    for(const rows of [team.travelHistory,combined("payouts")]){
+      if(new Set(rows.map(row=>row.id)).size!==rows.length)
+        throw Error("Сервер вернул повторную операцию мастера.");
+    }
+    return {...payroll,additionalMasters:additional,team};
+  }
+  function masterPayroll(payroll,employeeId){
+    if(!employeeId||employeeId===payroll?.masterId)return payroll;
+    return payroll?.additionalMasters?.find(item=>item.masterId===employeeId)??null;
+  }
+  function normalizeMaster(snapshot,receiptsByOrder){
+    const {version,state,master_id:masterId,activated_at:activatedAt}=snapshot??{};
+    if(version!==3||state!=="active"||typeof masterId!=="string"||!masterId||typeof activatedAt!=="string"||!activatedAt||
        !Array.isArray(snapshot.orders)||!Array.isArray(snapshot.payouts))
       throw Error("Сервер вернул неполный расчёт зарплаты.");
     const earned=monetaryValue(snapshot.earned),paid=monetaryValue(snapshot.paid),due=monetaryValue(snapshot.due);
@@ -146,7 +180,8 @@
          orderEarned===null||orderEarned<0||actualPaid===null||actualPaid<0||companyShare===null)
         throw Error("Сервер вернул неверное начисление по заказу.");
       orderIds.add(orderId);
-      return {orderId,earned:orderEarned,actualPaid,companyShare,earnedAt:earnedAt??null,ruleVersion:ruleVersion??null};
+      return {orderId,earned:orderEarned,actualPaid,companyShare,earnedAt:earnedAt??null,ruleVersion:ruleVersion??null,
+        ...serviceInfo(row)};
     });
     const payoutIds=new Set();
     const payouts=snapshot.payouts.map(row=>{
@@ -197,8 +232,7 @@
       return {orderId,orderNumber:orderNumber??null,payrollOnHold,cashOnHold,reason,
         earned:heldEarned,credited,linkedRecorded,paymentAmount};
     });
-    if(accounting.accounting){
-      const receiptsByOrder=new Map(accounting.accounting.receipts.map(row=>[row.orderId,row]));
+    if(receiptsByOrder){
       for(const refund of refunds)
         if(receiptsByOrder.get(refund.orderId)?.amount!==refund.amount)
           throw Error("Сервер вернул возврат без соответствующего поступления.");
@@ -208,7 +242,8 @@
           throw Error("Сервер вернул начисление без соответствующего поступления.");
       }
     }
-    return {version,state,masterId,activatedAt,earned,paid,due,orders,payouts,refunds,holds,...travel,...accounting};
+    return {version,state,masterId,activatedAt,earned,paid,due,orders,payouts,refunds,holds,...travel,
+      ...(snapshot.master_name?{masterName:snapshot.master_name}:{})};
   }
   async function readPayrollSnapshot(dbRequest){
     let snapshot;
@@ -237,7 +272,8 @@
       if(typeof rate!=="number"||!Number.isFinite(rate)||rate<0||rate>100||
          monetaryValue(bonus)===null||bonus<0||!payrollDate(activatedAt))
         throw Error("Сервер вернул неверные условия начисления.");
-      terms={ratePercent:rate,bonus:monetaryValue(bonus),activatedAt};
+      terms={ratePercent:rate,bonus:monetaryValue(bonus),activatedAt,
+        ...(data.terms.diagnostic===true?{diagnostic:true}:{})};
     }
     let payouts=[];
     if(history&&!terms){
@@ -259,7 +295,8 @@
   function formatStaffPayrollTerms(terms){
     if(!terms)return "Условия начисления в CRM не настроены.";
     const rate=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(terms.ratePercent);
-    return rate+"% от подтверждённой оплаты работ и "+money(terms.bonus)+" за заказ. Дорога учитывается отдельно.";
+    if(terms.diagnostic)return rate+"% от стоимости диагностики. Дорога учитывается отдельно.";
+    return rate+"% от подтверждённой оплаты промывки и "+money(terms.bonus)+" за заказ. Дорога учитывается отдельно.";
   }
   const managerDefaults=Object.freeze({revision:0,threshold1:15000,threshold2:25000,fee1:250,fee2:500,fee3:700,minimum:15000,first_day:20});
   function normalizeManagerPayroll(data,expectedId,actorId,owner=false){
@@ -284,7 +321,7 @@
         throw Error("Сервер вернул неверное начисление менеджера.");
       ids.add(row.id);
       return {orderId:row.order_id??null,reference:row.order_number==null?"":"№"+String(row.order_number).padStart(5,"0"),
-        kind:row.kind,earned:amount,actualPaid:gross,earnedAt:row.occurred_at};
+        kind:row.kind,earned:amount,actualPaid:gross,earnedAt:row.occurred_at,...serviceInfo(row)};
     });
     const payouts=data.payouts.map(row=>{
       const amount=monetaryValue(row?.amount);
@@ -324,9 +361,10 @@
     if(payroll?.state!=="active"||account?.version!==1||!Array.isArray(account.payouts))return null;
     const {receipts,payouts}=account;
     const receiptByOrder=new Map(receipts.map(row=>[row.orderId,row]));
-    const payrollByOrder=new Map(payroll.orders.map(row=>[row.orderId,row]));
-    const heldOrders=new Set(payroll.holds.filter(row=>row.payrollOnHold).map(row=>row.orderId));
-    const refunds=(account.refunds??payroll.refunds).map(refund=>{
+    const ledger=payroll.team??payroll;
+    const payrollByOrder=new Map(ledger.orders.map(row=>[row.orderId,row]));
+    const heldOrders=new Set(ledger.holds.filter(row=>row.payrollOnHold).map(row=>row.orderId));
+    const refunds=(account.refunds??ledger.refunds).map(refund=>{
       const receipt=receiptByOrder.get(refund.orderId);
       return {...refund,method:receipt.method,
         ...(receipt.travelAmount!==undefined?{travelAmount:receipt.travelAmount}:{})};
@@ -345,11 +383,12 @@
     for(const receipt of receipts){
       if(refundedOrders.has(receipt.orderId))continue;
       const projection=payrollByOrder.get(receipt.orderId);
-      const washAmount=roundMoney(receipt.amount-(receipt.travelAmount??0));
+      const serviceAmount=roundMoney(receipt.amount-(receipt.travelAmount??0));
+      const requiresPayroll=receipt.masterId===payroll.masterId||services?.isDiagnostic(receipt);
       const companyShare=heldOrders.has(receipt.orderId)?null:
-        projection?.companyShare??(receipt.masterId===payroll.masterId?null:washAmount);
+        projection?.companyShare??(requiresPayroll?null:serviceAmount);
       orderShares.push({orderId:receipt.orderId,companyShare,
-        payrollCost:companyShare===null?null:roundMoney(washAmount-companyShare)});
+        payrollCost:companyShare===null?null:roundMoney(serviceAmount-companyShare)});
     }
     const expenses=[];
     for(const row of new Map(operations.map(operation=>[operation.id,operation])).values()){
@@ -381,7 +420,7 @@
     const travelReceiptTotal=roundMoney(sumBy(receipts,row=>row.travelAmount));
     const travelRefundTotal=roundMoney(sumBy(refunds,row=>row.travelAmount));
     const netTravelReceiptTotal=roundMoney(travelReceiptTotal-travelRefundTotal);
-    const travelAccrual=payroll.travelEarned??0;
+    const travelAccrual=ledger.travelEarned??0;
     const uncoveredTravel=Math.max(0,roundMoney(travelAccrual-netTravelReceiptTotal));
     return {
       receipts,refunds,payouts,expenses,manualEntries:manual,orderShares,
@@ -536,7 +575,7 @@
       return snapshot;
     }
     return {loadFinance,readOperations,readCashbook,resetOperations,readPayrollSnapshot:()=>readPayrollSnapshot(deps.dbRequest),
-      calculateRecordedCashFlow,money,sumBy,roundMoney,payrollSplitV3,fullyPaidAmount};
+      calculateRecordedCashFlow,masterPayroll,money,sumBy,roundMoney,payrollSplitV3,fullyPaidAmount};
   }
   if(root){
     root.__rdCreateFinanceModel=createFinanceModel;
@@ -546,6 +585,6 @@
   }
   if(typeof module!=="undefined"&&module.exports)
     module.exports={createFinanceModel,createFinanceReader,money,sumBy,roundMoney,payrollSplitV3,fullyPaidAmount,
-      normalizePayrollSnapshot,readPayrollSnapshot,readStaffPayroll,formatStaffPayrollTerms,calculateRecordedCashFlow,
+      normalizePayrollSnapshot,masterPayroll,readPayrollSnapshot,readStaffPayroll,formatStaffPayrollTerms,calculateRecordedCashFlow,
       normalizeManagerPayroll,readManagerPayroll,saveManagerPayroll};
 })(typeof window!=="undefined"?window:null);

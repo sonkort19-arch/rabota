@@ -290,6 +290,63 @@ async function paymentWorkflow(browser) {
   }
 }
 
+async function diagnosticReport(browser) {
+  const f = await fixture(browser, source, 390, "owner", {masterId:memberId, masterName:"Другой мастер"});
+  const { page } = f;
+  f.state.expenses.length = 0;
+  const at = day+"T08:00:00Z", masterName="Другой мастер", name="Тест диагностики";
+  const visit = {order_id:"diagnostic", service_type:"diagnostic"};
+  const employee = {version:3,state:"active",activated_at:at,master_id:memberId,master_name:masterName,
+    earned:2500,due:2500,paid:0, balance:2500,overpaid:0,payouts:[],
+    travel_earned:1000,travel_events:[{...visit,id:"road",delta:1000,occurred_at:at}],
+    orders:[{...visit,paid_amount:3000,earned_amount:1500,company_share:1500,earned_at:at}]};
+  const snapshot = {version:3,state:"active",activated_at:at,master_id:"primary",earned:0,due:0,paid:0,
+    orders:[],payouts:[],additional_masters:[employee],accounting_version:1,accounting_payouts:[],
+    accounting_receipts:[{...visit,master_id:memberId,amount:4000,travel_amount:1000,payment_method:"cash",occurred_at:at}],
+    manager_payroll_costs:[{...visit,id:"diagnostic:order",amount:250,occurred_at:at}]};
+  try {
+    await page.route(routeFor("rabota_orders"), route=>route.fulfill({json:[{
+      id:visit.order_id,name,order_number:12345,master:masterName,assigned_user_id:memberId,status:"Выполнен",
+      appointment_date:day,appointment_time:"11:00:00",created_at:at,updated_at:at,completed_at:at,
+      service_type:"diagnostic",service_minutes:30,price:3000,travel_amount:1000,paid:true,payment_amount:4000,
+      payment_method:"cash",paid_at:at
+    }]}));
+    await page.route(routeFor("rpc/rabota_staff_list"), route=>route.fulfill({
+      json:[{user_id:memberId,master_name:masterName,role:"master",active:true}]
+    }));
+    await page.route(routeFor("rpc/rabota_payroll_snapshot_v3"), route=>route.fulfill({json:snapshot}));
+    await page.route(routeFor("rpc/rabota_staff_payroll_v1"), route=>{
+      assert.equal(route.request().postDataJSON().p_member_id,memberId);
+      return route.fulfill({json:{employee_id:memberId,employee_role:"master",employee_name:masterName,
+        active_master:true,terms:{diagnostic:true,rate_percent:50,bonus:0,activated_at:at}}});
+    });
+    await page.goto(origin+"/?view=orders");
+    await page.locator("#owViewSwitch").waitFor();
+    await go(page,"finance");
+    const company = page.locator("#financePanel .mw-money-stat").filter({hasText:"Прибыль компании"});
+    amountNearLabel(await company.innerText(),"Прибыль компании",1250);
+    await page.locator('#financePanel [data-finance-section="payroll"]').click();
+    const member = page.locator("#rdSalaryReport .fp-owner-employee").filter({hasText:masterName});
+    amountNearLabel(await member.innerText(),"К выплате",2500);
+    await member.getByRole("button",{name:"Подробнее",exact:true}).click();
+    const entry = page.locator("#rdSalaryReport .fp-ledger-row").filter({hasText:"Диагностика"});
+    assert.match(stripSpaces(await entry.innerText()),/Диагностикана3000₽.*\+1500₽/);
+    await go(page,"reports");
+    await page.getByRole("button",{name:/^Прибыль по заказам/}).click();
+    const report = page.locator("#rdReports .pr-detail");
+    await report.locator(".pr-tabs").getByRole("button",{name:"Заказы",exact:true}).click();
+    await report.locator(".pr-order-row").filter({hasText:name}).click();
+    const detail = await report.locator(".pr-order-detail:visible").innerText();
+    for (const [label,amount] of [["Оплата клиента",4000],["Диагностика",3000],["Мастеру за диагностику",1500],
+        ["Начислено за дорогу",1000],["Менеджеру",250],["Прибыль по заказу",1250]])
+      amountNearLabel(detail,label,amount);
+    assert.doesNotMatch(detail,/промывк/i);
+    assert.deepEqual(f.writes,[]);
+  } finally {
+    await f.close();
+  }
+}
+
 async function recoveryAndCancellation(browser) {
   const f = await setup(browser, "owner", 390);
   const { page, state } = f;
@@ -411,6 +468,8 @@ async function main() {
   try {
     await paymentWorkflow(browser);
     console.log("PASS", engine, "10000 + 1000 = 11000; wash payroll 6500; Raul due 7500; company profit 3500");
+    await diagnosticReport(browser);
+    console.log("PASS", engine, "diagnostic pay for another master, manager commission and profit");
     await recoveryAndCancellation(browser);
     console.log("PASS", engine, "travel retry, adjustment, trip cancellation and overpayment audit");
     await widths(browser, engine);

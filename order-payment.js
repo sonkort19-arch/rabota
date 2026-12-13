@@ -5,6 +5,8 @@
   const fmt=value=>Number(value).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽";
   function promptPayment(order,{complete=true,canUnpaid=true,canPay=true}={}){
     if(active)return Promise.resolve(null);
+    if(window.__rdOrderServices?.isFreeDiagnostic(order))
+      return Promise.resolve(complete&&canUnpaid?{kind:"unpaid"}:null);
     active=true;
     return new Promise(resolve=>{
       const previousFocus=document.activeElement;
@@ -46,9 +48,9 @@
       $("#rdPayTitle").textContent=complete?"Завершение заказа":"Получение оплаты";
       $("#rdPayClient").textContent=order.name||"Клиент";
       $("#rdPaySumValue").textContent=amount===null?"Сумма не указана":fmt(amount);
-      if(amount!==null&&travel>0){
+      if(amount!==null&&(travel>0||window.__rdOrderServices?.isDiagnostic(order))){
         const breakdown=$(".rd-pay-breakdown");
-        breakdown.textContent="Промывка "+fmt(order.price)+" · Дорога "+fmt(travel);
+        breakdown.textContent=(window.__rdOrderServices?.label(order)??"Промывка")+" "+fmt(order.price)+" · Дорога "+fmt(travel);
         breakdown.hidden=false;
       }
       $("#rdPayAdjust").textContent=!canPay

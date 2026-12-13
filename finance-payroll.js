@@ -18,7 +18,7 @@
  const isReady=m=>m?.ready ?? Boolean(m&&!m.loading&&!m.error);
  const isStale=m=>Boolean(m?.stale||m?.refreshError);
  const canPayout=m=>isReady(m)&&!isStale(m);
- const payroll=()=>window.__rdMoneyUi?.payroll?.();
+ const payroll=employeeId=>window.__rdMoneyUi?.payroll?.({employeeId});
  const centsFromText=text=>{
    const raw=text.trim().replace(/[\s\u00a0\u202f]/g,"").replace(",",".");
    if(!/^\d+(?:\.\d{1,2})?$/.test(raw))return null;
@@ -342,9 +342,10 @@
    const heading=el("summary","","Как формируется зарплата");
    details.append(heading,
      el("p","fp-hint","Действующие условия. Ранее начисленные суммы не пересчитываются."),
-     div("fp-guarantee-line",el("span","","Заказ менее "+displayMoney(t.threshold1)),el("strong","",displayMoney(t.fee1))),
+     div("fp-guarantee-line",el("span","","Промывка менее "+displayMoney(t.threshold1)),el("strong","",displayMoney(t.fee1))),
      div("fp-guarantee-line",el("span","","От "+displayMoney(t.threshold1)+" до "+displayMoney(t.threshold2)+" (не включая)"),el("strong","",displayMoney(t.fee2))),
      div("fp-guarantee-line",el("span","","От "+displayMoney(t.threshold2)),el("strong","",displayMoney(t.fee3))),
+     el("p","fp-hint","За платную диагностику начисляется фиксированная сумма. Бесплатная диагностика и дорога не оплачиваются менеджеру."),
      el("p","fp-hint","Начисление после выполнения и полной оплаты заказа."));
    return details;
  }
@@ -425,7 +426,8 @@
        title:item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Возврат · "+orderTitle(item):orderTitle(item),
        detail:item.kind==="minimum"?"Автоматическое закрытие месяца":
          item.kind==="refund"?"Корректировка начисления при возврате":
-         m.helperPayroll?"":(travelOrders.has(item.orderId)?"Промывка на ":"Заказ на ")+displayMoney(item.actualPaid),
+         m.helperPayroll?"":(window.__rdOrderServices?.isDiagnostic(item)?"Диагностика на ":
+           travelOrders.has(item.orderId)?"Промывка на ":"Заказ на ")+displayMoney(item.actualPaid),
        amount:item.earned
      }));
      collect(m.travelHistory,"occurredAt",item=>({
@@ -760,7 +762,7 @@
        const m=managerModels.get(member.user_id);
        return m?.employeeId===member.user_id&&m.actorId===getActor()?m:null;
      }
-     const m=getMaster();
+     const m=getMaster(member.user_id);
      return m?.active&&m.employeeId===member.user_id&&m.actorId===getActor()
        ?{...m,employeeName:nameOf(member),canPay:m.canPay&&member.active===true}:null;
    }
@@ -958,7 +960,7 @@
          report=mountManagerReport(content,employeeId);
        }else if(info.terms){
          report=mount(content,{embedded:true,getPayroll(){
-           const current=payroll();
+           const current=payroll(info.employeeId);
            if(!current?.employeeId&&current&&(current.loading||current.error||!isReady(current)))
              return {loading:!current.error,error:current.error,ready:false};
            if(current?.employeeId!==info.employeeId)

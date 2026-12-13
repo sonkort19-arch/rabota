@@ -54,6 +54,7 @@ function fixture({preview=true,activePayroll=defaultPayroll,storage=new Map(),se
    removeItem:key=>storage.delete(key)
   }};
  window.__rdMoneyUi={payroll:()=>activePayroll,payrollPayout:sendPayout};
+ window.__rdOrderServices=require("../order-model.js").orderServices;
  vm.runInNewContext(code,{document,window,Intl,Date:clock,Number,String,Array,AbortController,setTimeout,clearTimeout});
  let back=0;
  const payroll=window.__rdPayrollReport.mount(salaryRoot,{onBack:()=>{back++}});
@@ -399,6 +400,21 @@ test("compact manager salary preserves the real balance, minimum forecast and fr
  assert.equal(select(employee,"fp-payday-row").length,0);
  assert.equal(select(employee,"fp-v3-actions").length,0);
  assert.match(compact(select(employee,"fp-ledger-row")[0]),/12\.12\.2026.*3 000,50 ₽.*\+250 ₽/);
+});
+
+test("master and manager ledger rows describe the diagnostic, excluding its trip from the service price",()=>{
+ for(const managerPayroll of [false,true]){
+   const amount=managerPayroll?250:1500;
+   const {salaryRoot}=fixture({activePayroll:{...defaultPayroll,managerPayroll,
+     today:"2026-12-13",earned:managerPayroll?250:2500,paid:0,due:managerPayroll?250:2500,
+     accruals:[{serviceType:"diagnostic",orderId:"visit",reference:"№00087",earned:amount,actualPaid:3000,earnedAt:"2026-12-13T09:00:00Z"}],
+     travelHistory:managerPayroll?[]:[{orderId:"visit",reference:"№00087",delta:1000,occurredAt:"2026-12-13T08:00:00Z"}]}});
+   const rows=select(salaryRoot,"fp-ledger-row").map(row=>row.textContent.replace(/\s/g,""));
+   assert.match(rows[0],/Диагностикана3000₽/);
+   assert.ok(rows[0].endsWith("+"+amount+"₽"));
+   assert.equal(rows.length,managerPayroll?1:2);
+   if(!managerPayroll)assert.match(rows[1],/Дорога.*\+1000₽/);
+ }
 });
 
 test("closed month shows the actual total and caps progress above the minimum",()=>{

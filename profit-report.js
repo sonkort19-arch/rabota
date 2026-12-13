@@ -6,6 +6,9 @@
   const TIME_ZONE="Europe/Moscow";
   const orderReference=root?.__rdOrderReference ||
     (typeof require==="function"?require("./order-model.js").orderReference:null);
+  const services=root?.__rdOrderServices??
+    (typeof require==="function"?require("./order-model.js").orderServices:null);
+  const serviceLabel=order=>services?.label(order)??"Промывка";
   const phoneNormalizer=root?.normalizePhone ||
     (typeof require==="function"?require("./app-services.js").normalizePhone:null);
   const PAGE_SIZE=100;
@@ -27,7 +30,14 @@
     return order.createdAt?moscowDay(order.createdAt):"";
   }
   function reportRefunds(payroll){
-    return payroll?.accounting?.refunds??(payroll?.state==="active"?payroll.refunds:undefined)??[];
+    return payroll?.accounting?.refunds??(payroll?.state==="active"?(payroll.team??payroll).refunds:undefined)??[];
+  }
+  function managerCostByOrder(payroll){
+    const costs=new Map();
+    for(const entry of payroll?.accounting?.managerCosts??[]){
+      if(entry.orderId)costs.set(entry.orderId,(costs.get(entry.orderId)??0)+cents(entry.amount));
+    }
+    return costs;
   }
   function activeExpenses(operations){
     const byId=new Map((operations??[]).filter(row=>row?.id!=null).map(row=>[row.id,row]));
@@ -99,14 +109,15 @@
     const validPrice=price!=null&&Number.isFinite(price)&&price>=0;
     const paid=Boolean(order.paid);
     const versioned=options.payroll?.state==="active";
+    const ledger=options.payroll?.team??options.payroll;
     const orderId=String(order.id);
     const refund=options.refundsByOrder
       ?options.refundsByOrder.get(orderId)
       :reportRefunds(options.payroll).find(item=>item.orderId===orderId);
     const hold=versioned?(options.holdsByOrder?
-      options.holdsByOrder.get(orderId):options.payroll.holds?.find(item=>item.orderId===orderId)):null;
+      options.holdsByOrder.get(orderId):ledger.holds?.find(item=>item.orderId===orderId)):null;
     const projection=versioned?(options.payrollByOrder?
-      options.payrollByOrder.get(orderId):options.payroll.orders.find(item=>item.orderId===orderId)):null;
+      options.payrollByOrder.get(orderId):ledger.orders.find(item=>item.orderId===orderId)):null;
     const receipt=options.receiptsByOrder
       ?options.receiptsByOrder.get(orderId)
       :options.payroll?.accounting?.receipts?.find(item=>item.orderId===orderId);
@@ -114,10 +125,10 @@
     const receiptTravel=receipt?.travelAmount??0;
     const refundedTravel=refund?(refund.travelAmount??receiptTravel):0;
     const travelEarned=options.travelByOrder?options.travelByOrder.get(orderId)??0:
-      round((options.payroll?.travelHistory??[]).reduce((total,event)=>
+      round((ledger?.travelHistory??[]).reduce((total,event)=>
         event.orderId===orderId?total+event.delta:total,0));
     const totalPrice=validPrice?round(price+travel):null;
-    const receiptWash=receipt?round(receipt.amount-receiptTravel):null;
+    const receiptService=receipt?round(receipt.amount-receiptTravel):null;
     const rawAmount=order.paymentAmount==null||order.paymentAmount===""?null:Number(order.paymentAmount);
     const recordedAmount=paid&&rawAmount!==null&&Number.isFinite(rawAmount)?round(rawAmount):null;
     const paymentIsMissing=paid&&rawAmount===null;
@@ -131,9 +142,14 @@
     const earned=order.status==="Выполнен"&&paid&&!refund;
     const masterId=options.payroll?.masterId||options.masterId;
     const raul=Boolean(masterId)&&(receipt?receipt.masterId:order.assignedUserId)===masterId;
-    const calculated=!refund&&!hold?.payrollOnHold&&Boolean(receipt&&(projection||!raul));
+    const diagnostic=services?.isDiagnostic(order);
+    const free=Boolean(!paid&&!receipt&&services?.isFreeDiagnostic(order));
+    const calculated=!refund&&!hold?.payrollOnHold&&Boolean((free&&order.status==="Выполнен")||
+      receipt&&(projection||(!raul&&!diagnostic)));
     const salary=calculated?(projection?round(projection.actualPaid-projection.companyShare):0):null;
-    const profit=calculated?projection?.companyShare??receiptWash:null;
+    const profit=calculated?projection?.companyShare??receiptService??0:null;
+    // Only actual ledger entries are allocated. Rates and the monthly guarantee can change.
+    const managerCents=diagnostic?(options.managerByOrder??managerCostByOrder(options.payroll)).get(orderId)??0:0;
     const expenses=options.expensesByOrder?.get(orderId);
     const expensesTotal=(expenses?.cents??0)/100;
     const uncoveredTravel=Math.max(0,round(travelEarned-receiptTravel+refundedTravel));
@@ -145,11 +161,11 @@
       reportTravelRefunded:refundedTravel,reportTravelEarned:travelEarned,
       reportTravelUncovered:uncoveredTravel,
       reportReceived:received,reportEarned:!refund&&(earned||Boolean(projection)),reportCalculated:calculated,
-      reportSalary:salary,reportProfit:profit,
-      reportAccruedSalary:(cents(salary)+cents(travelEarned))/100,
+      reportSalary:salary,reportProfit:profit,reportManagerSalary:managerCents/100,reportFree:free,
+      reportAccruedSalary:(cents(salary)+cents(travelEarned)+managerCents)/100,
       reportExpenses:expensesTotal,reportExpenseItems:expenses?.items??[],
-      reportNetProfit:(cents(profit)-cents(uncoveredTravel)-(expenses?.cents??0))/100,
-      reportCalculationAmount:projection?.actualPaid??receiptWash,
+      reportNetProfit:(cents(profit)-managerCents-cents(uncoveredTravel)-(expenses?.cents??0))/100,
+      reportCalculationAmount:projection?.actualPaid??receiptService,
       reportRuleVersion:projection?.ruleVersion??null,
       reportRefundedAmount:refund?.amount??null,
       reportPaymentMissing:!refund&&paymentAmountMissing,reportPaymentMismatch:!refund&&paymentMismatch,
@@ -257,11 +273,16 @@
     }
     const cashbook=activeExpenses(cashbookEntries).filter(inPeriod).reduce((sum,row)=>sum+cents(row.amount),0);
     const orderProfit=financialSummary(rows).profit;
+    // Reverse the order-level allocation before charging all ledger events by posting date.
+    // This also handles a refund or late receipt falling outside the order's reporting period.
+    const allocated=rows.reduce((sum,row)=>sum+cents(row.reportManagerSalary),0);
     const managerPayroll=(payroll?.accounting?.managerCosts??[]).filter(inPeriod).reduce((sum,row)=>sum+cents(row.amount),0);
+    const common=crm+cashbook+managerPayroll-allocated;
     return {orderProfit,crmExpenses:crm/100,cashbookExpenses:cashbook/100,
-      commonExpenses:(crm+cashbook+managerPayroll)/100,unallocatedExpenses:unallocated/100,
+      commonExpenses:common/100,unallocatedExpenses:unallocated/100,
       ...(payroll?.accounting?.managerCosts?{managerPayrollCost:managerPayroll/100}:{}),
-      netProfit:(cents(orderProfit)-crm-cashbook-unallocated-managerPayroll)/100};
+      ...(allocated?{managerPayrollIncluded:allocated/100}:{}),
+      netProfit:(cents(orderProfit)-common-unallocated)/100};
   }
   const DAY_MS=86400000;
   const utcDay=calendarDay=>Date.parse(calendarDay+"T00:00:00Z");
@@ -332,18 +353,20 @@
     });
     return orders.map(order=>order.row);
   }
-  function orderHolds(payroll){return new Map((payroll?.holds??[]).map(item=>[item.orderId,item]));}
+  function orderHolds(payroll){return new Map(((payroll?.team??payroll)?.holds??[]).map(item=>[item.orderId,item]));}
   function filterRows(orders,options={}){
     const today=options.today||moscowDay(new Date());
     const [from,to]=bounds(options.period||"all",today,options.from,options.to);
+    const ledger=options.payroll?.team??options.payroll;
     const payrollByOrder=options.payroll?.state==="active"?
-      new Map(options.payroll.orders.map(item=>[item.orderId,item])):null;
+      new Map(ledger.orders.map(item=>[item.orderId,item])):null;
     const travelByOrder=new Map();
-    for(const event of options.payroll?.travelHistory??[])
+    for(const event of ledger?.travelHistory??[])
       travelByOrder.set(event.orderId,round((travelByOrder.get(event.orderId)??0)+event.delta));
     const holdsByOrder=orderHolds(options.payroll);
     const expensesByOrder=linkedExpensesByOrder(orders,options.operations,holdsByOrder);
     const rowOptions=options.payroll?{...options,payrollByOrder,travelByOrder,expensesByOrder,
+      managerByOrder:managerCostByOrder(options.payroll),
       receiptsByOrder:new Map((options.payroll.accounting?.receipts??[]).map(item=>[item.orderId,item])),
       refundsByOrder:new Map(reportRefunds(options.payroll).map(item=>[item.orderId,item])),
       holdsByOrder}:{...options,expensesByOrder};
@@ -361,7 +384,7 @@
     const phoneQuery=queryDigits.length>=3?phoneNormalizer?.(queryDigits)||queryDigits:"";
     return rows.filter(row=>{
       if(status==="paid"&&!(row.reportReceived>0))return false;
-      if(status==="unpaid"&&(row.paid||row.reportReceived>0||row.reportRefundedAmount))return false;
+      if(status==="unpaid"&&(row.paid||row.reportFree||row.reportReceived>0||row.reportRefundedAmount))return false;
       if(status&&status!=="paid"&&status!=="unpaid"&&row.status!==status)return false;
       if(query){
         const hay=[row.orderNumber,row.referenceCode,row.name,row.phone,row.address,row.master,row.clientSource].
@@ -387,22 +410,25 @@
     ].filter(Boolean);
   }
   function csvFor(rows){
-    const cols=["Заказ","Дата создания","Дата записи","Дата закрытия","Клиент","Мастер","Статус","Цена промывки","Учтённая оплата","Зарплата за промывку","Доля компании","Сведения о сумме оплаты",
+    const cols=["Заказ","Дата создания","Дата записи","Дата закрытия","Клиент","Мастер","Статус","Цена услуги","Учтённая оплата","Зарплата за услугу","Доля компании","Сведения о сумме оплаты",
       "Дорога","Итого по заказу","Поступило за дорогу","Возвращено за дорогу","Начислено за дорогу","Дорога за счёт компании",
       "Начислено всего","Расходы по заказу","Прибыль по заказу"];
+    const withDiagnostics=rows.some(row=>services?.isDiagnostic(row));
+    if(withDiagnostics)cols.push("Услуга","Менеджеру за диагностику");
     const data=rows.map(r=>[r.referenceCode||r.orderNumber||"",getDate(r,"created"),r.date||"",
       getDate(r,"closed"),r.name,r.master,r.status,r.reportPrice==null?"":r.reportPrice,
       r.reportPaymentUnverified?"":r.reportReceived,r.reportPayrollOnHold?"На сверке":r.reportSalary??"",r.reportProfit??"",
       [
         r.reportRefundedAmount?"Подтверждён возврат "+money(r.reportRefundedAmount):
         r.reportPaymentUnverified?"Оплата отсутствует в учёте":
-        r.reportReceived>0?(r.reportPaymentVerified?"Сумма подтверждена сверкой":"Оплата подтверждена"):"Не оплачено",
+        r.reportFree?"Бесплатно":r.reportReceived>0?(r.reportPaymentVerified?"Сумма подтверждена сверкой":"Оплата подтверждена"):"Не оплачено",
         r.reportPaymentMissing?"Сумма платежа не указана":"",
         paymentMismatchReason(r),
         ...holdDetails(r)
       ].filter(Boolean).join(" · "),r.reportTravel??0,r.reportTotalPrice??"",r.reportTravelReceived??0,r.reportTravelRefunded??0,
       r.reportTravelEarned??0,r.reportTravelUncovered??0,
-      awaitsCalculation(r)?"":r.reportAccruedSalary,r.reportExpenses,orderProfit(r)??""]);
+      awaitsCalculation(r)?"":r.reportAccruedSalary,r.reportExpenses,orderProfit(r)??"",
+      ...(withDiagnostics?[serviceLabel(r),r.reportManagerSalary]:[])]);
     return "\uFEFF"+[cols,...data].map(row=>row.map(quoteCsv).join(";")).join("\r\n");
   }
   function node(tag,cls,value){
@@ -966,7 +992,7 @@
       const value=orderProfit(row);
       const amount=node("strong");paintAmount(amount,value);
       const statusLine=reasons.length?reasons.join(" · "):row.reportRefundedAmount?"Возврат "+money(row.reportRefundedAmount):
-        reconciliationReasons(row).length?"На сверке":!row.paid&&row.reportReceived<=0?"Не оплачено":"";
+        reconciliationReasons(row).length?"На сверке":row.reportFree?"Бесплатно":!row.paid&&row.reportReceived<=0?"Не оплачено":"";
       const info=append(node("span","pr-row-main"),node("strong","",title),node("small","",meta));
       if(reasons.length)info.append(node("span","pr-review-reason",statusLine));
       const finance=append(node("span","pr-row-finance"),amount);
@@ -1012,10 +1038,10 @@
         node("p","",[(stamp?"Закрыт "+formatDay(stamp):row.status),row.master].filter(Boolean).join(" · ")));
       const payLines=[];
       if(row.reportReceived>0){
-        payLines.push(["Промывка",round(row.reportReceived-row.reportTravelReceived)]);
+        payLines.push([serviceLabel(row),round(row.reportReceived-row.reportTravelReceived)]);
         if(row.reportTravelReceived)payLines.push(["Дорога",row.reportTravelReceived]);
       }else if(row.reportPrice!=null){
-        payLines.push(["Стоимость промывки",row.reportPrice]);
+        payLines.push([services?.isDiagnostic(row)?"Стоимость диагностики":"Стоимость промывки",row.reportPrice]);
         if(row.reportTravel)payLines.push(["Дорога",row.reportTravel]);
       }
       if(row.reportRefundedAmount){
@@ -1025,8 +1051,9 @@
       const payment=moneyCard("Оплата клиента",row.reportPaymentUnverified?null:row.reportReceived,payLines);
       const confirmedAccrual=row.reportSalary!=null||row.reportTravelEarned>0;
       const accrualLines=[];
-      if(row.reportSalary!=null)accrualLines.push(["За промывку",row.reportSalary]);
+      if(row.reportSalary!=null)accrualLines.push([services?.isDiagnostic(row)?"Мастеру за диагностику":"За промывку",row.reportSalary]);
       if(row.reportTravelEarned)accrualLines.push(["Начислено за дорогу",row.reportTravelEarned]);
+      if(row.reportManagerSalary)accrualLines.push(["Менеджеру",row.reportManagerSalary]);
       const accrual=moneyCard("Начислено зарплаты",confirmedAccrual?row.reportAccruedSalary:null,accrualLines);
       const direct=moneyCard("Расходы по заказу",row.reportExpenses,
         (row.reportExpenseItems??[]).map(({label,amount})=>[label,amount]));
@@ -1035,6 +1062,7 @@
         cents(row.reportAccruedSalary)-cents(row.reportExpenses)===cents(profit);
       const formula=[];
       if(row.reportProfit!=null)formula.push(["Доля компании",row.reportProfit]);
+      if(row.reportManagerSalary)formula.push(["Менеджеру",-row.reportManagerSalary]);
       if(row.reportTravelUncovered)formula.push(["Дорога за счёт компании",-row.reportTravelUncovered]);
       if(row.reportExpenses)formula.push(["Связанные расходы",-row.reportExpenses]);
       const margin=moneyCard("Прибыль по заказу",profit,fullEquation?[]:formula,true);
@@ -1079,8 +1107,9 @@
         heading.append(node("p","","По подтверждённым данным. Часть заказов на сверке."));
       const parts=[];
       if(summary){
-        const rows=[["Прибыль по заказам",summary.orderProfit],["Общие расходы",-(summary.commonExpenses-(summary.managerPayrollCost??0))]];
+        const rows=[["Прибыль по заказам",summary.orderProfit],["Общие расходы",-(summary.crmExpenses+summary.cashbookExpenses)]];
         if(summary.managerPayrollCost!==undefined)rows.push(["Начислено менеджерам",-summary.managerPayrollCost]);
+        if(summary.managerPayrollIncluded)rows.push(["Уже учтено в диагностике",summary.managerPayrollIncluded]);
         if(summary.unallocatedExpenses)rows.push(["Расходы без сопоставленного заказа",-summary.unallocatedExpenses]);
         parts.push(append(node("section","pr-detail-card"),node("div","pr-detail-head","Как рассчитано"),
           append(node("dl"),...rows.map(([label,amount])=>reportMoneyRow(label,amount)))));
