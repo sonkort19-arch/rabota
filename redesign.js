@@ -7,9 +7,9 @@ const body=document.body;
 body.classList.add("rd");
 const $=id=>document.getElementById(id);
 const makeNode=(tag,className,text)=>{const n=document.createElement(tag);if(className)n.className=className;if(text!=null)n.textContent=String(text);return n};
-const sections=["home","leads","orders","expenses","calendar","clients","finance","reports","growth","settings","ai"];
+const sections=["home","leads","orders","expenses","calendar","clients","reminders","finance","reports","growth","settings","ai"];
 const managerSections=sections.map(key=>key==="finance"?"payments":key).concat("salary");
-const titles={home:"Главная",leads:"Лиды",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-помощник",salary:"Зарплата"};
+const titles={home:"Главная",leads:"Лиды",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",reminders:"Напоминания",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-помощник",salary:"Зарплата"};
 const managerRestrictedSections=new Set(["expenses","payments","reports","growth","ai"]);
 const moduleRoots={expenses:"exMain",growth:"gwMain"};
 const ownerModules=new Map();
@@ -46,6 +46,8 @@ function aiChatUrl(draft){
 function openAiChat(draft){if(currentRole==="owner")window.location.assign(aiChatUrl(draft));}
 /* Consistent, accessible outline icons: no third-party library and no remote assets. */
 const iconPaths={
+ reminders:'<path d="M21.5 2.5 3 10.1a.7.7 0 0 0 .04 1.32L10 14l2.58 6.96a.7.7 0 0 0 1.32.04L21.5 2.5ZM10 14 21.5 2.5"/>',
+ whatsapp:'<path d="M4.1 16.9A9.4 9.4 0 1 1 7.3 20L2 21.5Z"/><path fill="currentColor" stroke="none" d="M8.2 6.9c-.4 0-1.6 1-1.6 2.5 0 2.8 4.7 7.8 8.3 7.8 1.5 0 2.5-1 2.5-2.2 0-.3-.1-.4-.4-.6l-2.4-1.2c-.3-.1-.5-.1-.7.2l-1 1.2a8.6 8.6 0 0 1-3.6-3.2l.9-1.1c.2-.3.2-.5.1-.8l-1-2.3c-.1-.3-.5-.3-1.1-.3Z"/>',
  tick:'<path d="m4 12 5 5L20 6"/>',
  history:'<path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l4 2"/>',
  sliders:'<path d="M2 7h5m6 0h9M2 17h10m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>',
@@ -301,7 +303,7 @@ function build(){
  const mobile=makeNode("nav","rd-mobilebar");mobile.id="rdMobileNav";
  mobile.setAttribute("aria-label","Основные разделы приложения");
  const primaryMobileSections=currentRole==="owner"?
-  ["home","orders","finance"]:["orders","home","clients","salary"];
+  ["home","orders","finance","clients","reminders"]:["orders","home","clients","salary","reminders"];
  const additional=navSections.filter(key=>!primaryMobileSections.includes(key));
  for(const key of [...primaryMobileSections,...additional])appendNavButton(mobile,key);
  body.append(side,mobile);
@@ -730,7 +732,7 @@ function build(){
  }
  mobile.rdSwipePreview=key=>{
   if(!ready||app.hidden||activePage===key||!canNavigate(key))return null;
-  const node={home,orders:$("ordersArea"),clients,finance:$("financePanel"),settings}[key];
+  const node={home,orders:$("ordersArea"),clients,reminders:$("rdReminders"),finance:$("financePanel"),settings}[key];
   if(key==="settings"&&!settings.querySelector(".settings-menu:not([hidden])"))return null;
   if(!node?.hidden)return null;
   let cleanup;
@@ -865,6 +867,7 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
  $("ordersArea").hidden=!(isOrders||isCalendar);
  const dismissedCashbook=financeSection?financeWorkspace?.show(financeSection,currentUser?.id,{employeeId}):financeWorkspace?.hide();
  $("rdHome").hidden=key!=="home";
+ window.__rdReminders.show(key==="reminders");
  syncClientSections(preserveLeadEditor);
  $("rdSettings").hidden=key!=="settings";
  if($("rdManagerSalary"))$("rdManagerSalary").hidden=key!=="salary";

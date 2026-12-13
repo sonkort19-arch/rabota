@@ -170,6 +170,27 @@ async function run(browser) {
     assert.deepEqual(db.writes.map(w => w.role), ["master","manager","owner","owner"]);
     assert.deepEqual(db.writes[2], db.writes[3], "a retry preserves both the ID and the original revision");
     assert.deepEqual(staff.map(session => session.drafts.length), [0,1,1,1,0]);
+    // A late response cannot restore names or the badge after a cross-tab sign-out.
+    db.snapshot={total:1,pending:[first]};
+    await manager.refresh();
+    await manager.rows.getByText(first.name,{exact:true}).waitFor();
+    const read=Promise.withResolvers(), release=Promise.withResolvers();
+    await manager.page.route("**/rpc/rabota_reminders",async route=>{
+      read.resolve();
+      await release.promise;
+      await route.fulfill({json:db.snapshot});
+    });
+    try {
+      await manager.refresh();
+      await read.promise;
+      await manager.page.evaluate(()=>{
+        localStorage.removeItem("rabota-auth-session-v1");
+        window.dispatchEvent(new StorageEvent("storage",{key:"rabota-auth-session-v1"}));
+      });
+    } finally {release.resolve();}
+    await manager.page.locator("#loginScreen").waitFor();
+    assert.equal(await manager.rows.count(),0);
+    assert.equal(await manager.page.locator(".rd-reminder-badge").count(),0);
     for (const session of staff) assert.deepEqual(session.writes, [], "no changes to unrelated tables");
   } finally {
     db.hold?.resolve();

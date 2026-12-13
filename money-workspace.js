@@ -16,7 +16,8 @@
   const moneyContext=()=>api()?.snapshot({summaryOnly:true});
   const isPreview=()=>/^rabota-(?:git-[a-z0-9-]+-|[a-z0-9]{7,}-)sonkort19-6069s-projects\.vercel\.app$/i.test(String(window.location?.hostname||""));
   const masterModules=[["orders","Заказы","orders"],["payments","Платежи","payments"],
-    ["reports","Отчёты","reports"],["salary","Зарплата","salary"],["settings","Настройки","settings"]];
+    ["reports","Отчёты","reports"],["salary","Зарплата","salary"],
+    ["reminders","Напоминания","reminders"],["settings","Настройки","settings"]];
   const extraModules=[["home","Главная","home"],["leads","Лиды","leads"],["clients","Клиенты","clients"],
     ["expenses","Расходы","expenses"],["growth","Развитие MOBA","growth"],["ai","ИИ-чат","ai"]];
   const masterNavigation=[...masterModules,...extraModules];
@@ -47,6 +48,7 @@
     ["В работе","В работе"],["Выполнен","Выполнены"],["Отменён","Отменены"]];
   function navIcon(name){
     const span=el("span","mw-icon");
+    if(name==="reminders")return append(span,window.__rdWorkspaceIcon(name));
     const shapes={
       day:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/>',
       orders:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',
@@ -147,7 +149,7 @@
       if(member?.role!=="master"||!navigationUser||member.actorId!==navigationUser)return null;
       if(key==="home")drawMasterHome({preview:true});
       if(key==="clients")drawMasterClients({preview:true});
-      const node={orders,payments,reports,salary,settings,home:$("rdHome"),clients:$("rdClients")}[key];
+      const node={orders,payments,reports,salary,settings,reminders:$("rdReminders"),home:$("rdHome"),clients:$("rdClients")}[key];
       if(!node?.hidden)return null;
       if(key==="payments")renderMasterPayments({preview:true});
       if(key==="salary")renderMasterSalary(salary);
@@ -321,6 +323,7 @@
     if(restricted)restricted.hidden=!key||defaultMasterModules.has(key)||key==="home"||key==="clients";
     if(home)home.hidden=key!=="home";
     if(clients)clients.hidden=key!=="clients";
+    window.__rdReminders.show(key==="reminders");
     if(which!=="reports")window.__rdSetScreenHeader?.(masterModuleLabels.get(key)||"Работа");
     reports.hidden=which!=="reports";payments.hidden=which!=="payments";
     const salary=$("mwMasterSalary");if(salary)salary.hidden=which!=="salary";
