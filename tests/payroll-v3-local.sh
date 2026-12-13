@@ -299,3 +299,33 @@ grep -qx 't' "$cluster/reminder-first.log"
 grep -qx 't' "$cluster/reminder-second.log"
 test "$(db -c "SELECT count(*) FROM private.rabota_handled_reminders WHERE order_id='$reminder'")" = 1
 echo 'PASS: concurrent owner and master reminder clicks commit one shared mark'
+
+# Apply service migrations in order to the populated pre-service database.
+db -f tests/sql/service-schema.sql
+db -f tests/sql/diagnostic-payroll.sql
+db -f tests/sql/services.sql
+db -f tests/sql/diagnostic-reminders.sql
+
+# Competing ordinary PATCHes have different revision checks and do not touch
+# travel_amount. They still need to serialize on the same master's availability.
+slot_date="$(db -c 'SELECT current_date+2000')"
+db -c "INSERT INTO public.rabota_orders(id,name,master,appointment_date,appointment_time,service_type,price,radiators)
+ VALUES ('e4000000-0000-4000-8000-000000000001','Visit','Рауль','$slot_date','11:00','diagnostic',3000,NULL),
+        ('e4000000-0000-4000-8000-000000000002','Flush','Рауль','$slot_date','17:00','flush',10000,1);"
+PGAPPNAME=rabota_service_first db -c "BEGIN; $as_owner
+ UPDATE public.rabota_orders SET appointment_time='13:00' WHERE id='e4000000-0000-4000-8000-000000000001';
+ SELECT pg_sleep(1.4); COMMIT;" >"$cluster/service-first.log" 2>&1 &
+first_pid=$!
+wait_for "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE application_name='rabota_service_first' AND wait_event='PgSleep')"
+PGAPPNAME=rabota_service_second db -c "BEGIN; $as_owner
+ UPDATE public.rabota_orders SET appointment_time='14:09' WHERE id='e4000000-0000-4000-8000-000000000002';
+ COMMIT;" >"$cluster/service-second.log" 2>&1 &
+second_pid=$!
+wait_for "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE application_name='rabota_service_second' AND wait_event_type='Lock')"
+wait "$first_pid" || { cat "$cluster/service-first.log" >&2; exit 1; }
+if wait "$second_pid"; then
+  echo 'Concurrent changes overlapped the travel interval' >&2
+  exit 1
+fi
+grep -Fq 'Мастер не успевает' "$cluster/service-second.log"
+echo 'PASS: concurrent ordinary updates cannot overlap a diagnostic and a flush'
