@@ -483,8 +483,8 @@
   <link rel="stylesheet" href="/staff.css?v=20261205-staff-card-menu">
   <link rel="stylesheet" href="/expenses.css?v=20261212-mobile-input">
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
-  <link rel="stylesheet" href="/orders-workspace.css?v=20261213-waves">
-  <link rel="stylesheet" href="/app-shell.css?v=20261213-waves">
+  <link rel="stylesheet" href="/orders-workspace.css?v=20261213-pager">
+  <link rel="stylesheet" href="/app-shell.css?v=20261213-pager">
   <script src="/app-viewport.js?v=20261212-mobile-input" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -975,7 +975,7 @@
   <script src="/modules/business-settings.js?v=20261211-travel-tariffs"></script>
   <script src="/booking-timeline.js?v=20261211-travel-tariffs"></script>
   <script src="/calendar-load.js?v=20261211-travel-tariffs"></script>
-  <script src="/calendar-model.js?v=20261212-render"></script>
+  <script src="/calendar-model.js?v=20261213-pager"></script>
   <script src="/finance-model.js?v=20261205-manager-payroll"></script>
   <script src="/master-ui.js?v=20261212-orders-compact"></script>
   <script src="/lead-ai-bridge.js?v=20261211-quantity-defaults"></script>
@@ -1135,11 +1135,28 @@
     };
     const waves=document.querySelectorAll("#rdWorkspaceBackdrop animate");
     const reducedMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
-    let waveModule=null;
+    let waveModule=null,swipingWaves=false;
+    // Scrub the same two SVG curves for a swipe. A dock tap still plays
+    // them on their normal timeline, once per module change.
+    window.__rdSwipeWaves=()=>{
+      const svg=waves[0]?.ownerSVGElement;
+      if(!svg?.pauseAnimations||!svg.setCurrentTime)return;
+      const duration=Math.max(...Array.from(waves,wave=>wave.getSimpleDuration()));
+      swipingWaves=true;
+      svg.pauseAnimations();
+      const start=svg.getCurrentTime()+duration;
+      svg.setCurrentTime(start);
+      for(const wave of waves)wave.beginElement();
+      return {
+        seek:progress=>svg.setCurrentTime(start+progress*duration),
+        finish(){swipingWaves=false;svg.setCurrentTime(start+duration+.01);svg.unpauseAnimations();}
+      };
+    };
     window.__rdModuleWaves=key=>{
       const changed=waveModule && key && key!==waveModule;
       waveModule=key;
-      if(changed && !reducedMotion.matches)
+      if(changed)window.__rdCancelModuleSwipe?.();
+      if(changed && !reducedMotion.matches && !swipingWaves)
         for(const wave of waves)wave.beginElement?.();
     };
     window.__rdSetActiveNavItem=(nav,selected)=>{
@@ -1147,6 +1164,8 @@
         button.setAttribute("aria-current",button===selected?"page":"false");
     };
     function showScreen(which) {
+      if(document.getElementById(which).hidden||document.body.dataset.rdRole!==currentRole)
+        window.__rdCancelModuleSwipe?.();
       if(which!=="appScreen")document.getElementById("loginPassword").value="";
       ["startupScreen","loginScreen","accessScreen","appScreen","helperScreen"].forEach(id => {
         document.getElementById(id).hidden = (id !== which);
@@ -1192,6 +1211,7 @@
       session=next;
     }
     function resetAccountData() {
+      window.__rdCancelModuleSwipe?.();
       accessGeneration++;
       helperWorkspace?.dispose();helperWorkspace=null;
       accessVerifiedAt=0;
@@ -3183,6 +3203,7 @@
       document.getElementById("rdProfileName").textContent=profileName;
       document.getElementById("rdProfileInitial").textContent=profileName.charAt(0).toLocaleUpperCase("ru-RU");
       const visibilityChanged=hiddenModules.join()!==hiddenEmployeeModules.join();
+      if(visibilityChanged)window.__rdCancelModuleSwipe?.();
       hiddenEmployeeModules=hiddenModules;
       if(member.role==="helper"){
         currentRole="helper";currentMasterName="";
@@ -3686,18 +3707,18 @@
   <script src="/modules/finance-workspace.js?v=20261205-owner-payroll" defer></script>
   <script src="/expenses.js?v=20261212-mobile-input" defer></script>
   <script src="/growth.js?v=20261204-crm" defer></script>
-  <script src="/modules/clients.js?v=20261207-consultation-owner-only-v1" defer></script>
-  <script src="/modules/dashboard.js?v=20261207-consultation-owner-only-v1" defer></script>
-  <script src="/redesign.js?v=20261213-waves" defer></script>
+  <script src="/modules/clients.js?v=20261213-pager" defer></script>
+  <script src="/modules/dashboard.js?v=20261213-pager" defer></script>
+  <script src="/redesign.js?v=20261213-pager" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261212-orders-compact" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
   <script src="/lead-assistant.js?v=20261211-consultation-removed-v2" defer></script>
-  <script src="/orders-workspace.js?v=20261212-orders-keyboard" defer></script>
-  <script src="/modules/helper.js?v=20261213-waves" defer></script>
-  <script src="/modules/module-swipe.js?v=20261213-swipe" defer></script>
+  <script src="/orders-workspace.js?v=20261213-pager" defer></script>
+  <script src="/modules/helper.js?v=20261213-pager" defer></script>
+  <script src="/modules/module-swipe.js?v=20261213-pager" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261212-mobile-input" defer></script>
-  <script src="/money-workspace.js?v=20261213-waves" defer></script>
+  <script src="/money-workspace.js?v=20261213-pager" defer></script>
 </body>
 </html>

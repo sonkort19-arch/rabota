@@ -4,7 +4,7 @@ const {createHash}=require("node:crypto");
 const fs=require("node:fs/promises");
 const path=require("node:path");
 const {chromium,webkit,devices}=require("playwright");
-const {swipeOn}=require("./module-navigation-browser.cjs");
+const {swipeOn,assertContinuousSwipe}=require("./module-navigation-browser.cjs");
 
 const root=path.resolve(__dirname,"..");
 const fakeSupabase="https://auth.crm.test";
@@ -208,6 +208,7 @@ async function run(){
       assert.deepEqual(await cabinet.locator(".rd-helper-nav button").allTextContents(),["Главная","Заказы","Зарплата","Настройки"]);
       const content=cabinet.locator(".rd-helper-content");
       const dock=cabinet.locator(".rd-helper-nav");
+      await assertContinuousSwipe(helper.page,dock,"home","orders");
       const start=await dock.boundingBox();
       for(const [delta,key] of [[-120,"orders"],[120,"home"]]){
         await swipeOn(content,delta);

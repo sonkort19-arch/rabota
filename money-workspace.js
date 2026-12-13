@@ -168,12 +168,34 @@
     app.insertBefore(reports,finance);app.insertBefore(payments,finance);app.insertBefore(settings,finance);app.insertBefore(salary,finance);
     const nav=el("nav","mw-bottom-nav");nav.id="mwMasterNav";
     nav.setAttribute("aria-label","Разделы мастера");
+    const destination=key=>key==="orders"&&window.__rdOrdersWorkspace?.currentMode?.()==="calendar"?"day":key;
     for(const [key,label,icon] of masterModules){
-      const item=btn("","mw-nav-btn",()=>switchPage(key==="orders"&&
-        window.__rdOrdersWorkspace?.currentMode?.()==="calendar"?"day":key));
+      const item=btn("","mw-nav-btn",()=>switchPage(destination(key)));
       item.dataset.mwPage=key;
       item.append(navIcon(icon),el("span","",label));nav.append(item);
     }
+    // Prepare only the hidden section from the current account's local snapshot.
+    // Navigation, header updates and refreshes stay in showMasterPage.
+    nav.rdSwipePreview=key=>{
+      if(app.hidden||nav.hidden||!defaultMasterModules.has(key)||!canShowMasterModule(key)||
+        key===masterModuleForPage(page)||!nav.querySelector('[data-mw-page="'+key+'"]')?.getClientRects().length)return null;
+      const member=api()?.snapshot();
+      if(member?.role!=="master"||!navigationUser||member.actorId!==navigationUser)return null;
+      const node={orders,payments,reports,salary,settings}[key];
+      if(!node?.hidden)return null;
+      if(key==="payments")renderMasterPayments({preview:true});
+      if(key==="salary")renderMasterSalary(salary);
+      if(key==="reports"){
+        if(step!=="menu")return null;
+        renderMaster({preview:true});
+      }
+      if(key==="settings"){
+        const menu=settings.querySelector(".settings-menu:not([hidden])");
+        const notices=menu?.querySelector('[data-settings-page="notifications"]');
+        if(!notices||notices.hidden!==!canShowMasterModule("orders"))return null;
+      }
+      return node.firstChild?{node,scrollTop:scrollPositions.get(destination(key))||0}:null;
+    };
     setupMasterMore(nav);
     document.body.append(nav);masterReady=true;
     syncFilterChips(filters);updateNav();
@@ -350,8 +372,7 @@
     orders.hidden=!showingOrders;finance.hidden=true;
     if(which==="reports")renderMaster();
     else if(which==="salary"&&salary){
-      if(!masterSalaryReport)masterSalaryReport=window.__rdPayrollReport?.mount(salary,{master:true,embedded:true});
-      else masterSalaryReport.render();
+      renderMasterSalary(salary);
       void api()?.reloadPayroll?.();
     }
     else if(which==="payments")renderMasterPayments();
@@ -374,6 +395,10 @@
     if(which==="settings")masterSettingsHub?.activate();
   }
   window.__rdMasterNavigate=(which,restore=false)=>switchPage(which,restore);
+  function renderMasterSalary(salary){
+    if(!masterSalaryReport)masterSalaryReport=window.__rdPayrollReport?.mount(salary,{master:true,embedded:true});
+    else masterSalaryReport.render();
+  }
   function renderPaymentHistory(list,orders){
     list.replaceChildren();
     const filtered=orders.filter(o=>paymentMethod==="all"||(paymentMethod==="unknown"?
@@ -439,8 +464,8 @@
     return "Показаны данные"+time+". Обновите расчёты перед операцией."+
       (state.refreshError?" "+state.refreshError:"");
   }
-  function renderMasterPayments(){
-    const root=$("mwMasterPayments");if(!root||root.hidden)return;
+  function renderMasterPayments({preview=false}={}){
+    const root=$("mwMasterPayments");if(!root||root.hidden&&!preview)return;
     const cards=document.createDocumentFragment();
     let m;
     try{
@@ -531,8 +556,8 @@
     if(page==="reports"&&step==="orderProfit"&&report)
       window.__rdSetScreenHeader?.(report.title(),report.back,report.backLabel());
   }
-  function renderMaster(){
-    const root=$("mwMasterReports");if(!root||root.hidden)return;
+  function renderMaster({preview=false}={}){
+    const root=$("mwMasterReports");if(!root||root.hidden&&!preview)return;
     const m=api()?.snapshot();
     if(!m||m.role!=="master")return;
     const isRaul=String(m.masterName||"").trim().toLocaleLowerCase("ru")==="рауль";
@@ -543,7 +568,7 @@
     }
     const embedded=typeof window.__rdSetScreenHeader==="function";
     const title=step==="orderProfit"?"Прибыль по заказам":step==="detail"?"Зарплата":"Отчёты";
-    if(embedded)window.__rdSetScreenHeader(title,step==="menu"?null:closeMasterReport,
+    if(embedded&&!preview)window.__rdSetScreenHeader(title,step==="menu"?null:closeMasterReport,
       step==="menu"?"Назад":"Назад к отчётам");
     if(step==="detail"&&masterPayrollReport?.container?.isConnected){
       masterPayrollReport.api.render();return;
@@ -645,7 +670,7 @@
   function canRecordCashbook(d,book){
     return hasSnapshot(d)&&hasSnapshot(book)&&Boolean(d.accounting)&&!d.stale&&!book.stale&&!d.refreshError&&!book.refreshError;
   }
-  function ownerPayments(panel,activate=false){
+  function mountOwnerPayments(panel){
     if(!ownerView||ownerView.panel!==panel){
       const menu=el("div","mw-create-menu");menu.hidden=true;
       const create=btn("Создать ▾","mw-owner-create",()=>{
@@ -662,11 +687,22 @@
       panel.append(box("mw-owner-payments",box("mw-owner-actions",create),menu,status,receipt,content));
       ownerView={panel,menu,create,status,receipt,content,revision:null,book:null};
     }
+  }
+  function ownerPayments(panel,activate=false){
+    mountOwnerPayments(panel);
     updateOwnerPayments();
     if(activate)retryRead(()=>api()?.cashbook?.());
   }
-  function updateOwnerPayments(){
-    if(!ownerView||ownerView.panel.hidden||$("financePanel")?.hidden)return;
+  window.__rdPreviewCashbook=()=>{
+    const panel=$("financeContent"),member=api()?.snapshot();
+    if(!panel||!$("financePanel")?.hidden||$("appScreen")?.hidden||member?.role!=="owner"||
+      !member.actorId||window.__rdCanShowModule?.("finance")===false)return false;
+    mountOwnerPayments(panel);
+    updateOwnerPayments({preview:true});
+    return true;
+  };
+  function updateOwnerPayments({preview=false}={}){
+    if(!ownerView||(!preview&&(ownerView.panel.hidden||$("financePanel")?.hidden)))return;
     const {create,menu,status,content}=ownerView;
     const book=api()?.cashbookSnapshot?.();
     let d;

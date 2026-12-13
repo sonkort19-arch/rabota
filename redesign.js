@@ -757,6 +757,21 @@ function build(){
    root:$(moduleRoots.growth),dbRequest:moduleRequest,scrollToTop:()=>restoreVerticalScroll(0)
   }));
  }
+ mobile.rdSwipePreview=key=>{
+  if(!ready||app.hidden||activePage===key||!canNavigate(key))return null;
+  const node={home,orders:$("ordersArea"),clients,finance:$("financePanel")}[key];
+  if(!node?.hidden)return null;
+  let cleanup;
+  if(key==="home")dashboardView.preview();
+  if(key==="clients")clientsView.preview();
+  if(key==="finance"){
+   if(!window.__rdPreviewCashbook?.())return null;
+   const cash=$("financeContent"),tab=node.querySelector('[data-finance-section="finance"]');
+   cash.hidden=false;tab.setAttribute("aria-current","page");
+   cleanup=()=>{cash.hidden=true;tab.removeAttribute("aria-current");};
+  }
+  return {node,scrollTop:sectionScroll.get(key)||0,cleanup};
+ };
  builtRole=currentRole;ready=true;
  if("scrollRestoration" in window.history)window.history.scrollRestoration="manual";
  syncManagerNav();

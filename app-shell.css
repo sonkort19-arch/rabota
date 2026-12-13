@@ -127,6 +127,38 @@ html.rd-app-open body.rd[data-rd-role="owner"] #appScreen:has(#exMain:not([hidde
   padding-bottom:calc(var(--rd-fab-height) + var(--rd-fab-gap) + var(--rd-screen-gutter));
 }
 
+/* Keep the active scroller and both fixed bars in place. The incoming
+   section has its own scroll offset and cannot receive focus or taps. */
+html.rd-app-open body.rd #appScreen[data-rd-swiping] {
+  overflow-x:hidden;
+  clip-path:inset(0);
+}
+body.rd [data-rd-swipe-preview] {
+  position:fixed;
+  box-sizing:border-box;
+  overflow:hidden;
+  pointer-events:none;
+  padding:8px var(--rd-screen-gutter) var(--rd-screen-gutter);
+}
+body.rd #helperScreen [data-rd-swipe-preview] {padding:inherit}
+body.rd .rd-swipe-loading {font-weight:700}
+body.rd .rd-swipe-loading::after {
+  content:"";
+  display:block;
+  margin-top:14px;
+  height:10px;
+  border-radius:5px;
+  background:var(--rd-soft);
+  box-shadow:0 20px var(--rd-soft);
+  margin-bottom:20px;
+}
+html.rd-app-open body.rd #appScreen[data-rd-swiping] > [data-rd-swipe-preview] > [hidden] {
+  display:block!important;
+}
+html.rd-app-open body.rd #appScreen[data-rd-swiping] > [data-rd-swipe-preview] > #mwMasterPayments {
+  display:flex!important;
+}
+
 body.rd #gwMain .gw-tabs {margin-bottom:8px}
 
 body.rd #appScreen :is(.rd-panel,.rd-client,.ex-list,.gw-card,.mw-payment-breakdown,

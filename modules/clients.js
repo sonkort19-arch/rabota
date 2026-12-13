@@ -197,16 +197,20 @@
    pager.hidden=false;
   }
   function draw(){
-   if(!isActive())return;
+   if(isActive())renderClients(true);
+  }
+  function renderClients(active=false){
    const orders=getOrders();
    if(orders!==clientOrders||!clientIndex){
     clientOrders=orders;
     clientIndex=buildClientIndex(orders,normalizePhone);
    }
    const selected=clientIndex.groups.get(selectedClientKey);
-   if(selected)setHeader(selected.name||"Карточка клиента",closeClientHistory,"Назад к клиентам");
-   else setHeader(title);
-   const local=clientsInput.value,global=getSearch(),showOrderActions=canOpenOrder(),showLeadLinks=canOpenLead();
+   if(active){
+    if(selected)setHeader(selected.name||"Карточка клиента",closeClientHistory,"Назад к клиентам");
+    else setHeader(title);
+   }
+   const local=clientsInput.value,global=active?getSearch():"",showOrderActions=canOpenOrder(),showLeadLinks=canOpenLead();
    const loaded=hasLoadedOrders(),showConsultations=canOpenConsultation();
    const showNewClient=canOpenNewClient();
     newConsultation.hidden=!showNewClient;newClientNote.hidden=!showNewClient;
@@ -225,7 +229,7 @@
    }
    lastRender={index:clientIndex,selected,local,global,page,showOrderActions,showLeadLinks,showConsultations,loaded};
   }
-  return {draw,reset};
+  return {draw,preview:renderClients,reset};
  }
  if(root)root.__rdCreateClientsView=createClientsView;
  if(typeof module!=="undefined"&&module.exports)module.exports={buildClientIndex,matchClient,summarizeConfirmedOrders};

@@ -197,7 +197,29 @@
     toggle?.setAttribute("aria-expanded","false");
     if(restoreFocus)toggle?.focus({preventScroll:true});
   }
+  // Only reuse a rendered list belonging to the current session. Search is
+  // restored on exit, so its transient results must never appear on return.
+  let previewReady=false;
+  function preview(){
+    if(!previewReady||!$("ordersArea")?.hidden||window.__rdCanShowModule?.("orders")===false)return null;
+    const screen=$("appScreen");
+    const reveal=[$("owSearchToggle"),$("ordersArea").querySelector(".list-head"),$("orders")];
+    if(currentMode()==="calendar")reveal.push($("calendarPanel"));
+    if(currentRole!=="master")reveal.push($("newOrderBtn"));
+    const hidden=reveal.filter(node=>node?.hidden);
+    for(const node of hidden)node.hidden=false;
+    screen.classList.add("rd-unified-orders");
+    if(currentRole!=="master")screen.classList.add("rd-view-orders");
+    return {
+      restore:currentMode()==="calendar"?calendarModule.restoreStrip:null,
+      cleanup(){
+        for(const node of hidden)node.hidden=true;
+        screen.classList.remove("rd-unified-orders","rd-view-orders");
+      }
+    };
+  }
   function resetForAccount(){
+    previewReady=false;
     closeFilters();
     Object.assign(state,initialState);
     cancelledOpen.clear();
@@ -317,6 +339,7 @@
       return;
     }
     mount();beforeRender();
+    previewReady=!state.searchOpen;
     $("owSearchToggle").hidden=state.searchOpen;$("owSearchToggle").setAttribute("aria-expanded",String(state.searchOpen));
     $("owSearch").hidden=!state.searchOpen;$("owViewSwitch").hidden=state.searchOpen;
     for(const tab of $("owViewSwitch").querySelectorAll("button")){
@@ -377,7 +400,7 @@
     }
     return Boolean(window.__rdOpenOrderDetail?.(String(orderId),onDismiss));
   }
-  window.__rdOrdersWorkspace={isActive,currentMode,beforeRender,filterOrders,calendarOrders,
+  window.__rdOrdersWorkspace={isActive,currentMode,preview,beforeRender,filterOrders,calendarOrders,
     pageList,listPosition,revealOrder,renderListPages,dayCounts:()=>listDayCounts,
     selectMode,show,refresh,refreshOverview:refreshNext,renderCancelled,closeFilters,resetForAccount,
     overdueOrders,status:()=>state.status,master:()=>state.master};

@@ -94,14 +94,20 @@
       stripWidth=weekDays.clientWidth;stripUnit=tileStep();
       rememberViewport();
     }
+    // Moving a hidden workspace between scroll containers resets scrollLeft.
+    // Reuse the same date and fractional tile offset as on rotation.
+    function restoreViewport(){
+      if(!stripReady||!stripViewportDate||!weekDays.clientWidth)return;
+      const anchor=pixelForDate(stripViewportDate);
+      if(anchor!==null)weekDays.scrollLeft=anchor+stripViewportFraction*tileStep();
+    }
     function observeStripResize(){
       if(!isEnabled()||!weekDays.clientWidth)return;
       if(stripTarget||!stripReady){alignStrip();return;}
       const step=tileStep(),width=weekDays.clientWidth;
       if(stripWidth&&Math.abs(stripWidth-width)>1&&step&&stripUnit){
         // Keep the same leftmost day when rotating the iPhone.
-        const anchor=pixelForDate(stripViewportDate);
-        if(anchor!==null)weekDays.scrollLeft=anchor+stripViewportFraction*step;
+        restoreViewport();
       }
       stripWidth=width;stripUnit=step;
     }
@@ -201,7 +207,7 @@
       bound=false;weekDays.removeEventListener?.("scroll",onScroll);
       observer?.disconnect?.();observer=null;reset();
     }
-    return {render:renderStrip,requestDate:requestStripDate,reset,bind,destroy};
+    return {render:renderStrip,requestDate:requestStripDate,restoreViewport,reset,bind,destroy};
   }
   function createCalendarModule(deps){
     if(!deps||typeof deps.make!=="function"||typeof deps.getOrders!=="function"||
@@ -394,7 +400,7 @@
       nativeStrip.bind();
 
     }
-    return {renderCalendar,bindNavigation,reset};
+    return {renderCalendar,bindNavigation,restoreStrip:nativeStrip.restoreViewport,reset};
   }
   if(root){
     root.__rdCalendarUtils={localDate,parseDate,addDays,formatDate,weekDates,canPrefillSlot,createNativeDateStrip};

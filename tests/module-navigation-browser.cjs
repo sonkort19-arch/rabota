@@ -824,22 +824,110 @@ function assertDockInsets(dock, insets) {
 }
 
 // Playwright's touchscreen API supports taps. Send the same swipe sequence in both engines.
-async function swipeOn(target, dx, {x=195, dy=5, cancel=false, multi=false, stale=false} = {}) {
-  await target.evaluate((node, {x,dx,dy,cancel,multi,stale}) => {
-    function send(type, progress, extra=false, delayed=false) {
-      const finger = {identifier:1, target:node, clientX:x+dx*progress, clientY:delayed?100:350+dy*progress};
+async function touchSequence(target, points) {
+  return target.evaluate((node, points) => {
+    let preview = false;
+    for (const [type,clientX,timeStamp,clientY=350,extra=false] of points) {
+      const finger = {identifier:1, target:node, clientX, clientY};
       const touches = type === "touchend" || type === "touchcancel" ? [] : [finger];
       if (extra) touches.push({...finger, identifier:2, clientY:420});
       const event = Object.assign(new Event(type, {bubbles:true, cancelable:true}), {touches, changedTouches:[finger]});
-      if (delayed) Object.defineProperty(event, "timeStamp", {value:0});
+      Object.defineProperty(event, "timeStamp", {value:timeStamp});
       node.dispatchEvent(event);
+      preview ||= !!document.querySelector("[data-rd-swipe-preview]");
     }
-    send("touchstart", 0);
-    if (multi) send("touchstart", 0, true);
-    send("touchmove", .5);
-    if (stale) send("touchmove", .5, false, true);
-    send(cancel ? "touchcancel" : "touchend", 1);
-  }, {x,dx,dy,cancel,multi,stale});
+    return preview;
+  }, points);
+}
+
+async function swipeOn(target, dx, {x=195, dy=5, cancel=false, multi=false, stale=false} = {}) {
+  const points = [["touchstart", x, 10]];
+  if (multi) points.push(["touchstart", x, 12, 350, true]);
+  points.push(["touchmove", x+dx/2, 30, 350+dy/2]);
+  if (stale) points.push(["touchmove", x+dx/2, 0, 100]);
+  points.push([cancel ? "touchcancel" : "touchend", x+dx, 50, 350+dy]);
+  assert.equal(await touchSequence(target, points), false, "reduced motion never mounts a preview");
+}
+
+async function assertContinuousSwipe(page, nav, from, to) {
+  const helper = await page.locator("#helperScreen").isVisible();
+  const screen = page.locator(helper ? "#helperScreen" : "#appScreen");
+  const content = screen.locator(helper ? ".rd-helper-content" : "#ordersArea").first();
+  const target = helper ? content : screen;
+  const preview = page.locator("[data-rd-swipe-preview]");
+  const current = () => nav.locator('[aria-current="page"]').evaluate(node => node.dataset.page || node.dataset.mwPage);
+  const fixedBars = () => Promise.all([page.locator("#rdScreenHeader").boundingBox(), nav.boundingBox()]);
+  const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.waitForFunction(() => !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  await frame();
+  if (!helper) {
+    const strip = page.locator("#weekDays");
+    await page.waitForFunction(() => document.getElementById("weekDays").scrollLeft > 0);
+    const left = await strip.evaluate(node => node.scrollLeft);
+    await nav.locator('[data-page="'+to+'"],[data-mw-page="'+to+'"]').click();
+    for (const end of ["touchcancel","touchend"]) {
+      await touchSequence(target, [["touchstart",80,10],["touchmove",260,210]]);
+      await frame();
+      assert.equal(await current(), to);
+      assert.equal(await preview.locator("#ordersArea").isVisible(), true);
+      assert.ok(Math.abs((await strip.evaluate(node => node.scrollLeft))-left) <= 1, "same week in preview");
+      await touchSequence(target, [[end,260,350]]);
+      await preview.waitFor({state:"detached"});
+    }
+    assert.equal(await current(), from);
+    assert.ok(Math.abs((await strip.evaluate(node => node.scrollLeft))-left) <= 1, "same week on return");
+    await page.locator('#owViewSwitch [data-ow-mode="all"]').click();
+    await page.locator("#orders :is(.rd-list-toggle,.master-schedule-toggle)").nth(3).waitFor();
+    await screen.evaluate(node => { node.scrollTop = 90; });
+  }
+  await frame();
+  const url = page.url(), fixed = await fixedBars(), area = await screen.boundingBox(), start = await content.boundingBox();
+  for (const action of ["cancel", "reverse", "commit"]) {
+    // Hold the finger in place beyond the old 700 ms deadline.
+    await touchSequence(target, [["touchstart",270,10], ["touchmove",100,110], ["touchmove",100,950]]);
+    await frame();
+    const next = await preview.boundingBox({timeout:1000});
+    assert.ok(next && Math.abs(next.x - (area.x + area.width - 170)) <= 1, "the adjacent page follows the finger");
+    for (const key of ["y","width","height"]) assert.ok(Math.abs(next[key]-area[key]) <= 1, key);
+    assert.ok(await preview.evaluate(node => node.inert && node.childElementCount > 0));
+    const section = {home:"#rdHome",clients:"#rdClients",finance:"#financePanel",payments:"#mwMasterPayments",orders:".rd-helper-content"}[to];
+    assert.ok(await preview.locator(section).isVisible(), "the adjacent module renders during the gesture");
+    assert.ok(await page.locator("#rdWorkspaceBackdrop svg").evaluate(node =>
+      node.animationsPaused() && node.querySelector("path").getPointAtLength(0).y > 13));
+    assert.ok(Math.abs((await content.boundingBox()).x - start.x + 170) <= 1);
+    assert.deepEqual(await fixedBars(), fixed);
+    assert.equal(await current(), from);
+    assert.equal(page.url(), url);
+    if (action === "reverse") {
+      await touchSequence(target, [["touchmove",254,1150]]);
+      await frame();
+      assert.ok(Math.abs((await content.boundingBox()).x - start.x + 16) <= 1);
+    }
+    const finish = action === "cancel" ? "touchcancel" : "touchend";
+    await touchSequence(target, [[finish, action === "reverse" ? 254 : 100, 1300]]);
+    if (action === "commit") {
+      await frame();
+      const x = await preview.evaluateAll(nodes => nodes[0]?.getBoundingClientRect().x);
+      assert.ok(x === undefined || x < next.x, "release continues toward the adjacent page");
+    }
+    await preview.waitFor({state:"detached"});
+    assert.ok(await page.locator("#rdWorkspaceBackdrop svg").evaluate(node =>
+      !node.animationsPaused() && node.querySelector("path").getPointAtLength(0).y === 13));
+    assert.deepEqual(await fixedBars(), fixed);
+    assert.equal(await current(), action === "commit" ? to : from);
+    if (action !== "commit") {
+      assert.equal(page.url(), url);
+      assert.equal((await content.boundingBox()).x, start.x);
+      if (!helper) assert.equal(await screen.evaluate(node => node.scrollTop), 90);
+    }
+  }
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  await frame();
+  await swipeOn(target, 44);
+  assert.equal(await current(), from, "a short fast flick switches back immediately");
+  if (!helper) await page.waitForFunction(() => document.getElementById("appScreen").scrollTop === 90);
 }
 
 async function moduleSwipes(browser) {
@@ -878,6 +966,7 @@ async function moduleSwipes(browser) {
         await swipe(-120, "orders");
         await page.locator("#closeOrderBtn").click();
       }
+      await assertContinuousSwipe(page, nav, "orders", tabs[tabs.indexOf("orders")+1]);
       const card = "#orders :is(.rd-list-toggle, .master-schedule-toggle)";
       await swipe(-120, tabs[tabs.indexOf("orders")+1], {target:card, stale:true});
       assert.equal(await page.locator("dialog[open]:visible,[role=dialog]:visible").count(), 0);
@@ -1870,7 +1959,7 @@ async function ownerPayrollOverview(browser){
     }finally{await f.close();}
   }
 }
-module.exports = { fixture, go, assertHeaderLayout, moduleSwipes, swipeOn, modalFocus, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview };
+module.exports = { fixture, go, assertHeaderLayout, moduleSwipes, assertContinuousSwipe, swipeOn, modalFocus, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,
