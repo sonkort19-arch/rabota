@@ -195,6 +195,78 @@ async function run() {
   assert.equal(historical.terms.rate_percent,50);
   assert.equal(historical.terms.bonus,1500);
   console.log('PASS: real GoTrue email confirmation, existing-account binding, manager/master invitations, one-time acceptance, access scope, block/restore JWT fencing, staff audit, payroll terms and historical fingerprints');
+  await verifyDiagnostics(owner,freshMaster.access_token,acceptedMaster);
+}
+
+async function verifyDiagnostics(owner,master,employee) {
+  const email='diagnostic-manager@rabota-qa.example';
+  const account=await createConfirmedAccount(email);
+  const manager=(await login(email)).access_token;
+  const invite=invitation(email,'manager','Менеджер диагностики');
+  await call(owner,'staff_invite',invite.payload);
+  await call(manager,'staff_accept_invite',{p_token:invite.proof});
+  await call(owner,'manager_payroll_save_v1',{p_member:account.id,p_revision:0,p_request:randomUUID(),
+    p_values:{threshold1:15000,threshold2:25000,fee1:250,fee2:500,fee3:700,minimum:15000,first_day:20}});
+  const settings='rpc/rabota_business_settings_v1?p_services=true';
+  const changes={p_section:'diagnostic',p_revision:1,p_request_id:randomUUID(),
+    p_settings:{price:4000,durationMinutes:45,ratePercent:25,managerFee:300}};
+  assert.deepEqual((await get(owner,settings)).diagnostic.settings,
+    {price:3000,durationMinutes:30,ratePercent:50,managerFee:250});
+  for(const token of [manager,master]){
+    assert.deepEqual((await get(token,settings)).diagnostic.settings,{price:3000,durationMinutes:30});
+    await call(token,'business_settings_save_v1',changes,403);
+  }
+  const {readOrder,serializeOrder}=require('../order-model.js').createOrdersModel({
+    statuses:['Записан','В работе','Выполнен','Отменён'],getCurrentUserId:()=>account.id,
+    getOrders:()=>[],getFinanceOperations:()=>[],dbRequest:assert.fail,reloadOrders:assert.fail});
+  const ids=[];
+  for(const [price,travel_amount] of [[3000,0],[3000,1000],[0,0],[0,1000],[2000,500]]){
+    const value=serializeOrder({name:'Диагностика, тест',phone:'+70000000009',master:employee.master_name,
+      date:sql('SELECT current_date+'+(1000+ids.length)),time:'19:30',
+      price,travelAmount:travel_amount,serviceType:'diagnostic',serviceRevision:1});
+    const [order]=await rest('/rabota_orders',{token:manager,method:'POST',expected:201,value});
+    const p_order_id=order.id;
+    ids.push(p_order_id);
+    assert.equal(order.service_minutes,30);
+    assert.equal(order.assigned_user_id,employee.user_id);
+    assert.equal(await call(master,'master_action',{p_order_id,p_action:'accept'}),'В работе');
+    if(price+travel_amount===0){
+      assert.equal(await call(master,'master_action',{p_order_id,p_action:'complete'}),'Выполнен');
+      const [saved]=await get(master,'rabota_orders?id=eq.'+order.id);
+      assert.equal(saved.paid,false);
+      assert.equal(saved.payment_amount,null);
+      assert.equal(saved.payment_method,null);
+    }else{
+      const payload={p_order_id,p_method:'card',p_amount:price+travel_amount,p_service_type:'diagnostic',p_price:price};
+      // Stale confirmations with the same total must roll back every posting.
+      for(const stale of [{p_price:price?price-1:1},{p_service_type:'flush'}]){
+        const rejected=await call(master,'record_order_payment',{...payload,...stale},400);
+        assert.equal(rejected.code,'23514');
+      }
+      const attempts=await Promise.all([0,1].map(()=>call(master,'record_order_payment',payload,[200,400])));
+      assert.equal(attempts.filter(result=>result.ok).length,1);
+    }
+    await rest('/rabota_orders?id=eq.'+order.id,{method:'PATCH',token:manager,value:{price:1501},expected:400});
+    await rest('/rabota_orders?id=eq.'+order.id,{method:'PATCH',token:owner,value:{service_type:'flush'},expected:400});
+  }
+  const snapshot=await get(owner,'rpc/rabota_payroll_snapshot_v3');
+  const self=await get(master,'rpc/rabota_payroll_snapshot_v3');
+  const fees=await get(manager,'rpc/rabota_manager_payroll_v1');
+  assert.equal(fees.earned,750);
+  assert.equal(self.earned,6500);
+  assert.equal(self.travel_earned,2500);
+  assert.equal(self.accounting_receipts.length,4);
+  assert.equal(self.orders.length,4);
+  assert.equal(self.additional_masters,undefined);
+  assert.equal(self.manager_payroll_costs,undefined);
+  const payroll=require('../finance-model.js').normalizePayrollSnapshot(snapshot);
+  const visits=await get(master,'rabota_orders?service_type=eq.diagnostic');
+  const orders=visits.map(readOrder);
+  const rows=require('../profit-report.js').filterRows(orders,{payroll,period:'all',orders,operations:[],cashbookEntries:[]});
+  assert.deepEqual(ids.map(id=>rows.find(r=>r.id===id).reportNetProfit),[1250,1250,0,0,750]);
+  await call(owner,'business_settings_save_v1',changes);
+  assert.deepEqual(await get(owner,'rpc/rabota_payroll_snapshot_v3'),snapshot);
+  console.log('PASS: diagnostic role scopes, five payment cases, stale and concurrent payment, salary, profit and immutable history over HTTP');
 }
 
 function listenForMail() {

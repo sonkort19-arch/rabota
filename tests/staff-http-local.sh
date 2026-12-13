@@ -106,6 +106,12 @@ fi
 echo 'PASS: historical order and ledger fingerprints across all three staff migrations'
 
 db -f tests/sql/staff-access.sql
+for migration in sql/20261205194000_rabota_manager_payroll.sql sql/20261205213000_rabota_helper_role.sql \
+  sql/20261211133000_rabota_booking_schedule.sql sql/20261211140000_rabota_travel_tariffs.sql \
+  sql/20261213163000_rabota_reminders.sql sql/20261214100100_rabota_services.sql \
+  sql/20261214100200_rabota_diagnostic_payroll.sql sql/20261214100300_rabota_diagnostic_reminders.sql; do
+  db -f "$migration"
+done
 node tests/staff-http-local.cjs smtp &
 smtp_pid=$!
 "${auth_command[@]}" serve >>"$cluster/auth.log" 2>&1 &
