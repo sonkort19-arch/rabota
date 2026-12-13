@@ -28,7 +28,7 @@ async function assertUiTheme(page, role, view) {
     payments: [["#mwMasterPayments .mw-finance-status", 12]],
     salary: master
       ? [["#mwMasterSalary .fp-data-status", 12]]
-      : [["#rdManagerSalary .fp-history-title h3", 16, 750], ["#rdManagerSalary .fp-balance-scope", 12]],
+      : [["#rdManagerSalary .fp-history-title h3", 16, 750], ["#rdManagerSalary .fp-balance-label", 15]],
   };
   if (!master) samples.orders.push(["#newOrderBtn", 14]);
   const tabs = {

@@ -26,8 +26,8 @@ test("Raul's salary screen remains read-only in the modular frontend",()=>{
  assert.match(money,/__rdPayrollReport\.mount\(container,\{master:true,/);
  assert.match(finance,/v3Payroll\(m,!master,v3State,redraw,getPayroll,writePayout,reload\)/);
  assert.match(finance,/if\(owner&&m\.employeeId\)\{[\s\S]*?fp-balance-payout/);
- assert.match(finance,/owner\?name:"Осталось получить"/);
- assert.match(finance,/Осталось получить/);
+ assert.match(finance,/if\(owner\)headline\.append.*fp-balance-name/);
+ assert.match(finance,/Баланс к выплате за всё время/);
  assert.match(finance,/Начисления/);
  assert.match(finance,/Выплаты/);
 });

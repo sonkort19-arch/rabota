@@ -19,6 +19,7 @@ const expenseRecordRpc = "rabota_record_expense_v1";
 const growthCreateRpc = "rabota_growth_create_item_v1";
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
 const stamp = today + "T08:00:00Z";
+const lastYearMonth = (Number(today.slice(0,4))-1) + today.slice(4,7);
 const safeAreaInsets = { top: 47, right: 29, bottom: 34, left: 21 };
 const fixtureMaster = { user_id: "fixture-master", role: "master", active: true, master_name: "Рауль" };
 const fixturePayrollManager = { user_id:"00000000-0000-4000-8000-000000000033", role:"manager", active:true, full_name:"Тестовый менеджер" };
@@ -176,12 +177,20 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       assert.ok(role==="manager"||role==="owner"&&ownerPayroll);
       const employee=role==="owner"?fixturePayrollManager:member;
       assert.deepEqual(request.postDataJSON(),{p_member:role==="owner"?employee.user_id:null});
-      const paid=state.managerPayouts.reduce((sum,row)=>sum+row.amount,0);
+      const accruals=[{id:"fixture-salary-order",order_id:"fixture-order",order_number:1,kind:"order",gross:12000,amount:250,occurred_at:stamp}];
+      const payouts=[...state.managerPayouts];
+      const months=[{month:today.slice(0,7),minimum:15000,earned:250,topup:14750,closed:false,first_day:20}];
+      if(role==="manager"){
+        const occurred_at=lastYearMonth+"-10T08:00:00Z";
+        accruals.push({id:"old-accrual",order_id:"old-order",order_number:2,kind:"order",gross:16000,amount:500,occurred_at});
+        payouts.push({id:"old-payout",method:"card",note:"Архивная выплата",amount:500,occurred_at});
+        months.push({month:lastYearMonth,minimum:500,earned:500,topup:0,closed:true,first_day:20});
+      }
+      const earned=accruals.reduce((sum,row)=>sum+row.amount,0);
+      const paid=payouts.reduce((sum,row)=>sum+row.amount,0);
       return route.fulfill({json:{employee_id:employee.user_id,employee_name:"Тестовый менеджер",configured:true,today,
         terms:{revision:1,threshold1:15000,threshold2:25000,fee1:250,fee2:500,fee3:700,minimum:15000,first_day:20},
-        earned:250,paid,due:250-paid,overpaid:0,
-        accruals:[{id:"fixture-salary-order",order_id:"fixture-order",order_number:1,kind:"order",gross:12000,amount:250,occurred_at:stamp}],
-        payouts:state.managerPayouts,months:[{month:today.slice(0,7),minimum:15000,earned:250,topup:14750,closed:false,first_day:20}]}});
+        earned,paid,due:earned-paid,overpaid:0,accruals,payouts,months}});
     }
     if(ownerPayroll&&endpoint==="rabota_staff_payroll_v1"){
       assert.equal(role,"owner");
@@ -744,6 +753,59 @@ async function assertRapidNavigation(page, role) {
   }
 }
 
+async function assertManagerSalary(page) {
+  const salary=page.locator("#rdManagerSalary");
+  const period=salary.locator(".fp-summary-period");
+  const rows=salary.locator(".fp-ledger-row");
+  const forecast=salary.locator(".fp-guarantee");
+  const compact=text=>text.replace(/\s/g,"");
+  async function checkTotals(earned,paid){
+    const totals=await salary.locator(".fp-person-summary-item strong").allTextContents();
+    assert.deepEqual(totals.map(compact),[earned+"₽",paid+"₽"]);
+    assert.equal(compact(await salary.locator(".fp-balance-value").innerText()),"250₽");
+    assert.equal(await salary.locator(".fp-v3-actions,.fp-balance-payout").count(),0);
+  }
+  assert.equal(await period.inputValue(),today.slice(0,7));
+  assert.equal(await salary.locator(".fp-v3-balance ~ .fp-period-header ~ .fp-person-summary").count(),1);
+  assert.equal(await salary.locator(".fp-person-summary-item").evaluateAll(items=>{
+    const [a,b]=items.map(item=>item.getBoundingClientRect());
+    return a.top===b.top&&a.right<=b.left;
+  }),true,"The two month totals fit side by side");
+  assert.doesNotMatch(await salary.innerText(),/График выплат|Следующая выплата/);
+  assert.equal(await salary.locator(".fp-payday-row").count(),0);
+  await checkTotals(250,0);
+  await forecast.getByText("Ожидаемая зарплата",{exact:true}).waitFor();
+  assert.equal(compact(await forecast.locator(".fp-forecast-value").innerText()),"15000₽");
+  assert.match(compact(await forecast.innerText()),/1,7%.*Доплата:?14750₽/);
+  assert.match(compact(await rows.innerText()),/№00001.*12000₽.*\+250₽/);
+  await salary.getByText("Как формируется зарплата",{exact:true}).click();
+  await salary.getByText("Начисление после выполнения и полной оплаты заказа.",{exact:true}).waitFor();
+  assert.equal(await salary.locator(".fp-terms-card").getAttribute("open"),"");
+  await salary.getByText("Как формируется зарплата",{exact:true}).click();
+  assert.equal(await salary.locator(".fp-terms-card").getAttribute("open"),null);
+  await salary.getByRole("button",{name:"Выплаты",exact:true}).click();
+  assert.equal(await rows.count(),0);
+  assert.match(await salary.locator(".fp-empty-history").innerText(),/Выплат/);
+  await period.selectOption(lastYearMonth);
+  await checkTotals(500,500);
+  assert.equal(compact(await forecast.locator(".fp-forecast-value").innerText()),"500₽");
+  assert.match(await forecast.innerText(),/100%/);
+  assert.match(await rows.innerText(),/Архивная выплата/);
+  await salary.getByRole("button",{name:"Начисления",exact:true}).click();
+  assert.match(compact(await rows.innerText()),/№00002.*16000₽.*\+500₽/);
+  const quietMonth=new Date(today.slice(0,7)+"-01T00:00:00Z");
+  quietMonth.setUTCMonth(quietMonth.getUTCMonth()-1);
+  await period.selectOption(quietMonth.toISOString().slice(0,7));
+  await checkTotals(0,0);
+  assert.equal(await forecast.count(),0);
+  assert.equal(await rows.count(),0);
+  assert.match(await salary.locator(".fp-empty-history").innerText(),/Начислений/);
+  await period.selectOption("all");
+  await checkTotals(750,500);
+  assert.equal(await rows.count(),2);
+  assert.equal(await forecast.count(),0);
+}
+
 async function roleLayout(browser, width, role) {
   const s = await fixture(browser, root, width, role);
   const { page, state, requests, documents } = s;
@@ -772,25 +834,7 @@ async function roleLayout(browser, width, role) {
         await page.locator("#rdLeads").waitFor();
         await page.locator('#rdClientTabs [data-client-tab="clients"]').click();
       }
-      if(role==="manager"&&view==="salary"){
-        const salary=page.locator("#rdManagerSalary");
-        await salary.getByText("Ожидаемая доплата",{exact:true}).waitFor();
-        assert.match((await salary.innerText()).replace(/\s/g," "),/14 750 ₽/);
-        assert.equal(await salary.locator(".fp-v3-actions").count(),0);
-        assert.equal(await salary.locator(".fp-v3-balance .fp-person-summary").count(),1);
-        await salary.getByText("Ожидаемая зарплата за месяц",{exact:true}).waitFor();
-        assert.match((await salary.locator(".fp-forecast-value").innerText()).replace(/\s/g," "),/15 000 ₽/);
-        assert.match((await salary.locator(".fp-balance-value").innerText()).replace(/\s/g," "),/250 ₽/);
-        await salary.getByText("График выплат",{exact:true}).waitFor();
-        assert.equal(await salary.locator(".fp-payday-row").count(),2);
-        await salary.getByText("Как формируется зарплата",{exact:true}).click();
-        await salary.getByText("Начисление после выполнения и полной оплаты заказа.",{exact:true}).waitFor();
-        assert.equal(await salary.locator(".fp-terms-card").getAttribute("open"),"");
-        await salary.getByText("Как формируется зарплата",{exact:true}).click();
-        assert.equal(await salary.locator(".fp-terms-card").getAttribute("open"),null);
-        await salary.getByRole("button",{name:"Выплаты",exact:true}).click();
-        await salary.getByText("История выплат",{exact:true}).waitFor();
-      }
+      if(role==="manager"&&view==="salary")await assertManagerSalary(page);
       assert.equal(await page.evaluate(() => window.fixtureHeader === document.getElementById("rdScreenHeader")),
         true, "navigation retains the same header element");
       if (role === "owner" && ["expenses", "growth"].includes(view)) {
@@ -2266,6 +2310,7 @@ async function ownerPayrollOverview(browser){
       await manager.locator(".fp-owner-due").getByText("250,00 ₽",{exact:true}).waitFor();
       await master.locator(".fp-owner-due").getByText("0,00 ₽",{exact:true}).waitFor();
       assert.equal(await master.getByRole("button",{name:"Выплатить",exact:true}).isEnabled(),false);
+      assert.equal(await salary.locator(".fp-payday-note").count(),0);
       assert.equal(await salary.locator(".fp-owner-total .fp-balance-value").innerText().then(x=>x.replace(/\s/g," ")),"250,00 ₽");
       assert.equal(await salary.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
       await manager.getByRole("button",{name:"Выплатить",exact:true}).click();
@@ -2293,7 +2338,7 @@ async function ownerPayrollOverview(browser){
       await salary.getByRole("button",{name:"Обновить",exact:true}).click();
       await manager.locator(".fp-owner-due").getByText("150,00 ₽",{exact:true}).waitFor();
       await manager.getByRole("button",{name:"Подробнее",exact:true}).click();
-      await salary.getByText("Ожидаемая зарплата за месяц",{exact:true}).waitFor();
+      await salary.getByText("Ожидаемая зарплата",{exact:true}).waitFor();
       await salary.getByRole("button",{name:"‹ Все сотрудники",exact:true}).click();
       await salary.getByText("Зарплата сотрудников",{exact:true}).waitFor();
       await manager.locator(".fp-owner-due").getByText("150,00 ₽",{exact:true}).waitFor();

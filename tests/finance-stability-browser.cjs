@@ -786,7 +786,7 @@ async function ownerReports(browser){
     await page.evaluate(()=>void window.__rdMoneyUi.refreshFinance());
     await page.getByText(/Показаны последние расчёты зарплаты/).waitFor();
     await salaryValues(salary,priorPayout,amountDue);
-    assert.equal(await salary.getByRole("button",{name:"Выплатить всё"}).isDisabled(),true);
+    assert.equal(await salary.getByRole("button",{name:"Выплата",exact:true}).isDisabled(),true);
     await page.locator("#rdSalaryReport .fp-retry:visible").click();
     await page.waitForFunction(()=>document.querySelector("#rdSalaryReport .fp-balance-payout:enabled"));
     await financeTab(page,"finance").click();
@@ -847,6 +847,10 @@ async function openOwnerPayroll(page){
   await financeTab(page,"payroll").click();
   await page.locator("#rdSalaryReport .fp-owner-employee").filter({hasText:"Рауль"}).getByRole("button",{name:"Подробнее",exact:true}).click();
   await v3Report(page).waitFor();
+  const period=v3Report(page).locator(".fp-summary-period");
+  await period.selectOption("all");
+  // A focused filter must not suppress a stale-data warning or revoked access.
+  await period.focus();
   return v3Report(page);
 }
 async function assertAccrual(report){
@@ -882,7 +886,7 @@ async function v3Revalidation(f,report){
     state.fail.add(payrollSnapshotRpc);
     state.holds.delete(payrollSnapshotRpc);read.release();
     await page.getByText(/Показаны последние расчёты зарплаты/).waitFor();
-    assert.equal(await report.getByRole("button",{name:"Выплатить всё"}).isDisabled(),true);
+    assert.equal(await report.getByRole("button",{name:"Выплата",exact:true}).isDisabled(),true);
     assert.equal(await page.locator(".fp-person-row").count(),0,"503 must not switch to old payroll");
     await page.locator("#rdSalaryReport .fp-retry:visible").click();
     await page.waitForFunction(()=>document.querySelector(".fp-v3-balance .fp-balance-payout:enabled"));
@@ -915,11 +919,12 @@ async function v3Owner(browser,width){
       await assertRefunds(report);
       await v3Revalidation(f,report);
     }
-    await report.getByRole("button",{name:"Частичная выплата",exact:true}).click();
+    await report.getByRole("button",{name:"Выплата",exact:true}).click();
     const dialog=page.getByRole("dialog",{name:"Выплата — Рауль"});
     const amount=dialog.getByRole("textbox",{name:"Сумма выплаты в рублях"});
     const save=dialog.getByRole("button",{name:"Подтвердить выплату"});
     await assertPhoneFit(dialog);
+    assert.equal(await amount.inputValue(),amountDue.toFixed(2).replace(".",","));
     await amount.fill("5 000,00");
     await dialog.getByText("Сумма больше остатка",{exact:true}).waitFor();
     assert.equal(await save.isDisabled(),true);
@@ -951,7 +956,7 @@ async function v3Owner(browser,width){
     await report.getByRole("button",{name:"Выплаты",exact:true}).click();
     await report.getByText("Частичная тестовая выплата",{exact:true}).waitFor();
     assert.equal(await report.locator(".fp-ledger-row").count(),2);
-    await report.getByRole("button",{name:"Выплатить всё",exact:true}).click();
+    await report.getByRole("button",{name:"Выплата",exact:true}).click();
     assert.equal(await amount.inputValue(),"3565,45");
     await save.click();
     await receipt.waitFor();
@@ -960,7 +965,7 @@ async function v3Owner(browser,width){
     await page.waitForFunction(expected=>document.querySelector(".fp-v3-balance .fp-balance-value")
       ?.textContent.replace(/\s/g,"")===expected,formatPayrollMoney(0));
     await salaryValues(report,salaryEarned,0);
-    assert.equal(await report.getByRole("button",{name:"Выплатить всё",exact:true}).isDisabled(),true);
+    assert.equal(await report.getByRole("button",{name:"Выплата",exact:true}).isDisabled(),true);
     assert.equal(writes.length,interrupted?3:2);
     assert.equal(payoutReceipts.size,2);
     assert.equal(writes.at(-1).data.p_amount,left);
@@ -1000,7 +1005,9 @@ async function v3Master(browser,width){
     await salaryValues(report,priorPayout,amountDue);
     await assertPhoneFit(report);
     await assertAccrual(report);
-    assert.equal(await report.locator(".fp-v3-actions").count(),0);
+    assert.equal(await report.locator(".fp-summary-period").inputValue(),day.slice(0,7));
+    assert.equal(await report.locator(".fp-v3-actions,.fp-balance-payout,.fp-guarantee").count(),0);
+    assert.doesNotMatch(await report.innerText(),/График выплат|Следующая выплата/);
     await report.getByRole("button",{name:"Выплаты",exact:true}).click();
     await report.getByText("Первая тестовая выплата",{exact:true}).waitFor();
     await nav.locator('[data-mw-page="payments"]').click();
@@ -1123,12 +1130,12 @@ async function scopedStaffPayroll(browser){
     await salary.getByRole("heading",{name:"Сотрудник из архива"}).waitFor();
     await salary.getByText("Архивная выплата").waitFor();
     assert.equal(await salary.getByRole("heading",{name:"Рауль"}).count(),0);
-    assert.equal(await salary.getByRole("button",{name:"Выплатить всё"}).count(),0);
+    assert.equal(await salary.getByRole("button",{name:"Выплата",exact:true}).count(),0);
     assert.equal(await salary.evaluate(node=>node.scrollWidth<=node.clientWidth),true);
 
     await page.evaluate(id=>window.__rdOpenStaffPayroll(id),master.user_id);
     await salary.getByRole("heading",{name:"Мастер из карточки"}).waitFor();
-    assert.equal(await salary.getByRole("button",{name:"Выплатить всё"}).isEnabled(),true);
+    assert.equal(await salary.getByRole("button",{name:"Выплата",exact:true}).isEnabled(),true);
     await salary.getByRole("button",{name:"Выплаты",exact:true}).click();
     await salary.getByText("Первая тестовая выплата").waitFor();
     await page.goBack();

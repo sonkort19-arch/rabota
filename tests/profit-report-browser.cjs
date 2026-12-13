@@ -648,7 +648,9 @@ async function checkOwnerPayroll(browserType,iphone){
     assert.equal(await page.locator("#rdSalaryReport .fp-balance-hero").count(),1);
     assert.match(await page.locator("#rdSalaryReport .fp-balance-hero").innerText(),/7[\s\u00a0\u202f]*000/);
     await page.getByRole("button",{name:"Выплаты",exact:true}).click();
-    assert.equal(await page.getByRole("heading",{name:"История выплат"}).count(),1);
+    assert.equal(await page.getByRole("heading",{name:"История операций"}).count(),1);
+    assert.equal(await page.getByRole("button",{name:"Выплаты",exact:true}).getAttribute("aria-pressed"),"true");
+    assert.match(await page.locator(".fp-empty-history").innerText(),/Выплат/);
     const heading=page.locator("#rdSalaryReport .fp-report-head");
     const back=heading.getByRole("button",{name:"Назад к отчётам"});
     assert.equal(await heading.getByRole("heading",{name:"Зарплата",exact:true}).count(),1);

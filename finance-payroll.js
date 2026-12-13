@@ -134,8 +134,9 @@
        if(!canPayout(current)){error.textContent="Обновите данные зарплаты перед выплатой.";return;}
        const cents=centsFromText(amount.value),latest=Math.round(current.due*100);
        if(latest!==limit){
+         const previousLimit=limit;
          limit=latest;balance.textContent=money(current.due);
-         if(full&&latest>0)amount.value=Number(current.due).toFixed(2).replace(".",",");
+         if(full&&latest>0&&cents===previousLimit)amount.value=Number(current.due).toFixed(2).replace(".",",");
          validate();
          error.textContent="Остаток изменился. Проверьте сумму перед подтверждением.";
          return;
@@ -197,7 +198,17 @@
    modal.focus({preventScroll:true});
  }
  const historyMonth=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit"});
- const monthLabel=new Intl.DateTimeFormat("ru-RU",{year:"numeric",month:"long",timeZone:"UTC"});
+ const monthName=new Intl.DateTimeFormat("ru-RU",{month:"long",timeZone:"UTC"});
+ function monthLabel(value){
+   const name=monthName.format(new Date(value+"-01T12:00:00Z"));
+   return name[0].toUpperCase()+name.slice(1)+" "+value.slice(0,4);
+ }
+ function icon(name){
+   const node=el("span","fp-icon");
+   node.setAttribute("aria-hidden","true");
+   if(window.__rdWorkspaceIcon)node.append(window.__rdWorkspaceIcon(name));
+   return node;
+ }
  function payrollMonth(stamp){
    if(!stamp)return "";
    const time=new Date(String(stamp).length===10?stamp+"T12:00:00Z":stamp);
@@ -212,29 +223,40 @@
    const base=sum(m.accruals,"earnedAt","earned"),travel=sum(m.travelHistory,"occurredAt","delta");
    return {earned:(base+travel)/100,paid:sum(m.payouts,"occurredAt","amount")/100,base:base/100,travel:travel/100};
  }
- function periodSelect(m,state,redraw){
-   const current=m.today?.slice(0,7)??payrollMonth(new Date().toISOString());
-   const months=[...new Set([current,...(m.managerMonths??[]).map(row=>row.month),...(m.accruals??[]).map(row=>payrollMonth(row.earnedAt)),
-     ...(m.travelHistory??[]).map(row=>payrollMonth(row.occurredAt)),
-     ...(m.refunds??[]).map(row=>payrollMonth(row.occurredAt)),
-     ...(m.payouts??[]).map(row=>payrollMonth(row.occurredAt))].filter(Boolean))].sort().reverse();
-   if(state.month!=="all"&&!months.includes(state.month))state.month="all";
-   const period=el("select","fp-period fp-summary-period");period.setAttribute("aria-label","Расчётный период");
-   for(const value of ["all",...months]){
-     const label=value==="all"?"Все периоды":monthLabel.format(new Date(value+"-01T12:00:00Z"));
-     const option=el("option","",label);option.value=value;period.append(option);
+ function periodOptions(models,current){
+   const months=new Set([current]);
+   for(const m of models){
+     for(const row of m?.managerMonths??[])months.add(row.month);
+     for(const row of m?.accruals??[])months.add(payrollMonth(row.earnedAt));
+     for(const rows of [m?.travelHistory,m?.refunds,m?.payouts]){
+       for(const row of rows??[])months.add(payrollMonth(row.occurredAt));
+     }
    }
-   period.value=state.month;
-   period.addEventListener("change",()=>{state.month=period.value;redraw();});
-   const index=months.indexOf(state.month);
-   const shift=step=>{const target=months[index+step];if(index>=0&&target){state.month=target;redraw();}};
-   const prev=button("‹","fp-period-arrow",()=>shift(1));
-   const next=button("›","fp-period-arrow",()=>shift(-1));
-   prev.setAttribute("aria-label","Предыдущий месяц");
-   next.setAttribute("aria-label","Следующий месяц");
-   prev.disabled=index<0||index>=months.length-1;
-   next.disabled=index<=0;
-   return div("fp-period-header",prev,period,next);
+   months.delete("");
+   // Include quiet months even for a new employee, plus every historical ledger month.
+   const date=new Date(current+"-01T12:00:00Z");
+   for(let i=1;i<12;i++){
+     date.setUTCMonth(date.getUTCMonth()-1);
+     months.add(date.toISOString().slice(0,7));
+   }
+   return [["all","Все периоды"],...[...months].sort().reverse().map(key=>[key,monthLabel(key)])];
+ }
+ function periodSelect(options,value,change){
+   const period=el("select","fp-period fp-summary-period");
+   period.setAttribute("aria-label","Расчётный период");
+   for(const [key,label] of options){
+     const option=el("option","",label);option.value=key;period.append(option);
+   }
+   period.value=value;
+   period.addEventListener("change",()=>change(period.value));
+   const label=el("label","fp-period-header");
+   label.append(icon("calendar"),el("span","","Период"),period,icon("chevron"));
+   return label;
+ }
+ function periodSummary(earned,paid){
+   const card=(glyph,label,amount)=>div("fp-person-summary-item",
+     div("fp-summary-label",icon(glyph),el("span","",label)),el("strong","",amount));
+   return div("fp-person-summary",card("layers","Начислено",earned),card("finance","Выплачено",paid));
  }
  function cutoverReview(holds){
    const review=el("details","fp-cutover-review");
@@ -253,47 +275,24 @@
    }
    review.append(list);return review;
  }
- function managerPeriodCard(m,period,periodTotals){
-   const month=period==="all"?m.today?.slice(0,7):period;
-   const value=m.managerMonths?.find(row=>row.month===month);
-   if(!value)return null;
+ function managerPeriodCard(m,period){
+   const value=m.managerMonths?.find(row=>row.month===period);
+   if(!value||value.minimum<=0)return null;
    const progress=el("progress","fp-guarantee-progress");
-   progress.max=Math.max(1,value.minimum);progress.value=value.minimum===0?1:Math.max(0,Math.min(value.minimum,value.earned));
+   progress.max=value.minimum;
+   progress.value=Math.max(0,Math.min(value.minimum,value.earned));
    progress.setAttribute("aria-label","Начислено относительно гарантированного минимума");
-   const last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate();
-   const firstDate=month+"-"+String(value.firstDay).padStart(2,"0"),lastDate=month+"-"+last;
-   // Forecast and payable balance deliberately remain separate. Only hide duplicate
-   // display values when they represent the same open, selected month's earnings.
+   progress.setAttribute("aria-valuetext",displayMoney(value.earned)+" из "+displayMoney(value.minimum));
+   const percent=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:1}).format(progress.value/value.minimum*100)+"%";
    const forecast=Math.round((value.earned+value.topup)*100)/100;
-   const sameMoney=(a,b)=>Math.round(a*100)===Math.round(b*100);
-   const minimumIsForecast=value.minimum>0&&sameMoney(forecast,value.minimum);
-   const alreadyShown=period!=="all"&&!value.closed&&sameMoney(periodTotals.earned,value.earned);
    const section=el("section","fp-guarantee");
-   const forecastHead=div("fp-forecast-head",el("h3","",value.closed?"Итого за месяц":"Ожидаемая зарплата за месяц"),
-     el("strong","fp-forecast-value",displayMoney(forecast)));
-   section.append(forecastHead);
-   if(period==="all")section.append(el("small","fp-forecast-month",monthLabel.format(new Date(month+"-01T12:00:00Z"))));
-   if(minimumIsForecast)section.append(el("small","fp-forecast-month","Гарантированный минимум включён в сумму выше"));
-   else section.append(div("fp-guarantee-line",el("span","","Гарантированный минимум"),el("strong","",displayMoney(value.minimum))));
-   if(!alreadyShown)section.append(div("fp-guarantee-line",el("span","","По заказам с учётом возвратов"),el("strong","",displayMoney(value.earned))));
-   if(value.minimum>0){
-     const percent=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:1}).format(progress.value/value.minimum*100)+"%";
-     progress.setAttribute("aria-valuetext",displayMoney(value.earned)+" по заказам с учётом возвратов из "+displayMoney(value.minimum));
-     section.append(div("fp-guarantee-line fp-progress-caption",el("span","","Заработано от минимума"),el("strong","",percent)),progress);
-   }
-   section.append(div("fp-guarantee-line",el("span","",value.closed?"Начислена доплата":"Ожидаемая доплата"),el("strong","",displayMoney(value.topup))),
-     el("p","fp-hint",value.closed?"Месяц закрыт.":"Доплата начисляется при закрытии месяца."));
-   const schedule=el("section","fp-payday-card");
-   const dateShort=new Intl.DateTimeFormat("ru-RU",{month:"short",day:"numeric",timeZone:"UTC"});
-   const row=(date,title,description)=>div("fp-payday-row",
-     el("time","fp-payday-date",dateShort.format(new Date(date+"T12:00:00Z"))),
-     div("fp-payday-copy",el("strong","",title),el("small","",description)));
-   const past=firstDate<m.today, today=firstDate===m.today;
-   schedule.append(el("h3","","График выплат"),
-     row(firstDate,"Первая выплата",value.closed||past?"Плановая дата прошла":today?"Плановая дата сегодня":"Сумма заранее не определена"),
-     row(lastDate,"Окончательный расчёт",value.closed?"Месяц закрыт":lastDate<m.today?"Плановая дата прошла":"Закрытие месяца"),
-     el("p","fp-hint","Даты плановые, выплаты подтверждает владелец."));
-   return [section,schedule];
+   const detail=(label,amount)=>div("fp-forecast-detail",el("span","",label),el("strong","",displayMoney(amount)));
+   section.append(div("fp-forecast-head",icon("growth"),el("h3","",value.closed?"Итого за месяц":"Ожидаемая зарплата"),
+       el("strong","fp-forecast-value",displayMoney(forecast))),
+     div("fp-progress-caption",progress,el("strong","",percent)),
+     div("fp-forecast-details",forecast>value.minimum?detail("Минимум",value.minimum):detail("Заработано",value.earned),
+       detail(value.closed?"Начислена доплата":"Доплата",value.topup)));
+   return section;
  }
  function managerTermsCard(m,state){
    const t=m.managerTerms;
@@ -313,14 +312,20 @@
  function v3Payroll(m,owner,state,redraw,getPayroll,writePayout,reload){
    const wrap=el("section","fp-screen fp-v3-payroll");
    const name=m.employeeName||"Рауль";
-   const periodControl=periodSelect(m,state,redraw);
+   const current=m.today?.slice(0,7)??payrollMonth(new Date());
+   const options=periodOptions([m],current);
+   if(!options.some(([key])=>key===state.month))state.month=current;
+   const periodControl=periodSelect(options,state.month,value=>{
+     state.month=value;redraw(".fp-summary-period");
+   });
    const periodTotals=payrollPeriod(m,state.month);
    const hero=el("section","fp-balance-hero fp-v3-balance");
-   hero.append(div("fp-balance-headline",
-     el("h2","fp-balance-label",owner?name:"Осталось получить"),
-     ...(owner?[el("span","fp-balance-eyebrow","Осталось выплатить")]:[]),
-     el("strong","fp-balance-value",displayMoney(m.due)),
-     el("small","fp-balance-scope","Баланс за всё время")));
+   hero.setAttribute("aria-label","Баланс к выплате за всё время");
+   const headline=div("fp-balance-headline");
+   if(owner)headline.append(el("h2","fp-balance-name",name));
+   headline.append(el(owner?"span":"h2","fp-balance-label","Баланс к выплате"),
+     el("strong","fp-balance-value",displayMoney(m.due)));
+   hero.append(headline);
    if(m.overpaid>0){
      const overpayment=el("p","fp-hint fp-travel-overpayment","Переплата "+displayMoney(m.overpaid)+
        ". Учтём в следующих начислениях.");
@@ -329,33 +334,17 @@
    if(owner&&m.employeeId){
      const pending=savedIntent(m);
      const actions=el("div","fp-v3-actions");
-     if(pending){
-       const resume=button("Продолжить выплату","fp-balance-payout",()=>payoutV3(getPayroll(),false,redraw,getPayroll,writePayout,reload));
-       resume.disabled=!allowV3Payout(m);actions.append(resume);
-     }else{
-       const full=button("Выплатить всё","fp-balance-payout",()=>payoutV3(getPayroll(),true,redraw,getPayroll,writePayout,reload));
-       const partial=button("Частичная выплата","secondary fp-v3-partial",()=>payoutV3(getPayroll(),false,redraw,getPayroll,writePayout,reload));
-       full.disabled=partial.disabled=!canStartV3Payout(m);
-       actions.append(full,partial);
-     }
+     const pay=button("","fp-balance-payout",()=>payoutV3(getPayroll(),!pending,redraw,getPayroll,writePayout,reload));
+     pay.append(icon("wallet"),el("span","",pending?"Продолжить выплату":"Выплата"));
+     pay.disabled=pending?!allowV3Payout(m):!canStartV3Payout(m);
+     actions.append(pay);
      hero.append(actions);
    }
-   const summary=div("fp-person-summary",
-     div("fp-person-summary-item",el("span","",state.month==="all"?"Начислено за всё время":"Начислено за месяц"),el("strong","",displayMoney(periodTotals.earned))),
-     div("fp-person-summary-item",el("span","",state.month==="all"?"Выплачено за всё время":"Выплачено за месяц"),el("strong","",displayMoney(periodTotals.paid))));
-   if(m.travelHistory?.length){
-     summary.append(
-       div("fp-person-summary-item",el("span","","Начислено за промывку"),el("strong","",displayMoney(periodTotals.base))),
-       div("fp-person-summary-item",el("span","","Начислено за дорогу"),el("strong","",displayMoney(periodTotals.travel))));
-   }
-   hero.append(summary);
-   wrap.append(periodControl,hero);
+   wrap.append(hero,periodControl,periodSummary(displayMoney(periodTotals.earned),displayMoney(periodTotals.paid)));
    if(m.managerPayroll){
-     const cards=managerPeriodCard(m,state.month,periodTotals);if(cards)wrap.append(...cards);
-     const terms=managerTermsCard(m,state);if(terms)wrap.append(terms);
+     const forecast=managerPeriodCard(m,state.month);
+     if(forecast)wrap.append(forecast);
    }
-   if(m.helperPayroll)wrap.append(div("fp-guarantee",el("h3","","Условия оплаты"),el("strong","fp-forecast-value",displayMoney(m.fee)),el("p","fp-hint","За подтверждённое участие в выполненном и полностью оплаченном заказе.")));
-   if(owner&&m.holds?.length)wrap.append(cutoverReview(m.holds));
    wrap.append(div("fp-title-row fp-history-title",el("h3","","История операций")));
    const tabs=el("div","fp-subtabs");
    const views=[["accruals","Начисления"],["payments","Выплаты"]];
@@ -365,20 +354,19 @@
      const active=state.view===key;
      const tab=button(label,"fp-subtab"+(active?" active":""),()=>{
        if(state.view===key)return;
-       state.view=key;redraw();
+       state.view=key;redraw('.fp-subtab[aria-pressed="true"]');
      });
      tab.setAttribute("aria-pressed",String(active));tabs.append(tab);
    }
    wrap.append(tabs);
    const accruals=state.view==="accruals",refunds=state.view==="refunds";
-   const orderTitle=item=>[item.reference,item.title].filter(Boolean).join(" · ")||"Заказ";
+   const orderTitle=item=>[item.reference,item.reference&&item.title==="Заказ"?"":item.title].filter(Boolean).join(" · ")||"Заказ";
    const travelOrders=new Set((m.travelHistory??[]).map(item=>item.orderId));
    const items=accruals?(m.accruals??[]).map(item=>({
      stamp:item.earnedAt,title:item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Возврат · "+orderTitle(item):orderTitle(item),
      detail:item.kind==="minimum"?"Автоматическое закрытие месяца":
        item.kind==="refund"?"Корректировка начисления при возврате":
-       m.helperPayroll?"Участие подтверждено, заказ оплачен":
-       (travelOrders.has(item.orderId)?"Промывка оплачена клиентом ":"Оплачено клиентом ")+displayMoney(item.actualPaid),
+       m.helperPayroll?"":(travelOrders.has(item.orderId)?"Промывка на ":"Заказ на ")+displayMoney(item.actualPaid),
      amount:item.earned
    })).concat((m.travelHistory??[]).map(item=>({
      stamp:item.occurredAt,title:"Дорога · "+(item.reference||window.__rdOrderReference?.code(item.orderNumber)||
@@ -397,14 +385,11 @@
        detail:details.join(" · ")||"Способ не указан",amount:item.amount};
    });
    const rows=items.map(item=>({...item,month:payrollMonth(item.stamp)}));
-   const heading=accruals?"Начисления по заказам":refunds?"Возвраты и вычет начислений":"История выплат";
-   wrap.append(div("fp-title-row",el("h3","",heading)));
    const selected=rows.filter(row=>state.month==="all"||row.month===state.month)
      .sort((a,b)=>String(b.stamp??"").localeCompare(String(a.stamp??"")));
    if(!selected.length){
      const empty=el("section","fp-empty-history");
-     empty.append(el("strong","",accruals?"Начислений пока нет":refunds?"Возвратов пока нет":"Выплат пока нет"),
-       el("p","fp-hint","Записей за выбранный период нет."));
+     empty.append(el("strong","",accruals?"Начислений пока нет":refunds?"Возвратов пока нет":"Выплат пока нет"));
      wrap.append(empty);
    }
    else {
@@ -413,15 +398,25 @@
        const positive=accruals&&row.amount>=0;
        const amount=row.amount==null?"—":(Number(row.amount)===0?"":positive?"+":"−")+displayMoney(Math.abs(row.amount));
        ledger.append(div("fp-ledger-row"+(row.travel?" fp-travel-row":""),
+         icon(positive?"tick":accruals||refunds?"history":"wallet"),
          div("fp-ledger-description",el("strong","",row.title),
-           div("fp-ledger-meta",el("span","fp-date",localDate(row.stamp)),el("small",""," · "+row.detail))),
+           div("fp-ledger-meta",el("span","fp-date",localDate(row.stamp)),el("small","",row.detail?" · "+row.detail:""))),
          el("strong",positive?"fp-positive":"fp-negative",amount)));
      }
      wrap.append(ledger);
    }
+   if(m.managerPayroll||m.helperPayroll){
+     const terms=m.helperPayroll?el("details","fp-terms-card"):managerTermsCard(m,state);
+     if(m.helperPayroll){
+       terms.append(el("summary","","Условия оплаты"),el("p","fp-hint",displayMoney(m.fee)+" за подтверждённое участие в выполненном и полностью оплаченном заказе."));
+     }
+     const refresh=button("Обновить","fp-refresh",()=>void reload?.());
+     wrap.append(div("fp-footer",...(terms?[terms]:[]),refresh));
+   }
+   if(owner&&m.holds?.length)wrap.append(cutoverReview(m.holds));
    return wrap;
  }
- function mount(root,{onBack,master=false,embedded=false,getPayroll=payroll,initialMonth="all",
+ function mount(root,{onBack,master=false,embedded=false,getPayroll=payroll,initialMonth=null,
    writePayout=intent=>window.__rdMoneyUi?.payrollPayout?.(intent),reload=()=>window.__rdMoneyUi?.reloadPayroll?.()}){
      const v3State={view:"accruals",month:initialMonth,termsOpen:false};
      const status=el("p","fp-status-text"),content=el("div","");
@@ -437,7 +432,7 @@
      }
      root.replaceChildren(...children);
      let rendered=null;
-     const redraw=()=>{
+     const redraw=focus=>{
        const m=getPayroll();
        const allowed=Boolean(m&&(m.active&&m.employeeId||m.loading||m.error));
        const stale=isStale(m);
@@ -457,16 +452,17 @@
        }
        const version=m.revision??JSON.stringify(m);
        const pending=!master?savedIntent(m):null;
-       const key=JSON.stringify([version,m.employeeId,v3State.view,v3State.month,pending?.requestId]);
-       if(rendered===key){
+       const renderKey=()=>JSON.stringify([version,m.employeeId,v3State.view,v3State.month,pending?.requestId]);
+       if(rendered===renderKey()){
          if(!master){
            const disabled=pending?!allowV3Payout(m):!canStartV3Payout(m);
            for(const control of content.querySelectorAll?.(".fp-v3-actions button")??[])control.disabled=disabled;
          }
          return;
        }
-       rendered=key;
        content.replaceChildren(v3Payroll(m,!master,v3State,redraw,getPayroll,writePayout,reload));
+       rendered=renderKey();
+       if(typeof focus==="string")content.querySelector(focus)?.focus({preventScroll:true});
      };
      redraw();
      return {render:redraw};
@@ -475,7 +471,8 @@
    const status=el("p","fp-status-text","Загружаем зарплату…");status.setAttribute("role","status");
    const retry=button("Обновить","secondary fp-retry",refresh);
    const reportRoot=div("fp-master-payroll");
-   root.replaceChildren(div("fp-data-status fp-manager-refresh",status,retry),reportRoot);
+   const indicator=div("fp-data-status fp-manager-refresh",status,retry);
+   root.replaceChildren(indicator,reportRoot);
    const scope=getScope();let disposed=false,controller=null,model=null,report=null;
    const valid=()=>!disposed&&scope===getScope();
    async function refresh(){
@@ -483,7 +480,7 @@
      const c=new AbortController();controller=c;retry.disabled=true;
      const timer=setTimeout(()=>c.abort(),8000);
      if(model){model={...model,stale:true};report?.render();}
-     status.parentElement?.classList.remove("fp-refresh-success");
+     indicator.hidden=false;
      status.textContent="Загружаем зарплату…";
      try{
        const result=await load(employeeId,c.signal);
@@ -501,7 +498,7 @@
            },reload:refresh});
          else report.render();
        }
-       status.textContent="Данные обновлены";status.parentElement?.classList.add("fp-refresh-success");
+       indicator.hidden=model.configured;status.textContent="";
      }catch(error){
        if(!valid()||controller!==c)return;
        if(model?.configured){model={...model,stale:true,refreshError:"Не удалось обновить зарплату."};report?.render();}
@@ -600,14 +597,6 @@
      return m?.active&&m.employeeId===member.user_id&&m.actorId===getActor()
        ?{...m,employeeName:nameOf(member),canPay:m.canPay&&member.active===true}:null;
    }
-   function nextDate(m){
-     const day=m?.today;
-     const row=m?.managerMonths?.find(x=>x.month===day?.slice(0,7));
-     if(!day||!row)return "";
-     const prefix=day.slice(0,7),last=new Date(Date.UTC(+prefix.slice(0,4),+prefix.slice(5,7),0)).getUTCDate();
-     const first=prefix+"-"+String(row.firstDay).padStart(2,"0");
-     return day<=first?first:prefix+"-"+last;
-   }
    const ready=m=>Boolean(m?.active&&isReady(m)&&!isStale(m)&&[m.earned,m.paid,m.due].every(Number.isFinite));
    function picker(label,options,value,change){
      const input=el("select","fp-owner-filter");
@@ -627,11 +616,8 @@
        busy?"Обновляем начисления и выплаты…":failed.size?"Не все расчёты доступны. Неизвестные суммы не включены в итог.":"";
      indicator.hidden=!warning;status.textContent=warning;
      if(roster===null){content.replaceChildren();return;}
-     const months=[...new Set([payrollMonth(new Date().toISOString()),...all.flatMap(({model:m})=>[
-       ...(m?.managerMonths??[]).map(row=>row.month),...(m?.accruals??[]).map(row=>payrollMonth(row.earnedAt)),
-       ...(m?.travelHistory??[]).map(row=>payrollMonth(row.occurredAt)),...(m?.payouts??[]).map(row=>payrollMonth(row.occurredAt))
-     ])].filter(Boolean))].sort().reverse();
-     if(!months.includes(month)&&month!=="all")month=months[0];
+     const periods=periodOptions(all.map(row=>row.model),payrollMonth(new Date()));
+     if(!periods.some(([key])=>key===month))month=payrollMonth(new Date());
      if(employeeFilter!=="all"&&!all.some(({member})=>member.user_id===employeeFilter))employeeFilter="all";
      const selected=all.filter(({member})=>employeeFilter==="all"||member.user_id===employeeFilter);
      const verified=selected.filter(({model})=>ready(model));
@@ -639,17 +625,15 @@
      const totals=verified.map(({model})=>payrollPeriod(model,month));
      const showTotal=!busy&&!rosterError&&(verified.length>0||complete);
      const total=get=>showTotal?money(get()):"—";
-     const filters=div("fp-owner-filters",
-       picker("Сотрудник",[["all","Все сотрудники"],...all.map(({member})=>[member.user_id,nameOf(member)])],employeeFilter,v=>employeeFilter=v),
-       picker("Расчётный период",[["all","Все периоды"],...months.map(value=>[value,monthLabel.format(new Date(value+"-01T12:00:00Z"))])],month,v=>month=v));
+     const employees=picker("Сотрудник",[["all","Все сотрудники"],...all.map(({member})=>[member.user_id,nameOf(member)])],employeeFilter,v=>employeeFilter=v);
+     const period=periodSelect(periods,month,value=>{
+       month=value;draw(true);content.querySelector(".fp-summary-period")?.focus({preventScroll:true});
+     });
      const hero=el("section","fp-balance-hero fp-v3-balance fp-owner-total");
-     hero.append(div("fp-balance-headline",el("span","fp-balance-eyebrow",
-       complete?"Общая задолженность по зарплате":"Задолженность по доступным расчётам"),
-       el("strong","fp-balance-value",total(()=>sum(verified,({model})=>model.due))),
-       el("small","fp-balance-scope","За всё время · без ожидаемых доплат")),
-       div("fp-person-summary",div("fp-person-summary-item",el("span","","Начислено за период"),
-         el("strong","",total(()=>sum(totals,row=>row.earned)))),
-       div("fp-person-summary-item",el("span","","Выплачено за период"),el("strong","",total(()=>sum(totals,row=>row.paid))))));
+     hero.append(div("fp-balance-headline",el("span","fp-balance-label",
+       complete?"Баланс к выплате":"Баланс по доступным расчётам"),
+       el("strong","fp-balance-value",total(()=>sum(verified,({model})=>model.due)))));
+     const summary=periodSummary(total(()=>sum(totals,row=>row.earned)),total(()=>sum(totals,row=>row.paid)));
      if(!complete&&!busy)hero.append(el("p","fp-hint","Итог неполный: расчёт доступен не для всех выбранных сотрудников."));
      const cards=el("section","fp-owner-cards");
      cards.append(el("h3","","Сотрудники"));
@@ -668,11 +652,6 @@
        }
        if(m?.configured===false)card.append(el("p","fp-hint","Настройте условия оплаты в карточке сотрудника."));
        else if(!confirmed)card.append(el("p","fp-hint",busy?"Обновляем расчёт…":"Расчёт недоступен. Откройте подробности или обновите данные."));
-       if(member.role==="manager"&&member.active&&confirmed){
-         const date=nextDate(m);
-         if(date)card.append(el("p","fp-payday-note",date===m.today?"Сегодня плановая выплата · "+localDate(date):
-           "Ближайшая плановая выплата — "+localDate(date)));
-       }
        const details=button("Подробнее","secondary",()=>{if(valid())openEmployee(member.user_id);});
        details.disabled=!window.__rdStaffPayroll?.isEmployeeId(member.user_id);
        const pay=button(pending?"Продолжить выплату":"Выплатить","fp-balance-payout",()=>{
@@ -707,7 +686,7 @@
        history.append(ledger);
      }else history.append(el("p","fp-hint",complete?"Выплат за выбранный период нет.":"Нет подтверждённых записей за выбранный период."));
      if(!complete)history.append(el("p","fp-hint","Показаны только доступные подтверждённые записи."));
-     content.replaceChildren(filters,hero,cards,history);
+     content.replaceChildren(employees,hero,period,summary,cards,history);
    }
    async function refresh(withMaster=false){
      if(!valid()||controller)return;

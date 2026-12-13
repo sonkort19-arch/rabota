@@ -191,6 +191,7 @@ async function salary(page, expectedDue) {
     .getByRole("button",{name:"Подробнее",exact:true}).click();
   const report = page.locator("#rdSalaryReport .fp-v3-payroll:not(.fp-owner-content)");
   await report.waitFor();
+  await report.locator(".fp-summary-period").selectOption("all");
   try {
     await page.waitForFunction(expected =>
       document.querySelector("#rdSalaryReport .fp-balance-value")?.textContent.replace(/\s/g, "") === expected,
@@ -321,7 +322,7 @@ async function recoveryAndCancellation(browser) {
     await orderOverlay(page).waitFor({ state: "hidden" });
     assert.deepEqual(state.events.map(row => row.delta), [1000, 250], "saving the same fee does not add an accrual");
     const report = await salary(page, 1250);
-    await report.getByRole("button", { name: "Выплатить всё", exact: true }).click();
+    await report.getByRole("button", { name: "Выплата", exact: true }).click();
     const payout = page.getByRole("dialog", { name: "Выплата — Рауль" });
     await payout.getByLabel("Способ выплаты").selectOption("cash");
     await payout.getByLabel("Комментарий").fill("Выплата доплаты за дорогу");
