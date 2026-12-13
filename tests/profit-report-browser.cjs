@@ -564,6 +564,9 @@ async function checkRaulPortal(browserType,name,shouldHaveProfit){
     await page.addScriptTag({path:reportJs});
     await page.evaluate(masterName=>{
       // The real index owns this state; the isolated portal must supply it too.
+      // The portal also uses the shared reminder icon supplied by redesign.js.
+      window.__rdWorkspaceIcon=()=>document.createElementNS("http://www.w3.org/2000/svg","svg");
+      window.__rdReminders={show:()=>{}};
       window.currentTab="calendar";
       window.__rdViewportScroll={position:()=>scrollY,restore:y=>scrollTo(0,y)};
       window.__rdSetActiveNavItem=(nav,active)=>{
