@@ -849,6 +849,41 @@ async function swipeOn(target, dx, {x=195, dy=5, cancel=false, multi=false, stal
   assert.equal(await touchSequence(target, points), false, "reduced motion never mounts a preview");
 }
 
+// Compare the shell to its own palette, regardless of which module is selected.
+function shellReader(dock, {from,to}) {
+  const box = node => {
+    const {x,y,width,height} = node.getBoundingClientRect();
+    return [x,y,width,height];
+  };
+  const surface = node => {
+    const style = getComputedStyle(node);
+    return [box(node),style.backgroundColor,style.backgroundImage,style.borderColor,style.borderRadius,style.boxShadow];
+  };
+  return () => {
+    const title = document.getElementById("appTitle"), style = getComputedStyle(title);
+    const fixed = {
+      body:surface(document.body), backdrop:surface(document.getElementById("rdWorkspaceBackdrop")),
+      header:surface(document.getElementById("rdScreenHeader")), dock:surface(dock),
+      // The title text (and hence its width) changes. Its anchor and typography must not.
+      title:[...box(title).slice(0,2),style.paddingLeft,style.fontSize,style.fontWeight,style.color],
+      actions:[...document.querySelectorAll("#pushBellBtn,.rd-helper-bell,#rdProfileTrigger")]
+        .filter(node => node.getClientRects().length).map(node => [...surface(node),getComputedStyle(node).color]),
+      tabs:{},
+    };
+    const colors = {};
+    for (const button of dock.querySelectorAll("button")) {
+      if (!button.getClientRects().length) continue;
+      const key = button.dataset.page || button.dataset.mwPage || "more";
+      const icon = button.querySelector("svg"), style = getComputedStyle(button);
+      const paint = [style.backgroundColor,style.color,getComputedStyle(icon).stroke];
+      fixed.tabs[key] = [box(button),box(icon),style.fontSize];
+      if (key === from || key === to) colors[button.getAttribute("aria-current") === "page" ? "on" : "off"] = paint;
+      else fixed.tabs[key].push(paint);
+    }
+    return {fixed,colors};
+  };
+}
+
 async function assertContinuousSwipe(page, nav, from, to) {
   const helper = await page.locator("#helperScreen").isVisible();
   const screen = page.locator(helper ? "#helperScreen" : "#appScreen");
@@ -856,33 +891,66 @@ async function assertContinuousSwipe(page, nav, from, to) {
   const target = helper ? content : screen;
   const preview = page.locator("[data-rd-swipe-preview]");
   const current = () => nav.locator('[aria-current="page"]').evaluate(node => node.dataset.page || node.dataset.mwPage);
-  const fixedBars = () => Promise.all([page.locator("#rdScreenHeader").boundingBox(), nav.boundingBox()]);
   const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.emulateMedia({reducedMotion:"no-preference"});
   await page.waitForFunction(() => !matchMedia("(prefers-reduced-motion: reduce)").matches);
   await frame();
+  const reader = await nav.evaluateHandle(shellReader, {from,to});
+  const shell = () => reader.evaluate(read => read());
+  const initial = await shell();
+  assert.notDeepEqual(initial.colors.on, initial.colors.off);
+  async function tap(key) {
+    await nav.locator('[data-page="'+key+'"],[data-mw-page="'+key+'"]').click();
+    assert.deepEqual((await shell()).fixed, initial.fixed, "a tap keeps the shell stable");
+    await nav.evaluate(node => Promise.all(node.getAnimations({subtree:true}).map(a => a.finished.catch(() => {}))));
+    assert.deepEqual(await shell(), initial, "a tap transfers the same selected and idle colors");
+  }
+  async function release(point) {
+    // Sample the handoff before a second CSS transition could hide a one-frame flash.
+    const handoff = await preview.evaluateHandle((panel, read) => {
+      const result = {};
+      const observer = new MutationObserver(() => {
+        if (panel.isConnected) return;
+        observer.disconnect();
+        result.first = read();
+      });
+      observer.observe(panel.parentNode, {childList:true});
+      return result;
+    }, reader);
+    await touchSequence(target, [point]);
+    return handoff;
+  }
+  async function checkHandoff(handoff) {
+    await preview.waitFor({state:"detached"});
+    assert.deepEqual(await handoff.evaluate(result => result.first), initial, "stable shell at swipe completion");
+    await handoff.dispose();
+    assert.deepEqual(await shell(), initial);
+  }
   if (!helper) {
     const strip = page.locator("#weekDays");
     await page.waitForFunction(() => document.getElementById("weekDays").scrollLeft > 0);
     const left = await strip.evaluate(node => node.scrollLeft);
-    await nav.locator('[data-page="'+to+'"],[data-mw-page="'+to+'"]').click();
+    await tap(to);
     for (const end of ["touchcancel","touchend"]) {
       await touchSequence(target, [["touchstart",80,10],["touchmove",260,210]]);
       await frame();
       assert.equal(await current(), to);
       assert.equal(await preview.locator("#ordersArea").isVisible(), true);
       assert.ok(Math.abs((await strip.evaluate(node => node.scrollLeft))-left) <= 1, "same week in preview");
-      await touchSequence(target, [[end,260,350]]);
-      await preview.waitFor({state:"detached"});
+      assert.deepEqual((await shell()).fixed, initial.fixed);
+      await checkHandoff(await release([end,260,350]));
     }
     assert.equal(await current(), from);
     assert.ok(Math.abs((await strip.evaluate(node => node.scrollLeft))-left) <= 1, "same week on return");
     await page.locator('#owViewSwitch [data-ow-mode="all"]').click();
     await page.locator("#orders :is(.rd-list-toggle,.master-schedule-toggle)").nth(3).waitFor();
     await screen.evaluate(node => { node.scrollTop = 90; });
+  } else {
+    await tap(to);
+    await tap(from);
   }
   await frame();
-  const url = page.url(), fixed = await fixedBars(), area = await screen.boundingBox(), start = await content.boundingBox();
+  const url = page.url(), area = await screen.boundingBox(), start = await content.boundingBox();
   for (const action of ["cancel", "reverse", "commit"]) {
     // Hold the finger in place beyond the old 700 ms deadline.
     await touchSequence(target, [["touchstart",270,10], ["touchmove",100,110], ["touchmove",100,950]]);
@@ -896,25 +964,29 @@ async function assertContinuousSwipe(page, nav, from, to) {
     assert.ok(await page.locator("#rdWorkspaceBackdrop svg").evaluate(node =>
       node.animationsPaused() && node.querySelector("path").getPointAtLength(0).y > 13));
     assert.ok(Math.abs((await content.boundingBox()).x - start.x + 170) <= 1);
-    assert.deepEqual(await fixedBars(), fixed);
+    assert.deepEqual((await shell()).fixed, initial.fixed, "only the two changing tabs may interpolate");
     assert.equal(await current(), from);
     assert.equal(page.url(), url);
-    if (action === "reverse") {
+    if (action === "cancel") {
+      // Exercise exactly 100% progress before release, when the animation can lose its fill.
+      await touchSequence(target, [["touchmove",270-area.width,1100]]);
+      await frame();
+      assert.deepEqual((await shell()).colors, {on:initial.colors.off, off:initial.colors.on});
+    } else if (action === "reverse") {
       await touchSequence(target, [["touchmove",254,1150]]);
       await frame();
       assert.ok(Math.abs((await content.boundingBox()).x - start.x + 16) <= 1);
     }
     const finish = action === "cancel" ? "touchcancel" : "touchend";
-    await touchSequence(target, [[finish, action === "reverse" ? 254 : 100, 1300]]);
+    const handoff = await release([finish, {reverse:254, cancel:270-area.width, commit:100}[action], 1300]);
     if (action === "commit") {
       await frame();
       const x = await preview.evaluateAll(nodes => nodes[0]?.getBoundingClientRect().x);
       assert.ok(x === undefined || x < next.x, "release continues toward the adjacent page");
     }
-    await preview.waitFor({state:"detached"});
+    await checkHandoff(handoff);
     assert.ok(await page.locator("#rdWorkspaceBackdrop svg").evaluate(node =>
       !node.animationsPaused() && node.querySelector("path").getPointAtLength(0).y === 13));
-    assert.deepEqual(await fixedBars(), fixed);
     assert.equal(await current(), action === "commit" ? to : from);
     if (action !== "commit") {
       assert.equal(page.url(), url);
@@ -927,6 +999,8 @@ async function assertContinuousSwipe(page, nav, from, to) {
   await frame();
   await swipeOn(target, 44);
   assert.equal(await current(), from, "a short fast flick switches back immediately");
+  assert.deepEqual(await shell(), initial);
+  await reader.dispose();
   if (!helper) await page.waitForFunction(() => document.getElementById("appScreen").scrollTop === 90);
 }
 
