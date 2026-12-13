@@ -1201,6 +1201,8 @@ async function managerSalarySwipe(browser) {
     gate.release();
     await report.locator('.fp-master-payroll[aria-busy="false"]').waitFor();
     const after=await layout(report);
+    const footer=await report.locator(".fp-footer").boundingBox(),dock=await page.locator("#rdMobileNav").boundingBox();
+    assert.ok(footer.y+footer.height<=dock.y,"The first operation and both footer controls clear the dock");
     for(const i of [0,1]){
       const positions=[before[i],pending[i],after[i]];
       assert.ok(Math.max(...positions)-Math.min(...positions)<2,"Salary moved during swipe: "+positions);
