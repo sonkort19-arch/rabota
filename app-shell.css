@@ -25,6 +25,7 @@ body.rd {
   --rd-dock-bottom:max(12px, var(--rd-safe-bottom));
   --rd-dock-height:calc(var(--rd-dock-bar) + var(--rd-dock-bottom));
   --rd-content-bottom:var(--rd-safe-bottom);
+  --rd-list-end:calc(var(--rd-content-bottom) + var(--rd-screen-gutter));
   --rd-bottom-edge:calc(var(--rd-viewport-bottom, 0px) + var(--rd-content-bottom));
   --rd-sidebar-width:242px;
   --rd-content-max:1260px;
@@ -97,7 +98,7 @@ body.rd #rdHeaderActions {
 body.rd #rdHeaderActions #masterPushPanel,
 body.rd #rdHeaderActions #rdProfile {position:static}
 
-/* Shared background, behind both scrolling workspaces and above the dock. */
+/* The background and scrolling lists continue behind the floating dock. */
 html:not(.rd-app-open) #rdWorkspaceBackdrop {display:none}
 #rdWorkspaceBackdrop {pointer-events:none;overflow:hidden;background:#f0f2fd}
 #rdWorkspaceBackdrop svg {
@@ -109,26 +110,31 @@ html:not(.rd-app-open) #rdWorkspaceBackdrop {display:none}
 html.rd-app-open body.rd #rdWorkspaceBackdrop,
 html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
   position:fixed;
-  inset:var(--rd-header-edge) var(--rd-safe-right) var(--rd-bottom-edge) var(--rd-content-left);
+  inset:var(--rd-header-edge) var(--rd-safe-right) var(--rd-viewport-bottom, 0px) var(--rd-content-left);
   max-width:var(--rd-content-max);
   margin:0 auto;
 }
-html.rd-app-open body.rd #rdWorkspaceBackdrop {bottom:var(--rd-viewport-bottom, 0px)}
 html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
   width:auto;
   height:auto;
   max-height:none;
   min-height:0;
-  padding:6px var(--rd-workspace-gutter) var(--rd-screen-gutter);
+  padding:6px var(--rd-workspace-gutter) var(--rd-list-end);
   overflow:auto;
   background:transparent;
   overscroll-behavior:contain;
-  scroll-padding-block:8px;
+}
+
+/* Add clearance to the end of the list, not the scrollport. Focused
+   controls and the last row can then move fully above the capsule. */
+body.rd :is(#appScreen,#helperScreen) {
+  scroll-padding-block:8px var(--rd-list-end);
 }
 
 html.rd-app-open body.rd:has(> #newOrderBtn:not([hidden])) #appScreen:has(> #ordersArea:not([hidden])),
 html.rd-app-open body.rd[data-rd-role="owner"] #appScreen:has(#exMain:not([hidden])) {
-  padding-bottom:calc(var(--rd-fab-height) + var(--rd-fab-gap) + var(--rd-screen-gutter));
+  padding-bottom:calc(var(--rd-fab-height) + var(--rd-fab-gap) + var(--rd-list-end));
+  scroll-padding-bottom:calc(var(--rd-fab-height) + var(--rd-fab-gap) + var(--rd-list-end));
 }
 
 /* Keep the active scroller and both fixed bars in place. The incoming
@@ -142,7 +148,7 @@ body.rd [data-rd-swipe-preview] {
   box-sizing:border-box;
   overflow:hidden;
   pointer-events:none;
-  padding:6px var(--rd-workspace-gutter) var(--rd-screen-gutter);
+  padding:6px var(--rd-workspace-gutter) var(--rd-list-end);
 }
 body.rd #helperScreen [data-rd-swipe-preview] {padding:inherit}
 body.rd .rd-swipe-loading {font-weight:700}
@@ -238,8 +244,7 @@ body.rd:not([data-rd-role]) > #rdSideNav {display:none}
 body.rd:not([data-rd-role="master"]) > #mwMasterNav {display:none}
 body.rd :is(#rdSideNav,#rdMobileNav,#mwMasterNav,#rdNoModules,#masterPushPanel)[hidden],
 body.rd :is(#rdSideNav,#rdMobileNav,#mwMasterNav) button[hidden] {display:none!important}
-/* The scrollport is the capsule itself. Keep both the workspace and the
-   device's home indicator outside it, including after keyboard dismissal. */
+/* The capsule floats above the list and clears the home indicator. */
 body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
   position:fixed;
   inset:auto var(--rd-safe-right) calc(var(--rd-viewport-bottom, 0px) + var(--rd-dock-bottom)) var(--rd-safe-left);
@@ -261,14 +266,14 @@ body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
   scroll-snap-type:x mandatory;
   border:3px solid transparent;
   border-radius:999px;
-  background:rgba(255,255,255,.92);
-  box-shadow:inset 0 0 0 1px #ffffffd9,0 5px 18px #25285219,0 1px 3px #36375c0d;
+  background:rgba(255,255,255,.86);
+  box-shadow:inset 0 0 0 1px #ffffff91,0 4px 16px #25285213,0 1px 3px #36375c09;
 }
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
-    background:linear-gradient(112deg,#ffffffb8,#fdfdff8f);
-    -webkit-backdrop-filter:blur(18px) saturate(155%);
-    backdrop-filter:blur(18px) saturate(155%);
+    background:linear-gradient(112deg,#ffffff93,#fdfdff69);
+    -webkit-backdrop-filter:blur(13px) saturate(145%);
+    backdrop-filter:blur(13px) saturate(145%);
   }
 }
 @media (prefers-reduced-transparency:reduce) {
