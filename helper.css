@@ -2,8 +2,8 @@
 body.rd[data-rd-role="helper"]{--rd-sidebar-width:0px;--rd-content-bottom:var(--rd-dock-height);--rd-content-max:760px}
 html.rd-app-open body.rd[data-rd-role="helper"] #rdWorkspaceBackdrop{max-width:none;inset-inline:0}
 body.rd #helperScreen{
- box-sizing:border-box;position:fixed;inset:var(--rd-header-edge,72px) 0 var(--rd-bottom-edge,64px);
- padding:6px max(var(--rd-workspace-gutter),var(--rd-safe-right)) var(--rd-screen-gutter) max(var(--rd-workspace-gutter),var(--rd-safe-left));
+ box-sizing:border-box;position:fixed;inset:var(--rd-header-edge,72px) 0 var(--rd-viewport-bottom,0px);
+ padding:6px max(var(--rd-workspace-gutter),var(--rd-safe-right)) var(--rd-list-end) max(var(--rd-workspace-gutter),var(--rd-safe-left));
  overflow:hidden auto;color:var(--rd-ink);font-size:var(--rd-text-size)
 }
 body.rd #helperScreen[hidden],body.rd .rd-helper-bell[hidden],body.rd .rd-helper-nav[hidden]{display:none!important}

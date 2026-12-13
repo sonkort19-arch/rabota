@@ -529,7 +529,7 @@ async function assertHeaderLayout(page, view, initial = null, detail = null) {
       header:box(node), app:box(app), title:box(document.getElementById("appTitle")),
       profile:action("rdProfileTrigger"), bell:action("pushBellBtn"), back:action("rdScreenBack"),
       safeTop:parseFloat(getComputedStyle(document.body).getPropertyValue("--rd-safe-top")) || 0,
-      viewport:innerWidth, dockTop:dock ? box(dock).top : null,
+      viewport:innerWidth, viewportBottom:innerHeight, dockTop:dock ? box(dock).top : null,
       fixed:style.position === "fixed" && node.parentElement === document.body,
       border:parseFloat(style.borderBottomWidth), background:style.backgroundColor,
       clip:getComputedStyle(app).clipPath, scrollWidth:app.scrollWidth, clientWidth:app.clientWidth,
@@ -541,7 +541,7 @@ async function assertHeaderLayout(page, view, initial = null, detail = null) {
   assert.ok(layout.border > 0 && layout.border <= 2 && (layout.background.match(/\d+/g) || []).slice(0,3).every(channel => +channel > 225),
     "the shared header has a light surface and thin divider");
   assert.ok(Math.abs(app.top - bounds.bottom) <= 1, "the work area begins at the header edge");
-  if (layout.dockTop !== null) assert.ok(Math.abs(app.bottom - layout.dockTop) <= 1, "the work area ends at the dock edge");
+  if (layout.dockTop !== null) assert.ok(Math.abs(app.bottom - layout.viewportBottom) <= 1, "the work area extends under the floating dock");
   assert.equal(layout.clip, "none", "a separate header does not require an avatar notch in the work area");
   assert.ok(layout.scrollWidth <= layout.clientWidth + 1, "the scroller fits the visible width");
   for (const button of [avatar, notice, ...(detail ? [layout.back] : [])]) {
@@ -1236,8 +1236,12 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
       "the notifications popup fits between the safe edges and navigation");
     await page.keyboard.press("Escape");
     await popup.waitFor({state:"hidden"});
-    assert.ok(await page.locator("#appScreen").evaluate((node, dockTop) =>
-      node.getBoundingClientRect().bottom <= dockTop + 1, dock.top), "content stops above the fixed dock");
+    assert.ok(await page.locator("#appScreen").evaluate((node, dockTop) => {
+      const style = getComputedStyle(node);
+      const covered = node.getBoundingClientRect().bottom - dockTop;
+      return covered > 0 && parseFloat(style.paddingBottom) >= covered &&
+        parseFloat(style.scrollPaddingBottom) >= covered;
+    }, dock.top), "the last row and keyboard focus can clear the dock");
     if (width > height && role === "owner") {
       await page.locator("#newOrderBtn").click();
       const price = page.locator("#price");
@@ -1738,12 +1742,26 @@ async function clientFilters(browser) {
     await count.selectOption("repeat");
     await filter("Сбросить").click();
     assert.equal(await cards.count(),18);
+    // A card must actually paint on both sides of and underneath the capsule.
+    const underlay=await cards.nth(9).evaluate(card=>{
+      const app=document.getElementById("appScreen");
+      const nav=document.getElementById("rdMobileNav");
+      const dock=nav.getBoundingClientRect();
+      app.scrollTop+=card.getBoundingClientRect().top-dock.top+5;
+      const y=dock.top+dock.height/2, x=dock.left+dock.width/2;
+      return card.contains(document.elementFromPoint(dock.left-6,y)) &&
+        card.contains(document.elementFromPoint(dock.right+6,y)) &&
+        nav.contains(document.elementFromPoint(x,y)) &&
+        document.elementsFromPoint(x,y).includes(card);
+    });
+    assert.ok(underlay,"the capsule stays tappable over the scrolling list");
     const layout=await page.locator("#appScreen").evaluate(app=>{
       app.scrollTop=app.scrollHeight;
       const last=app.querySelector(".rd-client:last-child").getBoundingClientRect();
       return {overflow:app.scrollWidth-app.clientWidth,clearance:document.getElementById("rdMobileNav").getBoundingClientRect().top-last.bottom};
     });
     assert.ok(layout.overflow<=1 && layout.clearance>=0,JSON.stringify(layout));
+    await cards.last().getByRole("button",{name:"История клиента"}).click({trial:true});
     assert.deepEqual(f.writes,[]);
   } finally {await f.close()}
 }
@@ -1905,11 +1923,13 @@ async function settingsHubLayout(browser) {
               .find(element => element.getClientRects().length)?.getBoundingClientRect();
             return {rootWidth:document.documentElement.scrollWidth, viewport:innerWidth,
               settingsWidth:node.clientWidth, settingsScrollWidth:node.scrollWidth,
-              appTop:app.top, appBottom:app.bottom, headerBottom:header.bottom, dockTop:dock?.top};
+              appTop:app.top, appBottom:app.bottom, viewportBottom:innerHeight, headerBottom:header.bottom, dockTop:dock?.top,
+              endPadding:parseFloat(getComputedStyle(document.getElementById("appScreen")).paddingBottom)};
           });
           assert.ok(layout.rootWidth <= layout.viewport + 1 && layout.settingsScrollWidth <= layout.settingsWidth + 1,
             `${role} ${width}px ${view} fits without horizontal scrolling: ${JSON.stringify(layout)}`);
-          assert.ok(layout.appTop>=layout.headerBottom-1 && (layout.dockTop==null || layout.appBottom<=layout.dockTop+1),
+          assert.ok(layout.appTop>=layout.headerBottom-1 && (layout.dockTop==null ||
+            (Math.abs(layout.appBottom-layout.viewportBottom)<=1 && layout.appBottom-layout.endPadding<=layout.dockTop+1)),
             `${role} ${width}px ${view} stays between the header and dock: ${JSON.stringify(layout)}`);
         }
         async function capture(name, captureWidth = 390) {
