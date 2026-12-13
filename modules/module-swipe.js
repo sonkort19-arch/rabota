@@ -13,6 +13,46 @@
   let gesture = null;
   let dismissingMenu = false;
 
+  // Only the strip scrolls. scrollIntoView would also move the page on iOS.
+  function dockOffset(dock, button) {
+    const limit = dock.scrollWidth - dock.clientWidth;
+    if (limit <= 0) return 0;
+    const center = dock.getBoundingClientRect().left + dock.clientLeft + dock.clientWidth / 2;
+    const item = button.getBoundingClientRect();
+    return Math.max(0, Math.min(limit, dock.scrollLeft + item.left + item.width / 2 - center));
+  }
+
+  function align(dock, smooth = false) {
+    const selected = dock.querySelector('[aria-current="page"]');
+    if (!selected || !visible(selected)) return;
+    const left = dockOffset(dock, selected);
+    dock.scrollTo({left, behavior:smooth && !reduced.matches ? "smooth" : "auto"});
+  }
+
+  // Re-align after rotation, keyboard dismissal or a change of permissions.
+  // Refreshes of the current section must leave a manually scrolled strip alone.
+  const observed = new WeakSet();
+  const resized = window.ResizeObserver && new ResizeObserver(entries => {
+    for (const {target} of entries) align(target);
+  });
+  window.__rdSetActiveNavItem = (nav, selected) => {
+    const previous = nav.querySelector('[aria-current="page"]');
+    for (const button of nav.querySelectorAll("[data-page], [data-mw-page]"))
+      button.setAttribute("aria-current", button === selected ? "page" : "false");
+    if (!nav.matches("#rdMobileNav,#mwMasterNav")) return;
+    if (!observed.has(nav)) {
+      observed.add(nav);
+      resized?.observe(nav);
+      new MutationObserver(records => {
+        if (records.some(r => r.target === nav || r.target.hidden !== (r.oldValue !== null))) align(nav);
+      }).observe(nav, {childList:true, subtree:true, attributeFilter:["hidden"], attributeOldValue:true});
+      nav.addEventListener("click", event => {
+        if (event.target.closest('[aria-current="page"]')) align(nav, true);
+      }, true);
+    }
+    if (selected !== previous) align(nav, !!previous);
+  };
+
   function blocked() {
     return document.documentElement.hasAttribute("data-rd-keyboard-open") ||
       document.activeElement?.matches(fields) || window.getSelection()?.isCollapsed === false ||
@@ -87,12 +127,14 @@
     const effects = [active.animate([on,off], timing), next.animate([off,on], timing)];
     for (const effect of effects) effect.pause();
     const waves = window.__rdSwipeWaves?.();
-    g.preview = {view, panel, outgoing, marker, effects, waves};
+    const start = dock.scrollLeft, end = dockOffset(dock, next);
+    g.preview = {view, panel, outgoing, marker, effects, waves, start, end};
   }
 
   function paint(g, progress) {
     g.progress = progress;
-    const {panel, outgoing, effects, waves} = g.preview;
+    const {panel, outgoing, effects, waves, start, end} = g.preview;
+    if (start !== end) g.dock.scrollLeft = start + (end - start) * progress;
     const distance = g.rect.width * g.direction;
     for (const el of outgoing) el.style.translate = -progress * distance + "px";
     panel.style.translate = (1-progress) * distance + "px";
@@ -100,9 +142,10 @@
     waves?.seek(progress);
   }
 
-  function unmount(g) {
+  function unmount(g, commit = false) {
     if (!g.preview) return;
-    const {view, panel, outgoing, marker} = g.preview;
+    const {view, panel, outgoing, marker, start, end} = g.preview;
+    if (start !== end) g.dock.scrollLeft = commit ? end : start;
     for (const el of outgoing) el.style.removeProperty("translate");
     if (marker.parentNode) marker.replaceWith(view.node);
     view?.cleanup?.();
@@ -123,13 +166,15 @@
     gesture = null;
     cancelAnimationFrame(g.frame);
     const preview = g.preview;
-    unmount(g);
+    commit = commit && valid(g);
+    unmount(g, commit);
     try {
-      if (!commit || !valid(g)) return;
+      if (!commit) return;
       const view = preview?.view;
       if (view) g.dock.rdSwipeCommit = view.node;
       g.next.click();
       if (current(g.next)) view?.restore?.();
+      else if (preview) g.dock.scrollLeft = preview.start;
     } finally {
       delete g.dock.rdSwipeCommit;
       // Hand the colors back to CSS only after the dock has updated aria-current.

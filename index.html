@@ -336,9 +336,9 @@
       html[data-rd-android-launch] .rd-startup-flow{opacity:0}
     }
   </style>
-  <link rel="stylesheet" href="/redesign.css?v=20261212-mobile-input">
-  <link rel="stylesheet" href="/light-theme.css?v=20261212-mobile-input">
-  <link rel="stylesheet" href="/polished-v2.css?v=20261213-dock">
+  <link rel="stylesheet" href="/redesign.css?v=20261213-strip">
+  <link rel="stylesheet" href="/light-theme.css?v=20261213-strip">
+  <link rel="stylesheet" href="/polished-v2.css?v=20261213-strip">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
   <link rel="stylesheet" href="/mobile-order-form.css?v=20261212-mobile-input">
@@ -351,15 +351,15 @@
   <link rel="stylesheet" href="/finance-payroll.css?v=20261212-mobile-input">
   <link rel="stylesheet" href="/helper.css?v=20261213-dock">
   <link rel="stylesheet" href="/lead-assistant.css?v=20261212-mobile-input">
-  <link rel="stylesheet" href="/ui-alignment.css?v=20261212-mobile-input">
+  <link rel="stylesheet" href="/ui-alignment.css?v=20261213-strip">
   <link rel="stylesheet" href="/ui-alignment-orders.css?v=20261113-stage8">
   <link rel="stylesheet" href="/ui-alignment-home-calendar.css?v=20261205-shared-home">
-  <link rel="stylesheet" href="/ui-alignment-mobile.css?v=20261205-shared-home">
+  <link rel="stylesheet" href="/ui-alignment-mobile.css?v=20261213-strip">
   <link rel="stylesheet" href="/master-dashboard.css?v=20261113-finance-clean-v3">
   <link rel="stylesheet" href="/master-dense.css?v=20261113-stage8">
   <link rel="stylesheet" href="/master-dense-enhancements.css?v=20261117-compact-v1">
   <link rel="stylesheet" href="/master-completed-day.css?v=20261117-v1">
-  <link rel="stylesheet" href="/money-workspace.css?v=20261212-mobile-input">
+  <link rel="stylesheet" href="/money-workspace.css?v=20261213-strip">
   <link rel="stylesheet" href="/master-order-sheet.css?v=20261125-travel">
   <!-- Compact calendar for Raul: preserve native date picker and existing navigation IDs. -->
   <style id="master-calendar-compact-20261114">
@@ -484,7 +484,7 @@
   <link rel="stylesheet" href="/expenses.css?v=20261212-mobile-input">
   <link rel="stylesheet" href="/growth.css?v=20261204-crm">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261213-dock">
-  <link rel="stylesheet" href="/app-shell.css?v=20261213-dock">
+  <link rel="stylesheet" href="/app-shell.css?v=20261213-strip">
   <script src="/app-viewport.js?v=20261212-mobile-input" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -1158,10 +1158,6 @@
       if(changed)window.__rdCancelModuleSwipe?.();
       if(changed && !reducedMotion.matches && !swipingWaves)
         for(const wave of waves)wave.beginElement?.();
-    };
-    window.__rdSetActiveNavItem=(nav,selected)=>{
-      for(const button of nav.querySelectorAll("[data-page], [data-mw-page], #rdMobileMoreBtn"))
-        button.setAttribute("aria-current",button===selected?"page":"false");
     };
     function showScreen(which) {
       if(document.getElementById(which).hidden||document.body.dataset.rdRole!==currentRole)
@@ -3709,16 +3705,16 @@
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261213-pager" defer></script>
   <script src="/modules/dashboard.js?v=20261213-pager" defer></script>
-  <script src="/redesign.js?v=20261213-pager" defer></script>
+  <script src="/redesign.js?v=20261213-strip" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261212-orders-compact" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
   <script src="/lead-assistant.js?v=20261211-consultation-removed-v2" defer></script>
   <script src="/orders-workspace.js?v=20261213-pager" defer></script>
   <script src="/modules/helper.js?v=20261213-pager" defer></script>
-  <script src="/modules/module-swipe.js?v=20261213-dock" defer></script>
+  <script src="/modules/module-swipe.js?v=20261213-strip" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261212-mobile-input" defer></script>
-  <script src="/money-workspace.js?v=20261213-pager" defer></script>
+  <script src="/money-workspace.js?v=20261213-strip" defer></script>
 </body>
 </html>

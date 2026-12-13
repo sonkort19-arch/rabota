@@ -190,7 +190,6 @@ body.rd .finance-activity-top>span { flex:1 1 0; }
 body.rd .rd-top-search { min-width:0; }
 body.rd .rd-user { flex:0 0 auto; }
 body.rd .rd-shell { overflow-y:auto; overscroll-behavior:contain; }
-body.rd .rd-more-sheet { max-height:calc(100dvh - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y:auto; }
 
 /* A sidebar leaves less room on tablets than the full viewport suggests. */
 @media (max-width:1180px) {
@@ -213,10 +212,6 @@ body.rd .rd-more-sheet { max-height:calc(100dvh - 100px - env(safe-area-inset-to
   body.rd #appScreen.rd-master { padding-top:max(20px,env(safe-area-inset-top)); }
   body.rd .rd-top:before { top:calc(22px + env(safe-area-inset-top)); }
   body.rd .rd-top:after { top:calc(38px + env(safe-area-inset-top)); }
-  body.rd .rd-mobilebar {
-    padding-left:max(5px,env(safe-area-inset-left));
-    padding-right:max(5px,env(safe-area-inset-right));
-  }
   body.rd #rdCalendarBoard .rd-selected-heading { flex-wrap:wrap; }
 }
 @media (pointer:coarse) {
