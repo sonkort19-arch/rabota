@@ -114,7 +114,6 @@
     .overlay {position:fixed;inset:0;z-index:50;background:#101c3570;display:flex;align-items:flex-end;justify-content:center}
     .sheet {width:min(100%,670px);max-height:96dvh;overflow:auto;overscroll-behavior:contain;background:white;border-radius:23px 23px 0 0;padding:21px 18px max(24px,env(safe-area-inset-bottom))}
     .sheet-head {display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
-    .close {width:38px;height:38px;border:0;background:#f0f2f5;color:#495669;border-radius:50%;font-size:25px;line-height:1}
     form label {display:block;font-weight:650;font-size:13px;margin:15px 0 6px}
     form input,form select,form textarea {width:100%;border:1px solid #d9e0ea;border-radius:11px;background:#fff;color:#192335;padding:12px 11px;min-height:47px;font-size:16px}
     form textarea {resize:vertical;min-height:84px}
@@ -132,11 +131,8 @@
 
     [hidden] {display:none!important}
     .login-screen {min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px}
-    .login-card {background:white;border:1px solid #e1e7f0;border-radius:22px;padding:25px;width:min(100%,440px);box-shadow:0 10px 40px #1a315312}
-    .login-card h1 {margin:0 0 25px}
-    .login-card h2 {font-size:19px}
-    .auth-secondary {margin-top:12px;width:100%}
-    .auth-message {margin-top:15px;color:#a13f27;font-size:14px;white-space:pre-wrap;line-height:1.5}
+    .auth-secondary {margin-top:var(--rd-gap);width:100%}
+    .auth-message {margin-top:15px;color:#a13f27;font-size:var(--rd-text-size);white-space:pre-wrap;line-height:1.5}
     #importBtn {width:100%;margin-bottom:14px}
     .team-item {border:1px solid #e5eaf2;border-radius:13px;padding:13px;margin-top:10px}
     .team-item .muted {overflow-wrap:anywhere}
@@ -336,32 +332,32 @@
       html[data-rd-android-launch] .rd-startup-flow{opacity:0}
     }
   </style>
-  <link rel="stylesheet" href="/redesign.css?v=20261213-type">
-  <link rel="stylesheet" href="/light-theme.css?v=20261213-type">
-  <link rel="stylesheet" href="/ui-theme.css?v=20261213-type">
-  <link rel="stylesheet" href="/polished-v2.css?v=20261213-type">
+  <link rel="stylesheet" href="/redesign.css?v=20261213-details">
+  <link rel="stylesheet" href="/light-theme.css?v=20261213-details">
+  <link rel="stylesheet" href="/ui-theme.css?v=20261213-details">
+  <link rel="stylesheet" href="/polished-v2.css?v=20261213-details">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
-  <link rel="stylesheet" href="/mobile-order-form.css?v=20261213-type">
-  <link rel="stylesheet" href="/order-availability.css?v=20261211-travel-tariffs">
-  <link rel="stylesheet" href="/quick-slots.css?v=20261212-mobile-input">
-  <link rel="stylesheet" href="/order-reschedule.css?v=20261212-mobile-input">
-  <link rel="stylesheet" href="/order-payment.css?v=20261212-mobile-input">
+  <link rel="stylesheet" href="/mobile-order-form.css?v=20261213-details">
+  <link rel="stylesheet" href="/order-availability.css?v=20261213-details">
+  <link rel="stylesheet" href="/quick-slots.css?v=20261213-details">
+  <link rel="stylesheet" href="/order-reschedule.css?v=20261213-details">
+  <link rel="stylesheet" href="/order-payment.css?v=20261213-details">
   <link rel="stylesheet" href="/master-notifications.css?v=20261213-type">
-  <link rel="stylesheet" href="/orders-list.css?v=20261125-travel">
-  <link rel="stylesheet" href="/finance-payroll.css?v=20261213-type">
-  <link rel="stylesheet" href="/helper.css?v=20261213-type">
-  <link rel="stylesheet" href="/lead-assistant.css?v=20261213-type">
+  <link rel="stylesheet" href="/orders-list.css?v=20261213-details">
+  <link rel="stylesheet" href="/finance-payroll.css?v=20261213-details">
+  <link rel="stylesheet" href="/helper.css?v=20261213-details">
+  <link rel="stylesheet" href="/lead-assistant.css?v=20261213-details">
   <link rel="stylesheet" href="/ui-alignment.css?v=20261213-strip">
   <link rel="stylesheet" href="/ui-alignment-orders.css?v=20261113-stage8">
-  <link rel="stylesheet" href="/ui-alignment-home-calendar.css?v=20261213-type">
-  <link rel="stylesheet" href="/ui-alignment-mobile.css?v=20261213-type">
+  <link rel="stylesheet" href="/ui-alignment-home-calendar.css?v=20261213-details">
+  <link rel="stylesheet" href="/ui-alignment-mobile.css?v=20261213-details">
   <link rel="stylesheet" href="/master-dashboard.css?v=20261113-finance-clean-v3">
   <link rel="stylesheet" href="/master-dense.css?v=20261113-stage8">
   <link rel="stylesheet" href="/master-dense-enhancements.css?v=20261117-compact-v1">
-  <link rel="stylesheet" href="/master-completed-day.css?v=20261117-v1">
-  <link rel="stylesheet" href="/money-workspace.css?v=20261213-type">
-  <link rel="stylesheet" href="/master-order-sheet.css?v=20261125-travel">
+  <link rel="stylesheet" href="/master-completed-day.css?v=20261213-details">
+  <link rel="stylesheet" href="/money-workspace.css?v=20261213-details">
+  <link rel="stylesheet" href="/master-order-sheet.css?v=20261213-details">
   <!-- Compact calendar for Raul: preserve native date picker and existing navigation IDs. -->
   <style id="master-calendar-compact-20261114">
     body.rd #calendarPanel.master-calendar-compact .panel-top h2{
@@ -473,19 +469,19 @@
     }
   </style>
   <link rel="stylesheet" href="/master-calendar-load.css?v=20261211-booking">
-  <link rel="stylesheet" href="/whatsapp-settings.css?v=20261212-mobile-input">
-  <link rel="stylesheet" href="/client-source.css?v=20261212-mobile-input">
+  <link rel="stylesheet" href="/whatsapp-settings.css?v=20261213-details">
+  <link rel="stylesheet" href="/client-source.css?v=20261213-details">
   <!-- Reports inherit the final light CRM palette, including on dark-mode iPhones. -->
-  <link rel="stylesheet" href="/profit-report.css?v=20261213-type">
-  <link rel="stylesheet" href="/finance-analytics.css?v=20261213-type">
-  <link rel="stylesheet" href="/order-field-report.css?v=20261212-mobile-input">
+  <link rel="stylesheet" href="/profit-report.css?v=20261213-details">
+  <link rel="stylesheet" href="/finance-analytics.css?v=20261213-details">
+  <link rel="stylesheet" href="/order-field-report.css?v=20261213-details">
   <link rel="stylesheet" href="/contextual-search.css?v=20261213-type">
-  <link rel="stylesheet" href="/settings-hub.css?v=20261213-type">
-  <link rel="stylesheet" href="/staff.css?v=20261213-type">
-  <link rel="stylesheet" href="/expenses.css?v=20261213-type">
-  <link rel="stylesheet" href="/growth.css?v=20261213-type">
-  <link rel="stylesheet" href="/orders-workspace.css?v=20261213-type">
-  <link rel="stylesheet" href="/app-shell.css?v=20261213-type">
+  <link rel="stylesheet" href="/settings-hub.css?v=20261213-details">
+  <link rel="stylesheet" href="/staff.css?v=20261213-details">
+  <link rel="stylesheet" href="/expenses.css?v=20261213-details">
+  <link rel="stylesheet" href="/growth.css?v=20261213-details">
+  <link rel="stylesheet" href="/orders-workspace.css?v=20261213-details">
+  <link rel="stylesheet" href="/app-shell.css?v=20261213-details">
   <script src="/app-viewport.js?v=20261212-mobile-input" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>

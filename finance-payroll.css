@@ -20,7 +20,7 @@ body.rd .fp-title-row{
 body.rd .fp-title-row h3,body.rd .fp-report-title{
  margin:0;color:var(--rd-ink);font-size:var(--rd-title-size);font-weight:var(--rd-title-weight);line-height:1.3;
 }
-body.rd .fp-link{min-height:44px;padding:9px 12px;border:0;background:#f0f4fd;color:#3658bc;cursor:pointer}
+body.rd .fp-link{min-height:var(--rd-touch-target);padding:9px var(--rd-card-pad);border:0;border-radius:var(--rd-control-radius);background:var(--rd-soft);color:#3658bc;cursor:pointer;font-size:var(--rd-button-size);font-weight:var(--rd-title-weight)}
 body.rd .fp-subtabs{display:flex;align-items:center;box-sizing:border-box;width:100%;margin:0}
 body.rd .fp-subtab{flex:1;min-width:0;min-height:44px;cursor:pointer}
 body.rd :is(#financePanel,#rdSalaryReport,.fp-master-payroll) .fp-ledger-row{
@@ -40,33 +40,38 @@ body.rd :is(#financePanel,#rdSalaryReport,.fp-master-payroll) .fp-hint{
 }
 body.rd :is(#financePanel,#rdSalaryReport,.fp-master-payroll) .fp-original[hidden],body.rd #financePanel #financeHistory[hidden],
 body.rd #financePanel #financeEntry[hidden]{display:none!important}
+/* Keep payouts scrollable within the keyboard-adjusted viewport. */
 body.rd .fp-backdrop{
- position:fixed;inset:0;z-index:1000;background:#101b3499;
- display:grid;place-items:center;padding:14px;backdrop-filter:blur(3px)
+  position:fixed;inset:0;z-index:1000;background:#101b3499;
+  display:grid;place-items:center;backdrop-filter:blur(3px);
+  box-sizing:border-box;overflow:hidden;padding:10px;
 }
 body.rd .fp-modal{
- width:min(100%,470px);max-height:90dvh;overflow:auto;background:#fff;
- border:1px solid #e0e7f1;border-radius:19px;padding:25px;
- box-shadow:0 24px 75px #111d386b;color:#25334b
+  box-sizing:border-box;width:min(100%,470px);max-height:calc(100% - 16px);
+  min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;outline:none;
+  background:var(--rd-paper);border:1px solid var(--rd-line);
+  border-radius:19px;padding:25px;box-shadow:0 24px 75px #111d386b;color:var(--rd-ink);
 }
 body.rd .fp-modal-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
-body.rd .fp-modal-heading h2{margin:0;font-size:var(--rd-title-size);font-weight:var(--rd-title-weight)}
-body.rd .fp-close{min-width:44px;min-height:44px;border:0;border-radius:var(--rd-control-radius);background:#f3f5fa;color:#66758e;font-size:24px;padding:4px 12px;cursor:pointer}
-body.rd .fp-modal-balance{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#f4f7ff;border:1px solid #e3eaf9;border-radius:12px;padding:15px;margin:20px 0;color:#697993}
+body.rd .fp-modal-heading h2{margin:0;font-size:var(--rd-dialog-title-size);font-weight:var(--rd-title-weight)}
+body.rd .fp-close{min-width:44px;min-height:44px;border:0;border-radius:var(--rd-control-radius);background:var(--rd-soft);color:var(--rd-secondary);font-size:24px;padding:4px 12px;cursor:pointer}
+body.rd .fp-modal-balance{display:flex;align-items:center;justify-content:space-between;gap:var(--rd-gap);background:var(--rd-soft);border:1px solid var(--rd-line);border-radius:var(--rd-card-radius);padding:var(--rd-card-pad);margin:20px 0;color:var(--rd-secondary);font-size:var(--rd-text-size);overflow-wrap:anywhere}
+body.rd :is(.fp-modal-balance,.fp-after) strong{flex:none;max-width:65%;text-align:right;font-variant-numeric:tabular-nums}
 body.rd .fp-modal-balance strong{font-size:22px;color:#3159dc}
-body.rd .fp-label{display:flex;flex-direction:column;font-size:var(--rd-note-size);font-weight:var(--rd-title-weight);gap:8px;margin:13px 0 0}
-body.rd .fp-input{border:1px solid var(--rd-line);border-radius:var(--rd-control-radius);padding:11px 12px;width:100%;background:var(--rd-paper);color:var(--rd-ink);font-size:16px;min-height:44px}
+body.rd .fp-label{display:flex;flex-direction:column;font-size:var(--rd-text-size);font-weight:650;color:var(--rd-secondary);gap:6px;margin:var(--rd-gap) 0 0}
+body.rd .fp-input{border:1px solid var(--rd-line);border-radius:var(--rd-control-radius);padding:11px 12px;width:100%;background:var(--rd-paper);color:var(--rd-ink);font-size:var(--rd-input-size);min-height:var(--rd-touch-target)}
 body.rd textarea.fp-input{resize:vertical}
-body.rd .fp-after{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;padding:14px;background:#fff6ea;border-radius:11px;color:#6a7483;font-size:12px}
+body.rd .fp-after{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;padding:14px;background:#fff6ea;border-radius:var(--rd-card-radius);color:var(--rd-secondary);font-size:var(--rd-text-size);overflow-wrap:anywhere}
 body.rd .fp-after strong{font-size:20px;color:#bc5b21}
-body.rd .fp-error{font-size:12px;color:#b44b36;min-height:16px;margin:8px 0}
+body.rd .fp-error{font-size:var(--rd-note-size);color:#b44b36;min-height:16px;margin:8px 0}
 body.rd .fp-modal .fp-hint{color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.4}
 body.rd .fp-actions{display:flex;gap:10px;margin-top:16px}
 body.rd :is(.fp-primary,.fp-secondary,.fp-balance-payout,.fp-done){
   font-size:var(--rd-button-size);font-weight:var(--rd-title-weight);border-radius:var(--rd-control-radius);min-height:44px;
 }
 body.rd .fp-actions button{flex:1;min-height:45px;min-width:0;overflow-wrap:anywhere;cursor:pointer}
-body.rd .fp-secondary{background:#f1f4fa;border:1px solid #e4e8f1;color:#4b5a78}
+body.rd .fp-secondary{background:var(--rd-soft);border:1px solid var(--rd-line);color:var(--rd-secondary)}
 body.rd .fp-primary{color:#fff;background:var(--rd-accent);border:1px solid transparent}
 body.rd .fp-primary:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:1050px){
@@ -92,31 +97,14 @@ body.rd .fp-balance-payout:disabled{
   background:#d4dcec;border-color:#d4dcec;color:#76829b;box-shadow:none;cursor:not-allowed;
 }
 
-/* iPhone payroll payout: visual viewport, decimal keyboard and confirmed receipt. */
-body.rd .fp-backdrop{
-  box-sizing:border-box;
-  overflow:hidden;
-  padding:10px;
-}
-body.rd .fp-modal{
-  box-sizing:border-box;
-  max-height:calc(100% - 16px);
-  min-height:0;
-  min-width:0;
-  overflow-x:hidden;
-  overflow-y:auto;
-  -webkit-overflow-scrolling:touch;
-  overscroll-behavior:contain;
-  outline:none;
-}
 body.rd .fp-keyboard-actions{
   display:flex;
   justify-content:flex-end;
   margin-top:8px;
 }
 body.rd .fp-done{
-  background:#f1f5ff;
-  border:1px solid #dbe5fa;
+  background:var(--rd-soft);
+  border:1px solid var(--rd-line);
   color:#355bd5;
   min-width:78px;
   padding:6px 13px;
@@ -150,16 +138,13 @@ body.rd .fp-error.fp-progress{color:#435fd0}
 @media(max-width:790px){
   body.rd .fp-backdrop{padding:8px max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left))}
   body.rd .fp-modal{
-    width:min(100%,470px);
     max-height:calc(100% - 12px);
-    padding:17px;
     border-radius:16px;
   }
-  body.rd .fp-modal-balance{margin:15px 0;padding:12px}
+  body.rd .fp-modal-balance{margin:15px 0}
   body.rd .fp-modal-balance strong{font-size:21px}
   body.rd .fp-actions{margin-top:12px}
   body.rd .fp-actions button{min-height:46px}
-  body.rd .fp-input{font-size:16px}
 }
 @media(max-height:540px){
   body.rd .fp-modal{max-height:calc(100% - 8px);padding-top:12px;padding-bottom:12px}
@@ -176,11 +161,10 @@ body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-actions > button{
   width:100%;min-width:0;min-height:44px;padding:7px 9px;margin:0;white-space:normal;overflow-wrap:anywhere;
 }
 body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-actions > button:only-child{grid-column:1/-1}
-.fp-cutover-review{padding:10px 12px;border:1px solid #dbe3ef;border-radius:10px;background:#f8faff}
-.fp-cutover-review summary{min-height:28px;font-size:13px;font-weight:700;cursor:pointer}
-.fp-cutover-list{display:grid;gap:8px;margin:8px 0 0;padding:0;list-style:none}
-.fp-cutover-list li{display:grid;gap:3px;padding:8px 0 0;border-top:1px solid #dbe3ef;font-size:12px;overflow-wrap:anywhere}
-.fp-cutover-list small{color:#456195;font-size:11px;line-height:1.4}
+.fp-cutover-list{display:grid;gap:var(--rd-gap);margin:0;padding:0;list-style:none}
+.fp-cutover-list li{display:grid;gap:3px;padding:8px 0 0;border-top:1px solid var(--rd-line);font-size:var(--rd-text-size);overflow-wrap:anywhere}
+.fp-cutover-list strong{font-size:var(--rd-item-size);font-weight:var(--rd-title-weight)}
+.fp-cutover-list small{color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.4}
 
 body.rd .fp-manager-settings{
  display:flex;flex-direction:column;gap:var(--rd-gap);padding:var(--rd-card-pad);min-width:0;
@@ -248,9 +232,7 @@ body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-v3-actions > 
 body.rd :is(#rdSalaryReport,.fp-master-payroll) .fp-v3-payroll .fp-v3-actions > button:disabled{
   background:#e2e8fa;color:#556684;border-color:#e2e8fa;
 }
-body.rd .fp-v3-payroll .fp-guarantee,
-body.rd .fp-v3-payroll .fp-payday-card,
-body.rd .fp-v3-payroll .fp-terms-card{
+body.rd .fp-v3-payroll :is(.fp-guarantee,.fp-payday-card,.fp-terms-card,.fp-cutover-review){
   min-width:0;display:flex;flex-direction:column;gap:6px;padding:var(--rd-card-pad);
   border:1px solid var(--rd-line);border-radius:var(--rd-card-radius);background:var(--rd-paper);color:var(--rd-ink);box-shadow:var(--rd-card-shadow);
 }
@@ -288,12 +270,12 @@ body.rd .fp-payday-date{
 body.rd .fp-payday-copy{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
 body.rd .fp-payday-copy strong{font-size:var(--rd-item-size);font-weight:var(--rd-title-weight);color:var(--rd-ink)}
 body.rd .fp-payday-copy small{font-size:var(--rd-note-size);color:var(--rd-secondary)}
-body.rd .fp-v3-payroll .fp-terms-card{display:block;padding:0 var(--rd-card-pad)}
-body.rd .fp-v3-payroll .fp-terms-card summary{
+body.rd .fp-v3-payroll :is(.fp-terms-card,.fp-cutover-review){display:block;padding:0 var(--rd-card-pad)}
+body.rd .fp-v3-payroll :is(.fp-terms-card,.fp-cutover-review) summary{
   min-height:44px;align-content:center;cursor:pointer;font-size:var(--rd-item-size);font-weight:var(--rd-title-weight);
 }
-body.rd .fp-v3-payroll .fp-terms-card[open]{padding-bottom:var(--rd-card-pad)}
-body.rd .fp-v3-payroll .fp-terms-card[open]>*+*{margin-top:var(--rd-gap)}
+body.rd .fp-v3-payroll :is(.fp-terms-card,.fp-cutover-review)[open]{padding-bottom:var(--rd-card-pad)}
+body.rd .fp-v3-payroll :is(.fp-terms-card,.fp-cutover-review)[open]>*+*{margin-top:var(--rd-gap)}
 body.rd .fp-v3-payroll .fp-history-title{padding-top:2px}
 /* Detailed ledger rows keep full descriptions and exact amounts. */
 body.rd .fp-screen.fp-v3-payroll .fp-forecast-head{display:grid;gap:3px;min-width:0}
@@ -383,7 +365,7 @@ body.rd #rdSalaryReport .fp-owner-actions button{
 body.rd #rdSalaryReport .fp-owner-actions button:disabled{opacity:.62;cursor:not-allowed}
 body.rd #rdSalaryReport .fp-owner-employee .fp-hint,
 body.rd #rdSalaryReport .fp-owner-history .fp-hint{font-size:var(--rd-note-size);line-height:1.45;margin:0;color:var(--rd-secondary)}
-body.rd #rdSalaryReport .fp-payroll-back{min-height:44px;margin:0 0 var(--rd-gap)}
+body.rd #rdSalaryReport .fp-payroll-back{margin:0 0 var(--rd-gap)}
 @media(min-width:850px){
  body.rd #rdSalaryReport .fp-owner-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
  body.rd #rdSalaryReport .fp-owner-cards>h3{grid-column:1/-1}

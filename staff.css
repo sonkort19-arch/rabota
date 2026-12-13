@@ -1,87 +1,63 @@
 .settings-hub :is(.staff-toolbar,.staff-card) [hidden],
 .settings-hub .staff-toolbar[hidden] {display:none!important}
-.settings-hub .staff-toolbar {display:grid;gap:10px;margin-bottom:12px}
-.settings-hub .staff-add {width:100%;min-height:44px;margin:0}
-.settings-hub .staff-search-row {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:center}
-.settings-hub .staff-search {min-width:0}
+.settings-hub .staff-toolbar {display:grid;gap:var(--rd-gap);margin-bottom:var(--rd-gap)}
+.settings-hub .staff-add {width:100%;min-height:var(--rd-touch-target);margin:0}
+.settings-hub .staff-search-row {display:grid;grid-template-columns:minmax(0,1fr) var(--rd-touch-target);gap:8px;align-items:center}
 .settings-hub #teamList :is(.staff-filter-button,#refreshTeam) {
-  display:grid;place-items:center;box-sizing:border-box;width:44px;min-width:44px;min-height:44px;
-  margin:0;padding:0;border:1px solid var(--rd-line,#e5eaf2);
-  border-radius:var(--rd-control-radius,12px);background:var(--rd-paper,#fff);color:var(--rd-secondary,#526378);
+  display:grid;place-items:center;box-sizing:border-box;width:var(--rd-touch-target);min-width:var(--rd-touch-target);min-height:var(--rd-touch-target);
+  margin:0;padding:0;border:1px solid var(--rd-line);
+  border-radius:var(--rd-control-radius);background:var(--rd-paper);color:var(--rd-secondary);
 }
 .settings-hub #teamList :is(.staff-filter-button,#refreshTeam) svg {width:22px;height:22px}
 .settings-hub #teamList .staff-filter-button:is([aria-expanded="true"],.staff-filter-active) {
-  color:var(--rd-brand,#2359bf);border-color:#cddcff;background:#edf2ff;
+  color:var(--rd-brand);border-color:#cddcff;background:#edf2ff;
 }
-.settings-hub #teamList .team-list-actions {gap:8px;margin-bottom:4px}
-.settings-hub #teamList .team-title {min-width:0;font-size:14px;color:var(--rd-secondary,#526378);font-weight:600;overflow-wrap:anywhere}
+.settings-hub #teamPanel h2 {color:var(--rd-ink)}
 .settings-hub #teamMembers {display:grid;gap:var(--rd-gap)}
 .settings-hub #teamMembers .staff-row {
-  margin:0;gap:var(--rd-gap);padding:var(--rd-card-pad);min-height:68px;
-  border-radius:var(--rd-card-radius);box-shadow:var(--rd-card-shadow);
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:var(--rd-gap);
+  width:100%;
+  min-width:0;
+  min-height:68px;
+  margin:0;
+  padding:var(--rd-card-pad);
+  border:1px solid var(--rd-line);
+  border-radius:var(--rd-card-radius);
+  box-shadow:var(--rd-card-shadow);
+  color:inherit;
+  text-align:left;
 }
-.settings-hub .team-member-copy strong {font-size:var(--rd-item-size);font-weight:var(--rd-title-weight);line-height:1.25}
-.settings-hub .team-member-copy .muted {font-size:var(--rd-note-size);color:var(--rd-secondary)}
-.settings-hub #teamMembers .staff-row .staff-avatar {flex:none}
+.settings-hub :is(.team-member-copy,.staff-section-context) strong {font-size:var(--rd-item-size);font-weight:var(--rd-title-weight);line-height:1.25}
+.settings-hub #teamPanel .muted:not(.staff-notice) {font-size:var(--rd-note-size);line-height:1.4;color:var(--rd-secondary)}
 .settings-hub #teamMembers .staff-row-status {display:block}
 .settings-hub #teamMembers .staff-row .staff-badge {padding:0;background:transparent}
 .settings-hub #teamMembers .staff-row .staff-badge::before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:2px}
-.settings-hub .staff-sections {
-  display:flex;
-  flex-wrap:wrap;
-  gap:6px;
-  margin:0;
-}
-.settings-hub .staff-section-button {
-  min-height:44px;
-  padding:7px 11px;
-  border:1px solid var(--rd-line,#e5eaf2);
-  border-radius:var(--rd-control-radius,12px);
-  background:var(--rd-paper,#fff);
-  color:var(--rd-secondary,#526378);
-  font:inherit;
-  font-size:14px;
-  text-align:left;
-}
-.settings-hub .staff-section-button[aria-pressed="true"] {
-  border-color:#cddcff;
-  background:#edf2ff;
-  color:var(--rd-brand,#2359bf);
-  font-weight:650;
-}
 .settings-hub .staff-filters {
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
   gap:8px;
-  min-width:0;
-  padding:10px;
-  border:1px solid var(--rd-line,#e5eaf2);
-  border-radius:var(--rd-card-radius,14px);
-  background:var(--rd-paper,#fff);
 }
-.settings-hub .staff-clear-filters {grid-column:1/-1;min-height:44px;margin:0;font-size:14px}
-.settings-hub .staff-field {display:grid;gap:4px;min-width:0;font-size:14px;font-weight:600}
+.settings-hub .staff-clear-filters {grid-column:1/-1;min-height:var(--rd-touch-target);margin:0}
+.settings-hub .staff-field {display:grid;gap:4px;min-width:0}
 .settings-hub .staff-control {
   box-sizing:border-box;
   width:100%;
   min-width:0;
-  min-height:44px;
+  min-height:var(--rd-touch-target);
   margin:0;
   padding:8px 10px;
-  border:1px solid var(--rd-line,#e5eaf2);
-  border-radius:var(--rd-control-radius,12px);
-  background:var(--rd-paper,#fff);
-  color:var(--rd-ink,#172334);
+  border:1px solid var(--rd-line);
+  border-radius:var(--rd-control-radius);
+  background:var(--rd-paper);
+  color:var(--rd-ink);
   font:inherit;
-  font-size:16px;
+  font-size:var(--rd-input-size);
   font-weight:400;
 }
-.settings-hub .staff-control[readonly] {background:#f8faff;color:var(--rd-secondary,#526378)}
-.settings-hub .staff-row {
-  display:grid;
-  grid-template-columns:auto minmax(0,1fr) auto;
-  min-height:64px;
-}
+.settings-hub .staff-control[readonly] {background:#f8faff;color:var(--rd-secondary)}
 .settings-hub .staff-avatar {
   display:grid;
   width:40px;
@@ -89,9 +65,9 @@
   place-items:center;
   border-radius:50%;
   background:#edf2ff;
-  color:var(--rd-brand,#2359bf);
-  font-size:14px;
-  font-weight:700;
+  color:var(--rd-brand);
+  font-size:var(--rd-text-size);
+  font-weight:var(--rd-title-weight);
 }
 .settings-hub .staff-badge {
   display:inline-block;
@@ -100,17 +76,17 @@
   border-radius:20px;
   background:#eef2f8;
   color:#435571;
-  font-size:12px;
+  font-size:var(--rd-note-size);
   font-weight:650;
 }
 .settings-hub .staff-badge[data-staff-status="active"] {background:#e8f7ed;color:#21683d}
 .settings-hub .staff-badge:is([data-staff-status="invited"],[data-staff-status="pending"]) {background:#fff4d9;color:#754e08}
 .settings-hub .staff-badge[data-staff-status="blocked"] {background:#fcebec;color:#9e252c}
-.settings-hub .staff-card {display:grid;gap:14px}
+.settings-hub .staff-card {display:grid;gap:var(--rd-gap)}
 .settings-hub .staff-card :is(h2,h3,p) {margin:0;overflow-wrap:anywhere}
-.settings-hub .staff-identity {display:flex;align-items:flex-start;gap:12px;min-width:0}
-.settings-hub .staff-identity .staff-avatar {width:52px;font-size:17px;flex-shrink:0}
-.settings-hub .staff-identity-copy {display:grid;min-width:0;gap:3px}
+.settings-hub .staff-identity {display:flex;align-items:center;gap:var(--rd-gap);min-width:0}
+.settings-hub .staff-identity .staff-avatar {width:52px;height:52px;font-size:var(--rd-title-size);flex-shrink:0}
+.settings-hub .staff-identity-copy {display:grid;min-width:0;gap:3px;flex:1;justify-items:start;text-align:left}
 .settings-hub .staff-info,.settings-hub .staff-statistics {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));
@@ -118,13 +94,13 @@
   margin:0;
 }
 .settings-hub :is(.staff-info,.staff-statistics) div {min-width:0}
-.settings-hub :is(.staff-info,.staff-statistics) dt {color:var(--rd-secondary,#526378);font-size:13px}
+.settings-hub :is(.staff-info,.staff-statistics,.staff-profile-info) dt {color:var(--rd-secondary);font-size:var(--rd-note-size)}
 .settings-hub :is(.staff-info,.staff-statistics) dd {margin:0;overflow-wrap:anywhere}
-.settings-hub .staff-statistics dd {font-size:22px;font-weight:700}
-.settings-hub .staff-card-body,.settings-hub .staff-invite-tools {display:grid;justify-items:start;gap:10px}
+.settings-hub .staff-statistics dd {font-size:22px;font-weight:var(--rd-title-weight)}
+.settings-hub :is(.staff-card-body,.staff-invite-tools) {display:grid;gap:var(--rd-gap)}
+.settings-hub .staff-invite-tools {justify-items:start}
 .settings-hub .staff-card-body > :is(form,dl,details),
 .settings-hub .staff-copy-fallback {width:100%;min-width:0}
-.settings-hub .staff-card-body,.settings-hub .staff-audit {border-top:1px solid var(--rd-line,#e5eaf2);padding-top:12px}
 .settings-hub .staff-form {display:grid;gap:8px;justify-items:start;min-width:0}
 .settings-hub .staff-form-fields,.settings-hub .staff-toggles {
   display:grid;
@@ -135,15 +111,14 @@
   gap:9px;
   border:0;
 }
-.settings-hub .staff-form-fields legend {margin-bottom:6px;font-weight:700}
 .settings-hub .staff-toggle {
   display:flex;
   justify-content:space-between;
   align-items:center;
-  gap:10px;
-  min-height:44px;
+  gap:var(--rd-gap);
+  min-height:var(--rd-touch-target);
   padding:3px 8px;
-  border-bottom:1px solid var(--rd-line,#e5eaf2);
+  border-bottom:1px solid var(--rd-line);
   cursor:pointer;
 }
 .settings-hub .staff-toggle input {
@@ -152,6 +127,7 @@
   width:42px;
   min-width:42px;
   height:24px;
+  min-height:0;
   padding:0;
   margin:0;
   border:1px solid #9aacc1;
@@ -159,7 +135,7 @@
   background:#c9d4e4;
   cursor:pointer;
 }
-.settings-hub .staff-toggle input:checked {background:var(--rd-brand,#2359bf);border-color:var(--rd-brand,#2359bf)}
+.settings-hub .staff-toggle input:checked {background:var(--rd-brand);border-color:var(--rd-brand)}
 .settings-hub .staff-toggle input::before {
   content:"";
   position:absolute;
@@ -171,14 +147,13 @@
   background:#fff;
 }
 .settings-hub .staff-toggle input:checked::before {left:20px}
-.settings-hub .staff-notice {font-size:14px;line-height:1.45}
+.settings-hub #teamPanel .staff-notice {font-size:var(--rd-text-size);line-height:1.45;color:var(--rd-secondary)}
 .settings-hub .staff-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.settings-hub .staff-card :is(button,.staff-chat) {min-height:44px;margin:0;white-space:normal}
-.settings-hub .staff-danger {color:#9e252c}
+.settings-hub .staff-card :is(button,.staff-chat) {margin:0}
+.settings-hub .staff-card .staff-danger {color:#9e252c}
 .settings-hub .staff-chat {display:inline-flex;align-items:center;text-decoration:none}
 .settings-hub .staff-orders,.settings-hub .staff-audit ul {display:grid;gap:5px;margin:6px 0 0;padding:0;list-style:none}
-.settings-hub .staff-audit li {border-bottom:1px solid var(--rd-line,#e5eaf2);padding:6px 0}
-.settings-hub :is(.staff-audit,.staff-unfinished) summary {min-height:44px;padding-block:10px;cursor:pointer;font-weight:650}
+.settings-hub .staff-audit li {border-bottom:1px solid var(--rd-line);padding:6px 0}
 .settings-hub #teamRequests:empty {display:none}
 @media (max-width:360px) {
   .settings-hub .staff-filters {grid-template-columns:minmax(0,1fr)}
@@ -189,37 +164,25 @@
 }
 
 /* Employee overview and individual settings screens use the shared settings design. */
-.settings-hub .staff-card .staff-identity {justify-content:flex-start;align-items:center;margin:0;gap:12px}
-.settings-hub .staff-card .staff-identity-copy {flex:1;justify-items:start;text-align:left}
-.settings-hub .staff-card .staff-identity-copy h2 {font-size:20px;line-height:1.3}
-.settings-hub .staff-card .staff-identity .staff-avatar {height:52px}
-.settings-hub .team-member-detail.staff-card-modern {padding:0;border:0;background:transparent;box-shadow:none;gap:12px}
+.settings-hub .team-member-detail.staff-card-modern {padding:0;border:0;background:transparent;box-shadow:none}
 .settings-hub .staff-card-modern > [hidden] {display:none!important}
-.settings-hub .staff-overview,.settings-hub .staff-card-modern .staff-card-body {
-  display:grid;gap:12px;min-width:0;padding:14px;border:1px solid var(--rd-line,#e5eaf2);
-  border-radius:var(--rd-card-radius,14px);background:var(--rd-paper,#fff)
-}
-.settings-hub .staff-overview-date {display:block;border-top:1px solid var(--rd-line,#e5eaf2);padding-top:10px}
+.settings-hub .staff-overview {display:grid;gap:var(--rd-gap)}
+.settings-hub .staff-overview-date {display:block;border-top:1px solid var(--rd-line);padding-top:10px}
 .settings-hub .staff-overview-date > div {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.settings-hub .staff-overview-date dd {font-size:14px}
-.settings-hub .staff-card .staff-menu-title {margin:4px 0 -4px;font-size:13px;font-weight:650;color:var(--rd-secondary,#526378)}
+.settings-hub .staff-card .staff-menu-title {margin:4px 0 -2px}
 .settings-hub .staff-card-menu {min-width:0}
 .settings-hub .staff-card .staff-menu-row {width:100%;margin:0;min-height:64px;padding:10px 0}
 .settings-hub .staff-section-context {display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;padding:4px 2px}
 .settings-hub .staff-section-context .staff-avatar {width:32px;height:32px;flex:none}
 .settings-hub .staff-section-context strong {min-width:0;overflow-wrap:anywhere}
-.settings-hub .staff-section-context .muted {font-size:13px}
 .settings-hub .staff-section-context .staff-badge {margin-left:auto}
-.settings-hub .staff-card-modern .staff-card-body {justify-items:stretch}
 .settings-hub .staff-profile-info {display:grid;min-width:0;width:100%;gap:0;margin:0}
 .settings-hub .staff-profile-info > div {min-width:0;padding:10px 0}
-.settings-hub .staff-profile-info > div + div {border-top:1px solid var(--rd-line,#e5eaf2)}
-.settings-hub .staff-profile-info dt {font-size:13px;color:var(--rd-secondary,#526378);margin-bottom:3px}
-.settings-hub .staff-profile-info dd {margin:0;font-size:16px;overflow-wrap:anywhere;line-height:1.4}
-.settings-hub .staff-card-modern .staff-form {width:100%;justify-items:stretch;gap:10px}
+.settings-hub .staff-profile-info > div + div {border-top:1px solid var(--rd-line)}
+.settings-hub .staff-profile-info dt {margin-bottom:3px}
+.settings-hub .staff-profile-info dd {margin:0;font-size:var(--rd-item-size);overflow-wrap:anywhere;line-height:1.4}
+.settings-hub .staff-card-modern .staff-form {width:100%;justify-items:stretch;gap:var(--rd-gap)}
 .settings-hub .staff-card-modern .staff-form-fields {gap:12px}
-.settings-hub .staff-card-modern .staff-form-fields .staff-field {margin:0;gap:4px}
-.settings-hub .staff-card-modern .staff-form-fields .staff-control {margin:0}
-.settings-hub .staff-card-modern .staff-save,.settings-hub .staff-card-modern .staff-cancel-edit {width:100%;min-height:44px}
+.settings-hub .staff-card-modern .staff-save,.settings-hub .staff-card-modern .staff-cancel-edit {width:100%}
 .settings-hub .staff-card-modern .staff-audit {border:0;padding:0;min-width:0}
 .settings-hub .staff-card-modern .staff-audit ul {margin:0}
