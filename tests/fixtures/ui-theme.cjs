@@ -27,7 +27,7 @@ async function assertUiTheme(page, role, view) {
     // The navigation fixture deliberately holds the master's payroll request.
     payments: [["#mwMasterPayments .mw-finance-status", 12]],
     salary: master
-      ? [["#mwMasterSalary .fp-data-status", 12]]
+      ? [["#mwMasterSalary .fp-loading .fp-balance-label", 15]]
       : [["#rdManagerSalary .fp-history-title h3", 16, 750], ["#rdManagerSalary .fp-balance-label", 15]],
   };
   if (!master) samples.orders.push(["#newOrderBtn", 14]);

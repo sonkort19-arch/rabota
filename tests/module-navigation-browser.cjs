@@ -1148,6 +1148,78 @@ async function assertContinuousSwipe(page, nav, from, to) {
   if (!helper) await page.waitForFunction(() => document.getElementById("appScreen").scrollTop === 90);
 }
 
+async function managerSalarySwipe(browser) {
+  const f=await fixture(browser,root,393,"manager",{height:694,hiddenModules:["settings"]});
+  const {page,requests,state}=f;
+  const rpc="rabota_manager_payroll_v1", reads=()=>requests.filter(name=>name===rpc).length;
+  const screen=page.locator("#appScreen"), title=page.locator("#appTitle");
+  const preview=screen.locator('[data-rd-swipe-preview="salary"]'), report=screen.locator("#rdManagerSalary");
+  const frame=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  async function drag(){
+    await touchSequence(screen,[["touchstart",354,10],["touchmove",40,210]]);
+    await frame();
+    assert.equal(await title.innerText(),"Зарплата");
+    assert.equal(await preview.locator(".rd-swipe-loading").count(),0);
+    assert.equal(await preview.locator(".fp-balance-hero").isVisible(),true);
+  }
+  async function layout(panel){
+    assert.match(await panel.locator(".fp-balance-value:visible").innerText(),/^250\s*₽$/);
+    assert.match(await panel.locator(".fp-ledger-row:visible").innerText(),/№00001/);
+    assert.equal(await panel.getByText("Обновляем зарплату…",{exact:true}).isVisible(),false);
+    return panel.evaluate(node=>[".fp-balance-hero",".fp-ledger-row"].map(selector=>
+      node.querySelector(selector).getBoundingClientRect().top));
+  }
+  try{
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await page.goto(origin+"/?view=clients");
+    await page.locator("#rdClients").waitFor();
+    await page.waitForFunction(()=>!!window.__rdPayrollReport);
+    for(const warm of [false,true]){
+      await drag();
+      if(warm)await layout(preview);
+      else assert.doesNotMatch(await preview.locator(".fp-balance-hero").innerText(),/\d/);
+      await touchSequence(screen,[["touchcancel",40,260]]);
+      await preview.waitFor({state:"detached"});
+      assert.equal(await title.innerText(),"Клиенты");
+      assert.equal(reads(),warm?1:0,"Cancelling a salary swipe must not read payroll");
+      if(!warm){
+        await go(page,"salary");
+        await report.locator(".fp-balance-value").filter({hasText:/250\s*₽/}).waitFor();
+        await go(page,"clients");
+      }
+    }
+    const gate=deferred();
+    state.gates.set(rpc,gate);
+    await drag();
+    const before=await layout(preview);
+    assert.equal(reads(),1);
+    await Promise.all([page.waitForRequest("**/rpc/"+rpc),touchSequence(screen,[["touchend",40,260]])]);
+    await preview.waitFor({state:"detached"});
+    assert.equal(await title.innerText(),"Зарплата");
+    const pending=await layout(report);
+    assert.equal(await report.locator('.fp-master-payroll[aria-busy="true"]').isVisible(),true);
+    gate.release();
+    await report.locator('.fp-master-payroll[aria-busy="false"]').waitFor();
+    const after=await layout(report);
+    for(const i of [0,1]){
+      const positions=[before[i],pending[i],after[i]];
+      assert.ok(Math.max(...positions)-Math.min(...positions)<2,"Salary moved during swipe: "+positions);
+    }
+    assert.equal(reads(),2);
+    state.gates.delete(rpc);
+    await go(page,"clients");
+    state.managerPayouts.push({id:"during-swipe",method:"cash",amount:100,note:"Тестовая выплата",occurred_at:stamp});
+    await drag();
+    await layout(preview);
+    await touchSequence(screen,[["touchend",40,260]]);
+    await preview.waitFor({state:"detached"});
+    await report.locator('.fp-master-payroll[aria-busy="false"]').waitFor();
+    assert.match(await report.locator(".fp-balance-value").innerText(),/^150\s*₽$/);
+    assert.equal(reads(),3);
+    assert.deepEqual(f.writes,[]);
+  }finally{await f.close();}
+}
+
 async function moduleSwipes(browser) {
   for (const [role, items, hiddenModules = [], shownModules = []] of [
     ...Object.entries(dockTabs),
@@ -2434,7 +2506,7 @@ async function ownerPayrollOverview(browser){
     }finally{await f.close();}
   }
 }
-module.exports = { fixture, go, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, assertContinuousSwipe, swipeOn, modalFocus, clientFilters, newClientLead, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview, payrollReopen, assertPayrollReopen };
+module.exports = { fixture, go, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, managerSalarySwipe, assertContinuousSwipe, swipeOn, modalFocus, clientFilters, newClientLead, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview, payrollReopen, assertPayrollReopen };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,
@@ -2460,6 +2532,7 @@ if (require.main === module) (async () => {
     console.log(browserName, "candidate", JSON.stringify(summarize(results)));
     if (process.env.BENCHMARK_ONLY === "1") return;
     await moduleSwipes(browser);
+    await managerSalarySwipe(browser);
     for (const role of roles) await safeAreaLayout(browser, 320, role);
     for (const role of ["owner", "master"])
       await safeAreaLayout(browser, 844, role, 390, {top:21, right:44, bottom:21, left:44});
