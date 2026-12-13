@@ -56,3 +56,15 @@ test("Reschedule drafts reject missing or invalid customer and appointment detai
   assert.throws(()=>wa.rescheduleLink({...order,date:"2026-11-31"}),/дату/);
   assert.throws(()=>wa.rescheduleLink({...order,time:""}),/время/);
 });
+test("diagnostic drafts describe the correct service, travel and appointment, without rewriting contact data",()=>{
+  const diagnostic={...order,serviceType:"diagnostic",price:0,travelAmount:1000};
+  const booking=wa.bookingText(diagnostic);
+  assert.match(booking,/на диагностику системы отопления/);
+  assert.match(booking,/Стоимость диагностики — 0 ₽\nДорога — 1 000 ₽\nИтого — 1 000 ₽/);
+  assert.match(wa.reviewText(diagnostic),/по диагностике системы отопления/);
+  assert.match(wa.rescheduleText(diagnostic),/на диагностику системы отопления перенесена/);
+  const reminder=new URL(wa.reminderLink(diagnostic)).searchParams.get("text");
+  assert.match(reminder,/запланирована диагностика системы отопления/);
+  assert.doesNotMatch(reminder,/₽|заметка/);
+  assert.equal(wa.renderTemplate("Промывка, {имя}",{...diagnostic,name:"Промывка"}),"Диагностика, Промывка");
+});

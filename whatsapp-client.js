@@ -6,10 +6,11 @@
   const commonJs=typeof module==="object"&&module.exports;
   const normalizePhone=commonJs?require("./app-services.js").normalizeRussianPhone:root.__rdNormalizeRussianPhone;
   const normalizeOrderPhone=commonJs?require("./app-services.js").normalizePhone:root.__rdNormalizePhone;
-  const api=factory(root,normalizePhone,normalizeOrderPhone);
+  const services=commonJs?require("./order-model.js").orderServices:root.__rdOrderServices;
+  const api=factory(root,normalizePhone,normalizeOrderPhone,services);
   if(commonJs)module.exports=api;
   if(root&&root.document)root.__rdClientWhatsApp=api;
-})(typeof window!=="undefined"?window:globalThis,function(root,normalizePhone,normalizeOrderPhone){
+})(typeof window!=="undefined"?window:globalThis,function(root,normalizePhone,normalizeOrderPhone,services){
   "use strict";
   const STORAGE_KEY="rd-client-wa-message-templates-v1";
   // Keep legacy defaults so previously saved links survive a text upgrade.
@@ -118,6 +119,13 @@
     catch(_){throw new Error("Не удалось сохранить. Проверьте доступ к памяти браузера.");}
     return next;
   }
+  // Saved templates predate service selection. Adapt the noun in the draft
+  // before inserting names, addresses and links. Never rewrite saved settings.
+  function serviceText(template,order){
+    if(!services?.isDiagnostic(order))return template;
+    return template.replace(/(^|[^а-яё])(промывк)([ауие]|ой|ою)(?![а-яё])/giu,
+      (_,prefix,stem,ending)=>prefix+(stem[0]==="П"?"Диагностик":"диагностик")+ending);
+  }
   function renderTemplate(template,order,reviewUrl=""){
     const vars={
       имя:clean(order?.name)||"клиент",
@@ -128,7 +136,7 @@
       ссылка:reviewUrl
     };
     validateTemplate(template,"Сообщение");
-    let templateText=String(template);
+    let templateText=serviceText(String(template),order);
     // When there is no configured review URL, remove standalone "{ссылка}"
     // lines (optionally prefixed by a short "Ссылка:" label).
     if(!reviewUrl){
@@ -145,10 +153,10 @@
     prettyDate(order.date);prettyTime(order.time);
     const message=renderTemplate(getSettings().booking,order);
     const travel=Number(order.travelAmount);
-    const wash=order.price!=null&&clean(order.price)!==""?Number(order.price):NaN;
-    if(!Number.isFinite(wash)||wash<0||!Number.isFinite(travel)||travel<=0)return message;
+    const price=order.price!=null&&clean(order.price)!==""?Number(order.price):NaN;
+    if(!Number.isFinite(price)||price<0||!Number.isFinite(travel)||travel<=0)return message;
     const format=value=>value.toLocaleString("ru-RU").replace(/[\u00a0\u202f]/g," ")+" ₽";
-    const summary=["Стоимость промывки — "+format(wash),"Дорога — "+format(travel),"Итого — "+format(wash+travel)];
+    const summary=[serviceText("Стоимость промывки — ",order)+format(price),"Дорога — "+format(travel),"Итого — "+format(price+travel)];
     return message+"\n\n"+summary.join("\n");
   }
   function sourceReviewUrl(order,settings){
@@ -183,17 +191,18 @@
     if(!clean(text))throw new Error("Нельзя открыть пустое сообщение.");
     return "https://wa.me/"+normalized+"?text="+encodeURIComponent(String(text));
   }
-  function reminderLink({name,phone,time}){
+  function reminderLink(order){
+    const {name,phone,time}=order;
     const number=normalizeOrderPhone(phone);
     if(!number||!clean(name))throw new Error("Проверьте имя и телефон в заказе.");
     return draftURL(number,clean(name)+", здравствуйте! Напоминаем, что завтра в "+prettyTime(time)+
-      " у вас запланирована промывка системы отопления. С уважением, МоБаТеК");
+      serviceText(" у вас запланирована промывка системы отопления. С уважением, МоБаТеК",order));
   }
   function bookingLink(order){return link(order.phone,bookingText(order));}
   function reviewLink(order,reviewUrl){return link(order.phone,reviewText(order,reviewUrl));}
-  function rescheduleText({date,time}){
-    return "Здравствуйте! Ваша запись на промывку системы отопления перенесена на "+
-      prettyDate(date)+" в "+prettyTime(time)+". Благодарим за понимание!";
+  function rescheduleText(order){
+    return serviceText("Здравствуйте! Ваша запись на промывку системы отопления перенесена на ",order)+
+      prettyDate(order.date)+" в "+prettyTime(order.time)+". Благодарим за понимание!";
   }
   function rescheduleLink(order){return link(order.phone,rescheduleText(order));}
   return {normalizePhone,prettyDate,prettyTime,DEFAULT_TEMPLATES,TOKENS,CLIENT_SOURCES,REVIEW_SOURCE_KEYS,

@@ -90,8 +90,9 @@ async function employee(browser, role, width, db) {
     assert.deepEqual(request.postDataJSON(), {p_order_id:order.id, p_version:order.version});
     const url = new URL(draft.url());
     assert.equal(url.pathname, "/" + number);
+    const service = order.serviceType === "diagnostic" ? "диагностика" : "промывка";
     assert.equal(url.searchParams.get("text"), order.name + ", здравствуйте! Напоминаем, что завтра в " +
-      order.time + " у вас запланирована промывка системы отопления. С уважением, МоБаТеК");
+      order.time + " у вас запланирована " + service + " системы отопления. С уважением, МоБаТеК");
     assert.deepEqual(dialogs, []);
     assert.equal(await page.locator("dialog[open]:visible,[role=dialog]:visible").count(), 0);
     return request;
@@ -141,7 +142,7 @@ async function run(browser) {
     }
 
     // Server reports a new time for the first order and removal of the second.
-    const moved = {...first, time:"15:45", version:"2026-12-13T09:00:00+00:00"};
+    const moved = {...first, serviceType:"diagnostic", time:"15:45", version:"2026-12-13T09:00:00+00:00"};
     db.snapshot = {total:1, pending:[moved]};
     await manager.refresh();
     await manager.rows.getByText(first.name, {exact:true}).waitFor();

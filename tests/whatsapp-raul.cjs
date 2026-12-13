@@ -2,6 +2,13 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const wa=require("../whatsapp-order.js");
+test("master draft for a diagnostic itemizes road-only payment without wash parameters",()=>{
+ const order={serviceType:"diagnostic",master:"Рауль",name:"Клиент",price:0,travelAmount:500,radiators:3,floorLoops:2};
+ const message=wa.singleDraft(order);
+ assert.match(message,/Работа: Диагностика системы отопления/);
+ assert.match(message,/Стоимость диагностики — 0 ₽\nДорога — 500 ₽\nИтого клиенту — 500 ₽/);
+ assert.doesNotMatch(message,/промывк|радиатор|контур/iu);
+});
 const notes=require("../order-notes.js");
 const seed={id:"f2f24242-aaaa",master:"Рауль",name:"Алан",phone:"+7 900 000-00-00",address:"Тестовая улица 15",date:"2026-11-14",time:"18:00",radiators:5,floorLoops:2,radiatorType:"Алюминиевые",price:20000,status:"Записан",details:"Позвонить заранее"};
 test("Russian WhatsApp number input normalized without guessing foreign numbers",()=>{

@@ -5,10 +5,11 @@
 (function(root,factory){
   const commonJs=typeof module==="object"&&module.exports;
   const normalizePhone=commonJs?require("./app-services.js").normalizeRussianPhone:root.__rdNormalizeRussianPhone;
-  const api=factory(root,normalizePhone);
+  const services=commonJs?require("./order-model.js").orderServices:root.__rdOrderServices;
+  const api=factory(root,normalizePhone,services);
   if(commonJs)module.exports=api;
   if(root && root.document)root.__rdWhatsApp=api;
-})(typeof window!=="undefined"?window:globalThis,function(root,normalizePhone){
+})(typeof window!=="undefined"?window:globalThis,function(root,normalizePhone,services){
   "use strict";
   const PHONE_KEY="rd-raul-whatsapp-phone-v1";
   const TEMPLATES_KEY="rd-raul-whatsapp-templates-v1";
@@ -84,11 +85,12 @@
   }
   function priceLines(order){
     const travel=Number(order.travelAmount);
-    const wash=order.price!=null&&order.price!==""?Number(order.price):NaN;
+    const price=order.price!=null&&order.price!==""?Number(order.price):NaN;
     if(!Number.isFinite(travel)||travel<=0)
       return order.price!=null&&order.price!==""?["Стоимость: "+displayPrice(order.price)]:[];
-    const lines=["Стоимость промывки — "+displayPrice(order.price),"Дорога — "+displayPrice(travel)];
-    if(Number.isFinite(wash)&&wash>=0)lines.push("Итого клиенту — "+displayPrice(wash+travel));
+    const service=services.isDiagnostic(order)?"диагностики":"промывки";
+    const lines=["Стоимость "+service+" — "+displayPrice(order.price),"Дорога — "+displayPrice(travel)];
+    if(Number.isFinite(price)&&price>=0)lines.push("Итого клиенту — "+displayPrice(price+travel));
     return lines;
   }
   const INACTIVE=new Set(["Отменён","Выполнен"]);
@@ -106,6 +108,7 @@
     return false;
   }
   function workDescription(order){
+    if(services.isDiagnostic(order))return "Диагностика системы отопления";
     const parts=[];
     const r=Number(order.radiators),f=Number(order.floorLoops);
     if(order.radiators!==""&&order.radiators!=null&&Number.isFinite(r)&&r>0)
