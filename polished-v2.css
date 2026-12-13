@@ -27,7 +27,8 @@ body.rd .rd-logo{height:44px;width:44px;display:grid;place-items:center;backgrou
 body.rd .rd-brand strong{font-size:22px;letter-spacing:-.7px;color:#171e31}
 body.rd .rd-brand small{color:#8492ad;font-weight:520;font-size:10px;line-height:1.6}
 body.rd .rd-nav{gap:6px}
-body.rd .rd-nav-btn{border-radius:12px;min-height:47px;padding:11px 12px;font-size:14px;color:#455471;font-weight:650;transition:background var(--rd-interaction-duration),color var(--rd-interaction-duration)}
+body.rd .rd-nav-btn{border-radius:12px;min-height:47px;padding:11px 12px;font-size:14px;color:#455471;font-weight:650}
+body.rd :is(.rd-nav,.rd-more-sheet) .rd-nav-btn{transition:background var(--rd-interaction-duration),color var(--rd-interaction-duration)}
 body.rd .rd-nav-btn:hover{background:#f3f5ff;color:#3547dc}
 body.rd .rd-nav-btn[aria-current="page"]{color:#3349e6;background:#eff1ff;border:1px solid transparent}
 body.rd .rd-nav-btn .rd-icon{display:grid;place-items:center;width:22px;height:23px;font-size:18px;color:#7181a5}

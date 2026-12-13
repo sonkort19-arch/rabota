@@ -82,12 +82,9 @@
     view?.restore?.();
     panel.scrollTop = view?.scrollTop || 0;
     const on = tint(active), off = tint(next);
-    const effects = [active.animate([on,off], 1000), next.animate([off,on], 1000)];
-    if (key === "orders" || page(active) === "orders") {
-      const backdrop = document.getElementById("rdWorkspaceBackdrop");
-      const colors = ["var(--rd-soft)", "var(--ow-backdrop)"];
-      effects.push(backdrop.animate({backgroundColor:key === "orders" ? colors : colors.reverse()}, 1000));
-    }
+    // Keep both endpoints painted, including the frame at exactly 100%.
+    const timing = {duration:1000, fill:"both"};
+    const effects = [active.animate([on,off], timing), next.animate([off,on], timing)];
     for (const effect of effects) effect.pause();
     const waves = window.__rdSwipeWaves?.();
     g.preview = {view, panel, outgoing, marker, effects, waves};
@@ -105,14 +102,19 @@
 
   function unmount(g) {
     if (!g.preview) return;
-    const {view, panel, outgoing, marker, effects} = g.preview;
+    const {view, panel, outgoing, marker} = g.preview;
     for (const el of outgoing) el.style.removeProperty("translate");
-    for (const effect of effects) effect.cancel();
     if (marker.parentNode) marker.replaceWith(view.node);
     view?.cleanup?.();
     panel.remove();
     delete g.screen.dataset.rdSwiping;
     g.preview = null;
+  }
+
+  function releaseEffects(preview) {
+    if (!preview) return;
+    for (const effect of preview.effects) effect.cancel();
+    preview.waves?.finish();
   }
 
   function finish(commit = false) {
@@ -130,7 +132,8 @@
       if (current(g.next)) view?.restore?.();
     } finally {
       delete g.dock.rdSwipeCommit;
-      preview?.waves?.finish();
+      // Hand the colors back to CSS only after the dock has updated aria-current.
+      releaseEffects(preview);
     }
   }
 
@@ -188,7 +191,7 @@
     const direction = -Math.sign(dx);
     if (!g.direction && Math.abs(dx) < 10) return true;
     if (direction !== g.direction) {
-      g.preview?.waves?.finish();
+      releaseEffects(g.preview);
       unmount(g);
       g.direction = direction;
       g.next = direction && g.buttons[g.index + direction];

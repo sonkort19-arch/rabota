@@ -2,48 +2,18 @@
    existing order actions, role checks and native calendar scrolling stay intact. */
 body.rd{
   --ow-ink:#16182d;--ow-muted:#585c72;--ow-blue:#234bbe;
-  --ow-border:#dee1f2;--ow-surface:#fff;--ow-background:#f3f4fd;--ow-backdrop:#f0f2fd;
+  --ow-border:#dee1f2;--ow-surface:#fff;
   --ow-accent:linear-gradient(155deg,#5b82f3,#2e57df 48%,#602ee1);
   --ow-shadow:0 3px 8px #353f9214;
   --ow-radius:12px;
-}
-body.rd.rd-orders-open{
-  background:var(--ow-background);
 }
 html.rd-app-open body.rd.rd-orders-open #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode),
   body.rd #appScreen [data-rd-swipe-preview="orders"]{
   color:var(--ow-ink);padding-top:2px;
 }
-body.rd.rd-orders-open #rdWorkspaceBackdrop{background:var(--ow-backdrop)}
 @media (max-width:790px){
   html.rd-app-open body.rd.rd-orders-open #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode),
   body.rd #appScreen [data-rd-swipe-preview="orders"]{padding-inline:clamp(12px,4.44vw,20px)}
-}
-
-/* The fixed shell keeps its safe-area offsets, hit targets and role-specific links. */
-body.rd.rd-orders-open #rdScreenHeader{
-  background:var(--ow-background);border-color:#eef0fb;
-}
-body.rd.rd-orders-open #rdScreenHeader #appTitle{
-  padding-left:7px;font-size:clamp(23px,6.9vw,28px);font-weight:800;
-  letter-spacing:-.7px;color:var(--ow-ink);
-}
-body.rd.rd-orders-open #rdScreenHeader :is(#pushBellBtn,#rdProfileTrigger,.rd-helper-bell){
-  border-color:#cdd0ef;color:#4232c6;box-shadow:0 3px 6px #34408b12;
-}
-body.rd.rd-orders-open #rdScreenHeader #pushBellBtn{
-  background:linear-gradient(140deg,#fff,#e7eaff);
-}
-body.rd.rd-orders-open :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav){
-  --rd-dock-ink:#494d66;
-  border-radius:17px 17px 0 0;border-color:#fff;background:#fafaff;box-shadow:0 -4px 12px #474b8a09;
-}
-body.rd.rd-orders-open :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button[aria-current="page"]{
-  border-radius:11px;color:#3120bb;background:#e5e8fd;
-}
-body.rd.rd-orders-open > #rdMobileNav .rd-mobile-more-trigger{color:var(--rd-dock-ink)}
-body.rd[data-rd-role="owner"].rd-orders-open > #rdMobileNav > button{
-  font-size:clamp(10px,2.7vw,12px);
 }
 
 body.rd #appScreen.rd-unified-orders :is(#ordersArea,#orders,#owViewSwitch,#owSearch){min-width:0;max-width:100%;box-sizing:border-box}

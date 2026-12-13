@@ -33,7 +33,7 @@ body.rd {
   --rd-control-radius:11px;
   --rd-fab-height:46px;
   --rd-fab-gap:10px;
-  --rd-dock-ink:#526582;
+  --rd-dock-ink:#494d66;
   --rd-dock-border:#e6eaf3;
 }
 
@@ -43,6 +43,11 @@ body.rd[data-rd-role="master"] {
   --rd-content-bottom:var(--rd-dock-height);
 }
 
+/* Shared surfaces stay in place when the visible module changes. */
+html.rd-app-open body.rd {
+  --rd-header-surface:#f3f4fd;
+  background:var(--rd-header-surface);
+}
 body.rd #rdScreenHeader {
   position:fixed;
   z-index:50;
@@ -56,8 +61,8 @@ body.rd #rdScreenHeader {
   margin:0;
   padding:var(--rd-safe-top) var(--rd-header-right) 0
     calc(var(--rd-safe-left) + var(--rd-content-side-gap) + var(--rd-screen-gutter));
-  border-bottom:1px solid #e2e9f4;
-  background:#fbfcff;
+  border-bottom:1px solid #eef0fb;
+  background:var(--rd-header-surface);
 }
 
 body.rd #rdScreenHeader .rd-header-heading {
@@ -72,7 +77,7 @@ body.rd #rdScreenHeader #appTitle {
   min-width:0;
   margin:0;
   overflow:hidden;
-  color:#1e2d46;
+  color:#16182d;
   font-size:clamp(16px, 4.7vw, 18px);
   font-weight:750;
   line-height:1.15;
@@ -96,7 +101,7 @@ body.rd #rdHeaderActions #rdProfile {position:static}
 
 /* Shared background, behind both scrolling workspaces and above the dock. */
 html:not(.rd-app-open) #rdWorkspaceBackdrop {display:none}
-#rdWorkspaceBackdrop {pointer-events:none;overflow:hidden}
+#rdWorkspaceBackdrop {pointer-events:none;overflow:hidden;background:#f0f2fd}
 #rdWorkspaceBackdrop svg {
   position:absolute;
   inset:auto 0 0;
@@ -210,10 +215,15 @@ body.rd > :is(#mwMasterNav,#rdMobileNav) {
   padding:var(--rd-dock-top) max(6px, var(--rd-safe-right)) var(--rd-dock-bottom) max(6px, var(--rd-safe-left));
   overflow:hidden;
   border:0;
-  border-top:1px solid var(--rd-dock-border);
-  background:var(--rd-paper);
   transform:none;
   scroll-snap-type:none;
+}
+
+body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
+  border-top:1px solid #fff;
+  border-radius:17px 17px 0 0;
+  background:#fafaff;
+  box-shadow:0 -4px 12px #474b8a09;
 }
 
 body.rd > #mwMasterNav {
@@ -243,9 +253,6 @@ body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) {
   padding:3px 1px;
   overflow:hidden;
   border:1px solid transparent;
-  border-radius:10px;
-  background:transparent;
-  color:var(--rd-dock-ink);
   font-size:clamp(9px, 2.35vw, 11px);
   font-weight:700;
   line-height:1.15;
@@ -269,17 +276,20 @@ body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) :is(.mw-
   color:inherit;
 }
 
-body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn)[aria-current="page"] {
-  background:#edf1ff;
-  color:#3659c7;
-}
-
-body.rd #rdMobileNav .rd-mobile-more-trigger:not([aria-current="page"]) {
+body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button {
+  border-radius:11px;
   background:transparent;
   color:var(--rd-dock-ink);
 }
 
-body.rd #rdMobileNav .rd-mobile-more-trigger:not([aria-current="page"]) .rd-icon {color:inherit}
+body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button[aria-current="page"] {
+  background:#e5e8fd;
+  color:#3120bb;
+}
+
+body.rd[data-rd-role="owner"] > #rdMobileNav > button {
+  font-size:clamp(10px,2.7vw,12px);
+}
 
 body.rd > :is(#newOrderBtn,#newExpenseBtn) {display:none}
 
@@ -329,6 +339,12 @@ body.rd #rdScreenHeader :is(#pushBellBtn,#rdProfileTrigger,#rdScreenBack) {
   color:#3d59a3;
 }
 
+body.rd #rdScreenHeader :is(#pushBellBtn,#rdProfileTrigger,.rd-helper-bell) {
+  border-color:#cdd0ef;
+  color:#4232c6;
+  box-shadow:0 3px 6px #34408b12;
+}
+body.rd #rdScreenHeader #pushBellBtn {background:linear-gradient(140deg,#fff,#e7eaff)}
 body.rd #rdScreenHeader #rdScreenBack {border-radius:var(--rd-control-radius)}
 body.rd #rdScreenHeader #rdScreenBack[data-keyboard-open="true"]:focus {
   outline:3px solid #9db8ff;
@@ -443,6 +459,14 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
     --rd-sidebar-width:0px;
     --rd-content-max:690px;
     --rd-content-bottom:var(--rd-dock-height);
+  }
+
+  body.rd #rdScreenHeader #rdScreenBack[hidden] + #appTitle {
+    padding-left:7px;
+    font-size:clamp(23px,6.9vw,28px);
+    line-height:min(1.15em,27px);
+    font-weight:800;
+    letter-spacing:-.7px;
   }
 
   body.rd > #rdSideNav {display:none}

@@ -1,7 +1,6 @@
 /* Helper role uses the existing CRM palette, common header and shared salary cards. */
 body.rd[data-rd-role="helper"]{--rd-sidebar-width:0px;--rd-content-bottom:var(--rd-dock-height);--rd-content-max:760px}
 html.rd-app-open body.rd[data-rd-role="helper"] #rdWorkspaceBackdrop{max-width:none;inset-inline:0}
-body.rd[data-rd-role="helper"] #rdWorkspaceBackdrop{background:var(--rd-paper,#f5f7fb)}
 body.rd #helperScreen{
  box-sizing:border-box;position:fixed;inset:var(--rd-header-edge,72px) 0 var(--rd-bottom-edge,64px);
  padding:12px max(14px,env(safe-area-inset-right)) 12px max(14px,env(safe-area-inset-left));
@@ -27,13 +26,11 @@ body.rd .rd-helper-notice{display:grid;gap:5px;padding:8px 0;border-top:1px soli
 body.rd .rd-helper-nav{
  position:fixed;z-index:90;left:0;right:0;bottom:0;display:flex;align-items:stretch;justify-content:space-evenly;
  gap:3px;padding:4px max(6px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
- background:#fff;border-top:1px solid #e6eaf3;
 }
 body.rd .rd-helper-nav-button{
  flex:1;min-width:0;max-width:180px;min-height:48px;display:grid;justify-items:center;align-content:center;gap:3px;
- border:0;background:#fff;color:#526582;border-radius:12px;font-size:11px;font-weight:650;
+ border:0;font-size:11px;font-weight:650;
 }
-body.rd .rd-helper-nav-button[aria-current="page"]{background:#e8edfc;color:#3155ce}
 body.rd :is(.rd-helper-nav-button,.rd-helper-bell) svg{width:24px;height:24px}
 body.rd .rd-helper-bell{
  display:grid;place-items:center;min-width:44px;min-height:44px;border:1px solid #d8e2f8;
