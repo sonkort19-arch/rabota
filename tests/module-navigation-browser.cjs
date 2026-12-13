@@ -2353,7 +2353,22 @@ async function payrollReopen(browser){
     const {page,state}=f;
     const finance=key=>page.locator('#financePanel [data-finance-section="'+key+'"]').click();
     try{
-      await page.goto(origin+(owner?"/?view=finance&section=payroll":"/?view=salary"));
+      const initial=deferred();
+      const firstRead=owner&&page.waitForRequest("**/rpc/rabota_manager_payroll_v1");
+      if(owner)state.gates.set("rabota_manager_payroll_v1",initial);
+      try{
+        await page.goto(origin+(owner?"/?view=finance&section=payroll":"/?view=salary"));
+        if(owner){
+          await firstRead;
+          await page.waitForFunction(()=>window.__rdFinanceStatus?.().ready);
+          await page.evaluate(()=>window.__rdOwnerPayrollUpdated());
+          const total=page.locator("#rdSalaryReport .fp-owner-total .fp-balance-value");
+          assert.doesNotMatch(await total.allTextContents().then(text=>text.join("")),/₽/,"Do not flash an incomplete first balance");
+        }
+      }finally{
+        initial.release();
+        state.gates.delete("rabota_manager_payroll_v1");
+      }
       await assertPayrollReopen({page,state,owner,report:page.locator(owner?"#rdSalaryReport":"#rdManagerSalary"),
         endpoint:"rabota_manager_payroll_v1",previous:/^250(?:,00)?\s*₽$/,updated:/^150(?:,00)?\s*₽$/,
         leave:()=>owner?finance("finance"):go(page,"orders"),open:()=>owner?finance("payroll"):go(page,"salary"),

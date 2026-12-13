@@ -748,7 +748,8 @@
      const verified=selected.filter(({model})=>ready(model));
      const complete=!rosterError&&selected.every(({model:m})=>ready(m));
      const totals=verified.map(({model})=>payrollPeriod(model,month));
-     const showTotal=!rosterError&&(verified.length>0||complete);
+     // Never flash a partial total (often zero) while an initial salary is still pending.
+     const showTotal=complete||(!busy&&!rosterError&&verified.length>0);
      const total=get=>showTotal?money(get()):"—";
      const employees=picker("Сотрудник",[["all","Все сотрудники"],...all.map(({member})=>[member.user_id,nameOf(member)])],employeeFilter,v=>employeeFilter=v);
      const period=periodSelect(periods,month,value=>{
