@@ -182,6 +182,24 @@ test("AI includes travel once in paid totals and excludes it from wash earnings 
  assert.equal(order.customer_total_rub,11000);
 });
 
+test("owner AI separates diagnostic pay and includes the manager commission once",async t=>{
+ const payroll={...payrollWithAccounting,earned:1500,paid:0,due:1500,payouts:[],holds:[],
+  orders:[{order_id:"direct",service_type:"diagnostic",paid_amount:3000,earned_amount:1500,company_share:1500}],
+  accounting_receipts:[{...accountingReceipts[0],service_type:"diagnostic",amount:3000}],accounting_payouts:[],
+  manager_payroll_costs:[{id:"direct:order",order_id:"direct",amount:250,occurred_at:"2026-12-13T10:00:00Z"}]};
+ const f=fixture(t,{payroll,orderData:[{...orders[0],service_type:"diagnostic",price:3000}]});
+ await f.run({body:{messages:[{role:"user",content:"Покажи историю заказов и прибыль"}]}});
+ assert.equal(f.response.code,200);
+ const {summary}=aiContext(f);
+ const [order]=summary.order_examples;
+ assert.equal(order.service,"Диагностика");
+ assert.equal(order.diagnostic_price_rub,3000);
+ assert.equal(order.wash_price_rub,undefined);
+ assert.equal(summary.accounting_rub.raul_wash_accrued,0);
+ assert.equal(summary.accounting_rub.raul_diagnostic_accrued,1500);
+ assert.equal(summary.accounting_rub.company_profit_after_expenses,1250-600-200);
+});
+
 test("AI order proposals keep explicit travel separate and reject invalid or move surcharges",async t=>{
  const proposal={action:"create",client_name:"Тест",date:"2026-12-18",time:"17:30",master:"Рауль",
   phone:"79000000000",price:10000,travel_amount:1000};

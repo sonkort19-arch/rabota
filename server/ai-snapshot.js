@@ -1,6 +1,7 @@
 "use strict";
 
 const { calculateRecordedCashFlow, readPayrollSnapshot, roundMoney } = require("../finance-model.js");
+const { orderServices } = require("../order-model.js");
 
 /* Owner-scoped read-only data, aggregated for the AI features using the shared finance model. */
 const BUSINESS_ZONE = "Europe/Moscow";
@@ -65,17 +66,20 @@ function periodStats(rows,kind,start,end) {
   };
 }
 function shortOrder(row) {
+ const service={serviceType:row.service_type};
  return {
   client:String(row.name||"").slice(0,110),
   appointment_date:row.appointment_date,appointment_time:row.appointment_time,
   master:String(row.master||"").slice(0,100),status:row.status,
-  wash_price_rub:row.price,travel_rub:row.travel_amount,customer_total_rub:row.customerTotal,paid:!!row.paid,
+  service:orderServices.label(service),
+  ...(orderServices.isDiagnostic(service)?{diagnostic_price_rub:row.price}:{wash_price_rub:row.price}),
+  travel_rub:row.travel_amount,customer_total_rub:row.customerTotal,paid:!!row.paid,
   created_at:row.created_at,completed_at:row.completed_at
  };
 }
 async function businessSnapshot(client, question) {
  const [orderRows,payroll]=await Promise.all([
-  client.readRows("rabota_orders","id,name,phone,appointment_date,appointment_time,master,status,paid,price,travel_amount,created_at,completed_at","created_at.desc,id.asc"),
+  client.readRows("rabota_orders","id,name,phone,appointment_date,appointment_time,master,status,paid,service_type,price,travel_amount,created_at,completed_at","created_at.desc,id.asc"),
   readPayroll(client)
  ]);
  if(payroll?.state==="not_applicable"||payroll?.accountingVersion===1&&!Array.isArray(payroll.accounting?.payouts))
@@ -148,6 +152,7 @@ async function businessSnapshot(client, question) {
  }
  const statusCounts=Object.create(null);
  for(const o of orders)statusCounts[String(o.status||"Не указан")]=(statusCounts[String(o.status||"Не указан")]||0)+1;
+ const diagnosticAccrued=sum(payroll?.orders??[],row=>orderServices.isDiagnostic(row)?row.earned:0);
  return {
   source:"Живые таблицы приложения «Работа» в Supabase, чтение по правам владельца.",
   read_at_moscow:new Intl.DateTimeFormat("ru-RU",{timeZone:BUSINESS_ZONE,dateStyle:"medium",timeStyle:"short"}).format(new Date()),
@@ -156,8 +161,8 @@ async function businessSnapshot(client, question) {
     appointments:"Заказы по дате записи (appointment_date), не дата создания и не дата получения оплаты. Отменённые исключены из сравнений.",
     newly_created:"Заказы по created_at, время Москвы. Отменённые исключены из сравнений.",
     unique_clients:"Уникальные номера телефона, а при отсутствии телефона — нормализованные имена; оценка, не гарантированное число реальных людей.",
-    money:"Суммы в рублях. Стоимость промывки и доплата за дорогу складываются в итог для клиента. Показатели оплаченных заказов по датам визита или создания показывают отметки и итоговые суммы заказов. Подтверждённое поступление включает дорогу один раз. Возврат отражается отдельной записью и уменьшает чистые поступления.",
-    accounting:"Учтённые операции показывают поступления и расходы по журналу. Сумм фактического наличия денег в кассе и банковского баланса в снимке нет. Дорога начисляется Раулю при сохранении заказа, основная зарплата после выполнения и полной оплаты считается только от промывки. Дорожные поступления уже входят в общие поступления. Общая выплата сотруднику не разбита на промывку и дорогу. Прибыль берётся из company_profit_after_expenses: учтены подтверждённая доля компании, начисления менеджерам, расходы и непокрытая дорога. Повторно их и выплаченную зарплату не вычитай. Если orders_without_verified_company_share больше нуля, называй результат учтённой прибылью и указывай количество заказов, доля которых ещё не подтверждена. Если accounting_rub отсутствует, подтверждённые учётные итоги недоступны."
+    money:"Суммы в рублях. Стоимость услуги и доплата за дорогу складываются в итог для клиента. При нулевом итоге диагностики оплата не требуется, задолженности нет. Показатели оплаченных заказов по датам визита или создания показывают отметки и итоговые суммы заказов. Подтверждённое поступление включает дорогу один раз. Возврат отражается отдельной записью и уменьшает чистые поступления.",
+    accounting:"Учтённые операции показывают поступления и расходы по журналу. Сумм фактического наличия денег в кассе и банковского баланса в снимке нет. Дорога начисляется отдельно. После выполнения и полной оплаты платной диагностики мастер получает процент от стоимости услуги без надбавки за промывку, менеджер получает фиксированную сумму. Дорожные поступления уже входят в общие поступления. Общая выплата сотруднику не разбита на услуги и дорогу. Прибыль берётся из company_profit_after_expenses. Учтены подтверждённая доля компании, начисления менеджерам, расходы и непокрытая дорога. Повторно их и выплаченную зарплату не вычитай. Если orders_without_verified_company_share больше нуля, называй результат учтённой прибылью и указывай количество заказов, доля которых ещё не подтверждена. Если accounting_rub отсутствует, подтверждённые учётные итоги недоступны."
   },
   all_time:{orders:orders.length,unique_clients:new Set(orders.map(clientKey)).size,status_counts:statusCounts,
     marked_paid_orders:markedPaidOrders.length,marked_paid_rub:sum(markedPaidOrders,o=>o.customerTotal),
@@ -186,7 +191,8 @@ async function businessSnapshot(client, question) {
     company_share_before_expenses:accounting.companyShare,company_profit_after_expenses:accounting.companyProfit,
     orders_without_verified_company_share:accounting.unverifiedMarginCount,
     payroll_rule_version:payroll.version,raul_financial_orders:payroll.orders.length,
-    raul_accrued:payroll.earned,raul_wash_accrued:payroll.baseEarned??payroll.earned,
+    raul_accrued:payroll.earned,raul_wash_accrued:roundMoney((payroll.baseEarned??payroll.earned)-diagnosticAccrued),
+    raul_diagnostic_accrued:diagnosticAccrued,
     raul_travel_accrued:payroll.travelEarned??0,raul_paid:payroll.paid,raul_due:payroll.due,
     raul_balance:payroll.balance??payroll.due,raul_overpaid:payroll.overpaid??0,
     payroll_orders_under_review:payroll.holds.filter(row=>row.payrollOnHold).length

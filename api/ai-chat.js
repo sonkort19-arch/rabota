@@ -6,6 +6,8 @@ const { AiSnapshotLimitError, createAiReadClient } = require("../server/ai-supab
 const { businessSnapshot } = require("../server/ai-snapshot.js");
 
 const ORDER_PRICING_INSTRUCTIONS=" Для новой заявки price означает только стоимость промывки. "+
+  "Диагностику создают в форме «Новый заказ» с выбором услуги «Диагностика». "+
+  "Если попросили создать диагностику, подскажи этот путь и не вызывай prepare_order_action. "+
   "Передавай доплату за дорогу отдельно в travel_amount и только если владелец явно назвал её сумму. "+
   "При неоднозначной общей сумме уточни стоимость промывки и дороги. При переносе цену и дорогу не меняй.";
 
