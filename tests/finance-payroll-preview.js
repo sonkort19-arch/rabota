@@ -61,7 +61,7 @@ function fixture({preview=true,activePayroll=defaultPayroll,storage=new Map(),se
 }
 
 test("active payroll shows Raul only and leaves the payout controls out of the master's view",()=>{
- const activePayroll={active:true,ready:true,actorId:"owner",employeeId:"raul",employeeName:"Рауль",
+ const activePayroll={active:true,ready:true,actorId:"owner",employeeId:"raul",employeeName:"Рауль",today:"2026-11-23",
   earned:6500,paid:2000,due:4500,accruals:[{reference:"№00052",title:"Синтетический заказ",
   earned:6500,actualPaid:10000,earnedAt:"2026-11-22T21:30:00Z"}],
   payouts:[{amount:2000,method:"card",note:"Синтетическая выплата",occurredAt:"2026-11-23T10:00:00Z"}],
@@ -82,7 +82,7 @@ test("active payroll shows Raul only and leaves the payout controls out of the m
  const master=mk("div");
  f.window.__rdPayrollReport.mount(master,{master:true});
  assert.equal(select(master,"fp-v3-actions").length,0);
- assert.match(master.textContent,/Осталось получить.*Баланс за всё время/);
+ assert.match(master.textContent,/Баланс к выплате/);
 });
 
 test("only the owner sees disputed historical entries separate from the payable balance",()=>{
@@ -103,7 +103,7 @@ test("only the owner sees disputed historical entries separate from the payable 
 });
 
 test("a paid trip reversal remains in the accrual history and shows repayment credit without payment controls",()=>{
- const activePayroll={...defaultPayroll,earned:0,paid:1000,due:0,balance:-1000,overpaid:1000,
+ const activePayroll={...defaultPayroll,today:"2026-11-23",earned:0,paid:1000,due:0,balance:-1000,overpaid:1000,
   baseEarned:0,travelEarned:0,travelHistory:[
    {orderId:"trip",orderNumber:52,delta:1000,occurredAt:"2026-11-22T10:00:00Z"},
    {orderId:"trip",orderNumber:52,delta:-1000,occurredAt:"2026-11-23T10:00:00Z"}
@@ -113,12 +113,12 @@ test("a paid trip reversal remains in the accrual history and shows repayment cr
  assert.equal(compact(select(f.salaryRoot,"fp-balance-value")[0]),"0 ₽");
  assert.match(compact(select(f.salaryRoot,"fp-travel-overpayment")[0]),/Переплата 1 000 ₽/);
  assert.equal(select(f.salaryRoot,"fp-balance-payout")[0].disabled,true);
- assert.equal(select(f.salaryRoot,"fp-v3-partial")[0].disabled,true);
+ assert.equal(select(f.salaryRoot,"fp-balance-payout").length,1);
  const [adjustment,accrual]=select(f.salaryRoot,"fp-travel-row");
  assert.match(compact(adjustment),/Дорога · №00052.*Корректировка начисления за дорогу.*−1 000 ₽/);
  assert.match(compact(accrual),/Дорога · №00052.*Доплата за дорогу.*1 000 ₽/);
  select(f.salaryRoot,"fp-subtab")[1].click();
- assert.match(compact(f.salaryRoot),/История выплат.*1 000 ₽/);
+ assert.match(compact(f.salaryRoot),/Выплата зарплаты.*1 000 ₽/);
 });
 
 test("after a lost payout response the next page resumes the original intent, even at zero due",async()=>{
@@ -186,7 +186,7 @@ test("owner salary starts with one balance, history tabs and two totals",()=>{
  assert.equal(tabs.length,2);
  assert.equal(tabs[0].getAttribute("aria-pressed"),"true");
  tabs[1].click();
- assert.match(f.salaryRoot.textContent,/История выплат/);
+ assert.match(f.salaryRoot.textContent,/Выплат пока нет/);
  assert.equal(select(f.salaryRoot,"fp-subtab")[1].getAttribute("aria-pressed"),"true");
  assert.doesNotMatch(f.salaryRoot.textContent,/Тимур|Передать|Подтвердить получение/);
 });
@@ -219,7 +219,7 @@ test("one Moscow-month selector filters both totals and histories without changi
  const selectDecember=select(f.salaryRoot,"fp-summary-period")[0];
  selectDecember.value="2026-12";selectDecember.events.change[0]();
  const values=()=>select(f.salaryRoot,"fp-person-summary-item").map(row=>row.children[1].textContent.replace(/\s/g,""));
- assert.deepEqual(values(),["7000₽","5000₽","6000₽","1000₽"]);
+ assert.deepEqual(values(),["7000₽","5000₽"]);
  assert.equal(select(f.salaryRoot,"fp-balance-value")[0].textContent.replace(/\s/g,""),"3000₽");
  assert.match(f.salaryRoot.textContent,/Декабрьский заказ/);
  assert.doesNotMatch(f.salaryRoot.textContent,/Ноябрьский заказ/);
@@ -227,7 +227,7 @@ test("one Moscow-month selector filters both totals and histories without changi
  assert.equal(select(f.salaryRoot,"fp-summary-period")[0].value,"2026-12");
  assert.match(f.salaryRoot.textContent,/Декабрьская выплата/);
  assert.doesNotMatch(f.salaryRoot.textContent,/Ноябрьская выплата/);
- assert.deepEqual(values(),["7000₽","5000₽","6000₽","1000₽"]);
+ assert.deepEqual(values(),["7000₽","5000₽"]);
 });
 
 
@@ -242,17 +242,17 @@ test("compact manager salary preserves the real balance, minimum forecast and fr
  assert.equal(compact(select(employee,"fp-balance-value")[0]),"250 ₽");
  assert.equal(compact(select(employee,"fp-forecast-value")[0]),"15 000 ₽");
  const forecast=compact(select(employee,"fp-guarantee")[0]);
- assert.match(forecast,/Гарантированный минимум включён в сумму выше/);
+ assert.match(forecast,/Ожидаемая зарплата/);
  assert.match(forecast,/1,7%/);
  assert.match(forecast,/14 750 ₽/);
- assert.doesNotMatch(forecast,/250 ₽/);
+ assert.match(forecast,/Заработано250 ₽/);
  assert.equal(select(employee,"fp-guarantee-progress")[0].value,250);
- assert.equal(select(employee,"fp-payday-row").length,2);
+ assert.equal(select(employee,"fp-payday-row").length,0);
  assert.equal(select(employee,"fp-v3-actions").length,0);
  assert.match(compact(select(employee,"fp-ledger-row")[0]),/12\.12\.2026.*3 000,50 ₽.*\+250 ₽/);
 });
 
-test("manager forecast keeps the minimum and order earnings explicit when they differ from the selected totals",()=>{
+test("closed month shows the actual total and caps progress above the minimum",()=>{
  const m={...defaultPayroll,managerPayroll:true,today:"2026-12-31",earned:18000.5,paid:0,due:18000.5,
   managerMonths:[{month:"2026-12",earned:18000.5,minimum:15000,topup:0,closed:true,firstDay:20}]};
  const f=fixture({activePayroll:m});
@@ -260,8 +260,49 @@ test("manager forecast keeps the minimum and order earnings explicit when they d
  assert.equal(compact(select(f.salaryRoot,"fp-balance-value")[0]),"18 000,50 ₽");
  const forecast=compact(select(f.salaryRoot,"fp-guarantee")[0]);
  assert.match(forecast,/Итого за месяц.*18 000,50 ₽/);
- assert.match(forecast,/Гарантированный минимум15 000 ₽/);
- assert.match(forecast,/По заказам с учётом возвратов18 000,50 ₽/);
+ assert.match(forecast,/Минимум15 000 ₽/);
+
  assert.match(forecast,/100%/);
  assert.match(forecast,/Начислена доплата0 ₽/);
+});
+
+test("no guarantee for a zero minimum or missing month, empty histories preserve the debt",()=>{
+ const f=fixture({activePayroll:{...defaultPayroll,managerPayroll:true,today:"2027-01-03",
+   managerMonths:[{month:"2027-01",minimum:0,earned:0,topup:0,closed:false},
+     {month:"2026-12",minimum:15000,earned:6500,topup:8500,closed:false}],
+   accruals:[{reference:"№00052",earned:6500,actualPaid:10000,earnedAt:"2026-12-27T12:00:00Z"}],
+   payouts:[{amount:2000,occurredAt:"2026-12-28T12:00:00Z"}]}});
+ const items=cls=>select(f.salaryRoot,cls);
+ const change=value=>{
+   const period=items("fp-summary-period")[0];
+   period.value=value;period.events.change[0]();
+ };
+ assert.equal(items("fp-summary-period")[0].value,"2027-01");
+ assert.equal(items("fp-guarantee").length,0);
+ assert.match(items("fp-empty-history")[0].textContent,/Начислений пока нет/);
+ items("fp-subtab")[1].click();
+ assert.match(items("fp-empty-history")[0].textContent,/Выплат пока нет/);
+ change("2026-12");
+ assert.match(items("fp-guarantee")[0].textContent.replace(/\s/g,""),/Доплата8500₽/);
+ assert.equal(items("fp-ledger-row").length,1);
+ change("2026-11");
+ assert.equal(items("fp-guarantee").length,0);
+ assert.equal(items("fp-ledger-row").length,0);
+ assert.equal(items("fp-balance-value")[0].textContent.replace(/\s/g,""),"4500₽");
+ assert.deepEqual(items("fp-person-summary-item").map(row=>row.children[1].textContent),["0 ₽","0 ₽"]);
+});
+
+test("owner can enter a partial amount and must recheck it if the available balance changes",()=>{
+ const activePayroll={...defaultPayroll};
+ let writes=0;
+ const f=fixture({activePayroll,preview:false,sendPayout:()=>{writes++}});
+ select(f.salaryRoot,"fp-balance-payout")[0].click();
+ const amount=select(f.body,"fp-input")[0];
+ assert.equal(amount.value,"4500,00");
+ amount.value="123,45";amount.input();
+ activePayroll.due=3000;
+ select(f.body,"fp-primary")[0].click();
+ assert.equal(writes,0);
+ assert.equal(amount.value,"123,45");
+ assert.match(f.body.textContent,/Остаток изменился/);
 });
