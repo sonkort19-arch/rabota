@@ -6,7 +6,10 @@ const {fixture,assertHeaderLayout}=require("./module-navigation-browser.cjs");
 const root=path.join(__dirname,"..");
 const assert=require("node:assert/strict");
 const reportJs=path.join(__dirname,"..","profit-report.js");
-const reportCss=path.join(__dirname,"..","profit-report.css");
+async function addReportStyles(page){
+  for(const name of ["ui-theme.css","profit-report.css"])
+    await page.addStyleTag({path:path.join(__dirname,"..",name)});
+}
 // Keep Chromium + WebKit coverage by default; allow one installed engine locally.
 async function launch(browserType){
   const type=process.env.TEST_BROWSER==="chromium"?chromium:
@@ -404,7 +407,7 @@ async function checkReportRefreshAndDates(browserType){
     const errors=[];page.on("pageerror",error=>errors.push(error.message));
     await page.clock.setFixedTime(frozen);
     await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><section id="rdReports"></section>');
-    await page.addStyleTag({path:reportCss});
+    await addReportStyles(page);
     await page.addScriptTag({path:reportJs});
     await page.evaluate(()=>{
       const now="2026-06-04T10:00:00Z";
@@ -556,7 +559,7 @@ async function checkRaulPortal(browserType,name,shouldHaveProfit){
     await page.setContent('<!doctype html><html lang="ru"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="rd"><main id="appScreen"><h1 id="appTitle">Мои заказы</h1><section id="ordersArea"><nav class="tabs"><button class="tab" data-tab="calendar"></button><button class="tab" data-tab="all"></button></nav><div id="orders"></div><span id="orderCount"></span></section><section id="financePanel" hidden></section><button id="masterFinanceBack"></button></main></body></html>');
     await page.addStyleTag({path:path.join(__dirname,"..","light-theme.css")});
     await page.addStyleTag({path:path.join(__dirname,"..","money-workspace.css")});
-    await page.addStyleTag({path:reportCss});
+    await addReportStyles(page);
     await page.addScriptTag({path:path.join(__dirname,"..","finance-model.js")});
     await page.addScriptTag({path:reportJs});
     await page.evaluate(masterName=>{
@@ -622,7 +625,7 @@ async function checkOwnerPayroll(browserType,iphone){
     await page.addStyleTag({path:path.join(__dirname,"..","light-theme.css")});
     await page.addStyleTag({path:path.join(__dirname,"..","polished-v2.css")});
     await page.addStyleTag({path:path.join(__dirname,"..","finance-payroll.css")});
-    await page.addStyleTag({path:reportCss});
+    await addReportStyles(page);
     await page.addScriptTag({path:path.join(__dirname,"..","finance-payroll.js")});
     await page.evaluate(()=>{
       const model={active:true,ready:true,actorId:"owner",employeeId:"raul",earned:12000,paid:5000,due:7000,
@@ -747,7 +750,7 @@ async function checkDenseChart(browserType){
     await context.route("**/*",route=>route.abort());
     const page=await context.newPage();
     await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><section id="rdReports"></section>');
-    await page.addStyleTag({path:reportCss});
+    await addReportStyles(page);
     await page.addScriptTag({path:reportJs});
     await page.evaluate(()=>{
       const orders=Array.from({length:12},(_,index)=>{
@@ -788,7 +791,7 @@ async function checkVersionedReport(browserType){
     await context.route("**/*",route=>route.abort());
     const page=await context.newPage();
     await page.setContent('<meta name="viewport" content="width=device-width,initial-scale=1"><section id="rdReports"></section>');
-    await page.addStyleTag({path:reportCss});
+    await addReportStyles(page);
     await page.addScriptTag({path:path.join(__dirname,"..","order-model.js")});
     await page.addScriptTag({path:path.join(__dirname,"..","finance-model.js")});
     await page.addScriptTag({path:reportJs});

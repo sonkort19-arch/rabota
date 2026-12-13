@@ -5,6 +5,7 @@
 const {chromium,webkit,devices}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict');
+const {assertDock}=require('./module-navigation-browser.cjs');
 const root=path.resolve(__dirname,'..');
 const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const long='ОченьДлинноеИмяКлиентаБезПробелов'.repeat(4);
@@ -239,8 +240,15 @@ async function verifyWorkspaceScroll(page,label){
  results.push(await scan(page,'landscape order-form'));
  await page.locator('#orderOverlay .close').click();
  await page.goto('https://crm.test/ai.html');await page.locator('#layout').waitFor({state:'visible'});
+ // WebKit can start the drawer transition on a later frame after a resize.
+ // Measure the closed mobile drawer or the visible desktop sidebar only once settled.
+ const sidebar=page.locator('#layout aside');
+ async function resizeChat(width,height){
+  await page.setViewportSize({width,height});
+  await sidebar.waitFor({state:width<=760?'hidden':'visible'});
+ }
  for(const width of [320,375,390,600,760,768,800,1024,1440]){
-  await page.setViewportSize({width,height:600});await page.waitForTimeout(250);
+  await resizeChat(width,600);
   await page.locator('#newChat').evaluate(e=>e.click());results.push(await scan(page,'ai-empty'));
   await page.evaluate(()=>document.querySelector('.chat-open').click());await page.locator('.bubble').waitFor();results.push(await scan(page,'ai-chat'));
   if(width<=760){
@@ -249,10 +257,10 @@ async function verifyWorkspaceScroll(page,label){
     document.querySelector('#layout aside').getBoundingClientRect().left>=-1);
    results.push(await scan(page,'ai-menu'));
    await page.locator('#scrim').click({position:{x:width-5,y:100}});
-   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#layout aside')).visibility==='hidden');
+   await sidebar.waitFor({state:'hidden'});
   }
  }
- await page.setViewportSize({width:320,height:360});await page.waitForTimeout(250);
+ await resizeChat(320,360);
  await page.evaluate(()=>setPendingDraft({action:'create',name:'Тестовый клиент',date:'2026-11-01',time:'10:00',master:'Рауль',phone:'79990000001',address:'Тестовый адрес '.repeat(30)}));
  await page.locator('.composer-wrap').evaluate(e=>e.scrollTop=e.scrollHeight);
  const composer=await page.locator('#composer').boundingBox();
@@ -261,23 +269,15 @@ async function verifyWorkspaceScroll(page,label){
  if(screenshots)await page.screenshot({path:path.join(screenshots,'ai-proposal-320.png')});
  // Test phone input sizes, menu hit targets and form scrolling in mobile Chromium.
  for(const profile of ['iPhone 13','Pixel 7']){
+  let dockStyle;
   for(const role of ['owner','manager','master']){
    const mobile=await setup(browser,devices[profile],role),p=mobile.page;
    await p.goto('https://crm.test/');await p.locator('#appScreen').waitFor({state:'visible'});
    await verifyProfile(p,role);
    const dock=p.locator(role==='master'?'#mwMasterNav':'#rdMobileNav');
-   await dock.waitFor();
-   const layout=await dock.evaluate(nav=>{
-    const left=nav.getBoundingClientRect().left+nav.clientLeft,right=left+nav.clientWidth;
-    const buttons=Array.from(nav.querySelectorAll(':scope > button'),button=>button.getBoundingClientRect())
-     .filter(rect=>rect.width>0);
-    return {
-     scrollable:['auto','scroll'].includes(getComputedStyle(nav).overflowX)&&nav.scrollWidth>nav.clientWidth,
-     full:buttons.filter(rect=>rect.left>=left-1&&rect.right<=right+1).length,
-     partialFifth:buttons[4]?.left<right-1&&buttons[4].right>right+1
-    };
-   });
-   assert.deepEqual(layout,{scrollable:true,full:4,partialFifth:true},profile+' '+role+' scrollable dock');
+   const {buttons}=await assertDock(p,role,'orders');
+   dockStyle??=buttons[0].appearance;
+   assert.deepEqual(buttons[0].appearance,dockStyle,profile+' dock typography and icons match across roles');
    results.push(await scan(p,profile+' '+role+' menu'));
    if(role==='master'){
     await p.locator('.master-schedule-toggle').first().click();results.push(await scan(p,profile+' master schedule'));

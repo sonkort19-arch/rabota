@@ -1,26 +1,12 @@
 /* РАБОТА — polished light design v2
    UI-only layer: production business operations stay in index.html.
    Real data is rendered by redesign.js; mockup contents are never hard-coded. */
-:root{
- color-scheme:light;
- --rd-font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
- --rd-ink:#111a32;
- --rd-secondary:#66768f;
- --rd-brand:#4656f5;
- --rd-line:#e7edf7;
- --rd-paper:#fff;
- --rd-soft:#f5f8ff;
- --rd-shadow:0 8px 30px rgba(34,55,105,.045);
- --rd-focus-ring:#a5b6fa;
- --rd-touch-target:44px;
- --rd-interaction-duration:150ms;
-}
 body.rd{
  background:linear-gradient(115deg,#f6f9ff 0%,#fbfdff 52%,#f4f8ff 100%);
  color:var(--rd-ink);font-family:var(--rd-font-family);
  -webkit-font-smoothing:antialiased;
 }
-body.rd #appScreen{max-width:1680px;padding:101px 29px 90px 272px;background:transparent}
+body.rd #appScreen{font-size:var(--rd-text-size);max-width:1680px;padding:101px 29px 90px 272px;background:transparent}
 body.rd .rd-shell{width:242px;padding:25px 15px 17px;background:#ffffffee;border-right:1px solid #e8edf5;box-shadow:4px 0 25px #263e6605}
 body.rd .rd-brand{gap:12px;padding:7px 12px 28px}
 body.rd .rd-logo{height:44px;width:44px;display:grid;place-items:center;background:linear-gradient(140deg,#ff5b41 0%,#ffba43 100%);color:#22100e;box-shadow:0 4px 11px #ef652738;font-size:23px;border-radius:13px}
@@ -63,11 +49,14 @@ body.rd .rd-stat-wallet .rd-stat-icon{background:#ddf8eb;color:#05936d}
 body.rd .rd-stat-check .rd-stat-icon{background:#eaf2ff;color:#4057e8}
 body.rd .rd-stat-clock .rd-stat-icon{background:#eaf0ff;color:#5964ed}
 body.rd .rd-grid-main{gap:16px;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr)}
-body.rd .rd-panel{border:1px solid #e6ecf7;background:#fff;border-radius:20px;padding:22px;box-shadow:var(--rd-shadow)}
+body.rd :is(.rd-panel,.rd-client){
+ border:1px solid var(--rd-line);background:var(--rd-paper);color:var(--rd-ink);
+ border-radius:var(--rd-card-radius);padding:var(--rd-card-pad);box-shadow:var(--rd-card-shadow);
+}
 body.rd .rd-panel-heading{display:flex;align-items:center;gap:10px;min-width:0;margin-bottom:10px}
 body.rd .rd-panel-heading .rd-svgicon{color:#4a5ff2;width:22px;height:22px}
-body.rd .rd-panel-heading h2{color:#1a2440;font-size:17px;margin:0;letter-spacing:-.25px;font-weight:750}
-body.rd .rd-panel h2{color:#1a2440}
+body.rd .rd-panel-heading h2{color:var(--rd-ink);font-size:var(--rd-title-size);margin:0;letter-spacing:-.25px;font-weight:var(--rd-title-weight)}
+body.rd .rd-panel h2{color:var(--rd-ink)}
 body.rd .rd-panel-intro{color:#8494b1;font-size:12px;margin:0 0 17px 32px;line-height:1.5}
 body.rd .rd-chart-month{margin-left:auto;color:#687d9f;background:#f8faff;border:1px solid #e2e9f7;border-radius:9px;font-size:11px;padding:7px 10px;white-space:nowrap;text-transform:capitalize}
 body.rd .rd-chart{height:190px;margin-top:9px;overflow:visible}
@@ -83,7 +72,10 @@ body.rd .rd-alert-panel .rd-panel-heading .rd-svgicon{color:#f39b24}
 body.rd .rd-quick{background:linear-gradient(110deg,#fff,#fbfcff);border:1px solid #e1e8f8;color:#334567;border-radius:12px;padding:13px 14px;font-weight:600;margin:5px 0;box-shadow:0 2px 7px #172c6105}
 body.rd .rd-quick:after{content:"›";float:right;color:#5971cb;font-size:19px;line-height:16px}
 body.rd .rd-quick:hover{background:#f4f6ff;border-color:#cdd7ff}
-body.rd .rd-primary,body.rd .primary{background:linear-gradient(100deg,#5266ff,#6248ed);border:none;color:#fff;border-radius:12px;box-shadow:0 5px 14px #5363ee24;font-weight:750}
+body.rd :is(.rd-primary,.primary,.secondary){
+ font-size:var(--rd-button-size);font-weight:var(--rd-title-weight);border-radius:var(--rd-control-radius);
+}
+body.rd .rd-primary,body.rd .primary{background:var(--rd-accent);border:none;color:#fff;box-shadow:0 5px 10px #4334e32b}
 body.rd .rd-primary:hover,body.rd .primary:hover{background:linear-gradient(100deg,#4256ed,#5540dc);filter:none}
 body.rd #ordersArea>.tabs{border:1px solid #e6ebf8;background:#f4f6ff;border-radius:13px;gap:3px;padding:5px}
 body.rd #ordersArea>.tabs .tab.active{color:#4350ed;background:#fff;box-shadow:0 2px 8px #19366712}
@@ -108,9 +100,13 @@ body.rd .order-card .action:hover{background:#eff3ff}
 body.rd .order-card .action.wa{color:#087f57;background:#ebfbf5;border-color:#d1f0e3}
 body.rd .order-card .payment{background:#fff;border-color:#e1e7f4}
 body.rd .order-card .payment.paid{background:#e9faf0;color:#14734e}
-body.rd .rd-client{border-color:#e5eaf5;border-radius:16px;padding:18px;box-shadow:0 3px 11px #1b376d07}
-body.rd .rd-client strong{font-size:16px;color:#1e2d4b}
-body.rd .rd-client button{border-radius:10px;background:#f5f7ff;color:#3f56bc;font-weight:650}
+body.rd .rd-client strong{font-size:var(--rd-item-size);font-weight:var(--rd-title-weight);line-height:1.25;color:var(--rd-ink)}
+body.rd .rd-client span{font-size:var(--rd-note-size);line-height:1.5;color:var(--rd-secondary)}
+body.rd .rd-client button{
+ min-height:var(--rd-touch-target);padding:8px var(--rd-card-pad);margin-top:var(--rd-gap);
+ border:1px solid var(--rd-line);border-radius:var(--rd-control-radius);
+ background:var(--rd-soft);color:#3f56bc;font-size:var(--rd-button-size);font-weight:var(--rd-title-weight)
+}
 body.rd .rd-client button:hover{background:#ebefff}
 body.rd .rd-client-history{box-shadow:var(--rd-shadow)}
 body.rd .rd-history-row{border-color:#ebeff7}
@@ -149,7 +145,6 @@ body.rd .rd-week-strip{display:none}
 body.rd .rd-selected-day h3{color:#253554}
 body.rd #rdCalendarNavigation{background:#fff;border:1px solid #e5ebf7;padding:12px;border-radius:14px;gap:9px}
 body.rd .sheet{background:#fff;border:1px solid #e2e8f4;color:#1a2740}
-body.rd .sheet .primary,body.rd form .primary{background:linear-gradient(110deg,#5064fe,#624aec)}
 body.rd .push-panel{border-radius:14px}
 body.rd .finance-hero,body.rd .finance-entry,body.rd .finance-activity{border-radius:17px;border-color:#e1e9f6;box-shadow:var(--rd-shadow)}
 body.rd .finance-hero-primary{background:#f4f7ff;border-color:#dbe5ff}
@@ -197,8 +192,6 @@ body.rd :is(button,a,input:where([type=checkbox],[type=radio])):focus-visible{ou
  body.rd .rd-stat small{font-size:10px}
  body.rd .rd-stat strong{font-size:24px;margin:0 0 6px 39px}
  body.rd .rd-stat span:not(.rd-stat-icon){font-size:10px;margin-left:39px}
- body.rd .rd-panel{padding:16px;border-radius:18px}
- body.rd .rd-panel-heading h2{font-size:16px}
  body.rd .rd-panel-intro{font-size:11px}
  body.rd .rd-chart-month{font-size:10px;padding:7px}
  body.rd .rd-chart{height:170px}

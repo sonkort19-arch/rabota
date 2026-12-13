@@ -8,6 +8,7 @@ const { existsSync, mkdirSync, readFileSync } = require("node:fs");
 const path = require("node:path");
 const { chromium, webkit, devices } = require("playwright");
 const { checkFieldKeyboard, setVisualViewport } = require("./fixtures/mobile-keyboard.cjs");
+const { assertUiTheme } = require("./fixtures/ui-theme.cjs");
 
 const root = path.resolve(__dirname, "..");
 const browserName = process.env.TEST_BROWSER || "chromium";
@@ -397,32 +398,58 @@ async function assertDockCentered(nav) {
 }
 
 async function assertDock(page, role, view, expected = dockTabs[role]) {
-  const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
+  const nav = page.locator(role === "helper" ? "#helperScreen .rd-helper-nav" : role === "master" ? "#mwMasterNav" : "#rdMobileNav");
   await nav.waitFor();
   await assertDockCentered(nav);
   const state = await nav.evaluate(node => {
-    const { bottom, top } = node.getBoundingClientRect();
+    const { bottom, top, left } = node.getBoundingClientRect();
     const box = node => {
       const { top, bottom, left, right, width } = node.getBoundingClientRect();
       return { top, bottom, left, right, width };
     };
     const buttons = [...node.querySelectorAll(":scope > button")].filter(button => button.getClientRects().length)
-      .map(button => ({...box(button), key:button.dataset.page || button.dataset.mwPage,
-        current:button.getAttribute("aria-current") === "page", background:getComputedStyle(button).backgroundColor}));
+      .map(button => {
+        const bounds = box(button), icon = button.querySelector("svg"), label = button.lastElementChild;
+        const svg = getComputedStyle(icon), text = getComputedStyle(label), glyph = box(icon), caption = box(label);
+        const appearance = {width:glyph.width, height:glyph.bottom-glyph.top, stroke:parseFloat(svg.strokeWidth),
+          cap:svg.strokeLinecap, join:svg.strokeLinejoin, family:text.fontFamily, size:text.fontSize,
+          weight:text.fontWeight, line:text.lineHeight};
+        const readable = label.textContent.trim() && text.visibility === "visible" && caption.width > 0 &&
+          caption.bottom > caption.top && caption.top >= glyph.bottom - 1 && caption.bottom <= bounds.bottom + 1 &&
+          caption.left >= bounds.left - 1 && caption.right <= bounds.right + 1 &&
+          label.scrollWidth <= label.clientWidth + 1 && label.scrollHeight <= label.clientHeight + 1;
+        return {...bounds, key:button.dataset.page || button.dataset.mwPage, appearance, readable,
+          current:button.getAttribute("aria-current") === "page", background:getComputedStyle(button).backgroundColor};
+      });
     return { bottom, top, buttons, parent:node.parentElement?.tagName, position:getComputedStyle(node).position,
       left:node.scrollLeft, max:node.scrollWidth-node.clientWidth, overflow:getComputedStyle(node).overflowX,
+      portWidth:node.clientWidth, portRight:left+node.clientLeft+node.clientWidth,
       viewport: innerHeight, width: innerWidth, documentWidth: document.documentElement.scrollWidth };
   });
   assert.deepEqual(state.buttons.map(button => button.key), expected, role + ": permitted tabs in dock order");
-  if (state.width <= 430 && expected.length > 4) {
+  if (state.width <= 430 && expected.length > 5) {
     assert.match(state.overflow, /^(auto|scroll)$/);
     assert.ok(state.max > 0, "the dock scrolls horizontally on phones");
+    // Measure the initial layout even when another tab has scrolled into the center.
+    const edge = state.portRight - state.left;
+    if (state.portWidth >= 300) assert.ok(state.buttons[4].right <= edge + 1 &&
+      state.buttons[5].left < edge - 1 && state.buttons[5].right > edge + 1,
+      role + ": five complete tabs and a glimpse of the sixth at " + state.width + "px");
+  } else if (expected.length <= 5 && state.portWidth >= 300) {
+    assert.ok(state.max <= 1, role + ": up to five tabs fit without horizontal scrolling");
   }
-  assert.equal(state.parent, "BODY", "fixed navigation is outside the scroll container");
+  assert.equal(state.parent, role === "helper" ? "SECTION" : "BODY", "fixed navigation stays in its shell");
   assert.equal(state.position, "fixed");
   assert.ok(Math.abs(state.bottom - state.viewport) <= 3, JSON.stringify(state));
   assert.ok(state.documentWidth <= state.width + 1, "page must not overflow horizontally: " + JSON.stringify(state));
+  const appearance = state.buttons[0].appearance;
+  assert.deepEqual([appearance.width,appearance.height,appearance.stroke], [22,22,1.9],
+    role + ": consistent navigation glyphs");
+  assert.ok(parseFloat(appearance.size) >= 10 && parseFloat(appearance.size) <= 11,
+    role + ": readable navigation captions");
   for (const [index, button] of state.buttons.entries()) {
+    assert.ok(button.readable, role + ": unclipped label on " + button.key + " at " + state.width + "px");
+    assert.deepEqual(button.appearance, appearance, role + ": uniform icon and caption styling");
     assert.ok(button.width >= 44 && button.bottom - button.top >= 44 &&
       Math.abs(button.top - state.buttons[0].top) < 1 &&
       Math.abs(button.bottom - state.buttons[0].bottom) < 1 &&
@@ -438,7 +465,6 @@ async function assertDock(page, role, view, expected = dockTabs[role]) {
 }
 
 async function scrollDockOnly(page, role, dock) {
-  if (!dock.max) return;
   const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
   const url = page.url();
   const top = await page.locator("#appScreen").evaluate(el => el.scrollTop);
@@ -728,6 +754,7 @@ async function roleLayout(browser, width, role) {
       await switchSection(page, role, view);
       const dock = await assertDock(page, role, view);
       const header = await assertHeaderLayout(page, view, initialHeader);
+      await assertUiTheme(page, role, view);
       initialHeader ??= header;
       if(role==="manager"&&view==="clients"){
         await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
@@ -930,6 +957,7 @@ function shellReader(dock, {from,to}) {
 
 async function assertContinuousSwipe(page, nav, from, to) {
   const helper = await page.locator("#helperScreen").isVisible();
+  if (helper) await assertDock(page, "helper", from, ["home","orders","salary","settings"]);
   const screen = page.locator(helper ? "#helperScreen" : "#appScreen");
   const content = screen.locator(helper ? ".rd-helper-content" : "#ordersArea").first();
   const target = helper ? content : screen;
@@ -1044,6 +1072,16 @@ async function assertContinuousSwipe(page, nav, from, to) {
       if (!helper) assert.equal(await screen.evaluate(node => node.scrollTop), 90);
     }
   }
+  if (to === "finance") {
+    // Orders and Finance both fit near the leading edge. Drag toward Clients to move the strip.
+    await touchSequence(target, [["touchstart",270,10], ["touchmove",100,110]]);
+    await frame();
+    assert.ok(await nav.evaluate(node => node.scrollLeft) > nextLeft + 1, "the strip follows a drag past its center");
+    await touchSequence(target, [["touchcancel",100,210]]);
+    await preview.waitFor({state:"detached"});
+    assert.equal(await current(), to);
+    assert.ok(Math.abs(await nav.evaluate(node => node.scrollLeft) - nextLeft) <= 1, "cancel restores the strip");
+  }
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   await frame();
@@ -1070,11 +1108,7 @@ async function moduleSwipes(browser) {
       await switchSection(page, role, "orders");
       const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
       assert.equal(await page.locator("#rdMobileMoreBtn,#rdMobileMoreSheet,#mwMasterMoreBtn,#mwMasterMoreSheet").count(), 0);
-      const dock = await assertDock(page, role, "orders", items);
-      if (items.length > 4) {
-        assert.ok(dock.buttons[3].right <= dock.width && dock.buttons[4].left < dock.width &&
-          dock.buttons[4].right > dock.width, "four complete tabs and a glimpse of the next one");
-      }
+      await assertDock(page, role, "orders", items);
       async function swipe(dx, expected, {target="#appScreen", ...options} = {}) {
         await swipeOn(page.locator(target).first(), dx, options);
         assert.equal(await nav.locator('[aria-current="page"]').evaluate(node => node.dataset.page || node.dataset.mwPage),
@@ -1231,6 +1265,7 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
       await switchSection(page, role, "reports");
       await page.locator("#rdReports").getByRole("button", {name:/^Прибыль по заказам/}).click();
       await assertHeaderLayout(page, "reports", header, {title:"Прибыль по заказам", back:"Назад к отчётам"});
+      await assertUiTheme(page, role, "profit");
       const back = page.locator("#rdScreenHeader").getByRole("button", {name:"Назад к отчётам"});
       await back.click();
       await assertHeaderLayout(page, "reports", header);

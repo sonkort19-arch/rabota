@@ -12,6 +12,7 @@ body.rd {
   --rd-safe-bottom:env(safe-area-inset-bottom, 0px);
   --rd-safe-left:env(safe-area-inset-left, 0px);
   --rd-screen-gutter:clamp(12px, 2.2vw, 24px);
+  --rd-workspace-gutter:var(--rd-screen-gutter);
   --rd-header-control:var(--rd-touch-target);
   --rd-header-height:56px;
   --rd-header-total:calc(var(--rd-header-height) + var(--rd-safe-top));
@@ -29,8 +30,6 @@ body.rd {
   --rd-content-max:1260px;
   --rd-content-left:calc(var(--rd-safe-left) + var(--rd-sidebar-width));
   --rd-content-side-gap:max(0px, calc((100vw - var(--rd-content-left) - var(--rd-safe-right) - var(--rd-content-max)) / 2));
-  --rd-card-radius:14px;
-  --rd-control-radius:11px;
   --rd-fab-height:46px;
   --rd-fab-gap:10px;
   --rd-dock-ink:#494d66;
@@ -76,7 +75,7 @@ body.rd #rdScreenHeader #appTitle {
   min-width:0;
   margin:0;
   overflow:hidden;
-  color:#16182d;
+  color:var(--rd-ink);
   font-size:clamp(16px, 4.7vw, 18px);
   font-weight:750;
   line-height:1.15;
@@ -119,7 +118,7 @@ html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-m
   height:auto;
   max-height:none;
   min-height:0;
-  padding:8px var(--rd-screen-gutter) var(--rd-screen-gutter);
+  padding:6px var(--rd-workspace-gutter) var(--rd-screen-gutter);
   overflow:auto;
   background:transparent;
   overscroll-behavior:contain;
@@ -142,7 +141,7 @@ body.rd [data-rd-swipe-preview] {
   box-sizing:border-box;
   overflow:hidden;
   pointer-events:none;
-  padding:8px var(--rd-screen-gutter) var(--rd-screen-gutter);
+  padding:6px var(--rd-workspace-gutter) var(--rd-screen-gutter);
 }
 body.rd #helperScreen [data-rd-swipe-preview] {padding:inherit}
 body.rd .rd-swipe-loading {font-weight:700}
@@ -163,22 +162,60 @@ html.rd-app-open body.rd #appScreen[data-rd-swiping] > [data-rd-swipe-preview] >
   display:flex!important;
 }
 
-body.rd #gwMain .gw-tabs {margin-bottom:8px}
+/* Keep the Orders switch's visual track inside a full-height touch target.
+   Each module supplies its own column count and its existing selected state. */
+body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-navigation,.gw-tabs,.pr-tabs,.fp-subtabs) {
+  position:relative;
+  gap:3px;
+  padding:0 3px;
+  border:0;
+  background:transparent;
+}
+body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-navigation,.gw-tabs,.pr-tabs,.fp-subtabs)::before {
+  content:"";
+  position:absolute;
+  inset:5px 0;
+  pointer-events:none;
+  border:1px solid #fff9;
+  border-radius:10px;
+  background:linear-gradient(#fdfdff,#e9eafa);
+  box-shadow:0 3px 6px #37408e23,0 0 0 1px #e3e5f4;
+}
+body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-navigation,.gw-tabs,.pr-tabs,.fp-subtabs) > button {
+  position:relative;
+  min-width:0;
+  min-height:var(--rd-touch-target);
+  margin:0;
+  padding:8px 3px;
+  border:0;
+  border-radius:9px;
+  background:transparent;
+  color:#474b63;
+  font-size:clamp(12px,3.5vw,var(--rd-button-size));
+  font-weight:var(--rd-title-weight);
+  line-height:1.3;
+  box-shadow:none;
+}
+body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-navigation,.gw-tabs,.pr-tabs,.fp-subtabs)
+  > button:is([aria-selected="true"],[aria-pressed="true"],[aria-current="page"],.is-active,.active) {
+  color:#fff;
+  isolation:isolate;
+}
+body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-navigation,.gw-tabs,.pr-tabs,.fp-subtabs)
+  > button:is([aria-selected="true"],[aria-pressed="true"],[aria-current="page"],.is-active,.active)::before {
+  content:"";
+  position:absolute;
+  inset:8px 0;
+  z-index:-1;
+  border-radius:8px;
+  background:var(--rd-accent);
+}
 
-body.rd #appScreen :is(.rd-panel,.rd-client,.ex-list,.gw-card,.mw-payment-breakdown,
-                        .mw-payment-day-rows,.wa-settings-entry,.wa-template-card) {
+body.rd #appScreen :is(.wa-settings-entry,.wa-template-card) {
   border-radius:var(--rd-card-radius);
 }
 
-body.rd #appScreen :is(.ex-summary,.gw-hero) {
-  border-color:var(--rd-line);
-  border-radius:var(--rd-card-radius);
-  background:var(--rd-soft);
-}
-
-body.rd #appScreen :is(.ex-month-controls button,.pr-back,.fp-report-back) {
-  border-radius:var(--rd-control-radius);
-}
+body.rd #appScreen .fp-report-back {border-radius:var(--rd-control-radius)}
 
 body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) #ordersArea > .list-head {
   scroll-margin-top:0;
@@ -205,10 +242,10 @@ body.rd > :is(#mwMasterNav,#rdMobileNav) {
   inset:auto 0 var(--rd-viewport-bottom, 0px);
   z-index:40;
   display:grid;
-  /* On phones, a glimpse of the fifth button hints at horizontal scrolling.
+  /* On phones, a glimpse of the sixth button hints at horizontal scrolling.
      With fewer sections or a wide screen, share the available space equally. */
   grid-auto-flow:column;
-  grid-auto-columns:minmax(clamp(56px,calc((100% - 8px) / 4.6),96px),1fr);
+  grid-auto-columns:minmax(clamp(56px,calc((100% - 10px) / 5.6),80px),1fr);
   grid-template-rows:var(--rd-dock-row);
   gap:2px;
   box-sizing:border-box;
@@ -238,59 +275,51 @@ body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
 body.rd > #mwMasterNav {max-width:var(--rd-content-max)}
 body.rd > #rdMobileNav {display:none}
 
-body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) {
+body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button {
   display:flex;
   flex-direction:column;
   align-items:center;
   justify-content:center;
   gap:3px;
   box-sizing:border-box;
-  width:100%;
   min-width:0;
   min-height:0;
   height:var(--rd-dock-row);
   margin:0;
-  padding:3px 1px;
+  padding:3px 0;
   overflow:hidden;
-  border:1px solid transparent;
-  font-size:clamp(9px, 2.35vw, 11px);
+  border:0;
+  border-radius:var(--rd-control-radius);
+  background:transparent;
+  color:var(--rd-dock-ink);
+  font-family:var(--rd-font-family);
+  font-size:clamp(10px,2.7vw,11px);
   font-weight:700;
   line-height:1.15;
+  letter-spacing:-.1px;
   text-align:center;
   white-space:nowrap;
   touch-action:manipulation;
 }
 
-body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) > span:last-child {
+body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button > span:last-child {
   max-width:100%;
   overflow:hidden;
   text-overflow:ellipsis;
 }
 
-body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) :is(.mw-icon,.rd-icon) {
-  display:grid;
-  place-items:center;
+body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button :is(.mw-icon,.rd-icon,svg) {
+  display:block;
   flex:none;
   width:22px;
   height:22px;
   color:inherit;
-}
-
-body.rd > #rdMobileNav .rd-icon .rd-svgicon {width:22px;height:22px}
-
-body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button {
-  border-radius:11px;
-  background:transparent;
-  color:var(--rd-dock-ink);
+  stroke-width:1.9;
 }
 
 body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button[aria-current="page"] {
   background:#e5e8fd;
   color:#3120bb;
-}
-
-body.rd[data-rd-role="owner"] > #rdMobileNav > button {
-  font-size:clamp(10px,2.7vw,12px);
 }
 
 body.rd > :is(#newOrderBtn,#newExpenseBtn) {display:none}
@@ -437,6 +466,7 @@ body.rd #rdProfileMenu #logoutBtn {
 
 body.rd #appScreen > #syncStatus:not([hidden]) {min-block-size:0;margin:0 0 8px}
 
+body.rd #appScreen :is(.ex-filter,.ra-filter,.gw-status-filter) > select,
 body.rd #appScreen .rd-inline-search {
   display:block;
   width:100%;
@@ -451,6 +481,13 @@ body.rd #appScreen .rd-inline-search {
   font-size:16px;
 }
 
+body.rd #appScreen :is(.ex-filter,.ra-filter,.gw-status-filter) > select {
+  max-width:100%;
+  width:auto;
+  margin:0;
+  padding-inline:8px;
+}
+
 body.rd #appScreen .rd-inline-search[hidden] {display:none}
 body.rd #rdLeadSearch,body.rd #rdOrderSearch {margin:0 0 8px}
 body.rd #rdCalendarIntro {margin:0 0 8px}
@@ -458,6 +495,7 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
 @media (max-width:790px), (pointer:coarse) and (orientation:landscape) and (max-height:500px) {
   body.rd[data-rd-role] {
     --rd-screen-gutter:12px;
+    --rd-workspace-gutter:clamp(12px,4.44vw,20px);
     --rd-sidebar-width:0px;
     --rd-content-max:690px;
     --rd-content-bottom:var(--rd-dock-height);
@@ -465,7 +503,7 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
 
   body.rd #rdScreenHeader #rdScreenBack[hidden] + #appTitle {
     padding-left:7px;
-    font-size:clamp(23px,6.9vw,28px);
+    font-size:var(--rd-page-title-size);
     line-height:min(1.15em,27px);
     font-weight:800;
     letter-spacing:-.7px;

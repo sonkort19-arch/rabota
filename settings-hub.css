@@ -3,34 +3,34 @@ body.rd #appScreen .settings-hub {
   max-width:680px;
   min-width:0;
   margin:0 auto;
-  padding:8px 0 12px;
+  padding:0 0 var(--rd-card-pad);
   color:var(--rd-ink);
 }
 .settings-hub :is(.settings-menu,.settings-panel,.settings-group)[hidden] {display:none!important}
-.settings-hub .settings-group + .settings-group {margin-top:20px}
+.settings-hub .settings-group + .settings-group {margin-top:16px}
 .settings-hub .settings-group-title {
   margin:0 0 8px;
-  color:var(--rd-secondary);
-  font-size:14px;
-  line-height:1.35;
-  font-weight:700;
+  color:var(--rd-ink);
+  font-size:var(--rd-title-size);
+  line-height:1.3;
+  font-weight:var(--rd-title-weight);
 }
 .settings-hub .settings-group-rows {
-  padding:0 12px;
+  padding:0 var(--rd-card-pad);
   border:1px solid var(--rd-line);
   border-radius:var(--rd-card-radius);
   background:var(--rd-paper);
-  box-shadow:0 2px 6px #162c4908;
+  box-shadow:var(--rd-card-shadow);
 }
 .settings-hub .settings-row {
   display:grid;
   grid-template-columns:36px minmax(0,1fr) 12px;
   align-items:center;
-  gap:11px;
+  gap:var(--rd-gap);
   width:100%;
   min-width:0;
-  min-height:64px;
-  padding:10px 0;
+  min-height:62px;
+  padding:var(--rd-gap) 0;
   border:0;
   background:transparent;
   color:inherit;
@@ -53,13 +53,13 @@ body.rd #appScreen .settings-hub {
 }
 .settings-hub .settings-icon svg {width:20px;height:20px}
 .settings-hub .settings-row-copy {display:grid;min-width:0;gap:3px;overflow-wrap:anywhere}
-.settings-hub .settings-row-copy strong {font-size:16px;line-height:1.25;font-weight:650}
-.settings-hub .settings-row-description {color:var(--rd-secondary);font-size:13px;line-height:1.35}
+.settings-hub .settings-row-copy strong {font-size:var(--rd-item-size);line-height:1.25;font-weight:var(--rd-title-weight)}
+.settings-hub .settings-row-description {color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.35}
 .settings-hub :is(.settings-chevron,.team-member-chevron) {color:var(--rd-secondary);font-size:24px;line-height:1}
 .settings-hub .settings-panel {min-width:0}
 .settings-hub :is(.settings-tool-card,.team-member-detail,.rd-push-phone-settings) {
   min-width:0;
-  padding:14px;
+  padding:var(--rd-card-pad);
   border:1px solid var(--rd-line);
   border-radius:var(--rd-card-radius);
   background:var(--rd-paper);
@@ -70,7 +70,8 @@ body.rd #appScreen .settings-hub {
   padding:0;
   min-height:0;
   cursor:auto;
-  font-size:16px;
+  font-size:var(--rd-title-size);
+  font-weight:var(--rd-title-weight);
 }
 .settings-hub .settings-tool-note {margin:0 0 12px;color:var(--rd-secondary);line-height:1.4;font-size:14px}
 .settings-hub .settings-tool-card .rd-raul-share-tools {display:flex;flex-wrap:wrap;gap:8px;margin:0}
@@ -85,8 +86,8 @@ body.rd #appScreen .settings-hub {
   background:var(--rd-paper);
   color:var(--rd-brand);
   font:inherit;
-  font-size:14px;
-  font-weight:650;
+  font-size:var(--rd-button-size);
+  font-weight:var(--rd-title-weight);
   overflow-wrap:anywhere;
   white-space:normal;
 }
@@ -124,8 +125,8 @@ body.rd #appScreen .settings-hub {
 .settings-hub button:focus-visible {outline:2px solid var(--rd-brand);outline-offset:2px}
 .settings-hub .business-settings {
   display:grid;
-  gap:14px;
-  padding:14px;
+  gap:var(--rd-gap);
+  padding:var(--rd-card-pad);
   border:1px solid var(--rd-line);
   border-radius:var(--rd-card-radius);
   background:var(--rd-paper);

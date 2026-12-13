@@ -65,11 +65,10 @@ body.rd .rd-view-area .rd-note{color:#9eabc0;font-size:12px;line-height:1.5;marg
 body.rd .rd-toolbar{display:flex;gap:11px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
 body.rd .rd-toolbar input,body.rd .rd-toolbar select{min-height:42px;padding:9px 12px;border:1px solid #39465a;border-radius:11px;background:#1e2838;color:#edf2fb;font-size:14px}
 body.rd .rd-toolbar input{flex:1;min-width:190px}
-body.rd .rd-client-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
-body.rd .rd-client{padding:17px;border:1px solid #2d384c;border-radius:15px;background:#192232}
-body.rd .rd-client strong{display:block;font-size:15px;margin-bottom:8px}
-body.rd .rd-client span{display:block;color:#91a3bb;font-size:13px;line-height:1.6}
-body.rd .rd-client button{border:1px solid #3c4c67;background:#202c3d;color:#d8e6ff;padding:8px 11px;border-radius:9px;margin-top:11px;cursor:pointer}
+body.rd .rd-client-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--rd-gap)}
+body.rd .rd-client strong{display:block;margin-bottom:6px}
+body.rd .rd-client span{display:block}
+body.rd .rd-client button{cursor:pointer}
 body.rd .rd-week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
 body.rd .rd-calendar-day{border:1px solid #2e3b50;background:#192334;min-height:195px;border-radius:12px;padding:9px;min-width:0}
 body.rd .rd-calendar-day.is-today{border-color:#627cf2;background:#222d45}

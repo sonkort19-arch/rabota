@@ -15,8 +15,13 @@
 }
 .settings-hub #teamList .team-list-actions {gap:8px;margin-bottom:4px}
 .settings-hub #teamList .team-title {min-width:0;font-size:14px;color:var(--rd-secondary,#526378);font-weight:600;overflow-wrap:anywhere}
-.settings-hub #teamMembers {display:grid;gap:8px}
-.settings-hub #teamMembers .staff-row {margin:0;gap:10px;padding:10px 12px;min-height:68px}
+.settings-hub #teamMembers {display:grid;gap:var(--rd-gap)}
+.settings-hub #teamMembers .staff-row {
+  margin:0;gap:var(--rd-gap);padding:var(--rd-card-pad);min-height:68px;
+  border-radius:var(--rd-card-radius);box-shadow:var(--rd-card-shadow);
+}
+.settings-hub .team-member-copy strong {font-size:var(--rd-item-size);font-weight:var(--rd-title-weight);line-height:1.25}
+.settings-hub .team-member-copy .muted {font-size:var(--rd-note-size);color:var(--rd-secondary)}
 .settings-hub #teamMembers .staff-row .staff-avatar {flex:none}
 .settings-hub #teamMembers .staff-row-status {display:block}
 .settings-hub #teamMembers .staff-row .staff-badge {padding:0;background:transparent}

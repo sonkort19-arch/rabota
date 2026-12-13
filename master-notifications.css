@@ -1,24 +1,4 @@
-/* Компактные уведомления мастера: только верхняя панель, без широкой карточки. */
-body.rd #appScreen.rd-master > header {
-  gap: 10px;
-  align-items: flex-start;
-}
-body.rd #appScreen.rd-master > header > div:first-child {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-body.rd #appScreen.rd-master .master-header-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex: 0 0 auto;
-  padding-top: 4px;
-}
-body.rd #appScreen.rd-master .master-header-actions #logoutBtn {
-  min-height: 44px;
-  white-space: nowrap;
-}
+/* Notifications use the shared workspace header. */
 #masterPushPanel.push-compact,
 body.rd #masterPushPanel.push-compact {
   position: relative;
@@ -92,10 +72,10 @@ body.rd #masterPushPanel.push-compact {
   flex-direction: column;
   width: min(365px, calc(100vw - 24px));
   max-height: min(68dvh, 560px);
-  border: 1px solid #dce5f4;
-  border-radius: 17px;
-  background: #fff;
-  color: #22334e;
+  border: 1px solid var(--rd-line);
+  border-radius: var(--rd-card-radius);
+  background: var(--rd-paper);
+  color: var(--rd-ink);
   box-shadow: 0 18px 50px #20345638;
   overflow: hidden;
   overscroll-behavior: contain;
@@ -106,18 +86,18 @@ body.rd #masterPushPanel.push-compact {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 15px;
-  border-bottom: 1px solid #edf0f5;
+  padding: 6px var(--rd-card-pad);
+  border-bottom: 1px solid var(--rd-line);
 }
-#masterPushPanel .push-popover-head strong { font-size: 16px; font-weight: 750; }
+#masterPushPanel .push-popover-head strong { font-size: var(--rd-title-size); font-weight: var(--rd-title-weight); }
 #masterPushPanel .push-close {
   display: grid;
   place-items: center;
-  width: 35px;
-  height: 35px;
+  width: 44px;
+  height: 44px;
   border: 0;
-  border-radius: 10px;
-  color: #53657f;
+  border-radius: var(--rd-control-radius);
+  color: var(--rd-secondary);
   background: #f2f5f9;
   font-size: 22px;
   cursor: pointer;
@@ -126,24 +106,25 @@ body.rd #masterPushPanel.push-compact {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 15px 11px;
-  border-bottom: 1px solid #edf0f5;
+  gap: var(--rd-gap);
+  padding: var(--rd-card-pad);
+  border-bottom: 1px solid var(--rd-line);
 }
 :is(#masterPushPanel, .rd-push-phone-settings) .push-setting-label { display: grid; min-width: 0; gap: 3px; }
 :is(#masterPushPanel, .rd-push-phone-settings) .push-setting-label strong {
-  color: #2a3b57;
-  font-size: 13px;
-  font-weight: 700;
+  color: var(--rd-ink);
+  font-size: var(--rd-item-size);
+  font-weight: var(--rd-title-weight);
 }
-:is(#masterPushPanel, .rd-push-phone-settings) .push-setting-label span { font-size: 11px; color: #76859b; }
+:is(#masterPushPanel, .rd-push-phone-settings) .push-setting-label span { font-size: var(--rd-note-size); color: var(--rd-secondary); }
 :is(#masterPushPanel, .rd-push-phone-settings) .push-toggle {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   flex-shrink: 0;
-  font-size: 11px;
-  color: #53657f;
+  min-height: 44px;
+  font-size: var(--rd-note-size);
+  color: var(--rd-secondary);
   cursor: pointer;
   user-select: none;
 }
@@ -181,74 +162,61 @@ body.rd #masterPushPanel.push-compact {
 :is(#masterPushPanel, .rd-push-phone-settings) #pushStatus {
   flex: 0 0 auto;
   margin: 0;
-  padding: 0 15px;
-  font-size: 12px;
-  color: #546c8e;
+  padding: 0 var(--rd-card-pad);
+  font-size: var(--rd-note-size);
+  color: var(--rd-secondary);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 :is(#masterPushPanel, .rd-push-phone-settings) #pushStatus:not(:empty) { padding: 10px 15px; background: #f8faff; }
 :is(#masterPushPanel, .rd-push-phone-settings) #pushStatus.is-error { color: #a32d35; }
 #masterPushPanel .push-list-heading {
-  padding: 11px 15px 4px;
-  font-size: 12px;
-  font-weight: 750;
-  color: #5b6f8d;
+  padding: var(--rd-gap) var(--rd-card-pad) 4px;
+  font-size: var(--rd-text-size);
+  font-weight: var(--rd-title-weight);
+  color: var(--rd-secondary);
 }
 #masterPushPanel #recentNotificationList {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 0 15px 8px;
+  padding: 0 var(--rd-card-pad) 8px;
   min-height: 0;
 }
 #masterPushPanel .push-notice {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 11px 0;
+  padding: var(--rd-gap) 0;
   border-top: 0;
-  border-bottom: 1px solid #edf0f5;
-  font-size: 13px;
+  border-bottom: 1px solid var(--rd-line);
+  font-size: var(--rd-text-size);
 }
 #masterPushPanel .push-notice:last-child { border-bottom: 0; }
-#masterPushPanel .push-notice strong { font-size: 14px; color: #263852; overflow-wrap: anywhere; }
-#masterPushPanel .push-notice span { color: #65768d; }
+#masterPushPanel .push-notice strong { font-size: var(--rd-item-size); font-weight: var(--rd-title-weight); color: var(--rd-ink); overflow-wrap: anywhere; }
+#masterPushPanel .push-notice span { color: var(--rd-secondary); }
 #masterPushPanel .push-notice button {
   align-self: flex-start;
-  min-height: 35px;
+  min-height: 44px;
   margin-top: 4px;
   padding: 7px 11px;
-  border-radius: 9px;
-  font-size: 12px;
+  border-radius: var(--rd-control-radius);
 }
 #masterPushPanel .push-empty {
   padding: 22px 2px;
   text-align: center;
-  color: #71819b;
-  font-size: 13px;
+  color: var(--rd-secondary);
+  font-size: var(--rd-text-size);
 }
 #masterPushPanel #testPushBtn {
-  margin: 8px 15px 14px;
-  min-height: 38px;
-  font-size: 12px;
+  margin: 8px var(--rd-card-pad) 14px;
+  min-height: 44px;
   align-self: stretch;
 }
 #appScreen .rd-push-phone-settings .push-setting-row { min-height: 56px; padding: 0 0 12px; }
-#appScreen .rd-push-phone-settings .push-setting-label strong { font-size: 15px; }
-#appScreen .rd-push-phone-settings .push-setting-label span { font-size: 13px; }
-#appScreen .rd-push-phone-settings .push-toggle { min-height: 44px; font-size: 13px; }
-#appScreen .rd-push-phone-settings #pushStatus:not(:empty) { margin-top: 12px; border-radius: 9px; }
+#appScreen .rd-push-phone-settings #pushStatus:not(:empty) { margin-top: var(--rd-card-pad); border-radius: var(--rd-control-radius); }
 #appScreen .rd-push-phone-settings #testPushBtn { margin-top: 12px; }
 #appScreen .rd-push-phone-settings #testPushBtn[hidden] { display: none; }
-@media(max-width: 420px) {
-  body.rd #appScreen.rd-master > header { gap: 7px; }
-  body.rd #appScreen.rd-master > header h1 { font-size: clamp(21px, 6vw, 25px); }
-  body.rd #appScreen.rd-master .master-header-actions { gap: 6px; }
-  body.rd #appScreen.rd-master .master-header-actions #logoutBtn { padding: 9px 10px; font-size: 13px; }
-  #masterPushPanel .push-bell { width: 43px; height: 43px; }
-  #masterPushPanel .push-popover { right: -64px; width: min(350px, calc(100vw - 24px)); }
-}
 @media(prefers-reduced-motion: reduce) {
   :is(#masterPushPanel, .rd-push-phone-settings) .push-toggle input,
   :is(#masterPushPanel, .rd-push-phone-settings) .push-toggle input:before { transition: none; }
@@ -261,16 +229,16 @@ body.rd #masterPushPanel.push-compact {
   overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
   border-bottom:1px solid #e8edf6;
 }
-#masterPushPanel .push-review-heading{padding:12px 15px 7px;color:#995319}
+#masterPushPanel .push-review-heading{padding:var(--rd-card-pad) var(--rd-card-pad) 7px;color:#995319}
 #masterPushPanel .push-review-order{
   display:flex;flex-direction:column;align-items:flex-start;gap:3px;
-  width:100%;min-height:48px;padding:10px 15px;
+  width:100%;min-height:48px;padding:var(--rd-gap) var(--rd-card-pad);
   border:0;border-bottom:1px solid #f5e8d7;border-radius:0;
   background:#fff9f1;color:#283950;text-align:left;
-  font:inherit;font-size:12px;cursor:pointer;touch-action:manipulation;
+  cursor:pointer;touch-action:manipulation;overflow-wrap:anywhere;
 }
-#masterPushPanel .push-review-order strong{font-size:13px;font-weight:700}
-#masterPushPanel .push-review-order span{font-size:12px;color:#806544}
+#masterPushPanel .push-review-order strong{font-size:var(--rd-item-size);font-weight:var(--rd-title-weight)}
+#masterPushPanel .push-review-order span{font-size:var(--rd-note-size);color:#806544}
 #masterPushPanel .push-review-order:focus-visible{
   outline:2px solid #5679dd;outline-offset:-3px;
 }

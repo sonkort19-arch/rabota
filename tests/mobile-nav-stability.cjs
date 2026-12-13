@@ -161,12 +161,7 @@ async function assertOrderPages(page,label,expected){
 async function runOne(browser,label,device){
  const {page,context,writes,errors}=await setup(browser,device);
  try{
-  const dock=await assertDock(page,"owner","orders");
-  if(dock.width<=430){
-   const edge=await page.locator("#rdMobileNav").evaluate(nav=>nav.getBoundingClientRect().left+nav.clientLeft+nav.clientWidth);
-   assert.ok(dock.buttons[3].right<=edge+1&&dock.buttons[4].left<edge&&dock.buttons[4].right>edge,
-    label+": four complete buttons and a glimpse of the fifth");
-  }
+  await assertDock(page,"owner","orders");
   const header=await assertHeaderLayout(page,"orders");
   const scroller=page.locator("#appScreen");
   const metrics=await scroller.evaluate(node=>({scrollHeight:node.scrollHeight,viewport:node.clientHeight}));

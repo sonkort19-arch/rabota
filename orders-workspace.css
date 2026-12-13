@@ -1,21 +1,6 @@
 /* Unified orders workspace. These overrides only style the shared orders screen;
    existing order actions, role checks and native calendar scrolling stay intact. */
-body.rd{
-  --ow-ink:#16182d;--ow-muted:#585c72;--ow-blue:#234bbe;
-  --ow-border:#dee1f2;--ow-surface:#fff;
-  --ow-accent:linear-gradient(155deg,#5b82f3,#2e57df 48%,#602ee1);
-  --ow-shadow:0 3px 8px #353f9214;
-  --ow-radius:12px;
-}
-html.rd-app-open body.rd.rd-orders-open #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode),
-  body.rd #appScreen [data-rd-swipe-preview="orders"]{
-  color:var(--ow-ink);padding-top:2px;
-}
-@media (max-width:790px){
-  html.rd-app-open body.rd.rd-orders-open #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode),
-  body.rd #appScreen [data-rd-swipe-preview="orders"]{padding-inline:clamp(12px,4.44vw,20px)}
-}
-
+body.rd{--ow-blue:#234bbe}
 body.rd #appScreen.rd-unified-orders :is(#ordersArea,#orders,#owViewSwitch,#owSearch){min-width:0;max-width:100%;box-sizing:border-box}
 body.rd #appScreen.rd-unified-orders :is(#rdOrdersIntro,#rdOrderStats,#rdOrderToolbar,#rdOrdersDayPicker,#mwMasterFilterbar,#rdOrdersFilterToggle),
 body.rd #appScreen.rd-unified-orders #ordersArea>.tabs,
@@ -35,30 +20,13 @@ body.rd #appScreen.rd-unified-orders #owTools .ow-icon-button{
 }
 body.rd #appScreen.rd-unified-orders #owTools .ow-icon-button svg{display:block;width:19px;height:19px;flex:none;stroke-width:2.1}
 body.rd #appScreen.rd-unified-orders #owViewSwitch{
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;flex:1 1 0;
-  position:relative;margin:0 3px 0 1px;padding:0 3px;
-  border:0;background:transparent;
-}
-body.rd #appScreen.rd-unified-orders #owViewSwitch::before{
-  content:"";position:absolute;inset:5px 0;pointer-events:none;
-  border:1px solid #fff9;border-radius:10px;background:linear-gradient(#fdfdff,#e9eafa);
-  box-shadow:0 3px 6px #37408e23,0 0 0 1px #e3e5f4;
-}
-body.rd #appScreen.rd-unified-orders #owViewSwitch button{
-  min-width:0;min-height:44px;margin:0;padding:6px 4px;
-  position:relative;border:0;border-radius:9px;background:transparent;color:#474b63;
-  font-size:clamp(12px,3.5vw,14px);font-weight:750;line-height:1.3;box-shadow:none;
-}
-body.rd #appScreen.rd-unified-orders #owViewSwitch button[aria-selected="true"]{color:#fff;isolation:isolate}
-body.rd #appScreen.rd-unified-orders #owViewSwitch button[aria-selected="true"]::before{
-  content:"";position:absolute;inset:8px 0;z-index:-1;border-radius:8px;
-  background:linear-gradient(155deg,#6086ee,#385bd5 62%,#6146da);
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1 1 0;margin:0 3px 0 1px;
 }
 body.rd #appScreen.rd-unified-orders #owSearch{display:flex;flex:1 1 0;align-items:center;gap:6px;min-height:44px;margin:0}
 body.rd #appScreen.rd-unified-orders #owSearchInput{
   box-sizing:border-box;flex:1 1 0;min-width:0;width:100%;height:44px;
   margin:0;padding:9px 12px;border:1px solid #cbd9f4;border-radius:12px;
-  background:#fff;color:var(--ow-ink);font-size:16px;box-shadow:none;
+  background:#fff;color:var(--rd-ink);font-size:16px;box-shadow:none;
 }
 body.rd #appScreen.rd-unified-orders #owFilterToggle[aria-expanded="true"],
 body.rd #appScreen.rd-unified-orders #owFilterToggle.has-filters{background:#e4ecff;border-color:#b6c9ef;color:#2c57c9}
@@ -69,8 +37,8 @@ body.rd #appScreen.rd-unified-orders :is(.ow-statuses,.ow-calendar-actions){
 }
 body.rd #appScreen.rd-unified-orders :is(.ow-statuses button,#owFindSlots,#owWorkload summary){
   box-sizing:border-box;min-height:44px;margin:0;padding:7px 8px;
-  border:1px solid var(--ow-border);border-radius:11px;background:var(--ow-surface);
-  color:var(--ow-ink);box-shadow:none;font-size:clamp(12px,3.3vw,14px);line-height:1.3;
+  border:1px solid var(--rd-line);border-radius:11px;background:var(--rd-paper);
+  color:var(--rd-ink);box-shadow:none;font-size:clamp(12px,3.3vw,14px);line-height:1.3;
 }
 body.rd #appScreen.rd-unified-orders .ow-statuses button{
   flex:1 1 0;min-width:0;font-weight:700;
@@ -85,10 +53,10 @@ body.rd #appScreen.rd-unified-orders #owWorkload summary{
   padding-block:12px;cursor:pointer;font-weight:650;
 }
 body.rd #appScreen.rd-unified-orders #owWorkloadRows{
-  display:grid;gap:8px;padding:8px;color:var(--ow-muted);font-size:13px;
+  display:grid;gap:8px;padding:8px;color:var(--rd-secondary);font-size:13px;
 }
 body.rd #appScreen.rd-unified-orders .ow-workload-row{display:grid;gap:3px;overflow-wrap:anywhere}
-body.rd #appScreen.rd-unified-orders .ow-workload-row strong{color:var(--ow-ink)}
+body.rd #appScreen.rd-unified-orders .ow-workload-row strong{color:var(--rd-ink)}
 
 /* The compact orders header omits routine sync text but keeps read failures visible. */
 body.rd #appScreen.rd-unified-orders.rd-view-orders > #syncStatus.sync-error{
@@ -98,8 +66,8 @@ body.rd #appScreen.rd-unified-orders.rd-view-orders > #syncStatus.sync-error{
 /* Retain the native horizontal strip and its seven-cell geometry. */
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact{
   box-sizing:border-box;width:100%;min-width:0;padding:0 6px 7px;
-  margin:0 0 7px;border:1px solid #ffffffd9;border-radius:var(--ow-radius);
-  background:linear-gradient(135deg,#f9f9ff,#f7f8ff);box-shadow:var(--ow-shadow);
+  margin:0 0 7px;border:1px solid #ffffffd9;border-radius:var(--rd-card-radius);
+  background:linear-gradient(135deg,#f9f9ff,#f7f8ff);box-shadow:var(--rd-card-shadow);
 }
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .panel-top{
   display:grid;grid-template-columns:28px minmax(0,1fr) 28px auto;
@@ -117,7 +85,7 @@ body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-man
 body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .master-calendar-date-trigger{
   grid-column:2;grid-row:1;justify-content:center;gap:7px;
   min-width:0;width:100%;height:44px;min-height:44px;padding:0 2px;
-  background:transparent;border:0;border-radius:8px;color:var(--ow-ink);
+  background:transparent;border:0;border-radius:8px;color:var(--rd-ink);
   font-size:clamp(14px,3.8vw,16px);font-weight:780;
 }
 body.rd #appScreen.rd-unified-orders #calendarPanel .master-calendar-date-trigger::before{
@@ -176,25 +144,25 @@ body.rd #appScreen.rd-unified-orders #ordersArea>.list-head{
   align-items:center;gap:0 7px;min-height:44px;margin:5px 0 6px;padding:0 0 0 3px;min-width:0;
 }
 body.rd #appScreen.rd-unified-orders #ordersArea>.list-head #listTitle{
-  grid-area:title;align-self:end;display:block!important;min-width:0;margin:0;font-size:clamp(16px,4.3vw,19px);
-  line-height:1.25;font-weight:700;letter-spacing:-.25px;color:var(--ow-ink);
+  grid-area:title;align-self:end;display:block!important;min-width:0;margin:0;font-size:var(--rd-title-size);
+  line-height:1.25;font-weight:var(--rd-title-weight);letter-spacing:-.25px;color:var(--rd-ink);
 }
-body.rd #appScreen.rd-unified-orders #ordersArea>.list-head #orderCount:not([hidden]){grid-area:count;display:block;align-self:start;justify-self:start;margin:2px 0 0;padding:0;background:transparent;color:var(--ow-muted);font-size:12px;white-space:nowrap;font-weight:500}
+body.rd #appScreen.rd-unified-orders #ordersArea>.list-head #orderCount:not([hidden]){grid-area:count;display:block;align-self:start;justify-self:start;margin:2px 0 0;padding:0;background:transparent;color:var(--rd-secondary);font-size:12px;white-space:nowrap;font-weight:500}
 body.rd #appScreen.rd-unified-orders #ordersArea>.list-head .rd-orders-list-actions{display:contents}
 
 /* Both roles retain their original actionable DOM, styled to one geometry. */
-body.rd #appScreen.rd-unified-orders #ordersArea #orders{display:flex;flex-direction:column;gap:9px;margin:0;min-width:0}
+body.rd #appScreen.rd-unified-orders #ordersArea #orders{display:flex;flex-direction:column;gap:var(--rd-gap);margin:0;min-width:0}
 body.rd #appScreen.rd-unified-orders .ow-list-pages{
   display:flex;align-items:center;justify-content:center;gap:12px;padding:5px 0;
-  color:var(--ow-muted);font-size:13px;font-variant-numeric:tabular-nums;
+  color:var(--rd-secondary);font-size:13px;font-variant-numeric:tabular-nums;
 }
 body.rd #appScreen.rd-unified-orders .ow-list-pages button{min-height:44px;margin:0;padding:8px 12px}
 body.rd #appScreen.rd-unified-orders .ow-list-pages button:disabled{opacity:.45}
 body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) article.rd-helper-card,
 body.rd #appScreen.rd-unified-orders #ordersArea #orders :is(.master-schedule-card,.rd-list-row){
   box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:0!important;
-  border:1px solid #fff;border-radius:var(--ow-radius);background:#fcfcff;
-  box-shadow:var(--ow-shadow);overflow:hidden;
+  border:1px solid #fff;border-radius:var(--rd-card-radius);background:#fcfcff;
+  box-shadow:var(--rd-card-shadow);overflow:hidden;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-card .master-schedule-toggle,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-row .rd-list-toggle{
@@ -203,7 +171,7 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-row .rd-list-toggle{
   grid-template-areas:"time who who arrow" "address address address address" "work work work work" "state state price price";
   align-items:center;gap:4px 7px;box-sizing:border-box;width:100%;min-width:0;
   min-height:0;height:auto;margin:0;padding:8px 10px;border:0;border-radius:0;
-  color:var(--ow-ink);background:transparent;box-shadow:none;text-align:left;
+  color:var(--rd-ink);background:transparent;box-shadow:none;text-align:left;
 }
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle :is(.rd-list-person,.rd-list-identity,.rd-list-when){display:contents}
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle :is(.rd-list-avatar,.rd-list-master,.rd-list-meta),
@@ -224,13 +192,13 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-when>small
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-name,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-name{
   grid-area:who;display:block;min-width:0;padding-left:11px;border-left:1px solid #c8cbe1;
-  font-size:15px;line-height:1.18;font-weight:750;color:var(--ow-ink);
+  font-size:var(--rd-item-size);line-height:1.25;font-weight:var(--rd-title-weight);color:var(--rd-ink);
   white-space:normal;overflow-wrap:anywhere;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-address,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-address{
   grid-area:address;position:relative;display:block;min-width:0;max-width:100%;margin:0;padding:0 0 0 25px;
-  color:var(--ow-muted);font-size:clamp(12px,3.2vw,14px);line-height:1.3;font-weight:400;
+  color:var(--rd-secondary);font-size:clamp(12px,3.2vw,14px);line-height:1.3;font-weight:400;
   white-space:normal;overflow-wrap:anywhere;
 }
 body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) article h3+p::before,
@@ -242,7 +210,7 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-address:be
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-work,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .owner-list-work{
   grid-area:work;position:relative;display:block;min-width:0;max-width:100%;padding:0 0 0 25px;margin:0;
-  color:var(--ow-muted);font-size:clamp(11.5px,3vw,13px);line-height:1.3;font-weight:500;
+  color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.3;font-weight:500;
   white-space:normal;overflow-wrap:anywhere;
 }
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-work:not(:empty):before,
@@ -261,7 +229,7 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-status{
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-price,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-price{
   grid-area:price;justify-self:end;display:block!important;min-width:0;max-width:100%;
-  margin:0;padding:3px 9px;border-radius:9px;background:#eff0fa;color:var(--ow-ink);font-size:14.5px;font-weight:750;
+  margin:0;padding:3px 9px;border-radius:9px;background:#eff0fa;color:var(--rd-ink);font-size:14.5px;font-weight:750;
   line-height:1.3;text-align:right;white-space:normal;overflow-wrap:anywhere;
 }
 body.rd #appScreen.rd-unified-orders #ordersArea #orders .rd-list-toggle .rd-list-price strong{color:inherit;font:inherit;white-space:normal;overflow-wrap:anywhere}
@@ -291,7 +259,7 @@ body.rd #appScreen.rd-unified-orders #orders :is(.master-day-heading .muted,.own
     min-height:0;margin-top:0;
   }
 }
-body.rd #appScreen.rd-unified-orders #orders .empty{box-sizing:border-box;width:100%;min-height:0;margin:0;padding:20px 12px;border:0;border-radius:12px;background:#fafaff;box-shadow:var(--ow-shadow);color:var(--ow-muted);font-size:14px;line-height:1.5;text-align:center}
+body.rd #appScreen.rd-unified-orders #orders .empty{box-sizing:border-box;width:100%;min-height:0;margin:0;padding:20px 12px;border:0;border-radius:12px;background:#fafaff;box-shadow:var(--rd-card-shadow);color:var(--rd-secondary);font-size:14px;line-height:1.5;text-align:center}
 body.rd #appScreen.rd-unified-orders #orders .ow-empty-next{display:block;width:auto;max-width:100%;min-height:40px;margin:9px auto 0;padding:8px 10px;border:1px solid #d3dff6;border-radius:10px;background:#fff;color:#365dc6;font-size:12px;line-height:1.35;font-weight:650}
 body.rd #appScreen.rd-unified-orders .ow-cancelled{width:100%;min-width:0;margin:1px 0 0}
 body.rd #appScreen.rd-unified-orders .ow-cancelled-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;width:100%;min-height:39px;padding:9px 11px;border:1px solid #e0e7f4;border-radius:12px;background:transparent;color:#73829c;text-align:left;font-size:12px;line-height:1.4;font-weight:650}
@@ -309,11 +277,10 @@ body.rd > #orderOverlay{z-index:110}
   body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .nav>.secondary{min-width:24px;width:24px}
   body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel.master-calendar-compact .master-calendar-date-trigger{font-size:12px}
   body.rd #appScreen.rd-unified-orders:is(.rd-master.master-mode,.rd-owner,.rd-manager) #calendarPanel #goToday.master-calendar-title-button{min-width:50px;font-size:11px}
-  body.rd #appScreen.rd-unified-orders #ordersArea>.list-head #listTitle{font-size:15px}
   body.rd #appScreen.rd-unified-orders #orders .master-schedule-card .master-schedule-toggle,
   body.rd #appScreen.rd-unified-orders #orders .rd-list-row .rd-list-toggle{grid-template-columns:minmax(70px,min-content) minmax(0,1fr) minmax(0,43%) 10px;padding:8px;column-gap:4px}
   body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-name,
-  body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-name{font-size:14px;padding-left:8px}
+  body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-name{padding-left:8px}
   body.rd #appScreen.rd-unified-orders #masterTodaySummary .master-next-caption{font-size:10px}
   body.rd #appScreen.rd-unified-orders #masterTodaySummary .master-next-value{font-size:11px}
 }
@@ -321,18 +288,18 @@ body.rd > #orderOverlay{z-index:110}
 /* Filter drafts expand inside the orders content. */
 body.rd #appScreen.rd-unified-orders #owFilters{
   box-sizing:border-box;min-width:0;margin:8px 0 0;padding:8px 11px 11px;
-  border:1px solid var(--ow-border);border-radius:15px;background:#fbfcff;color:var(--ow-ink);
+  border:1px solid var(--rd-line);border-radius:var(--rd-card-radius);background:#fbfcff;color:var(--rd-ink);
 }
-body.rd #appScreen.rd-unified-orders #owFilterForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;min-width:0;margin:0}
+body.rd #appScreen.rd-unified-orders #owFilterForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 9px;min-width:0;margin:0}
 body.rd #appScreen.rd-unified-orders #owFilterForm :is(.ow-filter-head,.ow-filter-actions,label[for="owFilterDate"]),
 body.rd #appScreen.rd-unified-orders.rd-master #owFilterForm label[for="owFilterStatus"]{grid-column:1/-1}
 body.rd #appScreen.rd-unified-orders #owFilterForm .ow-filter-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-body.rd #appScreen.rd-unified-orders #owFilterTitle{margin:0;font-size:16px;line-height:1.25;color:var(--ow-ink)}
+body.rd #appScreen.rd-unified-orders #owFilterTitle{margin:0;font-size:var(--rd-title-size);font-weight:var(--rd-title-weight);line-height:1.25;color:var(--rd-ink)}
 body.rd #appScreen.rd-unified-orders #owFilterForm label{display:flex;flex-direction:column;gap:5px;min-width:0;margin:0;color:#536785;font-size:13px;line-height:1.3;font-weight:650}
 body.rd #appScreen.rd-unified-orders #owFilterForm :is(input,select){box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:44px;margin:0;padding:8px 9px;border:1px solid #d3def2;border-radius:11px;background:#fff;color:#203553;font-size:16px;font-family:inherit}
 body.rd #appScreen.rd-unified-orders #owFilterForm .ow-filter-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-body.rd #appScreen.rd-unified-orders #owFilterForm .ow-filter-actions button{display:flex;align-items:center;justify-content:center;min-width:0;min-height:44px;padding:8px 10px;border:1px solid #d4e0f4;border-radius:11px;background:#fff;color:#47618e;font-size:14px;font-weight:700}
-body.rd #appScreen.rd-unified-orders #owFilterForm #owFilterApply{border-color:transparent;background:#4165df;color:#fff}
+body.rd #appScreen.rd-unified-orders #owFilterForm .ow-filter-actions button{display:flex;align-items:center;justify-content:center;min-width:0;min-height:var(--rd-touch-target);padding:8px 10px;border:1px solid var(--rd-line);border-radius:var(--rd-control-radius);background:var(--rd-paper);color:var(--rd-secondary);font-size:var(--rd-button-size);font-weight:var(--rd-title-weight)}
+body.rd #appScreen.rd-unified-orders #owFilterForm #owFilterApply{border-color:transparent;background:var(--rd-accent);color:#fff}
 /* Existing appointment utilities keep their own handlers in Settings. */
 body.rd #appScreen.rd-unified-orders button:focus-visible{outline:3px solid #92aff4;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){body.rd #appScreen.rd-unified-orders *{animation:none!important;scroll-behavior:auto!important}}
@@ -357,11 +324,11 @@ body.rd #appScreen.rd-unified-orders #ordersArea > .list-head #newOrderBtn:not([
  gap:5px;box-sizing:border-box;width:auto;min-width:44px;min-height:44px;height:auto;
  margin:0;padding:0 15px;border:0;border-radius:12px;
  background:transparent;color:#fff;
- font-size:14px;line-height:1.2;font-weight:650;white-space:nowrap;box-shadow:none;
+ font-size:var(--rd-button-size);line-height:1.2;font-weight:var(--rd-title-weight);white-space:nowrap;box-shadow:none;
 }
 body.rd #appScreen.rd-unified-orders #ordersArea > .list-head #newOrderBtn::before{
  content:"";position:absolute;inset:6px 0;z-index:-1;border-radius:12px;
- background:var(--ow-accent);box-shadow:0 5px 10px #4334e32b;
+ background:var(--rd-accent);box-shadow:0 5px 10px #4334e32b;
 }
 body.rd #appScreen.rd-unified-orders #ordersArea > .list-head #newOrderBtn .plus {margin:0;font-size:20px;line-height:1}
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-pay {
@@ -379,13 +346,13 @@ body.rd.rd-orders-open :is(.rd-order-heading,.master-order-sheet .mw-order-modal
   max-height:24dvh;overflow:auto;overflow-wrap:anywhere;
 }
 body.rd.rd-orders-open :is(.rd-order-title,.master-order-sheet .mw-order-modal-title){
-  color:var(--ow-ink);white-space:normal;font-size:20px;line-height:1.2;overflow-wrap:anywhere;
+  color:var(--rd-ink);white-space:normal;font-size:20px;line-height:1.2;overflow-wrap:anywhere;
 }
 body.rd.rd-orders-open .rd-order-total{
-  white-space:normal;overflow-wrap:anywhere;min-width:0;color:var(--ow-ink);
+  white-space:normal;overflow-wrap:anywhere;min-width:0;color:var(--rd-ink);
 }
 body.rd.rd-orders-open :is(.rd-order-primary,.master-order-sheet .master-action.primary){
-  background:var(--ow-accent);border-radius:var(--ow-radius);box-shadow:none;
+  background:var(--rd-accent);border-radius:var(--rd-card-radius);box-shadow:none;
 }
 body.rd.rd-orders-open :is(.rd-order-actions-list,.master-sheet-shortcuts).actions{
   gap:6px;
@@ -409,17 +376,17 @@ body.rd.rd-orders-open .master-order-sheet .master-sheet-shortcuts.actions > a::
 
 /* A helper receives only the fields of the existing assignment view. */
 body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content){
-  color:var(--ow-ink);
+  color:var(--rd-ink);
 }
 body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) article.rd-helper-card{
-  padding:10px 12px!important;gap:4px;color:var(--ow-ink);
+  padding:10px 12px!important;gap:4px;color:var(--rd-ink);
 }
 body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) article .rd-helper-row strong{
   display:flex;align-items:center;gap:6px;color:var(--ow-blue);font-size:14px;
 }
 body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) article h3+p{
-  position:relative;padding-left:23px;font-size:13px;color:var(--ow-muted);
+  position:relative;padding-left:23px;font-size:13px;color:var(--rd-secondary);
 }
 body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) :is(.rd-helper-row>button,.primary){
-  background:var(--ow-accent);color:#fff;border:0;border-radius:var(--ow-radius);
+  background:var(--rd-accent);color:#fff;border:0;border-radius:var(--rd-card-radius);
 }
