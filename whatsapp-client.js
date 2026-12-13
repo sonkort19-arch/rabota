@@ -5,10 +5,11 @@
 (function(root,factory){
   const commonJs=typeof module==="object"&&module.exports;
   const normalizePhone=commonJs?require("./app-services.js").normalizeRussianPhone:root.__rdNormalizeRussianPhone;
-  const api=factory(root,normalizePhone);
+  const normalizeOrderPhone=commonJs?require("./app-services.js").normalizePhone:root.__rdNormalizePhone;
+  const api=factory(root,normalizePhone,normalizeOrderPhone);
   if(commonJs)module.exports=api;
   if(root&&root.document)root.__rdClientWhatsApp=api;
-})(typeof window!=="undefined"?window:globalThis,function(root,normalizePhone){
+})(typeof window!=="undefined"?window:globalThis,function(root,normalizePhone,normalizeOrderPhone){
   "use strict";
   const STORAGE_KEY="rd-client-wa-message-templates-v1";
   // Keep legacy defaults so previously saved links survive a text upgrade.
@@ -176,8 +177,17 @@
   function link(phone,text){
     const normalized=normalizePhone(phone);
     if(!normalized)throw new Error("Укажите номер клиента в формате +7.");
+    return draftURL(normalized,text);
+  }
+  function draftURL(normalized,text){
     if(!clean(text))throw new Error("Нельзя открыть пустое сообщение.");
     return "https://wa.me/"+normalized+"?text="+encodeURIComponent(String(text));
+  }
+  function reminderLink({name,phone,time}){
+    const number=normalizeOrderPhone(phone);
+    if(!number||!clean(name))throw new Error("Проверьте имя и телефон в заказе.");
+    return draftURL(number,clean(name)+", здравствуйте! Напоминаем, что завтра в "+prettyTime(time)+
+      " у вас запланирована промывка системы отопления. С уважением, МоБаТеК");
   }
   function bookingLink(order){return link(order.phone,bookingText(order));}
   function reviewLink(order,reviewUrl){return link(order.phone,reviewText(order,reviewUrl));}
@@ -188,5 +198,5 @@
   function rescheduleLink(order){return link(order.phone,rescheduleText(order));}
   return {normalizePhone,prettyDate,prettyTime,DEFAULT_TEMPLATES,TOKENS,CLIENT_SOURCES,REVIEW_SOURCE_KEYS,
     sourceLabel,validSource,defaults,getSettings,saveSettings,validateSettings,renderTemplate,
-    sourceReviewUrl,bookingText,reviewText,rescheduleText,link,bookingLink,reviewLink,rescheduleLink};
+    sourceReviewUrl,bookingText,reviewText,rescheduleText,link,reminderLink,bookingLink,reviewLink,rescheduleLink};
 });

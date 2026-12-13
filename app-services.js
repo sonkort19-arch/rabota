@@ -189,7 +189,7 @@
       }
       return value;
     }
-    async function dbRequest(path,method,payload,{signal,onCount}={}){
+    async function dbRequest(path,method,payload,{signal,onCount,keepalive}={}){
       if(method==="GET"&&!signal)return withRequestDeadline(
         deadline=>dbRequest(path,method,payload,{signal:deadline,onCount}),12000,"Сервер не ответил. Повторите попытку."
       );
@@ -206,6 +206,7 @@
       else if(onCount)headers.Prefer="count=exact";
       const response=await requestFetch(SUPABASE_URL+"/rest/v1/"+path,{
         method,headers,body:payload===undefined?undefined:JSON.stringify(payload),
+        ...(keepalive?{keepalive:true}:{}),
         ...(signal?{signal}:{})
       });
       const value=await response.json().catch(()=>null);
@@ -235,6 +236,7 @@
     root.__rdCreateSharedServices=createSharedServices;
     root.__rdCreateWriteIntents=createWriteIntents;
     root.__rdFocusModal=focusModal;
+    root.__rdNormalizePhone=normalizePhone;
     root.__rdNormalizeRussianPhone=normalizeRussianPhone;
   }
   if(typeof module!=="undefined"&&module.exports)
