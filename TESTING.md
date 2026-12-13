@@ -70,6 +70,12 @@ bash tests/staff-http-local.sh "$qa_snapshot"
 
 Скрипт сверяет контрольные суммы файлов снимка. Ему нужны свободные локальные порты 54212–54215. Файлы почты и базы удаляются после прогона. [HTTP-сценарий сотрудников](tests/staff-http-local.sh)
 
+## Напоминания
+
+В `bash scripts/test-crm.sh unit` входит [проверка ссылок](tests/reminders.test.cjs). [Браузерный сценарий](tests/reminders-browser.cjs) открывает независимые сессии с общей имитацией двух RPC. Контекст браузера перехватывает переходы на `wa.me`. Запускать через `TEST_BROWSER=chromium node tests/reminders-browser.cjs` и `TEST_BROWSER=webkit node tests/reminders-browser.cjs`.
+
+Команда `bash tests/payroll-v3-local.sh` применяет миграцию в одноразовом PostgreSQL 17, выполняет [проверки ролей и переходов](tests/sql/reminders.sql) и параллельную обработку двумя соединениями. Один заказ должен получить только одну отметку.
+
 ## Матрица выпуска
 
 | Сценарий | Что должно быть подтверждено |

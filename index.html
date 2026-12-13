@@ -479,6 +479,7 @@
   <link rel="stylesheet" href="/settings-hub.css?v=20261213-details">
   <link rel="stylesheet" href="/staff.css?v=20261213-details">
   <link rel="stylesheet" href="/clients.css?v=20261213-compact">
+  <link rel="stylesheet" href="/reminders.css?v=20261213-reminders">
   <link rel="stylesheet" href="/expenses.css?v=20261213-details">
   <link rel="stylesheet" href="/growth.css?v=20261213-details">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261213-details">
@@ -648,6 +649,7 @@
     </div>
   </header>
   <main id="appScreen" aria-label="CRM «Работа»" hidden>
+    <section class="rd-view" id="rdReminders" aria-label="Напоминания" hidden></section>
     <section class="panel" id="rdNoModules" hidden>
       <p>Владелец пока не открыл вам ни одного раздела.</p>
     </section>
@@ -977,7 +979,8 @@
   <script src="/finance-model.js?v=20261205-manager-payroll"></script>
   <script src="/master-ui.js?v=20261212-orders-compact"></script>
   <script src="/lead-ai-bridge.js?v=20261211-quantity-defaults"></script>
-  <script src="/app-services.js?v=20261213-performance"></script>
+  <script src="/app-services.js?v=20261213-reminders"></script>
+  <script src="/modules/reminders.js?v=20261213-reminders"></script>
   <script src="/order-reschedule.js?v=20261211-booking"></script>
   <script src="/modules/staff.js?v=20261207-consultation-owner-only-v1"></script>
   <script>
@@ -1042,7 +1045,12 @@
     let hiddenEmployeeModules=[];
     let assignableMasters=null,assignableMasterRead=null;
     const employeeModuleAliases={calendar:"orders",day:"orders",finance:"payments"};
-    const canShowModule=key=>!hiddenEmployeeModules.includes(employeeModuleAliases[key]||key);
+    const canShowModule=key=>{
+      if(key==="reminders")return currentRole==="owner"||
+        (["manager","master"].includes(currentRole)&&Object.keys(employeeModuleLabels)
+          .some(section=>section!=="leads"&&!hiddenEmployeeModules.includes(section)));
+      return !hiddenEmployeeModules.includes(employeeModuleAliases[key]||key);
+    };
     window.__rdCanShowModule=canShowModule;
     window.__rdManagerPayrollActor=()=>currentUser?.id??null;
     // Raul may register new bookings for himself, but may not edit existing jobs.
@@ -1231,6 +1239,7 @@
       staffModule.reset();
       calendarModule.reset();
       window.__rdOrderSync?.reset();
+      window.__rdReminders.reset();
       window.__rdOrdersWorkspace?.resetForAccount?.();
       currentTab="calendar";orderListDateFilter="";orderHistoryDateFilter="";
       window.__rdOrderAvailability?.refresh([]);
@@ -1320,6 +1329,13 @@
     async function dbRequest(path,method,payload,options){
       return sharedServices.dbRequest(path,method,payload,options);
     }
+    window.__rdReminders=window.__rdCreateReminders({
+      root:document.getElementById("rdReminders"),make,request:dbRequest,
+      withDeadline:sharedServices.withRequestDeadline,
+      canRead:()=>!document.getElementById("appScreen").hidden&&canShowModule("reminders"),
+      today:()=>masterClock().date,icon:key=>window.__rdWorkspaceIcon(key),
+      draft:order=>window.__rdClientWhatsApp.reminderLink(order)
+    });
     const requestSettings=(path,method,payload)=>sharedServices.withRequestDeadline(
       signal=>dbRequest(path,method,payload,{signal}),8000,"Сервер настроек не ответил.");
     window.__rdBusinessSettings=window.__rdBusinessSettingsModel.createStore({
@@ -1441,6 +1457,7 @@
             markFinanceStale({orders:false});
         }
         cloudOrders=incoming;
+        if(ordersLoaded)void window.__rdReminders.refresh();
         ordersLoaded=true;
         document.getElementById("newOrderBtn").disabled=false;
         window.__rdOrderAvailability?.refresh(incoming);
@@ -3130,6 +3147,7 @@
       window.__rdInitMasterPush?.();
       const previousRow=ordersNode.firstElementChild;
       window.__rdMoneyAccess?.();
+      void window.__rdReminders.refresh();
       // Initial master navigation can already have drawn this snapshot. On
       // re-entry the navigation may be unchanged, so still refresh old rows.
       if(currentRole==="master"&&ordersNode.firstElementChild&&ordersNode.firstElementChild!==previousRow)return;
@@ -3251,6 +3269,7 @@
             window.__rdQuickSlots?.close();
           }
           if(!canShowModule("leads"))window.__rdResetLeads?.();
+          if(!canShowModule("reminders"))window.__rdReminders.reset();
           window.__rdAccess?.({visibilityChanged:true});
           window.__rdMoneyAccess?.();
         }
@@ -3663,6 +3682,7 @@
         if(immediate&&(accessRetry||startupOrderRetry)&&!authFormRequest)retryStartup();
         return;
       }
+      if(foreground)void window.__rdReminders.refresh();
       syncMasterToday();
       const now=Date.now();
       const accessInterval=currentRole==="owner"?OWNER_ACCESS_REFRESH_MS:SCHEDULE_REFRESH_MS;
@@ -3678,6 +3698,7 @@
         if(currentRole==="helper"){helperWorkspace?.refresh();return;}
         void window.__rdBusinessSettings.load().catch(()=>{});
         if(foreground)window.dispatchEvent(new Event("rd:resume"));
+        else void window.__rdReminders.refresh();
         if(!ordersLoaded){startInitialOrders();return;}
         if(currentRole==="owner"&&window.__rdCurrentPage==="settings")void window.__rdLoadTeam();
         void readAssignableMasters().catch(()=>{});
@@ -3713,7 +3734,7 @@
   <script src="/order-availability.js?v=20261211-travel-tariffs" defer></script>
   <script src="/quick-slots.js?v=20261211-booking" defer></script>
   <script src="/whatsapp-order.js?v=20261211-booking" defer></script>
-  <script src="/whatsapp-client.js?v=20261128-contacts" defer></script>
+  <script src="/whatsapp-client.js?v=20261213-reminders" defer></script>
   <script src="/whatsapp-settings.js?v=20261204-crm" defer></script>
   <script src="/modules/business-settings-view.js?v=20261211-travel-tariffs" defer></script>
   <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
@@ -3729,7 +3750,7 @@
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261213-performance" defer></script>
   <script src="/modules/dashboard.js?v=20261213-pager" defer></script>
-  <script src="/redesign.js?v=20261213-salary-swipe" defer></script>
+  <script src="/redesign.js?v=20261213-reminders" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261212-orders-compact" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
@@ -3739,6 +3760,6 @@
   <script src="/modules/module-swipe.js?v=20261213-salary-swipe" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261213-salary-swipe" defer></script>
-  <script src="/money-workspace.js?v=20261213-fastpay" defer></script>
+  <script src="/money-workspace.js?v=20261213-reminders" defer></script>
 </body>
 </html>

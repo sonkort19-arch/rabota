@@ -11,6 +11,7 @@ const path = require("node:path");
 const { chromium, webkit, devices } = require("playwright");
 const {assertKeyboardField, checkFieldKeyboard}=require("./fixtures/mobile-keyboard.cjs");
 const {mockAccountingSnapshot}=require("./fixtures/legacy-payroll.cjs");
+const {dockTabs}=require("./module-navigation-browser.cjs");
 const {defaults:businessDefaults}=require("../modules/business-settings.js");
 
 const ROOT = path.resolve(__dirname, "..");
@@ -150,6 +151,7 @@ async function session(browser, role, width, writeFixture = null) {
     if (url.pathname === "/auth/v1/user")
       return route.fulfill({ json: { id: member.user_id, email: member.email } });
     if (url.pathname.startsWith("/rest/v1/")) {
+      if (url.pathname === "/rest/v1/rpc/rabota_reminders") return route.fulfill({ json: {total:0, pending:[]} });
       if (endpoint === "rabota_helper_ready_v1") return route.fulfill({ json: false }); // This fixture has no helper migration.
       if (endpoint === "rabota_assignable_masters") {
         assert.ok(["owner", "manager"].includes(role));
@@ -372,12 +374,9 @@ async function checkGeometry(s) {
   await assertWorkloadPalette(page,"#weekDays .day","workload-","active",role+" orders");
   if (width <= 790) {
     const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
-    const expected = role === "master" ? ["orders", "payments", "reports", "salary", "settings"] :
-      role === "owner" ? ["home", "orders", "finance", "clients", "reports", "growth", "settings", "ai"] :
-      ["orders", "home", "clients", "salary", "settings"];
     const actions = await nav.locator(":scope > button:visible").evaluateAll(buttons =>
       buttons.map(button => button.dataset.mwPage || button.dataset.page));
-    assert.deepEqual(actions, expected, role + ": correct role-specific actions; manager gains no financial rights");
+    assert.deepEqual(actions, dockTabs[role], role + ": correct role-specific actions; manager gains no financial rights");
     const boxes=await nav.locator("button:visible").evaluateAll(buttons=>buttons.map(b=>{const r=b.getBoundingClientRect();return {top:r.top,bottom:r.bottom,width:r.width}}));
     assert.ok(boxes.every(b=>Math.abs(b.top-boxes[0].top)<1&&Math.abs(b.bottom-boxes[0].bottom)<1&&b.width>=44),role+": mobile navigation fits in one tappable row");
     const position = await nav.evaluate(element => {

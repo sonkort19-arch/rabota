@@ -1,0 +1,81 @@
+/* Keep the badge inside the dock's 44px touch target, including the last slot. */
+body.rd :is([data-page="reminders"],[data-mw-page="reminders"]) :is(.rd-icon,.mw-icon) {
+  position:relative;
+}
+body.rd .rd-reminder-badge {
+  position:absolute;
+  top:-8px;
+  right:-8px;
+  box-sizing:border-box;
+  min-width:17px;
+  padding:0 4px;
+  border-radius:999px;
+  color:#fff;
+  background:#df273e;
+  box-shadow:0 0 0 1.5px var(--rd-paper);
+  font:700 11px/17px var(--rd-font-family);
+  text-align:center;
+}
+body.rd #rdReminders {
+  max-width:690px;
+  margin-inline:auto;
+  color:var(--rd-ink);
+}
+body.rd #rdReminders .rd-reminder-count {
+  display:flex;
+  align-items:baseline;
+  gap:7px;
+  margin:8px 2px 12px;
+  color:var(--rd-secondary);
+  font-size:var(--rd-text-size);
+}
+body.rd #rdReminders .rd-reminder-count strong {
+  color:var(--rd-brand);
+  font-size:var(--rd-title-size);
+}
+body.rd #rdReminders .rd-reminder-list {
+  margin:0;
+  padding:0 var(--rd-card-pad);
+  list-style:none;
+  background:var(--rd-paper);
+  border-radius:var(--rd-card-radius);
+  box-shadow:var(--rd-card-shadow);
+}
+body.rd .rd-reminder-row {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--rd-gap);
+  padding:4px 0;
+  overflow-wrap:anywhere;
+  font-size:var(--rd-item-size);
+  font-weight:600;
+}
+body.rd .rd-reminder-row+.rd-reminder-row {border-top:1px solid var(--rd-line)}
+body.rd #rdReminders button.rd-reminder-wa {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:var(--rd-touch-target);
+  height:var(--rd-touch-target);
+  padding:0;
+  border:none;
+  border-radius:50%;
+  box-shadow:none;
+  background:transparent;
+  color:#079853;
+  cursor:pointer;
+}
+body.rd #rdReminders button.rd-reminder-wa:is(:hover,:active) {background:#e8f9ef}
+body.rd #rdReminders button.rd-reminder-wa:focus-visible {outline:2px solid var(--rd-focus-ring)}
+body.rd #rdReminders .rd-svgicon {width:26px;height:26px;flex:none}
+body.rd #rdReminders .rd-reminder-empty {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  margin:40px 0;
+  color:var(--rd-secondary);
+  font-size:var(--rd-text-size);
+}
+body.rd #rdReminders .rd-reminder-done svg {color:#079853}

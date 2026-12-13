@@ -36,22 +36,23 @@ const notification = {id:"fixture-notice-1", client_name:"Тестовая за�
 const roles = ["owner", "manager", "master"];
 const trace = endpoint => ["user", "membership", "orders", "expenses", "operations", "payroll", "growth"].includes(endpoint);
 const sectionRoots = {
-  home: "#rdHome", orders: "#ordersArea", expenses: "#exMain", growth: "#gwMain",
+  home: "#rdHome", orders: "#ordersArea", expenses: "#exMain", growth: "#gwMain", reminders: "#rdReminders",
   leads: "#rdLeads", clients: "#rdClients", settings: "#rdSettings", reports: "#rdReports",
   finance: "#financePanel", masterSettings: "#mwMasterSettings", masterReports: "#mwMasterReports",
   masterPayments: "#mwMasterPayments", salary:"#rdManagerSalary",masterSalary:"#mwMasterSalary",
 };
 const sectionsByRole = {
-  owner: ["home", "expenses", "growth", "finance", "reports", "clients", "settings", "orders"],
-  manager: ["clients", "settings", "home", "salary","orders"],
-  master: ["payments", "reports", "salary","settings", "orders"],
+  owner: ["home", "expenses", "growth", "finance", "reports", "clients", "reminders", "settings", "orders"],
+  manager: ["clients", "settings", "home", "salary", "reminders", "orders"],
+  master: ["payments", "reports", "salary", "reminders", "settings", "orders"],
 };
 const dockTabs = {
-  owner:["home","orders","finance","clients","reports","growth","settings","ai"],
-  manager:["orders","home","clients","salary","settings"],
-  master:["orders","payments","reports","salary","settings"],
+  owner:["home","orders","finance","clients","reminders","reports","growth","settings","ai"],
+  manager:["orders","home","clients","salary","reminders","settings"],
+  master:["orders","payments","reports","salary","reminders","settings"],
 };
 const sectionTitles = {
+  reminders: "Напоминания",
   home: "Главная", orders: "Заказы", calendar: "Заказы", expenses: "Финансы", growth: "Развитие MOBA",
   finance: "Финансы", payments: "Платежи", reports: "Аналитика и отчёты", leads: "Консультация", clients: "Клиенты", settings: "Настройки",salary:"Зарплата",
 };
@@ -269,6 +270,7 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       if (endpoint === "rabota_module_visibility" && (hiddenModules.length || shownModules.length))
         json = [{user_id: member.user_id, hidden_modules: hiddenModules, shown_modules: shownModules, revision: 1}];
       if (bucket === "orders") json = orders;
+      if (endpoint === "rabota_reminders") json = {total:0, pending:[]};
       if (bucket === "growth") json = role === "owner" ? state.tasks : [];
       if (bucket === "rabota_leads" && role !== "master") json = leadRows;
       if (endpoint === "rabota_business_settings_v1" && consultationRows){
@@ -332,7 +334,7 @@ async function go(page, view) {
 async function switchSection(page, role, view) {
   if (role === "master") await page.locator('#mwMasterNav [data-mw-page="' + view + '"]').click();
   else await go(page, view);
-  const key = role === "master" && view !== "orders" ? "master" + view[0].toUpperCase() + view.slice(1) : view;
+  const key = role === "master" && !["orders", "reminders"].includes(view) ? "master" + view[0].toUpperCase() + view.slice(1) : view;
   await page.locator(sectionRoots[key]).waitFor();
 }
 
@@ -829,6 +831,7 @@ async function roleLayout(browser, width, role) {
       const dock = await assertDock(page, role, view);
       const header = await assertHeaderLayout(page, view, initialHeader);
       await assertUiTheme(page, role, view);
+      if (view === "reminders") await page.locator("#rdReminders").getByText("На завтра нет заказов", {exact:true}).waitFor();
       initialHeader ??= header;
       if(role==="manager"&&view==="clients"){
         await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
@@ -1233,8 +1236,8 @@ async function managerSalarySwipe(browser) {
 async function moduleSwipes(browser) {
   for (const [role, items, hiddenModules = [], shownModules = []] of [
     ...Object.entries(dockTabs),
-    ["manager", ["orders","clients","salary","settings"], ["home"]],
-    ["manager", ["orders","home","clients","salary","reports","settings"], [], ["reports"]],
+    ["manager", ["orders","clients","salary","reminders","settings"], ["home"]],
+    ["manager", ["orders","home","clients","salary","reminders","reports","settings"], [], ["reports"]],
     ["master", [...dockTabs.master,"home","clients"], [], ["home","clients"]],
   ]) {
     // The owner's final AI button opens a separate document.
@@ -2516,7 +2519,7 @@ async function ownerPayrollOverview(browser){
     }finally{await f.close();}
   }
 }
-module.exports = { fixture, go, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, managerSalarySwipe, assertContinuousSwipe, swipeOn, modalFocus, clientFilters, newClientLead, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview, payrollReopen, assertPayrollReopen };
+module.exports = { fixture, go, dockTabs, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, managerSalarySwipe, assertContinuousSwipe, swipeOn, modalFocus, clientFilters, newClientLead, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview, payrollReopen, assertPayrollReopen };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,
