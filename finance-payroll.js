@@ -6,10 +6,14 @@
  const el=(tag,cls="",txt)=>{const n=document.createElement(tag);n.className=cls;if(txt!==undefined)n.textContent=String(txt);return n};
  const div=(cls,...children)=>{const n=el("div",cls);n.append(...children);return n};
  const button=(label,cls,fn)=>{const n=el("button",cls,label);n.type="button";n.addEventListener("click",fn);return n};
- const money=n=>new Intl.NumberFormat("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n)||0)+" ₽";
- const displayMoney=n=>Number.isInteger(Number(n))?new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(Number(n))+" ₽":money(n);
+ const preciseMoney=new Intl.NumberFormat("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});
+ const wholeMoney=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0});
+ const money=n=>preciseMoney.format(Number(n)||0)+" ₽";
+ const displayMoney=n=>Number.isInteger(Number(n))?wholeMoney.format(Number(n))+" ₽":money(n);
+ const dateFormat=timeZone=>new Intl.DateTimeFormat("ru-RU",{timeZone,day:"2-digit",month:"2-digit",year:"numeric"});
+ const calendarDate=dateFormat("UTC"),moscowDate=dateFormat("Europe/Moscow");
  const localDate=s=>{if(!s)return "—";const d=new Date(String(s).length===10?s+"T12:00:00Z":s);
-   return Number.isFinite(d.getTime())?new Intl.DateTimeFormat("ru-RU",{timeZone:String(s).length===10?"UTC":"Europe/Moscow",day:"2-digit",month:"2-digit",year:"numeric"}).format(d):String(s)};
+   return Number.isFinite(d.getTime())?(String(s).length===10?calendarDate:moscowDate).format(d):String(s)};
  const isPreview=()=>/^rabota-(?:git-[a-z0-9-]+-|[a-z0-9]{7,}-)sonkort19-6069s-projects\.vercel\.app$/i.test(String(window.location?.hostname||""));
  const isReady=m=>m?.ready ?? Boolean(m&&!m.loading&&!m.error);
  const isStale=m=>Boolean(m?.stale||m?.refreshError);
@@ -214,12 +218,47 @@
    const time=new Date(String(stamp).length===10?stamp+"T12:00:00Z":stamp);
    return Number.isFinite(+time)?historyMonth.format(time):"";
  }
+ // The period selector, totals and history share each record's Moscow month.
+ const rowMonths=new WeakMap();
+ function rowMonth(row,dateKey){
+   const stamp=row[dateKey],cached=rowMonths.get(row);
+   if(cached&&cached.stamp===stamp)return cached.month;
+   const month=payrollMonth(stamp);
+   rowMonths.set(row,{stamp,month});
+   return month;
+ }
+ const historyPageSize=50,historyPages=new WeakMap();
+ function appendHistory(parent,entries,renderRow,view,filter){
+   // Preserve the expanded list during a background refresh of the same view.
+   const previous=historyPages.get(view);
+   if(previous?.filter!==filter)historyPages.delete(view);
+   const ledger=div("fp-ledger");
+   let shown=0;
+   function appendUntil(limit){
+     const first=shown;
+     while(shown<Math.min(limit,entries.length))ledger.append(renderRow(entries[shown++]));
+     if(first){
+       const next=ledger.children[first];
+       next.tabIndex=-1;
+       next.focus({preventScroll:true});
+     }
+   }
+   appendUntil(historyPages.get(view)?.limit??historyPageSize);
+   parent.append(ledger);
+   if(shown===entries.length)return;
+   const more=button("Показать ещё","fp-link fp-history-more",()=>{
+     appendUntil(shown+historyPageSize);
+     historyPages.set(view,{filter,limit:shown});
+     if(shown===entries.length)more.remove();
+   });
+   parent.append(more);
+ }
  // A period filters the existing ledger, never the canonical amount payable.
  // Refunded orders are already excluded by the server's accrual projection.
  function payrollPeriod(m,period){
    if(period==="all")return {earned:m.earned,paid:m.paid,base:m.baseEarned??m.earned,travel:m.travelEarned??0};
    const sum=(rows,dateKey,amountKey)=>(rows??[]).reduce((total,row)=>
-     payrollMonth(row[dateKey])===period?total+Math.round(row[amountKey]*100):total,0);
+     rowMonth(row,dateKey)===period?total+Math.round(row[amountKey]*100):total,0);
    const base=sum(m.accruals,"earnedAt","earned"),travel=sum(m.travelHistory,"occurredAt","delta");
    return {earned:(base+travel)/100,paid:sum(m.payouts,"occurredAt","amount")/100,base:base/100,travel:travel/100};
  }
@@ -227,9 +266,9 @@
    const months=new Set([current]);
    for(const m of models){
      for(const row of m?.managerMonths??[])months.add(row.month);
-     for(const row of m?.accruals??[])months.add(payrollMonth(row.earnedAt));
+     for(const row of m?.accruals??[])months.add(rowMonth(row,"earnedAt"));
      for(const rows of [m?.travelHistory,m?.refunds,m?.payouts]){
-       for(const row of rows??[])months.add(payrollMonth(row.occurredAt));
+       for(const row of rows??[])months.add(rowMonth(row,"occurredAt"));
      }
    }
    months.delete("");
@@ -361,49 +400,60 @@
    wrap.append(tabs);
    const accruals=state.view==="accruals",refunds=state.view==="refunds";
    const orderTitle=item=>[item.reference,item.reference&&item.title==="Заказ"?"":item.title].filter(Boolean).join(" · ")||"Заказ";
-   const travelOrders=new Set((m.travelHistory??[]).map(item=>item.orderId));
-   const items=accruals?(m.accruals??[]).map(item=>({
-     stamp:item.earnedAt,title:item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Возврат · "+orderTitle(item):orderTitle(item),
-     detail:item.kind==="minimum"?"Автоматическое закрытие месяца":
-       item.kind==="refund"?"Корректировка начисления при возврате":
-       m.helperPayroll?"":(travelOrders.has(item.orderId)?"Промывка на ":"Заказ на ")+displayMoney(item.actualPaid),
-     amount:item.earned
-   })).concat((m.travelHistory??[]).map(item=>({
-     stamp:item.occurredAt,title:"Дорога · "+(item.reference||window.__rdOrderReference?.code(item.orderNumber)||
-       (item.orderNumber==null?"Заказ":"№"+String(item.orderNumber).padStart(5,"0"))),
-     detail:item.delta<0?"Корректировка начисления за дорогу":"Доплата за дорогу",
-     amount:item.delta,travel:true
-   }))):refunds?m.refunds.map(item=>({
-     stamp:item.occurredAt,title:orderTitle(item),
-     detail:"Возвращено клиенту "+displayMoney(item.amount)+(item.earnedAt?" · Начисление от "+localDate(item.earnedAt):""),
-     amount:item.earnedReversed
-   })):(m.payouts??[]).map(item=>{
-     const method=item.method==="cash"?"Наличные":item.method==="card"?"Карта":"";
-     const details=[item.kind==="legacy_on_behalf"?"Учтено по исторической сверке":"",method,
-       owner&&item.held>0?"Из исходной выплаты на сверке "+displayMoney(item.held):""].filter(Boolean);
-     return {stamp:item.occurredAt,title:item.note||"Выплата зарплаты",
-       detail:details.join(" · ")||"Способ не указан",amount:item.amount};
-   });
-   const rows=items.map(item=>({...item,month:payrollMonth(item.stamp)}));
-   const selected=rows.filter(row=>state.month==="all"||row.month===state.month)
-     .sort((a,b)=>String(b.stamp??"").localeCompare(String(a.stamp??"")));
+   const selected=[];
+   function collect(items,dateKey,describe){
+     for(const item of items??[]){
+       if(state.month==="all"||rowMonth(item,dateKey)===state.month)
+         selected.push({stamp:item[dateKey],item,describe});
+     }
+   }
+   if(accruals){
+     const travelOrders=new Set((m.travelHistory??[]).map(item=>item.orderId));
+     collect(m.accruals,"earnedAt",item=>({
+       title:item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Возврат · "+orderTitle(item):orderTitle(item),
+       detail:item.kind==="minimum"?"Автоматическое закрытие месяца":
+         item.kind==="refund"?"Корректировка начисления при возврате":
+         m.helperPayroll?"":(travelOrders.has(item.orderId)?"Промывка на ":"Заказ на ")+displayMoney(item.actualPaid),
+       amount:item.earned
+     }));
+     collect(m.travelHistory,"occurredAt",item=>({
+       title:"Дорога · "+(item.reference||window.__rdOrderReference?.code(item.orderNumber)||
+         (item.orderNumber==null?"Заказ":"№"+String(item.orderNumber).padStart(5,"0"))),
+       detail:item.delta<0?"Корректировка начисления за дорогу":"Доплата за дорогу",
+       amount:item.delta,travel:true
+     }));
+   }else if(refunds){
+     collect(m.refunds,"occurredAt",item=>({
+       title:orderTitle(item),
+       detail:"Возвращено клиенту "+displayMoney(item.amount)+(item.earnedAt?" · Начисление от "+localDate(item.earnedAt):""),
+       amount:item.earnedReversed
+     }));
+   }else{
+     collect(m.payouts,"occurredAt",item=>{
+       const method=item.method==="cash"?"Наличные":item.method==="card"?"Карта":"";
+       const details=[item.kind==="legacy_on_behalf"?"Учтено по исторической сверке":"",method,
+         owner&&item.held>0?"Из исходной выплаты на сверке "+displayMoney(item.held):""].filter(Boolean);
+       return {title:item.note||"Выплата зарплаты",detail:details.join(" · ")||"Способ не указан",amount:item.amount};
+     });
+   }
+   selected.sort((a,b)=>String(b.stamp??"").localeCompare(String(a.stamp??"")));
    if(!selected.length){
+     historyPages.delete(state);
      const empty=el("section","fp-empty-history");
      empty.append(el("strong","",accruals?"Начислений пока нет":refunds?"Возвратов пока нет":"Выплат пока нет"));
      wrap.append(empty);
    }
    else {
-     const ledger=el("div","fp-ledger");
-     for(const row of selected){
+     appendHistory(wrap,selected,({stamp,item,describe})=>{
+       const row=describe(item);
        const positive=accruals&&row.amount>=0;
        const amount=row.amount==null?"—":(Number(row.amount)===0?"":positive?"+":"−")+displayMoney(Math.abs(row.amount));
-       ledger.append(div("fp-ledger-row"+(row.travel?" fp-travel-row":""),
+       return div("fp-ledger-row"+(row.travel?" fp-travel-row":""),
          icon(positive?"tick":accruals||refunds?"history":"wallet"),
          div("fp-ledger-description",el("strong","",row.title),
-           div("fp-ledger-meta",el("span","fp-date",localDate(row.stamp)),el("small","",row.detail?" · "+row.detail:""))),
-         el("strong",positive?"fp-positive":"fp-negative",amount)));
-     }
-     wrap.append(ledger);
+           div("fp-ledger-meta",el("span","fp-date",localDate(stamp)),el("small","",row.detail?" · "+row.detail:""))),
+         el("strong",positive?"fp-positive":"fp-negative",amount));
+     },state,state.view+":"+state.month);
    }
    if(m.managerPayroll||m.helperPayroll){
      const terms=m.helperPayroll?el("details","fp-terms-card"):managerTermsCard(m,state);
@@ -467,43 +517,113 @@
      redraw();
      return {render:redraw};
  }
- function mountManager(root,{employeeId,owner=false,load,writePayout,onPayout,getScope=()=>null}){
+ // Only normalized reads survive navigation. Never reuse a previous result to authorize a write.
+ let readScope=null;
+ const recent=new Map(),pendingReads=new Map();
+ const payrollKey=(role,id)=>role+":"+id;
+ function forget(key){
+   clearTimeout(recent.get(key)?.timer);
+   recent.delete(key);
+   pendingReads.get(key)?.controller.abort();
+   pendingReads.delete(key);
+ }
+ function resetReads(){
+   for(const key of recent.keys())forget(key);
+   for(const key of pendingReads.keys())forget(key);
+   readScope=null;
+ }
+ function useScope(scope){
+   if(scope!==readScope){resetReads();readScope=scope;}
+ }
+ function lastRead(key){
+   const entry=recent.get(key);
+   if(!entry)return null;
+   const age=Date.now()-entry.at;
+   return age>=0&&age<30000?entry.value:null;
+ }
+ function remember(key,value){
+   clearTimeout(recent.get(key)?.timer);
+   recent.set(key,{value,at:Date.now(),timer:setTimeout(()=>recent.delete(key),30000)});
+ }
+ function readEmployee(scope,role,id,load){
+   const key=payrollKey(role,id);
+   const running=pendingReads.get(key);
+   if(running)return running.promise;
+   const controller=new AbortController();
+   const timer=setTimeout(()=>controller.abort(),8000);
+   const request={controller};
+   pendingReads.set(key,request);
+   request.promise=(async()=>{
+     try{
+       const model=await load(id,controller.signal);
+       if(controller.signal.aborted||readScope!==scope||model?.employeeId!==id)throw Error("Расчёт недоступен.");
+       remember(key,model);
+       return model;
+     }catch(error){
+       if(pendingReads.get(key)===request)forget(key);
+       throw error;
+     }finally{
+       clearTimeout(timer);
+       if(pendingReads.get(key)===request)pendingReads.delete(key);
+     }
+   })();
+   return request.promise;
+ }
+ function mountManager(root,{employeeId,owner=false,load,writePayout,onPayout,getScope=()=>null,employeeRole="manager",initialModel}){
    const status=el("p","fp-status-text","Загружаем зарплату…");status.setAttribute("role","status");
    const retry=button("Обновить","secondary fp-retry",refresh);
    const reportRoot=div("fp-master-payroll");
    const indicator=div("fp-data-status fp-manager-refresh",status,retry);
    root.replaceChildren(indicator,reportRoot);
-   const scope=getScope();let disposed=false,controller=null,model=null,report=null;
+   const scope=getScope(),key=payrollKey(employeeRole,employeeId);
+   // The helper workspace already shares its own read with the home screen.
+   const shared=scope!=null&&(owner||employeeRole!=="helper");
+   if(shared)useScope(scope);
+   let disposed=false,controller=null,model=shared?lastRead(key):initialModel,report=null;
    const valid=()=>!disposed&&scope===getScope();
+   function render(){
+     if(!model.configured){
+       report=null;reportRoot.replaceChildren(el("p","fp-hint","Условия оплаты ещё не настроены владельцем."));
+     }else if(!report){
+       report=mount(reportRoot,{master:!owner,embedded:true,initialMonth:model.today.slice(0,7),
+         getPayroll:()=>valid()?model:null,writePayout:async intent=>{
+           if(!valid()||!owner||!model?.canPay)throw Error("Сеанс изменился.");
+           if(shared)forget(key);
+           const receipt=await writePayout(intent);
+           if(shared&&scope===readScope)forget(key);
+           if(valid()){
+             model=null;report=null;reportRoot.replaceChildren();
+             await refresh();onPayout?.();
+           }
+           return receipt;
+         },reload:refresh});
+     }else report.render();
+   }
    async function refresh(){
      if(!valid()||controller)return;
-     const c=new AbortController();controller=c;retry.disabled=true;
-     const timer=setTimeout(()=>c.abort(),8000);
-     if(model){model={...model,stale:true};report?.render();}
+     const c=new AbortController();controller=c;retry.disabled=retry.hidden=true;
+     const timer=scope==null?setTimeout(()=>c.abort(),8000):null;
+     if(model?.configured){model={...model,canPay:false,stale:false,refreshError:""};render();}
      indicator.hidden=false;
-     status.textContent="Загружаем зарплату…";
+     status.textContent=model?.configured?"Обновляем зарплату…":"Загружаем зарплату…";
      try{
-       const result=await load(employeeId,c.signal);
+       const result=await (shared?readEmployee(scope,employeeRole,employeeId,load):load(employeeId,c.signal));
        if(!valid()||controller!==c)return;
        model=result;
-       if(!model.configured){
-         report=null;reportRoot.replaceChildren(el("p","fp-hint","Условия оплаты ещё не настроены владельцем."));
-       }else{
-         if(!report)report=mount(reportRoot,{master:!owner,embedded:true,initialMonth:model.today.slice(0,7),
-           getPayroll:()=>model,writePayout:async intent=>{
-             if(!valid()||!owner)throw Error("Сеанс изменился.");
-             const receipt=await writePayout(intent);
-             if(valid()){await refresh();onPayout?.();}
-             return receipt;
-           },reload:refresh});
-         else report.render();
-       }
-       indicator.hidden=model.configured;status.textContent="";
+       render();
+       indicator.hidden=true;status.textContent="";
      }catch(error){
        if(!valid()||controller!==c)return;
-       if(model?.configured){model={...model,stale:true,refreshError:"Не удалось обновить зарплату."};report?.render();}
-       else reportRoot.replaceChildren();
-       status.textContent="Не удалось загрузить зарплату. Повторите запрос.";
+       const denied=[401,403].includes(error?.status)||error?.code==="42501";
+       if(model?.configured&&!denied){
+         model={...model,canPay:false,stale:true,refreshError:"Не удалось обновить зарплату."};
+         indicator.hidden=true;report?.render();
+       }else{
+         model=null;report=null;reportRoot.replaceChildren();
+         if(denied)resetPayoutDialog?.();
+         status.textContent=denied?"Нет доступа к зарплате.":"Не удалось загрузить зарплату. Повторите запрос.";
+         retry.hidden=false;
+       }
      }finally{clearTimeout(timer);if(controller===c){controller=null;retry.disabled=false;}}
    }
    void refresh();
@@ -570,11 +690,16 @@
  // A selected month filters movements, never the canonical, all-time payable balance.
  function mountOwnerOverview(root,{loadTeam,loadManager,writeManager,loadHelper,writeHelper,openEmployee,getScope,getActor,
    getMaster=payroll,writeMaster=intent=>window.__rdMoneyUi?.payrollPayout?.(intent),
-   refreshMaster=()=>window.__rdMoneyUi?.reloadPayroll?.()}){
+   refreshMaster=()=>window.__rdMoneyUi?.reloadPayroll?.({onOpen:true})}){
    const scope=getScope(), valid=()=>!disposed&&scope===getScope();
-   let disposed=false,controller=null,roster=null,managerModels=new Map(),failed=new Set(),
+   useScope(scope);
+   let disposed=false,controller=null,roster=lastRead("team"),managerModels=new Map(),failed=new Set(),
      rosterError=false,busy=false,employeeFilter="all",month=payrollMonth(new Date().toISOString()),
      rendered=null;
+   for(const member of roster??[]){
+     const model=lastRead(payrollKey(member.role,member.user_id));
+     if(model)managerModels.set(member.user_id,model);
+   }
    const content=div("fp-owner-content fp-v3-payroll"), status=el("p","fp-status-text");
    status.setAttribute("role","status");
    const retry=button("Обновить","fp-owner-refresh secondary",()=>void refresh(true));
@@ -591,7 +716,7 @@
      if(!valid())return null;
      if(member.role==="manager"||member.role==="helper"){
        const m=managerModels.get(member.user_id);
-       return m?.employeeId===member.user_id?m:null;
+       return m?.employeeId===member.user_id&&m.actorId===getActor()?m:null;
      }
      const m=getMaster();
      return m?.active&&m.employeeId===member.user_id&&m.actorId===getActor()
@@ -621,9 +746,10 @@
      if(employeeFilter!=="all"&&!all.some(({member})=>member.user_id===employeeFilter))employeeFilter="all";
      const selected=all.filter(({member})=>employeeFilter==="all"||member.user_id===employeeFilter);
      const verified=selected.filter(({model})=>ready(model));
-     const complete=!busy&&!rosterError&&selected.every(({model:m})=>ready(m));
+     const complete=!rosterError&&selected.every(({model:m})=>ready(m));
      const totals=verified.map(({model})=>payrollPeriod(model,month));
-     const showTotal=!busy&&!rosterError&&(verified.length>0||complete);
+     // Never flash a partial total (often zero) while an initial salary is still pending.
+     const showTotal=complete||(!busy&&!rosterError&&verified.length>0);
      const total=get=>showTotal?money(get()):"—";
      const employees=picker("Сотрудник",[["all","Все сотрудники"],...all.map(({member})=>[member.user_id,nameOf(member)])],employeeFilter,v=>employeeFilter=v);
      const period=periodSelect(periods,month,value=>{
@@ -638,7 +764,7 @@
      const cards=el("section","fp-owner-cards");
      cards.append(el("h3","","Сотрудники"));
      for(const {member,model:m} of selected){
-       const name=nameOf(member), confirmed=ready(m)&&!busy&&!rosterError, pending=m&&savedIntent(m);
+       const name=nameOf(member), confirmed=ready(m)&&!rosterError, pending=m&&savedIntent(m);
        const balance=confirmed?money(m.due):m?.configured===false?"Не настроено":"—";
        const card=el("article","fp-owner-employee");
        const role=(member.role==="master"?"Мастер":member.role==="helper"?"Помощник":"Менеджер")+(member.active===false?" · Неактивен":"");
@@ -661,8 +787,14 @@
          const getCurrent=()=>valid()&&!busy&&!rosterError?modelFor(member):null;
          const write=async intent=>{
            if(!valid()||intent.employeeId!==member.user_id)throw Error("Сеанс изменился.");
+           const key=payrollKey(member.role,member.user_id);
+           forget(key);
            const receipt=await (member.role==="manager"?writeManager(intent):member.role==="helper"?writeHelper(intent):writeMaster(intent));
-           if(valid())void refresh(true);
+           if(scope===readScope)forget(key);
+           if(valid()){
+             managerModels.delete(member.user_id);
+             void refresh(true);
+           }
            return receipt;
          };
          payoutV3(current,true,()=>draw(true),getCurrent,write,()=>refresh(true));
@@ -673,18 +805,19 @@
      if(!selected.length)cards.append(el("p","fp-hint","Нет подключённых сотрудников."));
      const history=el("section","fp-owner-history");
      history.append(el("h3","","Общая история выплат"));
-     const entries=verified.flatMap(({member,model})=>(model.payouts??[]).filter(row=>month==="all"||payrollMonth(row.occurredAt)===month)
-       .map(row=>({...row,employee:nameOf(member)}))).sort((a,b)=>String(b.occurredAt).localeCompare(String(a.occurredAt)));
+     const entries=verified.flatMap(({member,model})=>(model.payouts??[]).filter(row=>month==="all"||rowMonth(row,"occurredAt")===month)
+       .map(entry=>({entry,member}))).sort((a,b)=>String(b.entry.occurredAt).localeCompare(String(a.entry.occurredAt)));
      if(entries.length){
-       const ledger=el("div","fp-ledger");
-       for(const entry of entries){
+       appendHistory(history,entries,({entry,member})=>{
          const method=entry.method==="cash"?"Наличные":entry.method==="card"?"Карта":"Способ не указан";
-         ledger.append(div("fp-ledger-row",el("span","fp-date",localDate(entry.occurredAt)),
-           div("fp-ledger-description",el("strong","",entry.employee),el("small","",method+" · "+(entry.note||"Выплата зарплаты"))),
-           el("strong","fp-negative","−"+money(entry.amount))));
-       }
-       history.append(ledger);
-     }else history.append(el("p","fp-hint",complete?"Выплат за выбранный период нет.":"Нет подтверждённых записей за выбранный период."));
+         return div("fp-ledger-row",el("span","fp-date",localDate(entry.occurredAt)),
+           div("fp-ledger-description",el("strong","",nameOf(member)),el("small","",method+" · "+(entry.note||"Выплата зарплаты"))),
+           el("strong","fp-negative","−"+money(entry.amount)));
+       },content,employeeFilter+":"+month);
+     }else{
+       historyPages.delete(content);
+       history.append(el("p","fp-hint",complete?"Выплат за выбранный период нет.":"Нет подтверждённых записей за выбранный период."));
+     }
      if(!complete)history.append(el("p","fp-hint","Показаны только доступные подтверждённые записи."));
      content.replaceChildren(employees,hero,period,summary,cards,history);
    }
@@ -693,23 +826,50 @@
      const c=new AbortController();controller=c;busy=true;rosterError=false;draw();
      const timer=setTimeout(()=>c.abort(),12000);
      const masterTask=withMaster?Promise.resolve().then(refreshMaster).catch(()=>{}):Promise.resolve();
+     // Recheck recent employees alongside the roster. Only display responses for current members of the same role.
+     const reads=new Map();
+     function check(member){
+       const {role,user_id:id}=member,key=payrollKey(role,id);
+       if(!reads.has(key))reads.set(key,readEmployee(scope,role,id,role==="helper"?loadHelper:loadManager).catch(()=>{
+         // Do not wait for slower colleagues' reports to remove a revoked balance.
+         if(valid()&&controller===c&&managerModels.delete(id))draw();
+         return null;
+       }));
+       return reads.get(key);
+     }
      try{
-       const rows=await loadTeam();
+       const team=loadTeam();
+       for(const member of members())if(managerModels.has(member.user_id))check(member);
+       const rows=await team;
        if(!valid()||controller!==c)return;
        if(c.signal.aborted||!Array.isArray(rows))throw Error("Нет списка сотрудников.");
        const ids=new Set();
-       roster=rows.filter(row=>row.kind!=="invitation"&&["manager","master","helper"].includes(row.role)&&
+       const next=rows.filter(row=>row.kind!=="invitation"&&["manager","master","helper"].includes(row.role)&&
          typeof row.user_id==="string"&&(row.active===true||row.activated_at||["blocked","archived"].includes(row.status))&&
-         !ids.has(row.user_id)&&ids.add(row.user_id));
+         !ids.has(row.user_id)&&ids.add(row.user_id))
+         .map(({user_id,role,active,full_name,master_name})=>({user_id,role,active,full_name,master_name}));
+       let removed=false;
+       for(const member of members()){
+         if(!next.some(row=>row.user_id===member.user_id&&row.role===member.role)){
+           forget(payrollKey(member.role,member.user_id));managerModels.delete(member.user_id);removed=true;
+         }
+       }
+       roster=next;
+       if(removed)draw();
+       remember("team",roster);
        const managers=roster.filter(row=>row.role==="manager"||row.role==="helper");
-       const result=await Promise.allSettled(managers.map(async row=>
-         [row.user_id,await (row.role==="helper"?loadHelper:loadManager)(row.user_id,c.signal)]));
+       const result=await Promise.all(managers.map(check));
        if(!valid()||controller!==c)return;
        managerModels=new Map();failed=new Set();
-       result.forEach((value,i)=>{if(value.status==="fulfilled")managerModels.set(...value.value);else failed.add(managers[i].user_id);});
+       result.forEach((value,i)=>{
+         const id=managers[i].user_id;
+         if(value)managerModels.set(id,value);else failed.add(id);
+       });
        await masterTask;
      }catch{
-       if(valid()&&controller===c){rosterError=true;managerModels=new Map();}
+       if(valid()&&controller===c){
+         rosterError=true;managerModels.clear();roster=null;resetReads();useScope(scope);
+       }
      }finally{
        clearTimeout(timer);
        if(controller===c){controller=null;busy=false;draw(true);}
@@ -721,7 +881,7 @@
      disposed=true;controller?.abort();clearInterval(interval);roster=null;managerModels.clear();root.replaceChildren();
    }};
  }
- function mountStaff(root,{employeeId,load,mountManager:mountManagerReport,mountHelper:mountHelperReport,onBack}){
+ function mountStaff(root,{employeeId,load,mountManager:mountManagerReport,mountHelper:mountHelperReport,onBack,getScope=()=>null}){
    const status=el("p","fp-status-text");
    status.setAttribute("role","status");
    const retry=button("Повторить","secondary fp-retry",start);
@@ -730,6 +890,16 @@
    const back=onBack?button("‹ Все сотрудники","fp-link fp-payroll-back",onBack):null;
    root.replaceChildren(...(back?[back]:[]),indicator,content);
    let report=null,request=null,disposed=false;
+   const scope=getScope();
+   if(scope!=null)useScope(scope);
+   const member=scope!=null&&lastRead("team")?.find(row=>row.user_id===employeeId);
+   if(member){
+     const cached=lastRead(payrollKey(member.role,employeeId));
+     if(cached?.configured){
+       content.inert=true;
+       mount(content,{embedded:true,getPayroll:()=>({...cached,canPay:false})});
+     }
+   }
    function start(){
      if(request||disposed)return;
      const controller=new AbortController();
@@ -738,8 +908,8 @@
      retry.hidden=true;
      const deadline=setTimeout(()=>controller.abort(),8000);
      void Promise.resolve().then(()=>load(employeeId,controller.signal)).then(info=>{
-       if(disposed||request!==controller)return;
-       indicator.hidden=true;
+       if(disposed||scope!==getScope()||request!==controller)return;
+       indicator.hidden=true;content.inert=false;
        if(info.employeeRole==="helper"&&mountHelperReport){
          report=mountHelperReport(content,employeeId);
        }else if(info.employeeRole==="manager"&&mountManagerReport){
@@ -770,7 +940,9 @@
          content.replaceChildren(history);
        }
      }).catch(()=>{
-       if(disposed||request!==controller)return;
+       if(disposed||scope!==getScope()||request!==controller)return;
+       if(member)forget(payrollKey(member.role,employeeId));
+       content.inert=false;content.replaceChildren();
        indicator.hidden=false;
        status.textContent="Не удалось загрузить зарплату сотрудника. Проверьте подключение и повторите.";
        retry.hidden=false;
@@ -782,9 +954,10 @@
    start();
    return {render:()=>report?.render(),dispose(){disposed=true;request?.abort();report?.dispose?.();}};
  }
- window.__rdPayrollReport={mount,mountStaff,mountManager,mountManagerSettings,mountOwnerOverview};
+ window.__rdPayrollReport={resetReads,mount,mountStaff,mountManager,mountManagerSettings,mountOwnerOverview};
  window.__rdClosePayrollDialog=()=>resetPayoutDialog?.();
  window.__rdResetPayrollUi=()=>{
+   resetReads();
    resetPayoutDialog?.();
    localIntent=null;
    $("rdSalaryReport")?.replaceChildren();

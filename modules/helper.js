@@ -147,9 +147,43 @@
    const scope=getScope(),valid=()=>!disposed&&scope===getScope();
    let disposed=false,page="home",controller=null,report=null,allowed=new Set(),busy=false;
    // Preview data belongs to this mount and expires after one background refresh interval.
-   let schedule=null,balance=null,homeNotices=null;
+   let schedule=null,balance=null,homeNotices=null,payrollRead=null,balanceTimer=null;
+   const maxAge=30000;
    const snapshot=value=>value==null?null:{value,at:Date.now()};
-   const recent=entry=>entry&&Date.now()-entry.at<30000?entry.value:null;
+   const recent=entry=>{
+     const age=entry&&Date.now()-entry.at;
+     return entry&&age>=0&&age<maxAge?entry.value:null;
+   };
+   function clearBalance(){
+     clearTimeout(balanceTimer);balanceTimer=null;balance=null;
+   }
+   function resetPayroll(){
+     clearTimeout(payrollRead?.timeout);
+     payrollRead?.controller.abort();payrollRead=null;clearBalance();
+   }
+   // Home and salary share one request. Navigation cancels only the departing
+   // view's rendering, while a permissions change cancels the underlying read.
+   function loadBalance(){
+     if(!valid()||!allowed.has("salary"))return Promise.reject(Error("Нет доступа к зарплате."));
+     if(payrollRead)return payrollRead.promise;
+     const read={controller:new AbortController()};
+     payrollRead=read;
+     const {signal}=read.controller;
+     read.timeout=setTimeout(()=>read.controller.abort(),8000);
+     read.promise=readPayroll(request,employeeId,employeeId,{signal}).then(model=>{
+       if(!valid()||payrollRead!==read||signal.aborted)throw new DOMException("Запрос отменён.","AbortError");
+       clearBalance();
+       balance=snapshot(model);balanceTimer=setTimeout(clearBalance,maxAge);
+       return model;
+     }).catch(error=>{
+       if(payrollRead===read&&([401,403].includes(error?.status)||error?.code==="42501"))clearBalance();
+       throw error;
+     }).finally(()=>{
+       clearTimeout(read.timeout);
+       if(payrollRead===read)payrollRead=null;
+     });
+     return read.promise;
+   }
    const content=div("rd-helper-content"),nav=el("nav","rd-helper-nav");nav.setAttribute("aria-label","Основные разделы приложения");
    const bell=button("",()=>open("notices"),"rd-helper-bell");bell.setAttribute("aria-label","Уведомления помощника");bell.append(icon("notices"));
    const header=document.getElementById("rdHeaderActions");header?.prepend(bell);
@@ -227,6 +261,7 @@
    };
    function open(key){
      if(!valid()||(key!=="notices"&&!allowed.has(key)))return;
+     if(page===key&&key==="salary"&&report)return;
      if(page!==key){controller?.abort();controller=null;disposeReport();}
      page=key;setTitle(labels[key]||"Работа");
      for(const item of nav.querySelectorAll("button"))item.setAttribute("aria-current",item.dataset.page===key?"page":"false");
@@ -242,7 +277,7 @@
      nav.hidden=!allowed.size;
    }
    function setPermissions(values){
-     schedule=balance=homeNotices=null;
+     resetPayroll();schedule=homeNotices=null;
      allowed=new Set(roleModules.filter(k=>!values.includes(k)));
      if(page!=="notices"&&!allowed.has(page))page=roleModules.find(k=>allowed.has(k))||"";
      renderNav();bell.hidden=!allowed.has("home")&&!allowed.has("orders")&&!allowed.has("salary");
@@ -252,7 +287,7 @@
      if(!valid())return;
      document.body.classList.toggle("rd-orders-open",page==="orders");
      root.__rdModuleWaves?.(page);
-     // Keep the committed swipe frame in place only until the live request settles.
+     // Keep the committed schedule frame in place until the live request settles.
      const preview=nav.rdSwipeCommit;
      if(preview){
        rootNode.scrollTop=0;
@@ -264,19 +299,8 @@
          content.replaceChildren(el("p","rd-helper-muted","Загружаем зарплату…"),button("Обновить",refresh));return;
        }
        const salary=div("fp-master-payroll");content.replaceChildren(salary);
-       let waiting=preview?.firstElementChild;
-       if(waiting){salary.hidden=true;content.prepend(waiting);}
-       report=root.__rdPayrollReport.mountManager(salary,{employeeId,owner:false,getScope,
-         load:async(id,signal)=>{
-           balance=null;
-           try{
-             const model=await readPayroll(request,id,employeeId,{signal});
-             if(valid()&&!signal.aborted&&allowed.has("salary"))balance=snapshot(model);
-             return model;
-           }finally{
-             if(waiting){waiting.remove();waiting=null;salary.hidden=false;}
-           }
-         }});
+       report=root.__rdPayrollReport.mountManager(salary,{employeeId,owner:false,getScope,employeeRole:"helper",
+         initialModel:recent(balance),load:loadBalance});
        return;
      }
      if(page==="settings"){
@@ -296,10 +320,10 @@
        }
        const home=page==="home";
        schedule=null;
-       if(home)balance=homeNotices=null;
+       if(home)homeNotices=null;
        const results=await Promise.allSettled([
          request("rpc/rabota_helper_orders_v1","GET",undefined,{signal:c.signal}).then(normalizeOrders),
-         home&&allowed.has("salary")?readPayroll(request,employeeId,employeeId,{signal:c.signal}):Promise.resolve(null),
+         home&&allowed.has("salary")?loadBalance():Promise.resolve(null),
          home?request("rpc/rabota_helper_notices_v1","GET",undefined,{signal:c.signal}):Promise.resolve(null)
        ]);
        if(!current())return;
@@ -309,7 +333,7 @@
        const updates=Array.isArray(results[2].value)?results[2].value.slice(0,5):null;
        renderSchedule(content,page,rows,model,updates);
        schedule=snapshot(rows);
-       if(home){balance=snapshot(model);homeNotices=snapshot(updates);}
+       if(home)homeNotices=snapshot(updates);
      }catch{if(current())content.replaceChildren(el("p","rd-helper-muted","Не удалось загрузить данные."),button("Повторить",refresh));}
      finally{clearTimeout(timeout);if(controller===c)controller=null;}
    }
@@ -317,7 +341,7 @@
    root.addEventListener("rd:helper-payroll-ready",late);
    setPermissions(hidden);void refresh();
    return {refresh,setPermissions(values){controller?.abort();controller=null;disposeReport();setPermissions(values);void refresh();},
-     dispose(){disposed=true;schedule=balance=homeNotices=null;controller?.abort();disposeReport();root.removeEventListener("rd:helper-payroll-ready",late);bell.remove();rootNode.replaceChildren();}};
+     dispose(){disposed=true;resetPayroll();schedule=homeNotices=null;controller?.abort();disposeReport();root.removeEventListener("rd:helper-payroll-ready",late);bell.remove();rootNode.replaceChildren();}};
  }
  root.__rdHelperModel={read:readPayroll,normalizeOrders,normalizeControls};
  root.__rdCreateHelperOrderPanel=orderPanel;

@@ -108,7 +108,7 @@ function uiIcon(name,extra=""){
 let activePage="home",ready=false,lastOrderKey="",rdSearchTerm="",builtRole=null,calendarMode="week",calendarMaster="",calendarStatus="",calendarHideDone=false,calendarOpened=false;
 let clientTab="clients";
 let clientsView=null,dashboardView=null,settingsHub=null,financeWorkspace=null,analyticsWorkspace=null,managerSalaryReport=null;
-const payrollScope=()=>currentRole+":"+String(currentUser?.id??"");
+const payrollScope=()=>currentRole+":"+String(currentUser?.id??"")+":"+accessGeneration;
 function writeManagerSalary(intent){
  if(currentRole!=="owner")return Promise.reject(Error("Выплата доступна владельцу."));
  return dbRequest("rpc/rabota_manager_payroll_payout_v1","POST",{
@@ -129,7 +129,7 @@ function writeHelperSalary(intent){
 }
 function mountHelperSalary(root,employeeId){
  const actor=currentUser?.id,scope=payrollScope();
- return window.__rdPayrollReport?.mountManager(root,{employeeId,owner:true,getScope:payrollScope,
+ return window.__rdPayrollReport?.mountManager(root,{employeeId,owner:true,employeeRole:"helper",getScope:payrollScope,
    load:(id,signal)=>window.__rdHelperModel.read(dbRequest,id,actor,{owner:true,signal}),
    writePayout:intent=>scope===payrollScope()?writeHelperSalary(intent):Promise.reject(Error("Сеанс изменился.")),
    onPayout:()=>{if(currentRole==="owner"&&currentUser?.id===actor)void refreshFinance(true);}
@@ -718,7 +718,7 @@ function build(){
    openCash:()=>window.__rdOpenFinanceView?.(),closeCash:()=>window.__rdCloseCashbookDialog?.(),
    openExpenses:actor=>ownerModules.get("expenses").open(actor),closeExpenses:()=>ownerModules.get("expenses").close(),
    mountPayroll:(panel,employeeId)=>employeeId
-    ?window.__rdPayrollReport?.mountStaff(panel,{employeeId,onBack:()=>navigate("payroll"),
+    ?window.__rdPayrollReport?.mountStaff(panel,{employeeId,getScope:payrollScope,onBack:()=>navigate("payroll"),
       load:(id,signal)=>window.__rdStaffPayroll.read(dbRequest,id,{history:true,signal}),
       mountManager:(root,id)=>mountManagerSalary(root,id,true),mountHelper:mountHelperSalary})
     :mountOwnerPayroll(panel),
@@ -1299,6 +1299,7 @@ window.__rdAccess=({visibilityChanged=false}={})=>{
  if(!ready)build();
  else if(currentRole==="manager"){
   syncManagerNav();
+  if(visibilityChanged&&!canOpen("salary"))window.__rdPayrollReport?.resetReads?.();
   if(!visibilityChanged)navigate(locationPage(),false);
   else if(activePage===null||!canNavigate(activePage)){
    navigate(defaultPage(),false);

@@ -175,6 +175,7 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
     }
     if(endpoint==="rabota_manager_payroll_v1"){
       assert.ok(role==="manager"||role==="owner"&&ownerPayroll);
+      if(state.denyPayroll)return route.fulfill({status:403,json:{code:"42501",message:"Forbidden"}});
       const employee=role==="owner"?fixturePayrollManager:member;
       assert.deepEqual(request.postDataJSON(),{p_member:role==="owner"?employee.user_id:null});
       const accruals=[{id:"fixture-salary-order",order_id:"fixture-order",order_number:1,kind:"order",gross:12000,amount:250,occurred_at:stamp}];
@@ -2297,6 +2298,87 @@ async function assignableStaff(browser) {
   }
 }
 
+// Pause the actual repeat read. No timer or mocked connection speed determines when the cached value must be visible.
+async function assertPayrollReopen({page,state,report,endpoint,leave,open,previous,updated,payouts,owner=false}){
+  const balance=report.locator(".fp-balance-value");
+  const manager=report.locator(".fp-owner-employee").filter({hasText:"Тестовый менеджер"});
+  const pay=manager.locator(".fp-balance-payout");
+  const matches=request=>request.method()==="POST"&&new URL(request.url()).pathname.endsWith("/"+endpoint);
+  await balance.filter({hasText:previous}).waitFor();
+  if(owner)assert.equal(await pay.isEnabled(),true);
+  payouts.push({id:"10000000-0000-4000-8000-000000000034",method:"cash",
+    amount:100,note:"Тестовая выплата",occurred_at:stamp});
+  for(const deny of [false,true]){
+    await leave();
+    assert.equal(await balance.isVisible(),false);
+    const gate=deferred();
+    state.gates.set(endpoint,gate);
+    state.denyPayroll=deny;
+    let request;
+    try{
+      [request]=await Promise.all([page.waitForRequest(matches,{timeout:5000}),open()]);
+      assert.equal(await balance.isVisible(),true,report+" must show the cached balance during the new read");
+      assert.match(await balance.innerText(),deny?updated:previous);
+      assert.equal(await report.locator(".fp-balance-payout:enabled").count(),0);
+      if(owner){
+        assert.match(await manager.locator(".fp-owner-due strong").innerText(),deny?updated:previous);
+        assert.equal(await pay.isDisabled(),true);
+      }
+    }finally{
+      gate.release();
+    }
+    assert.equal((await request.response()).status(),deny?403:200);
+    state.gates.delete(endpoint);
+    if(!deny){
+      await balance.filter({hasText:updated}).waitFor();
+      if(owner)assert.equal(await pay.isEnabled(),true);
+    }
+  }
+  if(owner){
+    await report.getByText(/Не все расчёты доступны/).waitFor();
+    assert.doesNotMatch(await manager.innerText(),/₽/);
+    assert.equal(await pay.isDisabled(),true);
+    await report.locator(".fp-owner-employee").filter({hasText:"Рауль"}).locator(".fp-owner-due").getByText("0,00 ₽",{exact:true}).waitFor();
+    assert.equal(await report.locator(".fp-owner-history .fp-ledger-row").count(),0);
+  }else{
+    await report.getByText("Нет доступа к зарплате.",{exact:true}).waitFor();
+    assert.equal(await report.locator(".fp-balance-value,.fp-ledger-row,.fp-person-summary,.fp-guarantee").count(),0);
+  }
+}
+
+async function payrollReopen(browser){
+  for(const role of ["manager","owner"]){
+    const owner=role==="owner";
+    const f=await fixture(browser,root,390,role,{ownerPayroll:owner});
+    const {page,state}=f;
+    const finance=key=>page.locator('#financePanel [data-finance-section="'+key+'"]').click();
+    try{
+      const initial=deferred();
+      const firstRead=owner&&page.waitForRequest("**/rpc/rabota_manager_payroll_v1");
+      if(owner)state.gates.set("rabota_manager_payroll_v1",initial);
+      try{
+        await page.goto(origin+(owner?"/?view=finance&section=payroll":"/?view=salary"));
+        if(owner){
+          await firstRead;
+          await page.waitForFunction(()=>window.__rdFinanceStatus?.().ready);
+          await page.evaluate(()=>window.__rdOwnerPayrollUpdated());
+          const total=page.locator("#rdSalaryReport .fp-owner-total .fp-balance-value");
+          assert.doesNotMatch(await total.allTextContents().then(text=>text.join("")),/₽/,"Do not flash an incomplete first balance");
+        }
+      }finally{
+        initial.release();
+        state.gates.delete("rabota_manager_payroll_v1");
+      }
+      await assertPayrollReopen({page,state,owner,report:page.locator(owner?"#rdSalaryReport":"#rdManagerSalary"),
+        endpoint:"rabota_manager_payroll_v1",previous:/^250(?:,00)?\s*₽$/,updated:/^150(?:,00)?\s*₽$/,
+        leave:()=>owner?finance("finance"):go(page,"orders"),open:()=>owner?finance("payroll"):go(page,"salary"),
+        payouts:state.managerPayouts
+      });
+      assert.deepEqual(f.writes,[]);
+    }finally{await f.close();}
+  }
+}
+
 async function ownerPayrollOverview(browser){
   for(const width of [320,390,1100]){
     const f=await fixture(browser,root,width,"owner",{touch:width<700,ownerPayroll:true});
@@ -2352,7 +2434,7 @@ async function ownerPayrollOverview(browser){
     }finally{await f.close();}
   }
 }
-module.exports = { fixture, go, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, assertContinuousSwipe, swipeOn, modalFocus, clientFilters, newClientLead, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview };
+module.exports = { fixture, go, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, assertContinuousSwipe, swipeOn, modalFocus, clientFilters, newClientLead, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview, payrollReopen, assertPayrollReopen };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,
@@ -2388,6 +2470,7 @@ if (require.main === module) (async () => {
     await clientsAndStaff(browser);
     await assignableStaff(browser);
     await ownerPayrollOverview(browser);
+    await payrollReopen(browser);
     console.log("PASS", browserName, "new client lead, client search, history, staff by role and owner payroll overview");
     await settingsHubLayout(browser);
     console.log("PASS", browserName, "settings hub, role visibility and subpage navigation across mobile and desktop widths");

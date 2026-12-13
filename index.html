@@ -1207,6 +1207,7 @@
     function resetAccountData() {
       window.__rdCancelModuleSwipe?.();
       accessGeneration++;
+      window.__rdPayrollReport?.resetReads?.();
       helperWorkspace?.dispose();helperWorkspace=null;
       accessVerifiedAt=0;
       accessRetry=false;
@@ -1245,6 +1246,7 @@
       pendingExpenseLedger=null;
       payrollLookup=null;payrollRequest=null;
       financeReader.reset();
+      verifyPayrollOnOpen=financeUsedCachedPayroll=false;
       cashbookReader.reset();
       window.__rdResetMoneyViews?.();
       financeLoadGeneration++; // invalidate finance responses still in flight
@@ -2708,10 +2710,10 @@
       isCurrentGeneration:g=>g===financeLoadGeneration
     });
     const {money}=financeModel;
-    function readPayroll({fresh=false}={}){
+    function readPayroll({fresh=false,verifyPayroll=false}={}){
       if(!currentUser||!currentRole)return Promise.reject(Error("Требуется вход в аккаунт."));
       if(!fresh&&payrollRequest)return payrollRequest;
-      if(!fresh&&payrollLookup&&Date.now()-payrollLookup.at<30000)
+      if(!fresh&&!verifyPayroll&&payrollLookup&&Date.now()-payrollLookup.at<30000)
         return Promise.resolve(payrollLookup.snapshot);
       const generation=accessGeneration,previous=payrollRequest;
       const request=Promise.resolve().then(async()=>{
@@ -2732,6 +2734,9 @@
             !document.getElementById("ordersArea").hidden)render();
         }
         return snapshot;
+      }).catch(error=>{
+        if(payrollRequest===request&&([401,403].includes(error?.status)||error?.code==="42501"))payrollLookup=null;
+        throw error;
       }).finally(()=>{
         if(payrollRequest===request)payrollRequest=null;
       });
@@ -2750,19 +2755,32 @@
     window.__rdOwnerReportOperations=()=>currentRole==="owner"?financeOperations:[];
     window.__rdReportMasterId=()=>currentRole==="owner"?financeMasterId:
       currentRole==="master"?currentUser?.id||null:null;
-    window.__rdOwnerPayrollReload=async()=>{
-      if(currentRole==="owner")await refreshFinance(false,{maxAge:30000});
-    };
+    // Join an active payroll request, but never treat a cached lookup waiting on the ledger as a new verification.
+    let verifyPayrollOnOpen=false,financeUsedCachedPayroll=false;
+    function openPayroll(){
+      if(currentRole!=="owner"&&currentRole!=="master")return;
+      verifyPayrollOnOpen=true;
+      if(financeUsedCachedPayroll)financeReader.invalidate();
+      return financeReader.refresh();
+    }
+    window.__rdOwnerPayrollReload=()=>{if(currentRole==="owner")return openPayroll();};
     let financeLoadGeneration=0;
     let financeUiRevision=-1,financeUiStale=false;
     async function loadFinance({fresh,isCurrent}){
       const orderRead=financeStartupOrders||(financeOrdersDirty?loadOrderData(true):null);
       const operations=pendingExpenseLedger;
       pendingExpenseLedger=null;
+      const salary=readPayroll({fresh,verifyPayroll:verifyPayrollOnOpen});
+      financeUsedCachedPayroll=!payrollRequest;
       const [ledgerResult,ordersResult,payrollResult]=await Promise.allSettled([
-        financeModel.loadFinance({fresh,operations,isCurrent}),orderRead,readPayroll({fresh})
+        financeModel.loadFinance({fresh,operations,isCurrent}),orderRead,salary
       ]);
       if(!isCurrent())return null;
+      // An access denial must clear the accepted snapshot even if a different endpoint also failed.
+      for(const result of [payrollResult,ledgerResult,ordersResult]){
+        if(result.status==="rejected"&&([401,403].includes(result.reason?.status)||result.reason?.code==="42501"))
+          throw result.reason;
+      }
       if(ordersResult.status==="rejected")throw ordersResult.reason;
       if(orderRead)financeOrdersDirty=false;
       if(ledgerResult.status==="rejected")throw ledgerResult.reason;
@@ -2778,6 +2796,7 @@
       load:loadFinance,
       equal:(previous,next)=>JSON.stringify(previous)===JSON.stringify(next),
       onUpdate:(state,phase)=>{
+        if(phase==="settle")verifyPayrollOnOpen=financeUsedCachedPayroll=false;
         const changed=state.revision!==financeUiRevision;
         const statusChanged=state.stale!==financeUiStale||state.refreshError!==financeLoadError;
         financeUiRevision=state.revision;financeUiStale=state.stale;
@@ -2791,6 +2810,8 @@
         }
         if(changed||statusChanged){
           updateFinanceViews(true);
+        }else if(currentRole==="owner"&&state.ready){
+          window.__rdOwnerPayrollUpdated?.();
         }
         if(phase==="settle"&&state.refreshError)reportSync(state.refreshError,"finance");
       }
@@ -3288,7 +3309,7 @@
       // Navigation needs the current actor and revision, without rebuilding the ledger.
       base.available=true;
       base.employeeId=payroll.masterId;
-      base.canPay=currentRole==="owner"&&!financePreview;
+      base.canPay=currentRole==="owner"&&!financePreview&&!base.refreshing&&!base.stale;
       if(options?.summaryOnly===true)return base;
       const ordersById=new Map(financeOrders.map(order=>[String(order.id),order]));
       const describeOrder=item=>{
@@ -3335,7 +3356,7 @@
       refreshFinance:()=>refreshFinance(),
       payroll:payrollView,
       payrollPayout:recordPayrollPayout,
-      reloadPayroll:()=>refreshFinance(true),
+      reloadPayroll:({onOpen=false}={})=>onOpen?openPayroll():refreshFinance(true),
       snapshot(options){
         const payroll=payrollView(options);
         return {role:currentRole,masterName:currentMasterName,masterId:payroll?.employeeId??null,...payroll};
@@ -3706,16 +3727,16 @@
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261213-performance" defer></script>
   <script src="/modules/dashboard.js?v=20261213-pager" defer></script>
-  <script src="/redesign.js?v=20261213-compact" defer></script>
+  <script src="/redesign.js?v=20261213-fastpay" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261212-orders-compact" defer></script>
   <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
   <script src="/lead-assistant.js?v=20261213-compact" defer></script>
   <script src="/orders-workspace.js?v=20261213-performance" defer></script>
-  <script src="/modules/helper.js?v=20261213-pager" defer></script>
+  <script src="/modules/helper.js?v=20261213-fastpay" defer></script>
   <script src="/modules/module-swipe.js?v=20261213-strip" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
-  <script src="/finance-payroll.js?v=20261213-salary" defer></script>
-  <script src="/money-workspace.js?v=20261213-performance" defer></script>
+  <script src="/finance-payroll.js?v=20261213-fastpay" defer></script>
+  <script src="/money-workspace.js?v=20261213-fastpay" defer></script>
 </body>
 </html>

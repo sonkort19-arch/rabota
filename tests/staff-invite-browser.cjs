@@ -4,7 +4,7 @@ const {createHash}=require("node:crypto");
 const fs=require("node:fs/promises");
 const path=require("node:path");
 const {chromium,webkit,devices}=require("playwright");
-const {swipeOn,assertContinuousSwipe}=require("./module-navigation-browser.cjs");
+const {swipeOn,assertContinuousSwipe,assertPayrollReopen}=require("./module-navigation-browser.cjs");
 
 const root=path.resolve(__dirname,"..");
 const fakeSupabase="https://auth.crm.test";
@@ -24,6 +24,7 @@ async function fixture(browser,device,{signedIn=false,role="manager",outcome="su
   const counts={signup:0,signIn:0,claims:0};
   const forbiddenHelperReads=[],helperOrderId="10000000-0000-4000-8000-000000000033";
   let helperReported=false;
+  const payroll={gates:new Map(),payouts:[]};
   const helperDay=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const membershipRead=Promise.withResolvers(),releaseMembershipRead=Promise.withResolvers();
   let holdMembershipRead=outcome==="replace-link";
@@ -96,9 +97,12 @@ async function fixture(browser,device,{signedIn=false,role="manager",outcome="su
         radiator_type:"Алюминий",confirmed:false,reported:helperReported,paid:false,changed_at:new Date().toISOString()}]);
       if(endpoint==="rabota_helper_payroll_v1"){
         assert.deepEqual(request.postDataJSON(),{p_member:null});
+        await payroll.gates.get(endpoint)?.promise;
+        if(payroll.denyPayroll)return respond({code:"42501",message:"Forbidden"},403);
+        const paid=payroll.payouts.reduce((sum,row)=>sum+row.amount,0);
         return respond({employee_id:user.id,employee_name:"Помощник QA",fee:1500,today:helperDay,
-          earned:1500,paid:0,due:1500,overpaid:0,accruals:[{id:helperOrderId+":order",order_id:helperOrderId,
-            order_number:12345,kind:"order",amount:1500,occurred_at:new Date().toISOString()}],payouts:[]});
+          earned:1500,paid,due:1500-paid,overpaid:0,accruals:[{id:helperOrderId+":order",order_id:helperOrderId,
+            order_number:12345,kind:"order",amount:1500,occurred_at:new Date().toISOString()}],payouts:payroll.payouts});
       }
       if(endpoint==="rabota_helper_notices_v1")return respond([]);
       if(endpoint==="rabota_helper_report_v1"){
@@ -113,7 +117,7 @@ async function fixture(browser,device,{signedIn=false,role="manager",outcome="su
   await page.goto(crmOrigin+"/#staff-invite="+token);
   await page.waitForFunction(()=>!location.hash);
   assert.equal(await page.evaluate(()=>JSON.stringify(sessionStorage).includes("badcafe1".repeat(8))),false);
-  return {page,counts,membershipRead,releaseMembershipRead,confirmEmail:()=>{confirmed=true;},close:async()=>{
+  return {page,counts,payroll,membershipRead,releaseMembershipRead,confirmEmail:()=>{confirmed=true;},close:async()=>{
     releaseMembershipRead.resolve();
     await context.close();
     assert.deepEqual(errors,[]);
@@ -130,6 +134,25 @@ async function workspace(page,role){
   await page.locator("#appScreen").waitFor();
   assert.equal(await page.locator("#rdProfileRole").textContent(),role);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+}
+
+async function helperPayrollReopen(browser){
+  const helper=await fixture(browser,"iPhone 13",{role:"helper"});
+  const {page,payroll}=helper;
+  const report=page.locator("#helperScreen");
+  const go=key=>report.locator('.rd-helper-nav button[data-page="'+key+'"]').click();
+  try{
+    helper.confirmEmail();
+    await enterCredentials(page);
+    await page.locator("#loginSubmit").click();
+    await report.getByText("Заказ №12345",{exact:true}).waitFor();
+    await go("salary");
+    await report.locator(".fp-manager-refresh").waitFor({state:"hidden"});
+    await assertPayrollReopen({page,state:payroll,report,endpoint:"rabota_helper_payroll_v1",
+      previous:/^1\s*500\s*₽$/,updated:/^1\s*400\s*₽$/,leave:()=>go("orders"),open:()=>go("salary"),
+      payouts:payroll.payouts
+    });
+  }finally{await helper.close();}
 }
 
 async function run(){
@@ -232,8 +255,10 @@ async function run(){
       assert.equal(await cabinet.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
       assert.equal(helper.counts.claims,1);
     }finally{await helper.close();}
+    await helperPayrollReopen(browser);
     console.log("Staff invitations and the scoped helper workspace passed with synthetic accounts.");
   }finally{await browser.close();}
 }
 
-run().catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={helperPayrollReopen};
+if(require.main===module)run().catch(error=>{console.error(error);process.exitCode=1;});
