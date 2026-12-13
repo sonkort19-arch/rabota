@@ -263,3 +263,22 @@ test("a new write fails closed if the key cannot be saved or verified after savi
       });
   }
 });
+
+test("count requests use only an authenticated GET and tolerate hidden Content-Range",async()=>{
+  for(const [range,total] of [["999-1998/5500",5500],["*/0",0],["999-1998/*",null],["bogus",null],[null,null]]){
+    const headers=new Headers();
+    if(range)headers.set("Content-Range",range);
+    const service=createSharedServices({
+      url:"https://example.supabase.co",key:"test",getSession:()=>({access_token:"fixture"}),
+      ensureSession:async()=>{},
+      fetch:async(_,options)=>{
+        assert.equal(options.headers.Prefer,"count=exact");
+        assert.equal(options.headers.Authorization,"Bearer fixture");
+        return new Response("[]",{headers,status:206});
+      }
+    });
+    let count=null;
+    assert.deepEqual(await service.dbRequest("rabota_orders","GET",undefined,{onCount:n=>{count=n;}}),[]);
+    assert.equal(count,total);
+  }
+});

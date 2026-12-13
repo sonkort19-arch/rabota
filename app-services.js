@@ -189,9 +189,9 @@
       }
       return value;
     }
-    async function dbRequest(path,method,payload,{signal}={}){
+    async function dbRequest(path,method,payload,{signal,onCount}={}){
       if(method==="GET"&&!signal)return withRequestDeadline(
-        deadline=>dbRequest(path,method,payload,{signal:deadline}),12000,"Сервер не ответил. Повторите попытку."
+        deadline=>dbRequest(path,method,payload,{signal:deadline,onCount}),12000,"Сервер не ответил. Повторите попытку."
       );
       const scope=getScope();
       if(signal?.aborted)throw new DOMException("Запрос отменён.","AbortError");
@@ -203,6 +203,7 @@
       const headers={apikey:SUPABASE_KEY,Authorization:"Bearer "+session.access_token,Accept:"application/json"};
       if(payload!==undefined)headers["Content-Type"]="application/json";
       if(method!=="GET")headers.Prefer="return=representation";
+      else if(onCount)headers.Prefer="count=exact";
       const response=await requestFetch(SUPABASE_URL+"/rest/v1/"+path,{
         method,headers,body:payload===undefined?undefined:JSON.stringify(payload),
         ...(signal?{signal}:{})
@@ -214,6 +215,11 @@
         err.code=value&&value.code;
         err.status=response.status;
         throw err;
+      }
+      if(method==="GET"&&onCount){
+        const range=response.headers?.get("content-range");
+        const count=Number(/^(?:\d+-\d+|\*)\/(\d+)$/.exec(range)?.[1]);
+        if(Number.isSafeInteger(count))onCount(count);
       }
       return value;
     }
