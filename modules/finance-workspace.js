@@ -65,7 +65,8 @@
         if(!payroll){salary.replaceChildren(loading);return;}
       }
       const focused=doc.activeElement;
-      if(!salary.contains(focused)||!/^(INPUT|SELECT|TEXTAREA)$/.test(focused.tagName))
+      // Period and employee selectors commit immediately. They must not block a fresh balance or access revocation.
+      if(!salary.contains(focused)||!/^(INPUT|TEXTAREA)$/.test(focused.tagName))
         payroll?.render();
     }
     function clearPayroll(){
