@@ -183,7 +183,9 @@
    if(isActive()&&root.dataset.date!==todayMoscow())draw();
   }
   function draw(){
-   if(!isActive())return;
+   if(isActive())renderDashboard();
+  }
+  function renderDashboard(){
    root.replaceChildren();
    const allOrders=getOrders(),loaded=isOrdersLoaded();
    const orders=allOrders.filter(order=>order.status!=="Отменён");
@@ -318,7 +320,7 @@
    root.replaceChildren();
    delete root.dataset.date;
   }
-  return {draw,refreshSlots,reset};
+  return {draw,preview:renderDashboard,refreshSlots,reset};
  }
  if(global)global.__rdCreateDashboardView=createDashboardView;
  if(typeof module!=="undefined"&&module.exports)module.exports={createDashboardView};

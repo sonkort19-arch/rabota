@@ -2,7 +2,7 @@
    existing order actions, role checks and native calendar scrolling stay intact. */
 body.rd{
   --ow-ink:#16182d;--ow-muted:#585c72;--ow-blue:#234bbe;
-  --ow-border:#dee1f2;--ow-surface:#fff;--ow-background:#f3f4fd;
+  --ow-border:#dee1f2;--ow-surface:#fff;--ow-background:#f3f4fd;--ow-backdrop:#f0f2fd;
   --ow-accent:linear-gradient(155deg,#5b82f3,#2e57df 48%,#602ee1);
   --ow-shadow:0 3px 8px #353f9214;
   --ow-radius:12px;
@@ -10,12 +10,14 @@ body.rd{
 body.rd.rd-orders-open{
   background:var(--ow-background);
 }
-html.rd-app-open body.rd #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode){
+html.rd-app-open body.rd.rd-orders-open #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode),
+  body.rd #appScreen [data-rd-swipe-preview="orders"]{
   color:var(--ow-ink);padding-top:2px;
 }
-body.rd.rd-orders-open #rdWorkspaceBackdrop{background:#f0f2fd}
+body.rd.rd-orders-open #rdWorkspaceBackdrop{background:var(--ow-backdrop)}
 @media (max-width:790px){
-  html.rd-app-open body.rd #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode){padding-inline:clamp(12px,4.44vw,20px)}
+  html.rd-app-open body.rd.rd-orders-open #appScreen.rd-unified-orders:is(.rd-owner,.rd-manager,.rd-master.master-mode),
+  body.rd #appScreen [data-rd-swipe-preview="orders"]{padding-inline:clamp(12px,4.44vw,20px)}
 }
 
 /* The fixed shell keeps its safe-area offsets, hit targets and role-specific links. */
@@ -218,7 +220,7 @@ body.rd #appScreen.rd-unified-orders .ow-list-pages{
 }
 body.rd #appScreen.rd-unified-orders .ow-list-pages button{min-height:44px;margin:0;padding:8px 12px}
 body.rd #appScreen.rd-unified-orders .ow-list-pages button:disabled{opacity:.45}
-body.rd.rd-orders-open #helperScreen article.rd-helper-card,
+body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) article.rd-helper-card,
 body.rd #appScreen.rd-unified-orders #ordersArea #orders :is(.master-schedule-card,.rd-list-row){
   box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:0!important;
   border:1px solid #fff;border-radius:var(--ow-radius);background:#fcfcff;
@@ -243,7 +245,7 @@ body.rd #appScreen.rd-unified-orders #ordersArea #orders .rd-list-toggle .rd-lis
   color:var(--ow-blue);font-size:16px;line-height:1.25;font-weight:700;letter-spacing:-.15px;
   font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:normal;word-break:normal;
 }
-body.rd.rd-orders-open #helperScreen article .rd-helper-row strong::before,
+body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) article .rd-helper-row strong::before,
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-time:before,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-when>small:before{
   content:"";display:inline-block;flex:0 0 18px;width:18px;height:18px;border-radius:5px;
@@ -261,7 +263,7 @@ body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-address{
   color:var(--ow-muted);font-size:clamp(12px,3.2vw,14px);line-height:1.3;font-weight:400;
   white-space:normal;overflow-wrap:anywhere;
 }
-body.rd.rd-orders-open #helperScreen article h3+p::before,
+body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) article h3+p::before,
 body.rd #appScreen.rd-unified-orders #orders .master-schedule-toggle .master-schedule-address:before,
 body.rd #appScreen.rd-unified-orders #orders .rd-list-toggle .rd-list-address:before{
   content:"";position:absolute;left:2px;top:1px;width:14px;height:14px;
@@ -436,18 +438,18 @@ body.rd.rd-orders-open .master-order-sheet .master-sheet-shortcuts.actions > a::
 }
 
 /* A helper receives only the fields of the existing assignment view. */
-body.rd.rd-orders-open #helperScreen{
+body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content){
   color:var(--ow-ink);
 }
-body.rd.rd-orders-open #helperScreen article.rd-helper-card{
+body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) article.rd-helper-card{
   padding:10px 12px!important;gap:4px;color:var(--ow-ink);
 }
-body.rd.rd-orders-open #helperScreen article .rd-helper-row strong{
+body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) article .rd-helper-row strong{
   display:flex;align-items:center;gap:6px;color:var(--ow-blue);font-size:14px;
 }
-body.rd.rd-orders-open #helperScreen article h3+p{
+body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) article h3+p{
   position:relative;padding-left:23px;font-size:13px;color:var(--ow-muted);
 }
-body.rd.rd-orders-open #helperScreen :is(.rd-helper-row>button,.primary){
+body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) :is(.rd-helper-row>button,.primary){
   background:var(--ow-accent);color:#fff;border:0;border-radius:var(--ow-radius);
 }
