@@ -148,7 +148,11 @@ function mountOwnerPayroll(root){
    openEmployee:id=>{if(scope===payrollScope())window.__rdOpenStaffPayroll(id);}
  });
 }
-window.__rdResetClientView=()=>clientsView?.reset();
+window.__rdResetClientView=()=>{
+ clientsView?.reset();
+ const count=$("rdClientCount");
+ if(count)count.textContent="";
+};
 
 let calendarWeekCache="",calendarDetailCache="",calendarMastersCache="";
 let calendarFiltersOpen=false;
@@ -340,16 +344,35 @@ function build(){
  leads.append(leadSearch);
  const leadsRoot=makeNode("div","rd-leads-mount");leadsRoot.id="rdLeadsMount";leads.append(leadsRoot);
  const clients=sectionView("rdClients","Клиенты");
+ const clientActions=makeNode("div","rd-client-actions");
  const clientTabs=makeNode("div","rd-client-tabs");clientTabs.id="rdClientTabs";
  clientTabs.setAttribute("role","group");clientTabs.setAttribute("aria-label","Клиенты и лиды");
  for(const [key,label] of [["clients","Клиенты"],["leads","Лиды"]]){
   const tab=makeNode("button","rd-client-tab",label);tab.type="button";tab.dataset.clientTab=key;
+  const count=makeNode("span","rd-client-count");
+  count.id=key==="clients"?"rdClientCount":"rdLeadCount";
+  tab.setAttribute("aria-label",label);
+  tab.setAttribute("aria-describedby",count.id);
+  tab.append(" ",count);
   tab.setAttribute("aria-pressed",String(key==="clients"));
   tab.addEventListener("click",()=>navigate("clients",true,null,key));
   clientTabs.append(tab);
  }
+ const addClient=makeNode("button","rd-client-new");
+ addClient.id="rdClientAdd";addClient.type="button";
+ addClient.append(uiIcon("plus"));
+ const clientNotice=makeNode("p","rd-muted");clientNotice.id="rdClientNotice";
+ clientNotice.hidden=true;clientNotice.setAttribute("role","status");
+ addClient.addEventListener("click",()=>{
+  if(!canOpen("clients")||!canOpen("leads"))return;
+  if(!window.__rdOpenNewLead?.()){
+   clientNotice.textContent="Не удалось открыть карточку нового контакта.";
+   clientNotice.hidden=false;
+  }
+ });
+ clientActions.append(clientTabs,addClient);
  const clientContent=makeNode("div","rd-client-content");clientContent.id="rdClientContent";
- clients.append(clientTabs,clientContent);
+ clients.append(clientActions,clientNotice,clientContent);
  clientsView=window.__rdCreateClientsView({
   section:clientContent,title:titles.clients,makeNode,uiIcon,todayMoscow,getOrders,hasLoadedOrders:()=>ordersLoaded,
   isActive:()=>ready&&activePage==="clients"&&clientTab==="clients",getSearch:()=>rdSearchTerm,normalizePhone,
@@ -363,8 +386,6 @@ function build(){
   },
   canOpenLead:()=>canOpen("leads")&&typeof window.__rdOpenLinkedLead==="function",
   openLead:id=>window.__rdOpenLinkedLead(id),
-   canOpenNewClient:()=>canOpen("leads")&&canOpen("clients")&&typeof window.__rdOpenNewLead==="function",
-  openNewClient:()=>window.__rdOpenNewLead?.()===true,
   setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
   focusHeaderBack:()=>$("rdScreenBack")?.focus({preventScroll:true}),
   verticalScrollPosition,restoreVerticalScroll,customerAmount,dateLong,cash
@@ -745,13 +766,22 @@ function retryOwnerProfitReport(){
 function currentLeadSurface(){
  return activePage==="clients"&&clientTab==="leads"&&canOpen("clients")&&canOpen("leads")?"directory":null;
 }
+function syncClientTotal(){
+ const count=$("rdClientCount");
+ const total=clientsView.total();
+ count.textContent=total==null?"":"("+total+")";
+}
 function syncClientSections(preserveEditor=false){
  const clients=$("rdClients"),leads=$("rdLeads"),tabs=$("rdClientTabs"),content=$("rdClientContent");
  if(!clients||!leads||!tabs||!content)return;
  const allowed=canOpen("clients")&&canOpen("leads");
  if(!allowed)clientTab="clients";
  const surface=currentLeadSurface();
- tabs.hidden=!allowed;
+ tabs.parentElement.hidden=!allowed;
+ $("rdClientNotice").hidden=true;
+ const add=$("rdClientAdd");
+ add.hidden=typeof window.__rdOpenNewLead!=="function";
+ add.setAttribute("aria-label",surface?"+ Новый лид":"+ Новый клиент");
  for(const button of tabs.querySelectorAll("button"))
   button.setAttribute("aria-pressed",String(button.dataset.clientTab===clientTab));
  content.hidden=clientTab==="leads";
@@ -764,6 +794,10 @@ function syncClientSections(preserveEditor=false){
  }
  clients.hidden=activePage!=="clients";
  leads.hidden=!surface;
+ if(allowed&&!clients.hidden){
+  syncClientTotal();
+  if(!surface)window.__rdLoadLeadTotal?.();
+ }
  if(surface)window.__rdLeadsEnter?.(surface,preserveEditor);
 }
 window.__rdLeadSurface=currentLeadSurface;
@@ -1292,7 +1326,10 @@ window.__rdRefresh=()=>{
  if(!ready)return;
  if(activePage==="home")dashboardView?.draw();
  if(activePage==="calendar")drawCalendar();
- if(activePage==="clients"&&clientTab==="clients")clientsView?.draw();
+ if(activePage==="clients"){
+  if(canOpen("clients")&&canOpen("leads"))syncClientTotal();
+  if(clientTab==="clients")clientsView?.draw();
+ }
  if(activePage==="orders"){drawOrderSummary();filterCards();}
  if(financeWorkspace?.activeSection()==="expenses")ownerModules.get("expenses").refreshLinks();
  analyticsWorkspace?.render();

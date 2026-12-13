@@ -906,7 +906,7 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
     const clients = page.locator("#rdClients");
     await clients.getByText("Тестовый выезд", {exact:true}).waitFor();
     assert.equal(await clients.getByText("Клиент другого мастера", {exact:true}).count(), 0);
-    await clients.getByRole("button",{name:"История клиента"}).first().click();
+    await clients.getByRole("button",{name:"История",exact:true}).first().click();
     const history=clients.getByRole("region",{name:"История заказов клиента"});
     await history.waitFor();
     assert.equal(await history.getByRole("heading",{name:"Связанные обращения"}).count(),0);

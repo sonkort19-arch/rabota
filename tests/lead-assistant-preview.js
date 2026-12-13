@@ -58,7 +58,8 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 function setup({initialRows=[],role="manager",user="manager-a",sharedStorage=null}={}){
   const root=new Element("div");root.id="rdLeadsMount";
   const app=new Element("main"),leads=new Element("section");
-  const lookup={rdLeadsMount:root,appScreen:app,rdLeads:leads};
+  const total=new Element("span");
+  const lookup={rdLeadsMount:root,appScreen:app,rdLeads:leads,rdLeadCount:total};
   const document={hidden:false,createElement:tag=>new Element(tag),
     getElementById:id=>lookup[id]||root.querySelector("#"+id),querySelectorAll:()=>[]};
   const storage=sharedStorage||new Map(),events={},calls=[];
@@ -90,11 +91,38 @@ function setup({initialRows=[],role="manager",user="manager-a",sharedStorage=nul
     input.value=value;await input.fire("input");
   }
   const getLeads=()=>calls.filter(call=>call.method==="GET");
-  return {window,root,button,type,field,storage,calls,getLeads,
+  return {window,root,button,type,field,storage,calls,getLeads,total,leads,
     get rows(){return rows;}, setRows(value){rows=value;}, setRead(read){get=read;},
     setUser(value){user=value;}, setRole(value){role=value;},
     online:()=>events.online(), focus:()=>events.focus()};
 }
+test("the Clients tab shares a complete account-scoped lead count without rendering the hidden directory",async()=>{
+  const f=setup({initialRows:Array.from({length:1001},(_,i)=>row(String(10000+i),"Контакт "+i))});
+  f.leads.hidden=true;
+  f.window.__rdCurrentPage="clients";
+  f.window.__rdLeadDirectoryAvailable=()=>false;
+  await f.window.__rdLoadLeadTotal();
+  assert.equal(f.getLeads().length,0);
+  f.window.__rdLeadDirectoryAvailable=()=>true;
+  await Promise.all([f.window.__rdLoadLeadTotal(),f.window.__rdLoadLeadTotal()]);
+  assert.equal(f.getLeads().length,2,"one shared read with two pages");
+  assert.equal(f.total.textContent,"(1001)");
+  assert.equal(f.root.children.length,0);
+  const delayed=deferred();
+  f.setRead(()=>delayed.promise);
+  f.setUser("manager-b");
+  const pending=f.window.__rdLoadLeadTotal();
+  assert.equal(f.total.textContent,"","clear the previous account before the new result arrives");
+  f.setUser("manager-c");
+  f.setRead(()=>{throw Error("offline")});
+  await f.window.__rdLoadLeadTotal();
+  assert.equal(f.total.textContent,"","a failed read is not a zero count");
+  f.setRead(()=>[]);
+  await f.window.__rdLoadLeadTotal();
+  delayed.resolve([row("1","Старое обращение")]);
+  await pending;
+  assert.equal(f.total.textContent,"(0)");
+});
 const logic=setup().window.__rdLeadLogic;
 test("salary follow-up in 20 days",()=>{
   assert.equal(logic.dueFromText("после зарплаты через 20 дней","2026-10-28").date,"2026-11-17");

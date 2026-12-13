@@ -76,7 +76,7 @@
 
  function createClientsView({section,title,makeNode,uiIcon,todayMoscow,getOrders,hasLoadedOrders,isActive,getSearch,normalizePhone,
    canOpenOrder,openOrder,canOpenLead,openLead,setHeader,focusHeaderBack,verticalScrollPosition,restoreVerticalScroll,
-   customerAmount,dateLong,cash,canOpenNewClient=()=>false,openNewClient=()=>false}){
+   customerAmount,dateLong,cash}){
   const textNode=(tag,content,className="")=>makeNode(tag,className,content);
   const button=(label,action,className="secondary")=>{
    const result=textNode("button",label,className);
@@ -95,19 +95,6 @@
   });
   const search=makeNode("label","rd-client-search");
   search.append(uiIcon("search"),clientsInput);
-  const notice=textNode("p","","rd-muted");
-  notice.hidden=true;notice.setAttribute("role","status");
-  const newClient=button("Новый клиент",()=>{
-   notice.hidden=true;
-   if(canOpenNewClient()&&!openNewClient()){
-    notice.textContent="Не удалось открыть карточку нового контакта.";
-    notice.hidden=false;
-   }
-  },"rd-client-new");
-  newClient.setAttribute("aria-label","+ Новый клиент");
-  newClient.prepend(uiIcon("plus"));
-  const newClientNote=textNode("p","Новый контакт сохраняется в лидах до оформления заказа.","rd-new-client-note");
-
   const filters=makeNode("div","rd-client-filters");
   filters.setAttribute("role","group");
   filters.setAttribute("aria-label","Фильтры клиентов");
@@ -131,7 +118,6 @@
   more.setAttribute("aria-label","Дополнительные фильтры");
   more.setAttribute("aria-controls",extra.id);
   more.setAttribute("aria-expanded","false");
-  filters.append(more);
   const count=makeNode("select");
   count.setAttribute("aria-label","Количество заказов");
   for(const [value,label] of [["any","Любое число заказов"],["one","Один заказ"],["repeat","Два заказа и больше"]]){
@@ -154,19 +140,19 @@
   }
   function clearExtra(){count.value="any";withPhone.checked=false}
   function updateFilters(){page=0;draw()}
-  clientsToolbar.append(newClient,search,newClientNote,filters,extra,summary);
+  clientsToolbar.append(search,more,filters,extra,summary);
   const clientsList=makeNode("div","rd-client-list");
   clientsList.id="rdClientsList";clientsList.tabIndex=-1;
   const pager=makeNode("nav","rd-toolbar rd-client-pages");
   pager.hidden=true;pager.setAttribute("aria-label","Страницы клиентов");
   const clientHistory=makeNode("section","rd-panel rd-client-history");
   clientHistory.id="rdClientHistory";clientHistory.hidden=true;
-  section.append(clientsToolbar,notice,clientsList,pager,clientHistory);
+  section.append(clientsToolbar,clientsList,pager,clientHistory);
   let clientOrders=null,clientIndex=null,lastRender=null,clientListScroll=0,selectedClientKey=null,page=0;
 
   function reset(){
    clientOrders=null;clientIndex=null;lastRender=null;selectedClientKey=null;clientListScroll=0;page=0;
-   clientsInput.value="";notice.hidden=true;notice.textContent="";
+   clientsInput.value="";
    quick="all";clearExtra();toggleExtra(false);summary.textContent="";
    clientsList.replaceChildren();pager.replaceChildren();clientHistory.replaceChildren();
   }
@@ -229,7 +215,7 @@
     const card=makeNode("article","rd-client");
     const avatar=makeNode("span","rd-client-avatar");
     avatar.append(uiIcon("clients"));
-    const history=button("История клиента",()=>{
+    const history=button("История",()=>{
      clientListScroll=verticalScrollPosition();
      selectedClientKey=group.key;
      draw();
@@ -261,13 +247,16 @@
   function draw(){
    if(isActive())renderClients(true);
   }
-  function renderClients(active=false){
+  function getClientIndex(){
    const orders=getOrders();
    if(orders!==clientOrders||!clientIndex){
     clientOrders=orders;
     clientIndex=buildClientIndex(orders,normalizePhone);
    }
-   const selected=clientIndex.groups.get(selectedClientKey);
+   return clientIndex;
+  }
+  function renderClients(active=false){
+   const selected=getClientIndex().groups.get(selectedClientKey);
    if(active){
     if(selected)setHeader(selected.name||"Карточка клиента",closeClientHistory,"Назад к клиентам");
     else setHeader(title);
@@ -277,8 +266,6 @@
    const filtersState={quick,count:count.value,withPhone:withPhone.checked};
    const today=quick==="recent"?todayMoscow():"";
    const hasExtra=count.value!=="any"||withPhone.checked;
-   const showNewClient=canOpenNewClient();
-   newClient.hidden=!showNewClient;newClientNote.hidden=!showNewClient;
    if(lastRender?.index===clientIndex&&lastRender.selected===selected&&lastRender.page===page&&
       lastRender.local===local&&lastRender.global===global&&lastRender.showOrderActions===showOrderActions&&
       lastRender.showLeadLinks===showLeadLinks&&lastRender.today===today&&
@@ -305,7 +292,7 @@
    }
    lastRender={index:clientIndex,selected,local,global,page,showOrderActions,showLeadLinks,loaded,today,...filtersState};
   }
-  return {draw,preview:renderClients,reset};
+  return {draw,preview:renderClients,reset,total:()=>hasLoadedOrders()?getClientIndex().groups.size:null};
  }
  if(root)root.__rdCreateClientsView=createClientsView;
  if(typeof module!=="undefined"&&module.exports)module.exports={buildClientIndex,matchClient,summarizeConfirmedOrders,recentStart,matchesFilters};
