@@ -257,7 +257,8 @@
     if(!masterClientsView&&window.__rdCreateClientsView){
       const section=createMasterSection("rdClients","clients");
       masterClientsView=window.__rdCreateClientsView({
-        section,title:masterModuleLabels.get("clients"),makeNode:el,getOrders:getAssignedOrders,
+        section,title:masterModuleLabels.get("clients"),makeNode:el,uiIcon:window.__rdWorkspaceIcon,
+        todayMoscow:()=>masterClock().date,getOrders:getAssignedOrders,
         hasLoadedOrders:()=>ordersLoaded,
         isActive:()=>page==="clients",getSearch:()=>"",normalizePhone,canOpenOrder:showOrders,
         openOrder:order=>window.__rdOrdersWorkspace?.show({orderId:order.id}),

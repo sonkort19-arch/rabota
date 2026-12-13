@@ -46,6 +46,11 @@ function aiChatUrl(draft){
 function openAiChat(draft){if(currentRole==="owner")window.location.assign(aiChatUrl(draft));}
 /* Consistent, accessible outline icons: no third-party library and no remote assets. */
 const iconPaths={
+ tick:'<path d="m4 12 5 5L20 6"/>',
+ history:'<path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l4 2"/>',
+ sliders:'<path d="M2 7h5m6 0h9M2 17h10m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>',
+ bag:'<path d="M5 7h14l2 13H3L5 7Zm3 2V6a4 4 0 0 1 8 0v3"/>',
+ chevron:'<path d="m9 5 7 7-7 7"/>',
  expenses:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 8h10M7 12h6M7 16h6"/>',
  home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
  leads:'<path d="M3 14v-3a9 9 0 0 1 18 0v3M3 13h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5ZM21 13h-3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-5ZM19 20c0 2-3 2-7 2"/>',
@@ -346,7 +351,7 @@ function build(){
  const clientContent=makeNode("div","rd-client-content");clientContent.id="rdClientContent";
  clients.append(clientTabs,clientContent);
  clientsView=window.__rdCreateClientsView({
-  section:clientContent,title:titles.clients,makeNode,getOrders,hasLoadedOrders:()=>ordersLoaded,
+  section:clientContent,title:titles.clients,makeNode,uiIcon,todayMoscow,getOrders,hasLoadedOrders:()=>ordersLoaded,
   isActive:()=>ready&&activePage==="clients"&&clientTab==="clients",getSearch:()=>rdSearchTerm,normalizePhone,
   canOpenOrder:()=>canOpen("orders"),
   openOrder:(order,opener)=>{
@@ -763,7 +768,7 @@ function syncClientSections(preserveEditor=false){
 }
 window.__rdLeadSurface=currentLeadSurface;
 window.__rdLeadDirectoryAvailable=()=>canOpen("clients")&&canOpen("leads");
-window.__rdLeadWorkspaceIcon=name=>uiIcon(name);
+window.__rdWorkspaceIcon=uiIcon;
 function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,preserveLeadEditor=false){
  key=pageKey(key);
  const empty=key===null&&currentRole==="manager"&&defaultPage()===null;

@@ -62,7 +62,7 @@ body.rd .login-card button{min-height:var(--rd-touch-target)}
 body.rd .login-card .muted,body.rd :is(#rdNoModules,#rdRestrictedModule) p{
  font-size:var(--rd-text-size);color:var(--rd-secondary);line-height:1.45;overflow-wrap:anywhere;
 }
-body.rd :is(.rd-panel,.rd-client),body.rd :is(#rdNoModules,#rdRestrictedModule){
+body.rd .rd-panel,body.rd :is(#rdNoModules,#rdRestrictedModule){
  border:1px solid var(--rd-line);background:var(--rd-paper);color:var(--rd-ink);
  border-radius:var(--rd-card-radius);padding:var(--rd-card-pad);box-shadow:var(--rd-card-shadow);
 }
@@ -118,15 +118,8 @@ body.rd .order-card .action:hover{background:#eff3ff}
 body.rd .order-card .action.wa{color:#087f57;background:#ebfbf5;border-color:#d1f0e3}
 body.rd .order-card .payment{background:#fff;border-color:#e1e7f4}
 body.rd .order-card .payment.paid{background:#e9faf0;color:#14734e}
-body.rd :is(.rd-client,.rd-history-row) strong{font-size:var(--rd-item-size);font-weight:var(--rd-title-weight);line-height:1.25;color:var(--rd-ink)}
-body.rd :is(.rd-client,.rd-history-row) span{font-size:var(--rd-note-size);line-height:1.5;color:var(--rd-secondary)}
-body.rd .rd-client button{margin-top:var(--rd-gap)}
-body.rd :is(.rd-client,.rd-client-history,.rd-client-pages) button{
- min-height:var(--rd-touch-target);padding:8px var(--rd-card-pad);
- border:1px solid var(--rd-line);border-radius:var(--rd-control-radius);
- background:var(--rd-soft);color:#3f56bc;font-size:var(--rd-button-size);font-weight:var(--rd-title-weight)
-}
-body.rd :is(.rd-client,.rd-client-history,.rd-client-pages) button:hover{background:#ebefff}
+body.rd .rd-history-row strong{font-size:var(--rd-item-size);font-weight:var(--rd-title-weight);line-height:1.25;color:var(--rd-ink)}
+body.rd .rd-history-row span{font-size:var(--rd-note-size);line-height:1.5;color:var(--rd-secondary)}
 body.rd .rd-cal-dayhead{display:flex;align-items:flex-start;justify-content:space-between;gap:4px;flex-wrap:wrap;margin-bottom:9px}
 body.rd .rd-cal-dayhead h3{margin:0;color:#253555;font-size:12px;line-height:1.5}
 body.rd .rd-cal-count{color:#91a0b8;font-size:10px}

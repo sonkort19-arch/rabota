@@ -65,10 +65,6 @@ body.rd .rd-view-area .rd-note{color:#9eabc0;font-size:12px;line-height:1.5;marg
 body.rd .rd-toolbar{display:flex;gap:11px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
 body.rd .rd-toolbar input,body.rd .rd-toolbar select{min-height:42px;padding:9px 12px;border:1px solid #39465a;border-radius:11px;background:#1e2838;color:#edf2fb;font-size:14px}
 body.rd .rd-toolbar input{flex:1;min-width:190px}
-body.rd .rd-client-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--rd-gap)}
-body.rd .rd-client strong{display:block;margin-bottom:6px}
-body.rd .rd-client span{display:block}
-body.rd .rd-client button{cursor:pointer}
 body.rd .rd-week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
 body.rd .rd-calendar-day{border:1px solid #2e3b50;background:#192334;min-height:195px;border-radius:12px;padding:9px;min-width:0}
 body.rd .rd-calendar-day.is-today{border-color:#627cf2;background:#222d45}
@@ -147,7 +143,6 @@ body.rd .rd-footer{font-size:11px;color:#7589a3;padding:15px 0}
  body.rd .rd-stat{padding:13px;border-radius:13px}
  body.rd .rd-stat strong{font-size:22px}
  body.rd .rd-panel{padding:15px}
- body.rd .rd-client-list{grid-template-columns:1fr}
  body.rd .rd-week-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  body.rd #ordersArea>#newOrderBtn{max-width:unset}
  body.rd .rd-toolbar{gap:7px}
@@ -216,19 +211,3 @@ body.rd .rd-order-extra .info{margin:8px 0}
  body.rd #rdCalendarBoard{padding:14px}
  body.rd .rd-toolbar{margin-bottom:14px}
 }
-
-
-/* Full client history stays in the clients screen, including cancelled/completed. */
-body.rd #rdClientHistory[hidden],body.rd #rdClientsList[hidden],body.rd #rdClientToolbar[hidden]{display:none!important}
-body.rd .rd-client-history>button{margin-bottom:var(--rd-card-pad);max-width:210px}
-body.rd .rd-client-history h2{margin:var(--rd-gap) 0 8px;font-size:var(--rd-title-size);font-weight:var(--rd-title-weight);line-height:1.25}
-body.rd .rd-client-history>p{margin:0 0 8px;overflow-wrap:anywhere}
-body.rd .rd-client-history .rd-muted{font-size:var(--rd-note-size);color:var(--rd-secondary);line-height:1.5}
-body.rd .rd-client-total{font-size:var(--rd-text-size);font-weight:var(--rd-title-weight);line-height:1.4}
-body.rd .rd-client-leads{margin:var(--rd-card-pad) 0}
-body.rd .rd-client-leads button{margin:0 6px 6px 0}
-body.rd .rd-client-leads p:empty{margin:0}
-body.rd .rd-client-pages{align-items:center;justify-content:center;flex-wrap:wrap;margin-top:var(--rd-card-pad)}
-body.rd .rd-history-row{display:flex;flex-direction:column;align-items:flex-start;gap:4px;border-top:1px solid var(--rd-line);padding:var(--rd-card-pad) 0;overflow-wrap:anywhere}
-body.rd .rd-history-row:last-child{padding-bottom:0}
-body.rd .rd-history-row button{margin-top:6px}
