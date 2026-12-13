@@ -3,6 +3,7 @@
 (function(root){
   const MINUTES_PER_DAY=24*60;
   const settings=root?.__rdBusinessSettingsModel??require("./modules/business-settings.js");
+  const {isDiagnostic}=root?.__rdOrderServices??require("./order-model.js").orderServices;
   const schedule=()=>root?.__rdBusinessSettings?.value("schedule")??settings.defaults.schedule;
 
   function dayNumber(date){
@@ -70,6 +71,9 @@
   }
 
   function workMinutes(order,rules=schedule()){
+    // Existing visits retain the duration booked. New drafts use the owner's current setting.
+    if(isDiagnostic(order))return Number(order.serviceMinutes??
+      root?.__rdBusinessSettings?.value("diagnostic")?.durationMinutes??settings.defaults.diagnostic.durationMinutes);
     const services=(quantity(order?.radiators)??0)*rules.radiatorMinutes+
       (quantity(order?.floorLoops)??0)*rules.loopMinutes;
     return rules.setupMinutes+(services||rules.defaultWorkMinutes)+rules.packMinutes;
@@ -148,14 +152,22 @@
 
   function createSchedule(orders,draft={},options={}){
     const {rules=schedule(),excludeId,existingOrder=false}=options;
+    const diagnostic=isDiagnostic(draft);
+    const original=excludeId==null?null:orders?.find(row=>String(row?.id)===String(excludeId));
+    const changingService=original&&(original.serviceType??"flush")!==(draft.serviceType??"flush");
     const r=quantity(draft.radiators),f=quantity(draft.floorLoops);
-    const general=!existingOrder&&(r===null||f===null||r+f===0);
+    const general=!diagnostic&&!existingOrder&&(r===null||f===null||r+f===0);
     const minimum={radiators:rules.generalRadiators,floorLoops:0};
     const duration=workMinutes(general?minimum:draft,rules);
-    const destination=route(draft,rules),city=route(null,rules);
+    const nextVisit=diagnostic?{serviceType:draft.serviceType,travelAmount:0}:minimum;
+    const destination=route(draft,rules),city=route(nextVisit,rules);
     const maxTravel=Math.max(rules.cityTravelMinutes,rules.outsideTravelMinutes,
       ...(rules.travelTariffs??[]).map(tariff=>tariff.minutes));
-    const startOfDay=minute(rules.start),lastArrival=minute(rules.lastArrival),closeOfDay=minute(rules.end);
+    const startOfDay=minute(rules.start),closeOfDay=minute(rules.end);
+    const arrivalLimit=minutes=>diagnostic?closeOfDay-minutes:minute(rules.lastArrival);
+    const lastArrival=arrivalLimit(duration);
+    const arrivalHint=lastArrival<startOfDay?"Работы не помещаются в рабочий день.":
+      "Время прибытия с "+rules.start+" до "+format(lastArrival)+".";
     const byDay=new Map(),active=[];
     for(const row of forMaster(orders,draft,excludeId)){
       if(row.status==="Отменён")continue;
@@ -169,19 +181,29 @@
         continue;
       }
       info.activeCount++;
-      if(!(quantity(row.radiators)||quantity(row.floorLoops)))info.unknownVolume=true;
+      if(!isDiagnostic(row)&&!(quantity(row.radiators)||quantity(row.floorLoops)))info.unknownVolume=true;
       if(start===null){
         info.missingTime++;
         continue;
       }
       const offset=number*MINUTES_PER_DAY,end=start+workMinutes(row,rules);
-      const block={id:row.id,date:row.date,name:String(row.name||"Клиент"),address:row.address,
+      const block={id:row.id,date:row.date,name:String(row.name||"Клиент"),address:row.address,serviceType:row.serviceType,
         route:route(row,rules),start,end,arrival:offset+start,finish:offset+end};
       active.push(block);
       info.blocks.push(block);
     }
     active.sort((a,b)=>a.arrival-b.arrival);
     const index=indexBlocks(active),days=new Map();
+    // An advisory wash-only overlap can hide a diagnostic visit farther along
+    // the timeline. Check the nearest protected visits independently in that case.
+    let diagnosticIndex;
+    function overlapAt(source,at){
+      const insertion=lowerBound(source.blocks,at);
+      const before=previousBlock(source,insertion,destination,rules),after=source.blocks[insertion];
+      if(before&&before.finish+legMinutes(before.route,destination,rules)>at)return before;
+      if(after&&at+duration+legMinutes(destination,after.route,rules)>after.arrival)return after;
+      return null;
+    }
 
     function day(date,{earliestMinute=options.earliestMinute??startOfDay}={}){
       const key=date+"T"+earliestMinute;
@@ -217,9 +239,9 @@
       label+=available?". Можно записать с "+earliest:". Нет подходящего времени";
 
       function nextAfter(at,end){
-        const cityDuration=workMinutes(minimum,rules);
+        const cityDuration=workMinutes(nextVisit,rules);
         const firstPossible=at+duration+legMinutes(destination,city,rules);
-        const finalPossible=offset+Math.min(lastArrival,closeOfDay-cityDuration);
+        const finalPossible=offset+Math.min(arrivalLimit(cityDuration),closeOfDay-cityDuration);
         if(firstPossible>finalPossible)return null;
         const inserted={arrival:at,finish:offset+end,route:destination};
         const insertion=lowerBound(active,at);
@@ -234,18 +256,24 @@
         const start=minute(time),end=start===null?null:start+duration;
         const at=offset+start;
         const known=start!==null&&Number.isFinite(offset);
-        const insertion=known?lowerBound(active,at):0;
-        const before=known?previousBlock(index,insertion,destination,rules):null,after=known?active[insertion]:null;
-        const beforeConflict=before&&before.finish+legMinutes(before.route,destination,rules)>at;
-        const afterConflict=after&&at+duration+legMinutes(destination,after.route,rules)>after.arrival;
-        const overlap=beforeConflict?before:afterConflict?after:null;
+        const overlap=known?overlapAt(index,at):null;
         const exactConflict=known&&exactStarts.includes(start);
         const conflict=Boolean(overlap)||exactConflict;
         const arrivalOutsideHours=known&&(start<startOfDay||start>lastArrival);
         const afterClosing=known&&end>closeOfDay;
         const outsideHours=arrivalOutsideHours||afterClosing;
         const selected=known&&usable&&start>=earliestMinute&&!conflict&&!outsideHours;
-        return {available:selected,conflict,exactConflict,overlap,arrivalOutsideHours,afterClosing,outsideHours,
+        // Legacy wash-only estimates are advisory. A diagnostic visit or a service change
+        // requires a valid gap, including both trips, even when the time is typed manually.
+        let blocking=false;
+        if(diagnostic)blocking=!selected;
+        else if(changingService)blocking=!usable||conflict;
+        else if(overlap){
+          diagnosticIndex??=indexBlocks(active.filter(isDiagnostic));
+          blocking=Boolean(overlapAt(diagnosticIndex,at));
+        }
+        return {available:selected,blocking,conflict,exactConflict,overlap,arrivalOutsideHours,afterClosing,outsideHours,
+          arrivalHint,
           duration,end,next:selected?nextAfter(at,end):null,alternative:selected?null:earliest};
       }
 
@@ -255,7 +283,7 @@
       const occupiedWork=dayBlocks.reduce((sum,block)=>sum+block.end-block.start,0);
       const occupiedTravel=dayBlocks.slice(1).reduce((sum,block,i)=>
         sum+legMinutes(dayBlocks[i].route,block.route,rules),0);
-      const result={date,level,available,earliest,windows,duration,general,check,label,blocks,existingOverrun,incomplete,
+      const result={date,level,available,earliest,windows,duration,general,diagnostic,check,label,blocks,existingOverrun,incomplete,
         activeCount,completedCount,count:activeCount||completedCount,
         workMinutes:occupiedWork,travelMinutes:occupiedTravel,minutes:occupiedWork+occupiedTravel};
       days.set(key,result);

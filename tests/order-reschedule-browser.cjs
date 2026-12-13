@@ -26,7 +26,7 @@ const dialog = page => page.locator(".rd-reschedule [role=dialog]");
 const slotButtons = sheet => sheet.locator("[data-reschedule-slot]:visible");
 const submit = sheet => sheet.getByRole("button", { name: /^Подтвердить перенос/ });
 
-async function setup(browser, role = "owner", width = 390) {
+async function setup(browser, role = "owner", width = 390, diagnostic = false) {
   const f = await fixture(browser, source, width, role, {
     safeArea: { top: 47, right: 0, bottom: 34, left: 0 }, standalone: true, height: 700,
   });
@@ -42,6 +42,15 @@ async function setup(browser, role = "owner", width = 390) {
   const original = makeOrder(withSlot({ date: originalDay, time: "13:00" }, {
     id: targetId, name: customer, order_number: 10351,
   }));
+  if (diagnostic) {
+    Object.assign(original, { service_type: "diagnostic", service_minutes: 30, service_revision: 1,
+      price: 3000, travel_amount: 1000, radiators: 0, floor_loops: 0, client_source: "unknown" });
+    const { defaults } = require("../modules/business-settings.js");
+    const settings = Object.fromEntries(["pricing", "schedule", "payments"].map(section =>
+      [section, { revision: 1, settings: defaults[section] }]));
+    settings.diagnostic = { revision: 2, settings: { price: 3500, durationMinutes: 45 } };
+    await page.route(endpoint("rpc/rabota_business_settings_v1"), route => route.fulfill({ json: settings }));
+  }
   const busy = makeOrder(withSlot({ date: today, time: "11:00" }, {
     id: busyId, name: "Занятое окно", order_number: 10352, radiators: 5, floor_loops: 0,
   }));
@@ -270,6 +279,67 @@ async function occupiedAndWhatsApp(browser, engine) {
   }
 }
 
+async function diagnosticSlots(browser, engine) {
+  const f = await setup(browser, "manager", 390, true);
+  const { page, state, original } = f;
+  try {
+    await page.waitForFunction(() => window.__rdBusinessSettings?.ready("diagnostic"));
+    const service = page.locator("#serviceType");
+    const times = () => page.locator("#oaSlotSuggestions .oa-slot strong").allTextContents();
+    const pickToday = () => page.locator('#oaWeekStrip [data-date="' + today + '"]').click();
+    await page.locator("#newOrderBtn").click();
+    assert.equal(await service.inputValue(), "flush");
+    await page.locator("#master").fill("Рауль");
+    await pickToday();
+    await service.selectOption("diagnostic");
+    await page.locator("#orderTravelAmount").fill("0");
+    assert.deepEqual(await times(), ["14:40", "19:15"], "new jobs use the current 45-minute duration");
+    assert.equal(await page.locator("#price").inputValue(), "3500");
+    await page.locator("#closeOrderBtn").click();
+
+    await (await card(page)).locator(".action.edit").click();
+    assert.equal(await service.inputValue(), "diagnostic");
+    assert.deepEqual(await times(), ["11:00", "19:30"], "the booked duration survives a change in settings");
+    await pickToday();
+    assert.deepEqual(await times(), ["16:00", "19:30"]);
+    await page.locator("#orderTravelAmount").fill("0");
+    assert.deepEqual(await times(), ["14:40", "19:30"]);
+    await page.locator("#master").fill("Другой мастер");
+    assert.deepEqual(await times(), ["11:00", "19:30"]);
+    await page.locator("#master").fill("Рауль");
+    await service.selectOption("flush");
+    await page.locator("#radiators").fill("1");
+    await page.locator("#floorLoops").fill("0");
+    await page.locator("#price").fill("10000");
+    assert.deepEqual(await times(), ["14:40"]);
+    await page.locator("#orderTime").fill("14:39");
+    await page.locator('#orderForm button[type="submit"]').click();
+    await page.locator("#formStatus").filter({ hasText: /времени на работу и дорогу/i }).waitFor();
+    await page.locator("#closeOrderBtn").click();
+
+    const sheet = await openMove(page);
+    assert.deepEqual((await slotValues(sheet))[0], { date: today, time: "16:00" });
+    await sheet.getByRole("button", { name: "Выбрать другую дату", exact: true }).click();
+    await sheet.locator("#rdRescheduleDate").fill(today);
+    const time = sheet.locator("#rdRescheduleTime");
+    await time.fill("15:59");
+    assert.equal(await submit(sheet).isEnabled(), false, "reserve the two-hour trip after the washing job");
+    await time.fill("19:31");
+    assert.equal(await submit(sheet).isEnabled(), false);
+    assert.match(await sheet.getByRole("status").innerText(), /19:30/);
+    assert.equal(state.writes.length, 0);
+    await time.fill("19:30");
+    await submit(sheet).click();
+    await waitForSave(sheet);
+    assert.equal(state.writes.length, 1);
+    assert.equal(state.order.appointment_time, "19:30:00");
+    assertPreserved(original, state.order);
+    console.log("PASS", engine, "diagnostic editor, service change, saved duration, mixed visits and final arrival");
+  } finally {
+    await f.close();
+  }
+}
+
 async function recoveryAndStale(browser, engine) {
   const f = await setup(browser);
   const { page, state, original } = f;
@@ -391,6 +461,7 @@ async function main() {
   try {
     await recommendedAndHistory(browser, engine);
     await occupiedAndWhatsApp(browser, engine);
+    await diagnosticSlots(browser, engine);
     await recoveryAndStale(browser, engine);
     await mobile(browser, engine);
     await masterPermissions(browser, engine);

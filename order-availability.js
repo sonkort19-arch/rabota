@@ -14,7 +14,7 @@
   if(!grid||!dayInput||!timeInput||!masterInput||!message||!toggle||!calendarBody||!dayLoad)return;
 
   let orders=[],editingId=null,visible=false,viewYear=null,viewMonth=null;
-  let getAssigneeId=()=>null,isReady=()=>true;
+  let getAssigneeId=()=>null,isReady=()=>true,getService=()=>({});
   let plan=null,planSource=null,canPlan=false;
   let renderedDate=null,renderedMonth=null,weekViewport=null;
 
@@ -39,13 +39,16 @@
     const date=parseDay(value);
     return date?dateFormatter.format(date):"Выберите дату";
   };
-  function updatePlan(){
+  function readDraft(){
     const master=masterInput.value.trim(),assignedUserId=master?getAssigneeId(master):null;
-    const draft={master,assignedUserId,address:addressInput.value,travelAmount:travelInput.value,
+    return {...getService(),master,assignedUserId,address:addressInput.value,travelAmount:travelInput.value,
       radiators:radiatorsInput.value,floorLoops:loopsInput.value};
+  }
+  function updatePlan(){
+    const draft=readDraft(),{master,assignedUserId}=draft;
     const rules=timeline.schedule(),ready=isReady();
     const source=[orders,editingId,masterKey(master),assignedUserId,draft.address,draft.travelAmount,
-      draft.radiators,draft.floorLoops,rules,ready];
+      draft.radiators,draft.floorLoops,draft.serviceType,timeline.workMinutes(draft,rules),rules,ready];
     if(planSource&&source.every((value,i)=>value===planSource[i]))return false;
     planSource=source;
     canPlan=Boolean(master)&&ready;
@@ -207,8 +210,12 @@
         existing.append(row);
       }
     }
-    if(stats.available)slots.append(el("div","oa-subtitle",stats.general?"Ориентировочное время":"Ближайшее время"));
-    for(const {start} of stats.windows.slice(0,3)){
+    if(stats.available)slots.append(el("div","oa-subtitle",stats.general?"Ориентировочное время":
+      stats.diagnostic?"Свободное время":"Ближайшее время"));
+    const starts=stats.windows.slice(0,3).map(window=>window.start);
+    const last=stats.windows.at(-1)?.end;
+    if(stats.diagnostic&&starts.length<3&&last>starts.at(-1))starts.push(last);
+    for(const start of starts){
       const time=timeline.format(start);
       const button=el("button","oa-slot "+(stats.general?"oa-slot-general":"oa-slot-available"));
       button.type="button";
@@ -259,7 +266,7 @@
       const rules=timeline.schedule();
       if(canPlan&&check.conflict)warnings.push(check.exactConflict?"На это время уже есть заказ.":
         stats.general?"Возможно пересечение по тестовому объёму.":"Пересечение заказов с учётом дороги.");
-      if(check.arrivalOutsideHours)warnings.push("Время прибытия с "+rules.start+" до "+rules.lastArrival+".");
+      if(check.arrivalOutsideHours)warnings.push(check.arrivalHint);
       if(check.afterClosing&&!stats.general)warnings.push("Работы закончатся после "+rules.end+".");
       if(!warnings.length&&canPlan&&!check.available&&!stats.general)
         warnings.push(stats.incomplete?"Проверьте занятость мастера.":"Выбранное время недоступно.");
@@ -319,6 +326,7 @@
     open(rows,id,options={}){
       getAssigneeId=options.getAssigneeId||(()=>null);
       isReady=options.isReady||(()=>true);
+      getService=options.getService||(()=>({}));
       orders=Array.isArray(rows)?rows:[];
       editingId=id==null?null:String(id);
       nativeWeek?.reset();weekViewport=null;planSource=null;
@@ -338,6 +346,7 @@
     },
     close(){
       visible=false;
+      getService=()=>({});
       nativeWeek?.reset();weekViewport=null;plan=null;planSource=null;canPlan=false;
       if(weekMonth)weekMonth.textContent="";
       editingId=null;
@@ -350,6 +359,16 @@
       const draft={master,assignedUserId:getAssigneeId(master)};
       const all=timeline.forMaster(orders,draft).filter(order=>order.date===date&&order.status!=="Отменён");
       return {...timeline.analyzeDay(orders,date,draft),all};
+    },
+    checkSelection(){
+      if(!visible||!parseDay(dayInput.value))return null;
+      render();
+      const day=plan.day(dayInput.value);
+      // An unfinished quote uses a test volume for suggestions. Validate a save
+      // with the actual duration of a stored order, including unknown volume.
+      const actual=day.general&&canPlan?timeline.analyzeDay(orders,dayInput.value,readDraft(),
+        {excludeId:editingId,existingOrder:true}):day;
+      return actual.check(timeInput.value);
     },
     checkTime(time,date,master,draft={}){
       if(!masterKey(master)||!parseDay(date)||timeline.minute(time)===null||!isReady())return "unknown";

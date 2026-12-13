@@ -177,12 +177,12 @@
         status.textContent="";
         if(option.date&&option.time){
           const result=core.rescheduleTimeCheck({...slotInput(),...option});
-          if(Number.isFinite(result.end))selection=option;
+          if(Number.isFinite(result.end)&&!result.blocking)selection=option;
           const warnings=[];
           if(result.conflict)warnings.push("Запись пересекается с другим заказом с учётом дороги.");
           if(result.arrivalOutsideHours||result.afterClosing){
             const rules=root.__rdBookingTimeline.schedule();
-            if(result.arrivalOutsideHours)warnings.push("Время прибытия должно быть с "+rules.start+" до "+rules.lastArrival+".");
+            if(result.arrivalOutsideHours)warnings.push(result.arrivalHint);
             if(result.afterClosing)warnings.push("Работы закончатся после "+rules.end+".");
           }
           status.textContent=warnings.join(" ")||{
