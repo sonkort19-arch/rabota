@@ -287,6 +287,65 @@ async function assertOwnerReceipts(page,calls){
   assert.equal(await paymentRow(history,partialOrder.id,"receipt",true).count(),0);
   await assertNoCustody(view,calls);
 }
+async function assertCashbookLayout(page){
+  const view=page.locator(".mw-owner-payments");
+  await assertPhoneFit(view);
+  const errors=await view.evaluate(panel=>{
+    const errors=[];
+    const box=node=>node.getBoundingClientRect();
+    const cards=[...panel.querySelectorAll(".mw-money-stat")];
+    const create=box(panel.querySelector(".mw-owner-create"));
+    if(create.height<44||create.width<44||create.width>=panel.clientWidth/2)errors.push("Create target");
+    if(new Set(cards.map(card=>box(card).left)).size!==2)errors.push("Expected two columns");
+    for(const node of [document.getElementById("appScreen"),...panel.querySelectorAll(".mw-money-stat,.mw-owner-row,small,strong")]){
+      if(node.scrollWidth>node.clientWidth+1||(node.scrollHeight>node.clientHeight+1&&node.matches("small,strong")))
+        errors.push("Overflow: "+node.tagName+" "+node.className);
+    }
+    if(innerWidth===390){
+      const card=cards.find(item=>item.querySelector("small").textContent==="Оплаты заказов");
+      if(box(card).height>54)errors.push("Tall summary card: "+box(card).height);
+      for(const field of card.querySelectorAll("small,strong")){
+        const range=document.createRange();
+        range.selectNodeContents(field);
+        if(new Set([...range.getClientRects()].map(rect=>rect.top)).size!==1)errors.push("Wrapped label or value");
+      }
+      if(box(panel.querySelector('[data-kind="income"]')).height>72)errors.push("Tall income row");
+    }
+    for(const row of panel.querySelectorAll(".mw-owner-row")){
+      const {kind,status}=row.dataset;
+      const left=row.firstElementChild,right=row.querySelector(".mw-owner-row-right");
+      const amount=right.querySelector("strong"),method=right.querySelector("small");
+      if(!left.querySelector("strong").innerText||!/[0-9]/.test(left.querySelector("small").innerText)||
+         !method.innerText||box(left).right>box(right).left+1||box(amount).bottom>box(method).top+1)
+        errors.push("Description, date, amount or method misplaced: "+kind);
+      const [red,green,blue]=getComputedStyle(amount).color.match(/\d+/g).map(Number);
+      const plus=amount.classList.contains("mw-plus"),minus=amount.classList.contains("mw-minus");
+      if(kind==="transfer"||status==="voided"){
+        if(plus||minus||Math.abs(red-green)>40)errors.push("Non-neutral archived or voided row");
+      }else if(kind==="income"||kind==="receipt"){
+        if(!plus||green<=Math.max(red,blue))errors.push("Income must be green: "+kind);
+      }else if(!minus||red<=Math.max(green,blue))errors.push("Debit must be red: "+kind);
+    }
+    return errors;
+  });
+  assert.deepEqual(errors,[],"Owner cashbook at "+page.viewportSize().width+"px");
+}
+async function longCashbookValues(browser){
+  const f=await fixture(browser,{width:320,payrollV3:true});
+  const note="Длинная подпись "+"Я".repeat(90),amount=987654321.09;
+  f.state.rows.push({...rows[0],id:"long-income",note,amount});
+  try{
+    await f.page.goto(origin+"/?view=finance");
+    const row=f.page.locator('.mw-owner-row[data-kind="income"]').filter({hasText:note});
+    await row.waitFor();
+    signedAmount(await row.locator(".mw-plus").innerText(),"+",amount);
+    assert.equal(await row.locator(".mw-owner-row-right small").innerText(),"Карта");
+    await assertCashbookLayout(f.page);
+    await f.page.setViewportSize({width:1280,height:800});
+    await assertCashbookLayout(f.page);
+    assert.deepEqual(f.writes,[]);
+  }finally{await f.close();}
+}
 async function waitCall(calls,name,expected){
   const until=Date.now()+7000;
   while(count(calls,name)<expected){
@@ -839,7 +898,7 @@ async function v3Owner(browser,width){
     await page.goto(origin+"/?view=finance");
     await assertOwnerReceipts(page,calls);
     await assertOwnerTotals(page,startingBookBalance);
-    await assertPhoneFit(page.locator(".mw-owner-payments"));
+    await assertCashbookLayout(page);
     await page.goto(origin+"/?view=reports");
     const report=await openOwnerPayroll(page);
     await assertPhoneFit(report);
@@ -1096,6 +1155,7 @@ async function scopedStaffPayroll(browser){
     await equalExpensesInSeparateTabs(browser);
     await equalCashbookExpensesInSeparateTabs(browser);
     console.log("PASS",name,"simultaneous equal Expenses and cashbook debits each total 80 rubles");
+    await longCashbookValues(browser);
     await ownerCashbook(browser);await ownerReports(browser);await latePaymentScripts(browser);await orderAnalytics(browser);
     console.log("PASS",name,"stable cashbook, accounting, finance faults, write acknowledgement, payroll and profit");
     for(const width of [320,375,390,430]){

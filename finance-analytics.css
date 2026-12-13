@@ -1,7 +1,12 @@
 body.rd .rf-navigation {
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
-  margin-bottom:var(--rd-gap);
+  margin:-6px 0 0;
+}
+/* Keep the shared switch's full touch targets around a slimmer track. */
+body.rd #appScreen #financePanel .rf-navigation::before {inset:8px 0}
+body.rd #appScreen #financePanel .rf-navigation > button[aria-current="page"]::before {
+  inset:11px 0;
 }
 body.rd #rdOrderAnalytics {
   display:grid;
