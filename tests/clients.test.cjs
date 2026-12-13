@@ -57,12 +57,12 @@ test("recent visits cover 30 calendar days, including previously booked clients 
     order("old",{name:"Олег",date:"2025-12-06",address:" "}),
     order("upcoming",{name:"Иван",date:"2026-01-06"}),
     order("today",{name:"Вера",date:today,phone:""}),
-    order("no-date",{name:"Ирина",date:""}),
+    order("no-date",{name:"Ирина",date:"",phone:"?"}),
   ],normalizePhone);
   const names=filters=>suggested.filter(group=>matchesFilters(group,filters,today,since)).map(group=>group.name);
   assert.deepEqual(names({quick:"recent"}),["Анна Иванова","Вера"]);
   assert.deepEqual(names({quick:"recent",count:"one",withPhone:true}),[]);
-  assert.deepEqual(names({quick:"address",count:"one",withPhone:true}),["Иван","Ирина"]);
+  assert.deepEqual(names({quick:"address",count:"one",withPhone:true}),["Иван"],"placeholder text is not a contact number");
   assert.deepEqual(names({quick:"all",count:"repeat"}),["Анна Иванова"]);
   assert.equal(suggested[0].items.length,2);
 });

@@ -27,6 +27,7 @@
    group.name=clean(group.items.find(order=>clean(order.name))?.name);
    group.phone=clean(group.items.find(order=>clean(order.phone))?.phone);
    group.address=clean(group.items.find(order=>clean(order.address))?.address);
+   group.hasPhone=Boolean(normalizePhone(group.phone));
    group.phones=[...new Set(group.items.flatMap(order=>
      [normalizePhone(order.phone),String(order.phone||"").replace(/\D/g,"")].filter(Boolean)))];
    group.search=[...new Set(group.items.map(order=>normalize([order.name,order.phone,order.address].join(" "))))];
@@ -66,7 +67,7 @@
   return day.toISOString().slice(0,10);
  }
  function matchesFilters(group,{quick,count,withPhone},today,since){
-  if(withPhone&&!group.phone)return false;
+  if(withPhone&&!group.hasPhone)return false;
   if(count==="one"&&group.items.length!==1||count==="repeat"&&group.items.length<2)return false;
   if(quick==="address")return Boolean(group.address);
   if(quick==="recent")return group.items.some(order=>order.date>=since&&order.date<=today);
