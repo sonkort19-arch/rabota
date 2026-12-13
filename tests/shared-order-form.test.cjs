@@ -39,5 +39,5 @@ test("one appearance does not grant Raul new rights or remove payment and collis
  assert.match(html,/orderInternalNoteSection"\)\.hidden=raulCreating/);
  assert.match(html,/if\(status!=="Отменён"&&hasConflict/);
  assert.doesNotMatch(html,/findTightBookings|rejectEstimatedOverlap/);
- assert.match(html,/await persistOrder\(order,\{refresh:!payment,attempt:draft,beforeWrite,base:original,resolution,createChoice\}\)/);
+ assert.match(html,/await persistOrder\(pendingOrder,\{refresh:!payment,attempt:draft,beforeWrite,base:original,resolution,createChoice\}\)/);
 });

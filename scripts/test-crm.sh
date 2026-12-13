@@ -19,7 +19,7 @@ case "${1:-}" in
     export TEST_BROWSER_PATH="${TEST_BROWSER_PATH:-$(node -p 'require("playwright")[process.env.TEST_BROWSER].executablePath()')}"
     suites=(startup-schedule-browser.cjs responsive-layout.cjs mobile-nav-stability.cjs
       module-navigation-browser.cjs reminders-browser.cjs business-settings-browser.cjs master-dense-layout.cjs unified-orders-browser.cjs
-      order-reschedule-browser.cjs order-field-report-browser.cjs travel-surcharge-browser.cjs
+      order-reschedule-browser.cjs diagnostic-order-browser.cjs order-field-report-browser.cjs travel-surcharge-browser.cjs
       finance-stability-browser.cjs master-payments-browser.cjs profit-report-browser.cjs
       ai-stability-browser.cjs pwa-shell-browser.cjs staff-invite-browser.cjs staff-management-browser.cjs)
     if [[ "$TEST_BROWSER" == chromium ]]; then

@@ -38,7 +38,7 @@ function originalCard(order){
 }
 const factory=new Function("make","makeCard","phoneForDisplay","window","currentRole","money",
   html.slice(start,end)+"return {buildMasterSheetParts,masterSheetCount};")(
-    make,originalCard,phone=>phone,{__rdOrderNotes:{display:note=>note||""},
+    make,originalCard,phone=>phone,{__rdOrderServices:require("../order-model.js").orderServices,__rdOrderNotes:{display:note=>note||""},
       __rdOrderCustomerTotal:orderCustomerTotal,__rdTravelAmount:travelAmount,
       __rdTravelOutcomeLabel:travelOutcomeLabel},"master",money);
 const textValues=element=>element.all().map(node=>node.textContent.replace(/[\u00A0\u202F]/g," ")).filter(Boolean);

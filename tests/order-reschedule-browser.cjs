@@ -310,6 +310,7 @@ async function diagnosticSlots(browser, engine) {
     await service.selectOption("flush");
     await page.locator("#radiators").fill("1");
     await page.locator("#floorLoops").fill("0");
+    assert.equal(await page.locator("#price").inputValue(), "10000", "switching to a flush uses the standard minimum");
     await page.locator("#price").fill("10000");
     assert.deepEqual(await times(), ["14:40"]);
     await page.locator("#orderTime").fill("14:39");

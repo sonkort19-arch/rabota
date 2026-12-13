@@ -300,3 +300,14 @@ html[data-rd-keyboard-open] #orderOverlay {
   #orderForm .order-submit-bar { padding-inline: 12px; }
   #orderForm .order-core-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+#orderForm .order-service {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  margin-top: 10px;
+}
+#orderForm .order-service label { margin: 0; }
+#orderForm.is-diagnostic #orderMasterField { grid-column: 1 / -1; }
+#orderForm .field[hidden] { display: none; }

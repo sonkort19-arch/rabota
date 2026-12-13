@@ -338,7 +338,7 @@
   <link rel="stylesheet" href="/polished-v2.css?v=20261213-clients">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
-  <link rel="stylesheet" href="/mobile-order-form.css?v=20261213-details">
+  <link rel="stylesheet" href="/mobile-order-form.css?v=20261214-services">
   <link rel="stylesheet" href="/order-availability.css?v=20261213-details">
   <link rel="stylesheet" href="/quick-slots.css?v=20261213-details">
   <link rel="stylesheet" href="/order-reschedule.css?v=20261213-details">
@@ -807,6 +807,13 @@
       </div>
       <form id="orderForm">
         <div class="order-form-scroll" id="orderFormScroll" tabindex="0" role="region" aria-label="Поля заказа">
+          <div class="order-service">
+            <label for="serviceType">Услуга</label>
+            <select id="serviceType" name="serviceType">
+              <option value="flush" selected>Промывка</option>
+              <option value="diagnostic">Диагностика</option>
+            </select>
+          </div>
           <div class="mq-client-fields">
             <div class="mq-client-field mq-client-name">
               <label for="clientName">Имя клиента *</label>
@@ -971,17 +978,17 @@
   <script src="/staff-invite.js?v=20261205-helper-role"></script>
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261213-performance"></script>
-  <script src="/order-model.js?v=20261211-travel-tariffs"></script>
-  <script src="/modules/business-settings.js?v=20261211-travel-tariffs"></script>
-  <script src="/booking-timeline.js?v=20261211-travel-tariffs"></script>
+  <script src="/order-model.js?v=20261214-services"></script>
+  <script src="/modules/business-settings.js?v=20261214-services"></script>
+  <script src="/booking-timeline.js?v=20261214-services"></script>
   <script src="/calendar-load.js?v=20261211-travel-tariffs"></script>
   <script src="/calendar-model.js?v=20261213-pager"></script>
-  <script src="/finance-model.js?v=20261205-manager-payroll"></script>
-  <script src="/master-ui.js?v=20261212-orders-compact"></script>
+  <script src="/finance-model.js?v=20261214-services"></script>
+  <script src="/master-ui.js?v=20261214-services"></script>
   <script src="/lead-ai-bridge.js?v=20261211-quantity-defaults"></script>
   <script src="/app-services.js?v=20261213-reminders"></script>
   <script src="/modules/reminders.js?v=20261213-reminders"></script>
-  <script src="/order-reschedule.js?v=20261211-booking"></script>
+  <script src="/order-reschedule.js?v=20261214-services"></script>
   <script src="/modules/staff.js?v=20261207-consultation-owner-only-v1"></script>
   <script>
 
@@ -1006,6 +1013,7 @@
     const controls = {
       name: document.getElementById("clientName"), phone: document.getElementById("clientPhone"),
       address: document.getElementById("clientAddress"), source: document.getElementById("clientSource"),
+      service: document.getElementById("serviceType"),
       type: document.getElementById("radiatorType"),
       radiators: document.getElementById("radiators"), loops: document.getElementById("floorLoops"),
       master: document.getElementById("master"), date: document.getElementById("orderDate"),
@@ -1341,7 +1349,12 @@
     window.__rdBusinessSettings=window.__rdBusinessSettingsModel.createStore({
       request:requestSettings,getRole:()=>currentRole,
       onChange(sections){
-        if(sections.includes("schedule")){
+        if(sections.includes("diagnostic")&&orderFormDraft&&controls.service.value==="diagnostic"&&
+          !orderServices.isDiagnostic(orderFormDraft.original)&&!orderFormDraft.manualPrice){
+          controls.price.value=window.__rdBusinessSettings.value("diagnostic").price;
+          syncOrderTravelFields();
+        }
+        if(sections.includes("schedule")||sections.includes("diagnostic")){
           if(ordersLoaded){
             window.__rdOrderAvailability?.refresh(getOrders());
             if(!document.getElementById("ordersArea").hidden){
@@ -1369,6 +1382,7 @@
     };
     // Adapter: user-facing code keeps its existing function names. The
     // implementation lives in the isolated order-model.js module.
+    const orderServices=window.__rdOrderServices;
     const orderModel=window.__rdCreateOrdersModel({
       statuses:STATUSES,
       dbRequest:(path,method,payload)=>dbRequest(path,method,payload),
@@ -1629,7 +1643,7 @@
         openClientDraft(updated,"review");
     }
     function paidOrderLocked(order){
-      return orderHasFinancialHistory(order);
+      return orderHasFinancialHistory(order)||order.status==="Выполнен"&&orderServices.isFreeDiagnostic(order);
     }
     function askTravelTaken(){
       const answer=prompt("Состоялась ли поездка по этому заказу? Введите «да» или «нет».");
@@ -1695,7 +1709,7 @@
       const complete=order.status!=="Выполнен";
       const receiver=isMaster?"master":"company",generation=accessGeneration;
       const decision=await promptOrderPayment(order,{
-        complete,canUnpaid:complete
+        complete,canUnpaid:complete&&!orderServices.isDiagnostic(order)
       });
       if(!decision)return false;
       if(decision.kind==="paid") {
@@ -1732,15 +1746,18 @@
       info(card,"Адрес: ",order.address);
       if(order.clientSource)info(card,"Источник: ",
         window.__rdClientWhatsApp?.sourceLabel(order.clientSource)||order.clientSource);
-      info(card,"Радиаторы: ",order.radiatorType ? order.radiatorType +
+      info(card,"Услуга: ",orderServices.label(order));
+      if(!orderServices.isDiagnostic(order)){
+        info(card,"Радиаторы: ",order.radiatorType ? order.radiatorType +
         (order.radiators !== "" && order.radiators !== undefined ? ", " + order.radiators + " шт." : "") :
         (order.radiators !== "" && order.radiators !== undefined ? order.radiators + " шт." : ""));
-      info(card,"Тёплый пол: ",order.floorLoops !== "" && order.floorLoops !== undefined ? order.floorLoops + " контур(ов)" : "");
+        info(card,"Тёплый пол: ",order.floorLoops !== "" && order.floorLoops !== undefined ? order.floorLoops + " контур(ов)" : "");
+      }
       if (currentRole !== "master") info(card,"Мастер: ",order.master);
       const total=window.__rdOrderCustomerTotal(order);
       const travel=travelCaption(order);
       if(travel){
-        info(card,"Промывка: ",order.price==null||order.price===""?"не указана":money(order.price));
+        info(card,orderServices.label(order)+": ",order.price==null||order.price===""?"не указана":money(order.price));
         info(card,"Дорога: ",travel);
       }
       if (currentRole === "master") {
@@ -1847,11 +1864,11 @@
           btn.addEventListener("click",async()=>{
             btn.disabled=true;
             try{
-              if(action==="complete"&&!order.paid) {
+              if(action==="complete"&&!order.paid&&!orderServices.isFreeDiagnostic(order)) {
                 const success=await openPaymentForOrder(order);
                 if(!success)btn.disabled=false;
               }else{
-                if(action==="complete"&&!confirm("Подтвердить выполнение заказа?")){btn.disabled=false;return;}
+                if(action==="complete"&&!orderServices.isFreeDiagnostic(order)&&!confirm("Подтвердить выполнение заказа?")){btn.disabled=false;return;}
                 await dbRequest("rpc/rabota_master_action","POST",{p_order_id:order.id,p_action:action});
                 await reloadOrders();
                 if(action==="complete")openCompletedClientDraft(order);
@@ -1887,7 +1904,7 @@
         if(paidOrderLocked(order)){select.value=state;return;}
         select.disabled=true;
         try {
-          if(select.value==="Выполнен"&&!order.paid) {
+          if(select.value==="Выполнен"&&!order.paid&&!orderServices.isFreeDiagnostic(order)) {
             const success=await openPaymentForOrder(order);
             if(!success)select.value=state;
           }else{
@@ -1905,11 +1922,14 @@
         finally{select.disabled=false;}
       });
       stateWrap.append(select);
-      if(locked)stateWrap.append(make("span","control-label","Записанная оплата защищена от изменения."));
+      if(locked)stateWrap.append(make("span","control-label",orderServices.isFreeDiagnostic(order)?
+        "Бесплатная диагностика завершена.":"Записанная оплата защищена от изменения."));
       const payWrap=make("div");
       if(state==="Выполнен"){
         payWrap.append(make("span","control-label","Оплата"));
-        if(order.paid){
+        if(orderServices.isFreeDiagnostic(order)){
+          payWrap.append(make("span","payment","Не требуется"));
+        }else if(order.paid){
           const recorded=window.__rdPayableOrderAmount(order.paymentAmount);
           const verified=payrollLookup?.snapshot?.accounting?.receipts?.some(row=>row.orderId===String(order.id));
           const unverified=!verified&&(recorded===null||recorded!==window.__rdPayableOrderTotal(order));
@@ -2007,7 +2027,9 @@
       if(contact.children.length)details.append(contact);
       const hasRadiators=order.radiators!==""&&order.radiators!=null;
       const hasLoops=order.floorLoops!==""&&order.floorLoops!=null;
-      if(hasRadiators||order.radiatorType||hasLoops){
+      const services=window.__rdOrderServices;
+      details.append(make("strong","master-sheet-service",services.isDiagnostic(order)?services.workSummary(order):services.label(order)));
+      if(!services.isDiagnostic(order)&&(hasRadiators||order.radiatorType||hasLoops)){
         const specs=make("div","master-sheet-specs");
         if(hasRadiators||order.radiatorType){
           const radiator=make("div","master-sheet-spec master-sheet-spec-radiators");
@@ -2029,7 +2051,7 @@
       const sum=clientTotal===null?"Не указана":money(clientTotal);
       if(travel){
         const breakdown=make("div","master-sheet-travel-breakdown");
-        breakdown.append(make("div","","Промывка — "+(order.price==null||order.price===""?"не указана":money(order.price))),
+        breakdown.append(make("div","",services.label(order)+" — "+(order.price==null||order.price===""?"не указана":money(order.price))),
           make("div","","Дорога — "+travel));
         details.append(breakdown);
       }
@@ -2082,7 +2104,8 @@
       const history=window.__rdOrderReschedule?.createHistory(order,{opened:historyOpened});
       if(history)parts.details.append(history);
       const previousHelper=body.querySelector(".rd-helper-assignment");
-      const helper=previousHelper?.dataset.orderId===order.id&&previousHelper.dataset.orderPaid===String(Boolean(order.paid))?previousHelper:window.__rdHelperOrderPanel?.(order);
+      const reuseHelper=previousHelper?.dataset.orderId===order.id&&previousHelper.dataset.orderPaid===String(Boolean(order.paid));
+      const helper=orderServices.isDiagnostic(order)?null:reuseHelper?previousHelper:window.__rdHelperOrderPanel?.(order);
       if(helper)parts.details.append(helper);
       body.replaceChildren(parts.details);
       footer.replaceChildren(parts.footer);
@@ -2125,7 +2148,7 @@
       document.body.classList.add("mw-order-modal-open");
       refreshMasterOrderDialog();close.focus({preventScroll:true});
     }
-    window.__rdHelperOrderPanel=order=>["owner","manager","master"].includes(currentRole)&&canShowModule("orders")?
+    window.__rdHelperOrderPanel=order=>!orderServices.isDiagnostic(order)&&["owner","manager","master"].includes(currentRole)&&canShowModule("orders")?
       window.__rdCreateHelperOrderPanel?.(order,{request:dbRequest,getScope:()=>accessGeneration}):null;
     window.__rdOpenMasterOrder=id=>{
       if(currentRole!=="master"||!canShowModule("orders"))return;
@@ -2238,13 +2261,61 @@
       card.dataset.search=[order.name,order.phone,order.address,order.master,order.referenceCode||"",order.id||""].join(" ").toLocaleLowerCase("ru");
       card.dataset.date=order.date||"";card.dataset.master=order.master||"";
       card.dataset.status=order.status||"";
-      card.dataset.unpaid=String(order.status==="Выполнен"&&!order.paid);
+      card.dataset.unpaid=String(order.status==="Выполнен"&&!order.paid&&!orderServices.isFreeDiagnostic(order));
       card.dataset.pendingPayment=card.dataset.unpaid;
       return card;
     }
     let formPaymentChoice=null;
+    function orderFormService(){
+      const serviceType=controls.service.value;
+      if(serviceType!=="diagnostic")return {serviceType};
+      const saved=orderFormDraft?.original;
+      const settings=window.__rdBusinessSettings;
+      return orderServices.isDiagnostic(saved)?
+        {serviceType,serviceMinutes:saved.serviceMinutes,serviceRevision:saved.serviceRevision}:
+        {serviceType,serviceMinutes:settings.value(serviceType).durationMinutes,serviceRevision:settings.revision(serviceType)};
+    }
+    function renderOrderService(){
+      const service=orderFormService(),diagnostic=orderServices.isDiagnostic(service);
+      for(const field of [controls.radiators,controls.loops,controls.type]){
+        field.disabled=diagnostic;
+        field.closest(".field").hidden=diagnostic;
+      }
+      form.classList.toggle("is-diagnostic",diagnostic);
+      form.querySelector(".form-title").hidden=diagnostic;
+      form.querySelector("#orderAdvanced summary span").textContent=diagnostic?
+        "Статус, комментарии":"Тип радиаторов, статус, оплата, комментарии";
+      form.querySelector('label[for="price"]').textContent=orderServices.label(service)+", ₽";
+      controls.price.required=controls.master.required=diagnostic;
+      syncOrderTravelFields();
+      updateOrderQuote();
+    }
+    controls.service.addEventListener("change",()=>{
+      const draft=orderFormDraft;
+      if(!draft||orderSaving)return;
+      const original=draft.original,service=orderFormService();
+      const diagnostic=orderServices.isDiagnostic(service);
+      if(diagnostic){
+        draft.flushPrice=controls.price.value;
+        draft.manualFlushPrice=draft.manualPrice;
+      }
+      draft.manualPrice=!diagnostic&&draft.manualFlushPrice;
+      formPaymentChoice=null;
+      controls.paid.checked=false;
+      if(diagnostic){
+        controls.price.value=orderServices.isDiagnostic(original)?original.price:window.__rdBusinessSettings.value("diagnostic").price;
+        if(!window.__rdBusinessSettings.ready("diagnostic"))void window.__rdBusinessSettings.load().catch(()=>{});
+      }else{
+        controls.price.value=draft.flushPrice??"";
+        if(!controls.price.value&&!draft.manualPrice)controls.price.value=orderQuote()?.price??"";
+      }
+      formStatus.textContent="";
+      renderOrderService();
+      window.__rdOrderAvailability?.refresh(getOrders());
+    });
+    controls.price.addEventListener("input",()=>{if(orderFormDraft)orderFormDraft.manualPrice=true;});
     function orderFormPricing(){
-      return {price:controls.price.value===""?null:Number(controls.price.value),
+      return {...orderFormService(),price:controls.price.value===""?null:Number(controls.price.value),
         travelAmount:controls.travelAmount.value};
     }
     function syncOrderTravelFields(){
@@ -2262,13 +2333,14 @@
     controls.price.addEventListener("input",syncOrderTravelFields);
     controls.travelAmount.addEventListener("input",syncOrderTravelFields);
     const orderQuoteButton=document.getElementById("orderQuoteButton");
-    function orderQuote(){
-      if(editingId!==null||!["owner","manager"].includes(currentRole)||
+    function orderQuote(recalculate=false){
+      const switchingToFlush=orderServices.isDiagnostic(orderFormDraft?.original);
+      if(controls.service.value!=="flush"||(editingId!==null&&!switchingToFlush)||!["owner","manager"].includes(currentRole)||
          !window.__rdBusinessSettings.ready("pricing")||form.dataset.leadId||
          controls.type.value==="Чугунные")return null;
       const {estimatePrice,estimateTravel}=window.__rdBusinessSettingsModel;
       const settings=window.__rdBusinessSettings.value("pricing");
-      const currentPrice=orderFormPricing().price;
+      const currentPrice=recalculate?null:orderFormPricing().price;
       const estimated=estimatePrice(controls.radiators.value,controls.loops.value,settings);
       const price=currentPrice===null&&estimated!==null&&estimated<=10000000?estimated:null;
       const outside=window.__rdCalendarLoad.isOutOfTown(controls.address.value);
@@ -2278,7 +2350,12 @@
       return price!==null||travel>0?{price,travel}:null;
     }
     function updateOrderQuote(){
-      orderQuoteButton.hidden=overlay.hidden||!orderQuote();
+      const draft=orderFormDraft;
+      if(draft&&orderServices.isDiagnostic(draft.original)&&controls.service.value==="flush"&&!draft.manualPrice){
+        controls.price.value=orderQuote(true)?.price??"";
+        syncOrderTravelFields();
+        orderQuoteButton.hidden=true;
+      }else orderQuoteButton.hidden=overlay.hidden||!orderQuote();
     }
     for(const input of [controls.radiators,controls.loops,controls.type,controls.address,controls.price,controls.travelAmount])
       input.addEventListener("input",updateOrderQuote);
@@ -2333,6 +2410,8 @@
       // below govern allowed fields/actions, not its visual layout.
       editingId=id===undefined?null:String(id);
       orderFormDraft={original:existing};
+      controls.service.value=existing?.serviceType||"flush";
+      controls.service.disabled=Boolean(existing&&!["Записан","В работе"].includes(existing.status));
       updateMasters();
       void readAssignableMasters().catch(()=>{});
       controls.source.required=!existing;
@@ -2377,11 +2456,10 @@
       controls.paid.disabled=raulCreating;
       controls.status.closest(".field").style.display=raulCreating?"none":"";
       controls.paid.parentElement.style.display="none";
-      syncOrderTravelFields();
       overlay.hidden=false;
-      updateOrderQuote();
+      renderOrderService();
       window.__rdOrderAvailability?.open(getOrders(),editingId,{
-        getAssigneeId:master=>bookingAssigneeId(master,existing),isReady:()=>ordersLoaded
+        getService:orderFormService,getAssigneeId:master=>bookingAssigneeId(master,existing),isReady:()=>ordersLoaded
       });
       document.getElementById("orderFormScroll").scrollTop=0;
       // На iPhone автоматический фокус открывал клавиатуру и сдвигал форму.
@@ -2494,7 +2572,7 @@
       if(error.code==="ORDER_CREATE_PENDING"){showOrderCreateChoice(error,draft);return;}
       if(error.code!=="ORDER_EDIT_CONFLICT"||!error.fields?.length)return;
       const labels={name:"Имя",phone:"Телефон",address:"Адрес",client_source:"Источник",radiator_type:"Тип радиаторов",
-        radiators:"Радиаторы",floor_loops:"Тёплый пол",price:"Промывка",travel_amount:"Дорога",
+        radiators:"Радиаторы",floor_loops:"Тёплый пол",price:"Стоимость услуги",service_type:"Услуга",travel_amount:"Дорога",
         travel_taken:"Поездка состоялась",details:"Комментарий",master:"Мастер",
         assigned_user_id:"Назначенный мастер",appointment_date:"Дата",appointment_time:"Время",status:"Статус",
         completed_at:"Дата выполнения",paid:"Оплата",payment_amount:"Сумма оплаты",payment_method:"Способ оплаты",
@@ -2504,7 +2582,8 @@
       const list=make("ul");
       for(const field of error.fields){
         const raw=field==="assigned_user_id"?error.current.master:error.current[field];
-        const value=(field==="price"||field==="travel_amount")&&raw!=null?money(raw):
+        const value=field==="service_type"?orderServices.label({serviceType:raw}):
+          (field==="price"||field==="travel_amount")&&raw!=null?money(raw):
           typeof raw==="boolean"?(raw?"Да":"Нет"):String(raw??"—");
         list.append(make("li","",(labels[field]||"Поле")+" — "+value));
       }
@@ -2536,7 +2615,9 @@
       if(old?.status==="Выполнен")return; // A completed unpaid order uses "Принять оплату".
       if(typeof window.__rdPaymentPrompt!=="function")return;
       const pricing=orderFormPricing();
-      const choice=await promptOrderPayment({name:controls.name.value.trim()||"Клиент",...pricing},{complete:true});
+      if(orderServices.isFreeDiagnostic(pricing)){formPaymentChoice=null;form.requestSubmit();return;}
+      const choice=await promptOrderPayment({name:controls.name.value.trim()||"Клиент",...pricing},
+        {complete:true,canUnpaid:!orderServices.isDiagnostic(pricing)});
       if(draft!==orderFormDraft||orderSaving)return;
       if(!choice){controls.status.value=old?.status||"Записан";syncOrderTravelFields();return;}
       formPaymentChoice={...choice,pricing};
@@ -2585,12 +2666,19 @@
         formStatus.textContent="Записанная оплата защищена от изменения или отмены.";
         return;
       }
-      if(status==="Выполнен"&&!original?.paid&&!formPaymentChoice&&
+      const diagnostic=orderServices.isDiagnostic(pricing);
+      if(diagnostic&&!orderServices.isDiagnostic(original)&&!window.__rdBusinessSettings.ready("diagnostic")){
+        formStatus.textContent="Настройки диагностики недоступны. Обновите страницу.";return;
+      }
+      if(status==="Отменён"&&((diagnostic&&!original)||original&&original.serviceType!==pricing.serviceType)){
+        formStatus.textContent="Сначала сохраните активный заказ с выбранной услугой.";return;
+      }
+      if(status==="Выполнен"&&!orderServices.isFreeDiagnostic(pricing)&&!original?.paid&&!formPaymentChoice&&
         original?.status!=="Выполнен") {
         if(typeof window.__rdPaymentPrompt!=="function"){
           formStatus.textContent="Окно оплаты не загружено. Обновите страницу.";return;
         }
-        const choice=await promptOrderPayment({name:name||"Клиент",...pricing},{complete:original?.status!=="Выполнен"});
+        const choice=await promptOrderPayment({name:name||"Клиент",...pricing},{complete:original?.status!=="Выполнен",canUnpaid:!diagnostic});
         if(!choice||draft!==orderFormDraft||generation!==accessGeneration||orderSaving)return;
         formPaymentChoice={...choice,pricing};
         controls.paid.checked=formPaymentChoice.kind==="paid";
@@ -2607,7 +2695,16 @@
         controls.phone.focus();return;
       }
       const assignedMaster=raulCreating?currentMasterName.trim():controls.master.value.trim();
+      if(diagnostic&&!assignedMaster){formStatus.textContent="Укажите мастера.";controls.master.focus();return;}
       const beforeWrite=excludeId=>{
+        if(status!=="Отменён"&&(status!=="Выполнен"||diagnostic||orderServices.isDiagnostic(original))){
+          const check=window.__rdOrderAvailability?.checkSelection();
+          if(check?.blocking||(!check&&diagnostic)){
+            formStatus.textContent=check?.conflict?"Не хватает времени на работу и дорогу. Выберите другое окно.":
+              "Выберите свободное время в рабочем графике мастера.";
+            controls.time.focus();return false;
+          }
+        }
         if(status!=="Отменён"&&hasConflict(date,time,assignedMaster,excludeId)) {
           formStatus.textContent="У этого мастера уже есть заказ на выбранное время.";controls.time.focus();return false;
         }
@@ -2640,12 +2737,15 @@
         legacyId:original?original.legacyId:null,
         leadId:original?original.leadId:(status!=="Отменён"?form.dataset.leadId||null:null),
         name,phone,address:controls.address.value.trim(),clientSource:controls.source.value,
-        radiatorType:controls.type.value,radiators:controls.radiators.value,
+        ...orderFormService(),radiatorType:controls.type.value,radiators:controls.radiators.value,
         floorLoops:controls.loops.value,master:assignedMaster,
         date,time,price:pricing.price,travelAmount,travelTaken,
         paid:false,status:raulCreating?"Записан":status,details:combinedDetails,
         completedAt:raulCreating?null:(status==="Выполнен"?(original?.completedAt||now):null)
       };
+      // A paid diagnostic is completed atomically by the existing payment RPC.
+      const pendingOrder=diagnostic&&payment?
+        {...order,status:original?.status==="В работе"?"В работе":"Записан",completedAt:null}:order;
       const saveBtn=form.querySelector('button[type="submit"]');
       orderSaving=true;
       saveBtn.disabled=true;
@@ -2653,7 +2753,7 @@
       formStatus.classList.add("is-saving");
       formStatus.textContent="Сохранение заказа…";
       try {
-        const result=await persistOrder(order,{refresh:!payment,attempt:draft,beforeWrite,base:original,resolution,createChoice});
+        const result=await persistOrder(pendingOrder,{refresh:!payment,attempt:draft,beforeWrite,base:original,resolution,createChoice});
         if(generation!==accessGeneration||!result){
           if(generation===accessGeneration&&formStatus.textContent==="Сохранение заказа…")formStatus.textContent="";
           return;
@@ -2680,6 +2780,10 @@
       }catch(error){
         if(generation===accessGeneration&&draft===orderFormDraft){
           formStatus.textContent=friendlyError(error);
+          if(diagnostic&&error.code==="40001"){
+            formPaymentChoice=null;
+            void window.__rdBusinessSettings.load().catch(()=>{});
+          }
           showOrderConflict(error,draft);
         }
       }finally{
@@ -2946,7 +3050,7 @@
       if(currentRole!=="owner"||!canShowModule("leads")||!canShowModule("orders")||!ordersLoaded)return {ready:false,masters:[],orders:[]};
       return {ready:true,masters:assignableMasterNames(),masterRefs:bookingMasters(),orders:getOrders().map(o=>({
         id:o.id,date:o.date,time:o.time,master:o.master,assignedUserId:o.assignedUserId,status:o.status,
-        radiators:o.radiators,floorLoops:o.floorLoops,travelAmount:o.travelAmount,travelAmountKnown:o.travelAmountKnown,
+        serviceType:o.serviceType,serviceMinutes:o.serviceMinutes,radiators:o.radiators,floorLoops:o.floorLoops,travelAmount:o.travelAmount,travelAmountKnown:o.travelAmountKnown,
         address:window.__rdCalendarLoad.isOutOfTown(o.address)?"за городом":"город"
       }))};
     };
@@ -3324,7 +3428,8 @@
     }
     function payrollView(options){
       if(currentRole!=="owner"&&currentRole!=="master")return null;
-      const payroll=acceptedPayroll();
+      if(currentRole==="master"&&options?.employeeId&&options.employeeId!==currentUser?.id)return null;
+      const payroll=financeModel.masterPayroll(acceptedPayroll(),options?.employeeId);
       const base={...financeStatus(),active:payroll?.state==="active",actorId:currentUser?.id??null,canPay:false};
       if(!base.active)return base;
       // Navigation needs the current actor and revision, without rebuilding the ledger.
@@ -3335,7 +3440,7 @@
       const ordersById=new Map(financeOrders.map(order=>[String(order.id),order]));
       const describeOrder=item=>{
         const order=ordersById.get(String(item.orderId));
-        return {...item,reference:order?.referenceCode||item.reference||"",
+        return {...item,serviceType:item.serviceType??order?.serviceType,reference:order?.referenceCode||item.reference||"",
           title:order?.name||item.title||"Заказ"};
       };
       return {
@@ -3358,7 +3463,8 @@
       if(snapshot.state!=="active"||generation!==accessGeneration)
         throw Error("Выплата доступна владельцу после перехода на новый расчёт.");
       const cents=Math.round(Number(amount)*100),memo=String(note||"").trim();
-      if(employeeId!==acceptedPayroll()?.masterId||!requestId||!["cash","card"].includes(method)||
+      if(!employeeId||employeeId!==financeModel.masterPayroll(acceptedPayroll(),employeeId)?.masterId||
+        !requestId||!["cash","card"].includes(method)||
         !Number.isSafeInteger(cents)||cents<=0||Math.abs(cents/100-Number(amount))>0.000001||
         !memo||memo.length>240){
         const error=Error("Проверьте сотрудника, сумму, способ и комментарий выплаты.");
@@ -3730,36 +3836,36 @@
     setInterval(syncInBackground,30000);
 
   </script>
-  <script src="/order-payment.js?v=20261212-mobile-input" defer></script>
-  <script src="/order-availability.js?v=20261211-travel-tariffs" defer></script>
+  <script src="/order-payment.js?v=20261214-services" defer></script>
+  <script src="/order-availability.js?v=20261214-services" defer></script>
   <script src="/quick-slots.js?v=20261211-booking" defer></script>
-  <script src="/whatsapp-order.js?v=20261211-booking" defer></script>
-  <script src="/whatsapp-client.js?v=20261213-reminders" defer></script>
+  <script src="/whatsapp-order.js?v=20261214-services" defer></script>
+  <script src="/whatsapp-client.js?v=20261214-services" defer></script>
   <script src="/whatsapp-settings.js?v=20261204-crm" defer></script>
-  <script src="/modules/business-settings-view.js?v=20261211-travel-tariffs" defer></script>
+  <script src="/modules/business-settings-view.js?v=20261214-services" defer></script>
   <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
   <script src="/modules/system-settings.js?v=20261204" defer></script>
-  <script src="/settings-hub.js?v=20261205-home-control" defer></script>
-  <script src="/profit-report.js?v=20261205-manager-payroll" defer></script>
+  <script src="/settings-hub.js?v=20261214-services" defer></script>
+  <script src="/profit-report.js?v=20261214-services" defer></script>
   <script src="/order-field-report-model.js?v=20261126-sources" defer></script>
-  <script src="/order-field-report.js?v=20261126-sources" defer></script>
+  <script src="/order-field-report.js?v=20261214-services" defer></script>
   <script src="/modules/order-analytics.js?v=20261204-order-analytics" defer></script>
   <script src="/modules/analytics-workspace.js?v=20261204-analytics-workspace" defer></script>
   <script src="/modules/finance-workspace.js?v=20261213-salary" defer></script>
   <script src="/expenses.js?v=20261212-mobile-input" defer></script>
   <script src="/growth.js?v=20261204-crm" defer></script>
-  <script src="/modules/clients.js?v=20261213-performance" defer></script>
+  <script src="/modules/clients.js?v=20261214-services" defer></script>
   <script src="/modules/dashboard.js?v=20261213-pager" defer></script>
-  <script src="/redesign.js?v=20261213-reminders" defer></script>
+  <script src="/redesign.js?v=20261214-services" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
-  <script src="/orders-list.js?v=20261212-orders-compact" defer></script>
-  <script src="/owner-parity.js?v=20261125-order-pages" defer></script>
+  <script src="/orders-list.js?v=20261214-services" defer></script>
+  <script src="/owner-parity.js?v=20261214-services" defer></script>
   <script src="/lead-assistant.js?v=20261213-compact" defer></script>
-  <script src="/orders-workspace.js?v=20261213-performance" defer></script>
+  <script src="/orders-workspace.js?v=20261214-services" defer></script>
   <script src="/modules/helper.js?v=20261213-salary-swipe" defer></script>
   <script src="/modules/module-swipe.js?v=20261213-salary-swipe" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
-  <script src="/finance-payroll.js?v=20261213-salary-swipe" defer></script>
+  <script src="/finance-payroll.js?v=20261214-services" defer></script>
   <script src="/money-workspace.js?v=20261213-reminders" defer></script>
 </body>
 </html>
