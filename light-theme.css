@@ -40,7 +40,7 @@ body.rd .rd-user-dot{background:#e9e9eb;color:#333}
 body.rd .rd-view-title{color:#202123;font-weight:700}
 body.rd .rd-view-subtitle,body.rd .rd-muted,body.rd .rd-panel-intro,
 body.rd .rd-empty,body.rd .rd-view-area .rd-note{color:#6b6e75}
-body.rd .rd-stat,body.rd .rd-panel,body.rd .rd-client,
+body.rd .rd-stat,body.rd .rd-panel,
 body.rd .rd-calendar-day,body.rd .panel,body.rd .order-card,
 body.rd .finance-hero,body.rd .finance-entry,
 body.rd .finance-activity,body.rd .team-item,body.rd .master-schedule-card{
@@ -53,12 +53,12 @@ body.rd .rd-stat strong{color:#202123}
 body.rd .rd-stat .rd-accent{color:#202123}
 body.rd .rd-row{border-color:#ededee}
 body.rd .rd-row-main strong,body.rd .rd-panel h2{color:#242424}
-body.rd .rd-row-main span,body.rd .rd-client span{color:#6d7077}
+body.rd .rd-row-main span{color:#6d7077}
 body.rd .rd-row-meta{color:#335f9c}
-body.rd .rd-quick,body.rd .rd-client button{
+body.rd .rd-quick{
  background:#f9f9fa;border:1px solid #e7e7e8;color:#333;
 }
-body.rd .rd-quick:hover,body.rd .rd-client button:hover{background:#ededee}
+body.rd .rd-quick:hover{background:#ededee}
 body.rd .rd-primary,body.rd .primary{
  background:#202123;color:#fff;border-color:#202123;
  box-shadow:none;

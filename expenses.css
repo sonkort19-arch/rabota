@@ -1,33 +1,33 @@
-.ex-main{width:min(100%,690px);min-width:0;margin-inline:auto;color:var(--ui-ink)}
-.ex-summary{border:1px solid #e2eaf7;background:#f5f8ff;border-radius:17px;padding:14px 16px;margin:9px 0 0}
-.ex-summary-top{color:#556180;font-size:12px;font-weight:650}
-.ex-month-controls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:6px;min-width:0}
-.ex-month-controls strong{color:#3c4974;font-size:14px;line-height:1.2;text-align:center}
-.ex-month-controls button{width:44px;height:44px;border:0;background:#ebefff;border-radius:10px;color:var(--ui-link);font-size:23px;display:grid;place-items:center;line-height:1}
-.ex-large-number{display:block;font-size:30px;line-height:1.25;letter-spacing:-1px;color:var(--ui-link);margin:5px 0 8px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.ex-summary-bottom{display:flex;flex-wrap:wrap;justify-content:space-between;color:#596781;font-size:12px;gap:4px 10px;border-top:1px solid #e1e5f6;padding-top:8px}
-.ex-scope{margin:7px 0 0;color:#596781;font-size:12px;line-height:1.4}
-.ex-main h2{font-size:17px;letter-spacing:-.25px;line-height:1.3;margin:0;font-weight:740}
-.ex-history{margin-top:16px;padding-bottom:12px}
-.ex-main .ex-history-heading{margin-bottom:12px}
-.ex-filter{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13px;font-weight:650}
-.ex-filter select{width:auto;min-width:0;min-height:var(--rd-touch-target,44px);margin:0}
-.ex-categories{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:13px}
-.ex-category{font-size:12px;color:#526079;border-radius:9px;padding:7px 9px;background:#eef1fa;border:1px solid #e5e9f3}
-.ex-list{border-radius:14px;overflow:hidden;background:var(--ui-surface);border:1px solid var(--ui-border)}
+.ex-main{width:min(100%,690px);min-width:0;margin-inline:auto;color:var(--rd-ink)}
+.ex-summary,.ex-list,.ex-empty{border:1px solid var(--rd-line);background:var(--rd-paper);border-radius:var(--rd-card-radius);box-shadow:var(--rd-card-shadow)}
+.ex-summary{background:var(--rd-soft);padding:var(--rd-card-pad);margin-top:var(--rd-gap)}
+.ex-summary-top{color:var(--rd-secondary);font-size:var(--rd-note-size);font-weight:650}
+.ex-month-controls{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:var(--rd-gap);min-width:0}
+.ex-month-controls strong{color:var(--rd-ink);font-size:var(--rd-item-size);font-weight:var(--rd-title-weight);line-height:1.2;text-align:center}
+.ex-month-controls button{width:44px;height:44px;border:1px solid var(--rd-line);background:var(--rd-paper);border-radius:var(--rd-control-radius);color:var(--rd-brand);font-size:22px;font-weight:500;display:grid;place-items:center;line-height:1}
+.ex-large-number{display:block;font-size:30px;line-height:1.25;letter-spacing:-1px;color:var(--rd-brand);margin:5px 0 8px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ex-summary-bottom{display:flex;flex-wrap:wrap;justify-content:space-between;color:var(--rd-secondary);font-size:var(--rd-note-size);gap:4px var(--rd-gap);border-top:1px solid var(--rd-line);padding-top:8px}
+.ex-scope{margin:7px 0 0;color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.4}
+.ex-main h2,.ex-dialog-heading h2{font-size:var(--rd-title-size);line-height:1.3;margin:0;font-weight:var(--rd-title-weight)}
+.ex-history{margin-top:var(--rd-gap);padding-bottom:var(--rd-card-pad)}
+.ex-main .ex-history-heading{margin-bottom:var(--rd-gap)}
+.ex-filter{display:flex;align-items:center;gap:8px;margin-bottom:var(--rd-gap);font-size:var(--rd-text-size);font-weight:650}
+.ex-categories{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:var(--rd-gap)}
+.ex-category{font-size:var(--rd-note-size);color:var(--rd-secondary);border-radius:var(--rd-control-radius);padding:7px 9px;background:var(--rd-soft);border:1px solid var(--rd-line);overflow-wrap:anywhere}
+.ex-list{overflow:hidden}
 .ex-list:empty{display:none}
-.ex-item{padding:14px 13px;border-bottom:1px solid var(--ui-border)}
+.ex-item{padding:var(--rd-card-pad);border-bottom:1px solid var(--rd-line)}
 .ex-item:last-child{border-bottom:0}
-.ex-item-head{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.ex-item-head{display:flex;gap:var(--rd-gap);align-items:flex-start;justify-content:space-between}
 .ex-item-title{min-width:0;flex:1}
-.ex-item-title strong{font-size:14px;font-weight:670;line-height:1.45;display:block;overflow-wrap:anywhere}
-.ex-item-title p{color:#7a7e88;font-size:12px;line-height:1.45;margin:5px 0 0;overflow-wrap:anywhere}
+.ex-item-title strong{font-size:var(--rd-item-size);font-weight:var(--rd-title-weight);line-height:1.4;display:block;overflow-wrap:anywhere}
+.ex-item-title p{color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.45;margin:5px 0 0;overflow-wrap:anywhere}
 .ex-item-amount{white-space:nowrap;font-weight:770;font-size:15px;font-variant-numeric:tabular-nums}
-.ex-item-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:7px;color:#888e98;font-size:11px}
-.ex-cancel{padding:6px 7px;border:0;background:none;color:#a04d56;border-radius:7px;font-size:11px}
-.ex-empty{background:var(--ui-surface);border:1px solid var(--ui-border);padding:23px 16px;border-radius:14px;color:var(--ui-muted);font-size:13px;line-height:1.5}
-.ex-main .module-load,.gw-main .module-load{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;color:var(--ui-muted);font-size:13px;line-height:1.5}
-.ex-main .module-load button,.gw-main .module-load button{min-height:40px}
+.ex-item-foot{display:flex;justify-content:space-between;align-items:center;gap:var(--rd-gap);margin-top:7px;color:var(--rd-secondary);font-size:var(--rd-note-size)}
+.ex-cancel{min-height:var(--rd-touch-target);padding:6px 7px;border:0;background:none;color:#a04d56;border-radius:var(--rd-control-radius);font-size:var(--rd-button-size);font-weight:var(--rd-title-weight)}
+.ex-empty{padding:var(--rd-card-pad);margin:0;color:var(--rd-secondary);font-size:var(--rd-text-size);line-height:1.5}
+.ex-main .module-load,.gw-main .module-load{display:flex;flex-wrap:wrap;align-items:center;gap:8px var(--rd-gap);margin:0 0 var(--rd-gap);color:var(--rd-secondary);font-size:var(--rd-text-size);line-height:1.5}
+.ex-main .module-load button,.gw-main .module-load button{min-height:var(--rd-touch-target)}
 
 .ex-dialog {
   position:fixed;
@@ -40,19 +40,18 @@
   transform:translate(-50%, -50%);
   overflow-y:auto;
   overscroll-behavior:contain;
-  border:1px solid var(--ui-border);
+  border:1px solid var(--rd-line);
   border-radius:19px;
-  background:var(--ui-surface);
-  color:var(--ui-ink);
+  background:var(--rd-paper);
+  color:var(--rd-ink);
   box-shadow:0 18px 50px #182b5433;
 }
 
 .ex-dialog::backdrop {background:#101c3566}
-.ex-dialog-heading {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
-.ex-dialog-heading h2 {font-size:19px}
+.ex-dialog-heading {display:flex;align-items:center;justify-content:space-between;gap:var(--rd-gap);margin-bottom:8px}
 .ex-dialog-heading .close {flex:0 0 44px;width:44px;height:44px;padding:0}
 .ex-dialog fieldset {min-width:0;margin:0;padding:0;border:0}
-.ex-dialog form label {margin:8px 0 4px;color:#425574;font-size:12px}
+.ex-dialog form label {margin:8px 0 4px;color:var(--rd-secondary);font-size:var(--rd-note-size)}
 .ex-dialog form label:first-child {margin-top:0}
 .ex-dialog form :is(input,select) {
   min-height:44px;
@@ -63,10 +62,10 @@
   font-size:16px;
 }
 
-.ex-tip {margin:8px 0 10px;color:#596781;font-size:12px;line-height:1.4}
-.ex-save {display:block;width:100%;min-height:44px;padding:9px 12px;border-radius:12px;font-size:14px}
+.ex-tip {margin:8px 0 var(--rd-gap);color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.4}
+.ex-save {display:block;width:100%;min-height:44px;padding:9px var(--rd-card-pad)}
 .ex-save:disabled {opacity:.55;cursor:wait}
-.ex-status,.ex-message {color:#a23342;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.ex-status,.ex-message {color:#a23342;font-size:var(--rd-text-size);line-height:1.4;overflow-wrap:anywhere}
 .ex-status:not(:empty) {margin-top:9px}
 .ex-message:not(:empty) {margin-bottom:8px}
 .ex-status.is-success {color:#157a51}

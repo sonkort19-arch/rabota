@@ -8,29 +8,29 @@ body.rd #rdHome .rd-home-titlebar .rd-view-title{margin:0;font-size:24px;line-he
 body.rd #rdHome .rd-home-synced{font-size:11px;line-height:1.35;color:#8895ab}
 body.rd #rdHome .rd-home-synced.sync-error{color:#b42318;font-weight:700}
 body.rd #rdHome .rd-home-metrics{
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:0
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--rd-gap);margin:0
 }
 body.rd #rdHome .rd-home-metric{
   appearance:none;-webkit-appearance:none;box-sizing:border-box;min-width:0;
-  min-height:86px;padding:12px 10px;border:1px solid #dce5f3;background:#fff;
-  border-radius:14px;display:flex;flex-direction:column;align-items:flex-start;
-  justify-content:space-between;gap:6px;text-align:left;color:#1d2e4c;
+  min-height:66px;margin:0;padding:9px 10px;border:1px solid var(--rd-line);background:var(--rd-paper);
+  border-radius:var(--rd-card-radius);display:flex;flex-direction:column;align-items:flex-start;
+  justify-content:center;gap:4px;text-align:left;color:var(--rd-ink);
   touch-action:manipulation;font-family:inherit;cursor:pointer
 }
 body.rd #rdHome .rd-home-metric strong{
-  display:block;font-size:29px;font-weight:800;line-height:1.06;
-  font-variant-numeric:tabular-nums;color:#1a2c4a
+  display:block;font-size:24px;font-weight:800;line-height:1.06;
+  font-variant-numeric:tabular-nums;color:var(--rd-ink)
 }
-body.rd #rdHome .rd-home-metric span{font-size:12px;line-height:1.3;font-weight:650;color:#72839c}
+body.rd #rdHome .rd-home-metric span{font-size:var(--rd-note-size);line-height:1.35;font-weight:650;color:var(--rd-secondary)}
 body.rd #rdHome .rd-home-metric:active{transform:scale(.985)}
 body.rd #rdHome .rd-home-metric:focus-visible{
   outline:3px solid #6075e8;outline-offset:2px
 }
 body.rd #rdHome .rd-home-paid-summary{
-  box-sizing:border-box;min-width:0;padding:12px 15px;
-  background:#fff;border:1px solid #dce5f3;border-radius:14px;
+  box-sizing:border-box;min-width:0;padding:var(--rd-card-pad);
+  background:var(--rd-paper);border:1px solid var(--rd-line);border-radius:var(--rd-card-radius);
   display:grid;grid-template-columns:1fr auto;column-gap:10px;row-gap:2px;
-  align-items:baseline;margin-bottom:11px
+  align-items:baseline;margin:2px 0 var(--rd-gap)
 }
 body.rd #rdHome .rd-home-paid-label{color:#657791;font-size:12px;line-height:1.4}
 body.rd #rdHome .rd-home-paid-total{
@@ -41,10 +41,9 @@ body.rd #rdHome .rd-home-paid-hint{
   grid-column:1/-1;color:#8b98ad;font-size:10px;line-height:1.35
 }
 body.rd #rdHome .rd-home-primary-panel{
-  background:#fff;border:1px solid #dce5f3;border-radius:14px;
-  margin:0 0 11px;padding:13px 14px
+  margin:0 0 var(--rd-gap)
 }
-body.rd #rdHome .rd-home-primary-panel h2{font-size:16px;margin:0;font-weight:760}
+body.rd #rdHome .rd-home-primary-panel .rd-row:focus-visible{outline:2px solid #547ad4;outline-offset:2px}
 body.rd #rdHome .rd-home-primary-panel .rd-panel-heading{margin:0 0 8px}
 body.rd #rdHome .rd-home-primary-panel .rd-row{
   min-height:54px;padding:9px 0;align-items:center
@@ -96,17 +95,10 @@ body.rd .rd-chart-future-label{fill:#8795ac;font-size:11px}
 @media(max-width:790px){
   body.rd #rdHome .rd-home-titlebar{margin-bottom:11px}
   body.rd #rdHome .rd-home-titlebar .rd-view-title{font-size:23px}
-  body.rd #rdHome .rd-home-metric{min-height:78px;padding:10px 9px}
-  body.rd #rdHome .rd-home-metric strong{font-size:26px}
   body.rd #rdHome .rd-home-paid-summary{padding:11px 12px}
   body.rd #rdHome .rd-home-paid-total{font-size:19px}
-  body.rd #rdHome .rd-home-primary-panel{padding:12px}
 }
 @media(max-width:370px){
-  body.rd #rdHome .rd-home-metrics{gap:6px}
-  body.rd #rdHome .rd-home-metric{padding:9px 7px}
-  body.rd #rdHome .rd-home-metric strong{font-size:24px}
-  body.rd #rdHome .rd-home-metric span{font-size:11px}
   body.rd #rdHome .rd-home-paid-summary{grid-template-columns:1fr}
   body.rd #rdHome .rd-home-paid-total{font-size:20px}
 }
@@ -299,24 +291,20 @@ body.rd #rdCalendarNavigation>.rd-cal-filter-toggle{display:none}
 
 
 /* Shared control center: one layout for every role. */
-body.rd #appScreen #rdHome .rd-home-metrics {margin:0}
-body.rd #appScreen #rdHome .rd-home-metric {min-height:66px;margin:0;padding:9px 10px;justify-content:center;gap:4px}
-body.rd #appScreen #rdHome .rd-home-metric strong {font-size:24px}
-body.rd #appScreen #rdHome .rd-home-metric span {font-size:13px;font-weight:600}
 body.rd #appScreen #rdHome .rd-home-control-panel {padding:12px}
 body.rd #rdHome .rd-home-control-rows {display:grid;min-width:0}
 body.rd #rdHome .rd-home-control-row {
  display:grid;grid-template-columns:36px minmax(0,1fr) 12px;align-items:center;gap:10px;
- box-sizing:border-box;width:100%;min-width:0;min-height:62px;margin:0;padding:9px 0;
+ box-sizing:border-box;width:100%;min-width:0;min-height:62px;margin:0;padding:var(--rd-gap) 0;
  border:0;background:transparent;color:var(--rd-ink,#172334);text-align:left;box-shadow:none;
 }
 body.rd #rdHome .rd-home-control-rows>*+* {border-top:1px solid var(--rd-line,#e5eaf2)}
 body.rd #rdHome .rd-home-control-icon {display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:#edf2ff;color:var(--rd-brand,#3158c8)}
 body.rd #rdHome .rd-home-control-icon svg {width:20px;height:20px}
 body.rd #rdHome .rd-home-control-copy {display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
-body.rd #rdHome .rd-home-control-copy strong {font-size:15px;line-height:1.3;font-weight:650}
-body.rd #rdHome .rd-home-control-copy span {font-size:12px;line-height:1.35;color:var(--rd-secondary,#526378)}
-body.rd #rdHome .rd-home-control-arrow {font-size:23px;line-height:1;color:var(--rd-secondary,#526378)}
+body.rd #rdHome .rd-home-control-copy strong {font-size:var(--rd-item-size);line-height:1.25;font-weight:var(--rd-title-weight)}
+body.rd #rdHome .rd-home-control-copy span {font-size:var(--rd-note-size);line-height:1.35;color:var(--rd-secondary,#526378)}
+body.rd #rdHome .rd-home-control-arrow {font-size:24px;line-height:1;color:var(--rd-secondary,#526378)}
 body.rd #rdHome .rd-home-control-row:focus-visible {outline:2px solid var(--rd-brand,#3158c8);outline-offset:2px}
 
 /* Existing manager history uses the same row as all other capabilities. */

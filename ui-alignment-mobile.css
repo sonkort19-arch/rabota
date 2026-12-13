@@ -50,27 +50,6 @@ body.rd .rd-profile-logout{
   font-weight:700;
   padding:10px 14px;
 }
-/* 2026-11-09 · Phone-first home: nearest bookable times before analytics. */
-body.rd #rdHome .rd-home-metrics{gap:7px;margin-bottom:10px}
-body.rd #rdHome .rd-home-metric{
- min-height:66px;padding:9px 10px;gap:3px;
- border-radius:12px;justify-content:center;
-}
-body.rd #rdHome .rd-home-metric strong{font-size:24px;line-height:1.05}
-body.rd #rdHome .rd-home-metric span{font-size:11px;line-height:1.25}
-body.rd #rdHome .rd-home-paid-summary{margin-top:2px;}
-body.rd #rdHome .rd-home-primary-panel .rd-row:focus-visible{
- outline:2px solid #547ad4;outline-offset:2px;
-}
-@media(max-width:790px){
- body.rd #rdHome .rd-home-metric{min-height:64px;padding:8px}
- body.rd #rdHome .rd-home-metric strong{font-size:23px}
-}
-@media(max-width:350px){
- body.rd #rdHome .rd-home-metrics{gap:5px}
- body.rd #rdHome .rd-home-metric{padding:7px}
-}
-
 
 /* Owner-only irreversible deletion is deliberately less prominent than Save. */
 #orderForm .order-delete-btn{
