@@ -5,7 +5,7 @@
 const {chromium,webkit,devices}=require("playwright");
 const {mockAccountingSnapshot}=require("./fixtures/legacy-payroll.cjs");
 const {setVisualViewport,assertKeyboardField}=require("./fixtures/mobile-keyboard.cjs");
-const {assertHeaderLayout}=require("./module-navigation-browser.cjs");
+const {assertDock,assertHeaderLayout}=require("./module-navigation-browser.cjs");
 const {readFileSync,existsSync}=require("node:fs");
 const path=require("node:path");
 const assert=require("node:assert/strict");
@@ -24,7 +24,7 @@ const members=[
  {user_id:"master",role:"master",active:true,master_name:"Рауль",email:"master@test.invalid"}
 ];
 async function setup(browser,device){
- const context=await browser.newContext(device||{});
+ const context=await browser.newContext({...device,serviceWorkers:"block"});
  const page=await context.newPage(),writes=[],errors=[];
  page.on("pageerror",e=>errors.push(e.message));
  await context.addInitScript(()=>{
@@ -54,9 +54,7 @@ async function setup(browser,device){
  await mockAccountingSnapshot(context);
  await page.goto("https://crm.test/");
  await page.locator("#appScreen").waitFor({state:"visible"});
- const mobileOrders=page.locator('.rd-mobilebar [data-page="orders"]');
- if(await mobileOrders.isVisible())await mobileOrders.click();
- else await page.locator('.rd-shell [data-page="orders"]').click();
+ await page.locator('#rdMobileNav > [data-page="orders"]').click();
  await page.locator('#owViewSwitch [data-ow-mode="all"]').click();
  await page.locator("#owFilterToggle").waitFor({state:"visible"});
  return {page,context,writes,errors};
@@ -73,12 +71,7 @@ async function goSection(page,section){
   await page.locator('#owViewSwitch [data-ow-mode="calendar"]').click();
   return;
  }
- const direct=page.locator('#rdMobileNav [data-page="'+section+'"]');
- if(await direct.count())await direct.click();
- else{
-  await page.locator("#rdMobileMoreBtn").click();
-  await page.locator('#rdMobileMoreSheet [data-page="'+section+'"]').click();
- }
+ await page.locator('#rdMobileNav > [data-page="'+section+'"]').click();
 }
 
 async function assertDocked(page,label){
@@ -168,15 +161,13 @@ async function assertOrderPages(page,label,expected){
 async function runOne(browser,label,device){
  const {page,context,writes,errors}=await setup(browser,device);
  try{
-  await assertDocked(page,label+" initial");
+  const dock=await assertDock(page,"owner","orders");
+  if(dock.width<=430){
+   const edge=await page.locator("#rdMobileNav").evaluate(nav=>nav.getBoundingClientRect().left+nav.clientLeft+nav.clientWidth);
+   assert.ok(dock.buttons[3].right<=edge+1&&dock.buttons[4].left<edge&&dock.buttons[4].right>edge,
+    label+": four complete buttons and a glimpse of the fifth");
+  }
   const header=await assertHeaderLayout(page,"orders");
-  const tabs=page.locator("#rdMobileNav .rd-nav-btn");
-  assert.equal(await tabs.count(),4,label+": four navigation actions");
-  assert.deepEqual(await tabs.evaluateAll(items=>items.map(item=>item.dataset.page||(item.id==="rdMobileMoreBtn"?"more":"unknown"))),
-    ["home","orders","finance","more"],label+": unified owner destinations");
-  const tabGeometry=await tabs.evaluateAll(items=>items.map(i=>{const r=i.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width};}));
-  assert.ok(tabGeometry.every(r=>Math.abs(r.top-tabGeometry[0].top)<1&&Math.abs(r.bottom-tabGeometry[0].bottom)<1),label+": four buttons share one row");
-  assert.ok(tabGeometry.every((r,i)=>r.width>=44&&(i===0||r.left>=tabGeometry[i-1].right)),label+": tabs are separate, tappable, non-overlapping");
   const scroller=page.locator("#appScreen");
   const metrics=await scroller.evaluate(node=>({scrollHeight:node.scrollHeight,viewport:node.clientHeight}));
   assert.ok(metrics.scrollHeight>metrics.viewport+700,label+": has long scrollable orders list");
@@ -188,7 +179,7 @@ async function runOne(browser,label,device){
   }
   for(const section of ["calendar","orders","clients","orders","home","orders"]){
    await goSection(page,section);
-   await assertDocked(page,label+" switch "+section);
+   await assertDock(page,"owner",section==="calendar"?"orders":section);
   }
   await goSection(page,"home");
   await assertHeaderLayout(page,"home",header);
@@ -199,17 +190,7 @@ async function runOne(browser,label,device){
   await page.locator('#rdMobileNav [data-page="orders"]').click();
   assert.equal(await page.locator("#owSearchToggle").isVisible(),true,label+": orders still have search");
   await goSection(page,"settings");
-  await page.locator("#rdMobileMoreBtn").click();
-  assert.equal(await page.locator("#rdMobileMoreSheet").isVisible(),true,label+": more menu opens");
-  await assertDocked(page,label+" menu");
-  const menuState=await page.evaluate(()=>{const sheet=document.getElementById("rdMobileMoreSheet"),nav=document.getElementById("rdMobileNav");const box=sheet.getBoundingClientRect(),dock=nav.getBoundingClientRect();return {parent:sheet.parentElement.tagName,bottom:box.bottom,navTop:dock.top,scroll:sheet.scrollHeight,client:sheet.clientHeight,active:[...nav.querySelectorAll('[aria-current="page"]')].length,available:[...sheet.querySelectorAll("[data-page]")].map(b=>b.dataset.page)};});
-  assert.equal(menuState.parent,"BODY",label+": secondary sheet is outside scrolling screen");
-  assert.ok(menuState.bottom<=menuState.navTop-1,label+": menu never overlaps dock");
-  assert.equal(menuState.active,1,label+": exactly one primary selection");
-  assert.deepEqual(menuState.available,["clients","reports","growth","settings","ai"],label+": secondary modules retain their defined order");
-  await page.locator("#rdMobileMoreSheet .rd-more-close").click();
-  assert.equal(await page.locator("#rdMobileMoreBtn").getAttribute("aria-expanded"),"false",label+": more menu closes");
-  await assertDocked(page,label+" menu closes");
+  await assertDock(page,"owner","settings");
   await page.locator('#rdSettings [data-settings-page="whatsapp"]').click();
   assert.equal(await page.locator("#rdShareRaulTomorrow").isVisible(),true,label+": existing WhatsApp schedule tool remains accessible");
   assert.equal(await page.locator("#rdRaulWhatsAppSettings").isVisible(),true,label+": existing recipient settings remain accessible");
@@ -243,7 +224,7 @@ async function runOne(browser,label,device){
     if(section==="calendar")assert.equal(await page.locator("#calendarPanel").isVisible(),true,label+": calendar remains accessible within Orders");
     await assertDocked(page,label+" "+section+" with shared header");
   }
-  assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"],#rdMobileMoreSheet [data-page="leads"]').count(),0,label+": consultation absent from navigation");
+  assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"]').count(),0,label+": consultation absent from navigation");
   await goSection(page,"clients");
   await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
   assert.equal(await page.locator("#rdClients #rdLeads #rdLeadSearch").isVisible(),true,label+": leads retain their own search inside Clients");
@@ -272,7 +253,7 @@ async function runOne(browser,label,device){
   await page.evaluate(()=>document.getElementById("appScreen").hidden=false);
   await page.waitForFunction(()=>!document.getElementById("rdMobileNav").hidden);
   await assertDocked(page,label+" restored app");
-  // The owner modules use the existing dock and menu in the same document.
+  // The owner modules use the same dock in the same document.
   await page.evaluate(()=>{window.fixtureMobileNavigation=document.getElementById("rdMobileNav")});
   await goSection(page,"expenses");
   await page.locator("#exMain").waitFor();
@@ -281,10 +262,7 @@ async function runOne(browser,label,device){
   await goSection(page,"growth");
   await page.locator("#gwMain").waitFor();
   await assertHeaderLayout(page,"growth",header);
-  await assertDocked(page,label+" development dock");
-  await page.locator("#rdMobileMoreBtn").click();
-  assert.ok(await page.locator("#rdMobileMoreSheet").isVisible(),label+": development menu opens");
-  await page.locator("#rdMobileMoreVeil").click({position:{x:10,y:10}});
+  await assertDock(page,"owner","growth");
   await page.locator('#rdMobileNav [data-page="orders"]').click();
   assert.ok(await page.evaluate(()=>window.fixtureMobileNavigation===document.getElementById("rdMobileNav")),
     label+": the original dock stays mounted");

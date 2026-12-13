@@ -28,7 +28,7 @@ body.rd .rd-brand strong{font-size:22px;letter-spacing:-.7px;color:#171e31}
 body.rd .rd-brand small{color:#8492ad;font-weight:520;font-size:10px;line-height:1.6}
 body.rd .rd-nav{gap:6px}
 body.rd .rd-nav-btn{border-radius:12px;min-height:47px;padding:11px 12px;font-size:14px;color:#455471;font-weight:650}
-body.rd :is(.rd-nav,.rd-more-sheet) .rd-nav-btn{transition:background var(--rd-interaction-duration),color var(--rd-interaction-duration)}
+body.rd .rd-nav .rd-nav-btn{transition:background var(--rd-interaction-duration),color var(--rd-interaction-duration)}
 body.rd .rd-nav-btn:hover{background:#f3f5ff;color:#3547dc}
 body.rd .rd-nav-btn[aria-current="page"]{color:#3349e6;background:#eff1ff;border:1px solid transparent}
 body.rd .rd-nav-btn .rd-icon{display:grid;place-items:center;width:22px;height:23px;font-size:18px;color:#7181a5}
@@ -155,7 +155,6 @@ body.rd .finance-hero,body.rd .finance-entry,body.rd .finance-activity{border-ra
 body.rd .finance-hero-primary{background:#f4f7ff;border-color:#dbe5ff}
 body.rd .finance-hero-primary .finance-hero-value{color:#3c56dc}
 body.rd .finance-title{color:#223251}
-body.rd .rd-more-sheet h2{color:#26345c}
 body.rd .rd-footer{color:#92a0b7}
 body.rd :is(button,a,input:where([type=checkbox],[type=radio])):focus-visible{outline:3px solid var(--rd-focus-ring);outline-offset:2px}
 /* Recolour the existing border, including fields whose border belongs to the label.
@@ -187,12 +186,6 @@ body.rd :is(button,a,input:where([type=checkbox],[type=radio])):focus-visible{ou
  body.rd .rd-top-title{display:none}
  body.rd .rd-user{gap:4px}
  body.rd .rd-user-dot{width:34px;height:34px;box-shadow:none}
- body.rd .rd-mobilebar{background:#fffffffa;border-top:1px solid #e8eef9;padding:7px 5px max(8px,env(safe-area-inset-bottom));gap:3px;box-shadow:0 -6px 25px #1c3b6510}
- body.rd .rd-mobilebar .rd-nav-btn{color:#8593ab;gap:4px;font-size:10px;min-height:52px;padding:4px 2px}
- body.rd .rd-mobilebar .rd-nav-btn .rd-icon{width:23px;height:23px}
- body.rd .rd-mobilebar .rd-nav-btn[aria-current="page"]{color:#4057ef;background:#eff1ff;border-color:transparent}
- body.rd .rd-mobilebar .rd-nav-btn[aria-current="page"] .rd-icon{color:#4158ef}
- body.rd .rd-more-sheet:not([hidden]){background:#fff;box-shadow:0 -14px 38px #152e5629;border-color:#e3e9f7;border-radius:21px}
  body.rd .rd-view-kicker{font-size:10px}
  body.rd .rd-view-title{font-size:27px;letter-spacing:-.7px}
  body.rd .rd-view-subtitle{font-size:12px;margin-bottom:18px}
@@ -248,7 +241,6 @@ body.rd :is(button,a,input:where([type=checkbox],[type=radio])):focus-visible{ou
  body.rd .rd-stat strong{font-size:21px;margin-left:37px}
  body.rd .rd-stat span:not(.rd-stat-icon){margin-left:37px}
  body.rd .rd-calendar-badge{max-width:84px;white-space:normal;line-height:1.35}
- body.rd .rd-mobilebar .rd-nav-btn{font-size:9px}
  body.rd .rd-order-avatar{display:none}
 }
 @media(prefers-reduced-motion:reduce){

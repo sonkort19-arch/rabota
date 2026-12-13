@@ -57,7 +57,6 @@ const iconPaths={
  ai:'<path d="m12 2 1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9L12 2ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>',
  settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
  growth:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
- more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
  search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>',
  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
  check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
@@ -237,13 +236,16 @@ function stats(node,items){
  });
  node.append(wrap);
 }
-function navButton(key){const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
+const shortTitles={reports:"Отчёты",growth:"Развитие",ai:"ИИ-чат"};
+function navButton(key,mobile){const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
  const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key==="payments"?"finance":key==="salary"?"wallet":key));
- const caption=boxText("span",titles[key]);
+ const title=mobile?shortTitles[key]||titles[key]:titles[key];
+ const caption=boxText("span",title);
+ if(title!==titles[key])btn.setAttribute("aria-label",titles[key]);
  btn.append(emblem,caption);btn.addEventListener("click",()=>navigate(key));return btn}
 const optionalManagerButtons=[];
 function appendNavButton(nav,key){
- const button=navButton(key);
+ const button=navButton(key,nav.id==="rdMobileNav");
  if(currentRole==="manager"&&managerRestrictedSections.has(key)){
   // Keep the menu position when an optional module is removed and restored.
   const marker=document.createComment(key);
@@ -251,7 +253,6 @@ function appendNavButton(nav,key){
   optionalManagerButtons.push({key,button,marker});
  }else nav.append(button);
 }
-let closeMobileMore=()=>{};
 const sectionScroll=new Map();
 function syncManagerNav(){
  if(currentRole!=="manager")return;
@@ -263,17 +264,12 @@ function syncManagerNav(){
    button.remove();
   }
  }
- const side=$("rdSideNav"),mobile=$("rdMobileNav"),more=$("rdMobileMoreSheet");
- for(const root of [side,mobile,more]){
+ const side=$("rdSideNav"),mobile=$("rdMobileNav");
+ for(const root of [side,mobile]){
   for(const button of root.querySelectorAll(".rd-nav-btn[data-page]"))
    button.hidden=!canOpen(button.dataset.page);
  }
- const moreTrigger=$("rdMobileMoreBtn");
- moreTrigger.hidden=!more.querySelector(".rd-nav-btn[data-page]:not([hidden])");
- if(moreTrigger.hidden&&!more.hidden)closeMobileMore();
- const visibleMobileButtons=mobile.querySelectorAll(".rd-nav-btn:not([hidden])").length;
- mobile.style.setProperty("--rd-dock-columns",String(Math.max(1,visibleMobileButtons)));
- mobile.hidden=app.hidden||visibleMobileButtons===0;
+ mobile.hidden=app.hidden||!mobile.querySelector(".rd-nav-btn:not([hidden])");
 }
 function build(){
  if(ready)return;
@@ -297,62 +293,11 @@ function build(){
  mobile.setAttribute("aria-label","Основные разделы приложения");
  const primaryMobileSections=currentRole==="owner"?
   ["home","orders","finance"]:["orders","home","clients","salary"];
- for(const key of primaryMobileSections)appendNavButton(mobile,key);
- const navMore=makeNode("button","rd-nav-btn rd-mobile-more-trigger");
- navMore.type="button";navMore.id="rdMobileMoreBtn";
- navMore.setAttribute("aria-label","Ещё: другие разделы");
- navMore.setAttribute("aria-haspopup","true");
- navMore.setAttribute("aria-expanded","false");
- navMore.setAttribute("aria-controls","rdMobileMoreSheet");
- const moreIcon=makeNode("span","rd-icon");moreIcon.append(uiIcon("more"));
- navMore.append(moreIcon,boxText("span","Ещё"));
- // Keep More as the last dock item.
- mobile.append(navMore);
- const veil=makeNode("button","rd-more-veil");veil.type="button";veil.id="rdMobileMoreVeil";
- veil.setAttribute("aria-label","Закрыть дополнительные разделы");
- veil.hidden=true;
- const moreSheet=makeNode("nav","rd-more-sheet");
- moreSheet.id="rdMobileMoreSheet";moreSheet.hidden=true;
- moreSheet.setAttribute("aria-label","Дополнительные разделы");
- const moreHeader=makeNode("div","rd-more-header");
- moreHeader.append(boxText("h2","Другие разделы"));
- const moreClose=makeNode("button","rd-more-close","×");
- moreClose.type="button";
- moreClose.setAttribute("aria-label","Закрыть меню дополнительных разделов");
- moreHeader.append(moreClose);
- moreSheet.append(moreHeader);
- for(const key of navSections.filter(section=>!primaryMobileSections.includes(section)))appendNavButton(moreSheet,key);
- const setMoreOpen=opening=>{
-  if(opening)window.__rdCloseHeaderMenus?.();
-  moreSheet.hidden=!opening;
-  veil.hidden=!opening;
-  navMore.setAttribute("aria-expanded",String(opening));
-  body.classList.toggle("rd-more-open",opening);
-  // The menu is outside the app; background controls must not receive input.
-  app.inert=opening;
-  if($("rdScreenHeader"))$("rdScreenHeader").inert=opening;
-  $("newOrderBtn").inert=opening;
-  $("newExpenseBtn").inert=opening;
- };
- const closeMore=()=>setMoreOpen(false);
- closeMobileMore=closeMore;
- moreClose.addEventListener("click",()=>{closeMore();navMore.focus({preventScroll:true})});
- navMore.addEventListener("click",event=>{
-  const opening=moreSheet.hidden;
-  setMoreOpen(opening);
-  // Touch does not need a large focus ring on the first item.
-  if(opening&&event.detail===0)moreClose.focus({preventScroll:true});
- });
- veil.addEventListener("click",()=>{closeMore();navMore.focus({preventScroll:true})});
- document.addEventListener("keydown",event=>{
-  if(event.key==="Escape"&&!moreSheet.hidden){closeMore();navMore.focus()}
- });
- const mobileShell=window.matchMedia("(max-width:790px), (pointer:coarse) and (orientation:landscape) and (max-height:500px)");
- mobileShell.addEventListener("change",event=>{if(!event.matches)closeMore();});
- body.append(side,veil,moreSheet,mobile);
- window.addEventListener("pagehide",closeMore);
+ const additional=navSections.filter(key=>!primaryMobileSections.includes(key));
+ for(const key of [...primaryMobileSections,...additional])appendNavButton(mobile,key);
+ body.append(side,mobile);
  const syncMobileNavigationVisibility=()=>{
-  if(app.hidden){closeMore();window.__rdCloseHeaderMenus?.();}
+  if(app.hidden)window.__rdCloseHeaderMenus?.();
   mobile.hidden=app.hidden||(currentRole==="manager"&&defaultPage()===null);
  };
  new MutationObserver(syncMobileNavigationVisibility).observe(app,{
@@ -759,7 +704,8 @@ function build(){
  }
  mobile.rdSwipePreview=key=>{
   if(!ready||app.hidden||activePage===key||!canNavigate(key))return null;
-  const node={home,orders:$("ordersArea"),clients,finance:$("financePanel")}[key];
+  const node={home,orders:$("ordersArea"),clients,finance:$("financePanel"),settings}[key];
+  if(key==="settings"&&!settings.querySelector(".settings-menu:not([hidden])"))return null;
   if(!node?.hidden)return null;
   let cleanup;
   if(key==="home")dashboardView.preview();
@@ -827,7 +773,6 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
  const nextSurface=key==="clients"&&nextClientTab==="leads"?"directory":null;
  if(updateHistory&&nextSurface&&!preserveLeadEditor&&window.__rdLeadsCanSwitch?.(nextSurface)===false)return false;
  const restricted=currentRole==="manager"&&managerRestrictedSections.has(key);
- closeMobileMore();
  window.__rdCloseHeaderMenus?.();
  if(key==="ai"&&!restricted){openAiChat();return true;}
  const financeSection=currentRole==="owner"&&["finance","expenses","payroll"].includes(key)?key:null;
@@ -901,13 +846,9 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
  app.className=app.className.replace(/\brd-view-\S+/g,"").trim()+" rd-view-"+(restricted?"restricted":key||"empty");
  const desktopNav=$("rdSideNav");
  const mobileNav=$("rdMobileNav");
- const moreNav=$("rdMobileMoreSheet");
  const navSelector='.rd-nav-btn[data-page="'+key+'"]';
- const activeOverflowItem=moreNav.querySelector(navSelector);
  window.__rdSetActiveNavItem(desktopNav,desktopNav.querySelector(navSelector));
- window.__rdSetActiveNavItem(moreNav,activeOverflowItem);
- window.__rdSetActiveNavItem(mobileNav,mobileNav.querySelector(navSelector)||
-   (activeOverflowItem?$("rdMobileMoreBtn"):null));
+ window.__rdSetActiveNavItem(mobileNav,mobileNav.querySelector(navSelector));
  if(isOrders||isCalendar){
   currentTab=requestedCalendar||isCalendar?"calendar":window.__rdOrdersWorkspace?.currentMode()||"calendar";
   if(isOrders)restoreOrderFilters(currentTab);

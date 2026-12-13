@@ -1,4 +1,4 @@
-/* Swipeable HelloClient-style mobile navigation: all permitted sections, no More sheet. */
+/* Mobile profile and header. */
 body.rd .rd-profile-trigger{
   appearance:none;
   display:flex;
@@ -50,74 +50,6 @@ body.rd .rd-profile-logout{
   font-weight:700;
   padding:10px 14px;
 }
-@media (max-width:790px){
-  body.rd #appScreen:not(.rd-master){
-    padding-bottom:calc(101px + env(safe-area-inset-bottom));
-  }
-  body.rd .rd-mobilebar{
-    box-sizing:border-box;
-    display:flex;
-    align-items:stretch;
-    justify-content:flex-start;
-    gap:4px;
-    overflow-x:auto;
-    overflow-y:hidden;
-    -webkit-overflow-scrolling:touch;
-    overscroll-behavior-x:contain;
-    scroll-snap-type:x proximity;
-    scroll-padding-inline:8px;
-    scrollbar-width:none;
-    -ms-overflow-style:none;
-    padding:7px max(8px,env(safe-area-inset-right))
-      max(8px,env(safe-area-inset-bottom))
-      max(8px,env(safe-area-inset-left));
-    touch-action:pan-x pinch-zoom;
-  }
-  body.rd .rd-mobilebar::-webkit-scrollbar{
-    display:none;
-    width:0;
-    height:0;
-  }
-  body.rd .rd-mobilebar .rd-nav-btn{
-    box-sizing:border-box;
-    flex:0 0 clamp(76px,21.5vw,92px);
-    min-width:76px;
-    max-width:92px;
-    min-height:58px;
-    gap:4px;
-    padding:5px 3px;
-    margin:0;
-    align-self:stretch;
-    font-size:10px;
-    line-height:1.15;
-    font-weight:700;
-    border-radius:13px;
-    white-space:nowrap;
-    text-align:center;
-    scroll-snap-align:start;
-    touch-action:pan-x pinch-zoom;
-  }
-  body.rd .rd-mobilebar .rd-nav-btn .rd-icon{
-    display:flex;
-    justify-content:center;
-    align-items:center;
-    width:25px;
-    height:25px;
-    min-width:25px;
-    flex:0 0 25px;
-  }
-  body.rd .rd-mobilebar .rd-nav-btn .rd-svgicon{
-    width:22px;
-    height:22px;
-  }
-}
-@media(max-width:360px){
-  body.rd .rd-mobilebar .rd-nav-btn{
-    font-size:10px;
-    letter-spacing:-.2px;
-  }
-}
-
 /* 2026-11-09 · Phone-first home: nearest bookable times before analytics. */
 body.rd #rdHome .rd-home-metrics{gap:7px;margin-bottom:10px}
 body.rd #rdHome .rd-home-metric{
@@ -130,21 +62,10 @@ body.rd #rdHome .rd-home-paid-summary{margin-top:2px;}
 body.rd #rdHome .rd-home-primary-panel .rd-row:focus-visible{
  outline:2px solid #547ad4;outline-offset:2px;
 }
-body.rd .rd-nav-more[hidden]{display:none!important}
 @media(max-width:790px){
- body.rd .rd-nav-more:not([hidden]){
-   position:fixed;z-index:31;right:2px;bottom:calc(15px + env(safe-area-inset-bottom));
-   display:flex;align-items:center;justify-content:center;
-   min-height:42px;padding:7px 7px 7px 12px;
-   border:1px solid #dbe4f3;border-radius:12px;
-   background:linear-gradient(90deg,#fffE,#fff 36%);color:#4163a4;
-   box-shadow:-6px 0 10px #ffffffcc;
-   font-size:11px;font-weight:800;font-family:inherit;cursor:pointer;
- }
  body.rd #rdHome .rd-home-metric{min-height:64px;padding:8px}
  body.rd #rdHome .rd-home-metric strong{font-size:23px}
 }
-@media(min-width:791px){body.rd .rd-nav-more{display:none!important}}
 @media(max-width:350px){
  body.rd #rdHome .rd-home-metrics{gap:5px}
  body.rd #rdHome .rd-home-metric{padding:7px}
@@ -162,151 +83,6 @@ body.rd .rd-nav-more[hidden]{display:none!important}
 #orderForm .order-delete-btn:disabled{opacity:.55;cursor:not-allowed}
 #orderForm .order-delete-btn:focus-visible{outline:2px solid #b23c45;outline-offset:2px}
 
-
-/* 2026-11-10: five equal mobile tabs, no horizontal scrolling or overlay arrow. */
-@media(max-width:790px){
- body.rd .rd-mobilebar{
-  display:grid;
-  grid-template-columns:repeat(5,minmax(0,1fr));
-  align-items:stretch;
-  justify-content:stretch;
-  gap:2px;
-  overflow:visible;
-  touch-action:manipulation;
-  padding:7px max(6px,env(safe-area-inset-right))
-    max(8px,env(safe-area-inset-bottom))
-    max(6px,env(safe-area-inset-left));
- }
- body.rd .rd-mobilebar .rd-nav-btn{
-  box-sizing:border-box;
-  display:flex;
-  flex:none;
-  width:100%;
-  min-width:0;
-  max-width:none;
-  min-height:56px;
-  margin:0;
-  gap:4px;
-  padding:5px 1px;
-  font-size:clamp(9px,2.35vw,11px);
-  line-height:1.2;
-  border-radius:12px;
-  text-align:center;
-  white-space:normal;
-  overflow-wrap:normal;
-  scroll-snap-align:none;
-  touch-action:manipulation;
- }
- body.rd .rd-mobilebar .rd-nav-btn .rd-icon{
-  width:23px;height:23px;min-width:23px;flex:0 0 23px;
- }
- body.rd .rd-mobilebar .rd-mobile-more-trigger[aria-current="page"]{
-  background:#eff1ff;color:#4057ef;
- }
- body.rd .rd-mobilebar .rd-mobile-more-trigger[aria-current="page"] .rd-icon{
-  color:#4057ef;
- }
- body.rd .rd-more-sheet:not([hidden]){
-  display:grid;
-  gap:7px;
-  bottom:calc(78px + env(safe-area-inset-bottom));
-  padding:15px;
-  max-height:calc(100dvh - 110px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
- }
- body.rd .rd-more-sheet .rd-nav-btn{
-  display:flex;
-  align-items:center;
-  gap:12px;
-  min-height:48px;
-  width:100%;
-  font-size:15px;
-  padding:11px 13px;
- }
- body.rd .rd-more-sheet .rd-nav-btn .rd-icon{
-  display:inline-flex;align-items:center;justify-content:center;
-  width:23px;height:23px;min-width:23px;
- }
-}
-
-/* 2026-11-10 · compact, dismissible secondary navigation sheet. */
-@media(max-width:790px){
- body.rd .rd-mobilebar .rd-mobile-more-trigger[aria-expanded="true"]{
-  background:#eff1ff;
-  color:#4057ef;
-  border-color:transparent;
- }
- body.rd .rd-mobilebar .rd-mobile-more-trigger[aria-expanded="true"] .rd-icon{
-  color:#4158ef;
- }
- body.rd .rd-more-sheet:not([hidden]){
-  box-sizing:border-box;
-  display:flex;
-  flex-direction:column;
-  align-items:stretch;
-  justify-content:flex-start;
-  gap:3px;
-  height:auto;
-  min-height:0;
-  max-height:calc(100dvh - 110px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  padding:13px 13px 11px;
-  overflow-y:auto;
- }
- body.rd .rd-more-sheet .rd-more-header{
-  display:flex;
-  flex:0 0 auto;
-  justify-content:space-between;
-  align-items:center;
-  gap:12px;
-  margin:0 1px 5px;
-  padding:0 1px 0 10px;
- }
- body.rd .rd-more-sheet .rd-more-header h2{
-  margin:0;
-  padding:0;
-  font-size:17px;
-  line-height:1.25;
-  font-weight:750;
- }
- body.rd .rd-more-sheet .rd-more-close{
-  display:grid;
-  flex:0 0 38px;
-  place-items:center;
-  width:38px;
-  height:38px;
-  min-height:38px;
-  padding:0;
-  margin:0;
-  border:0;
-  border-radius:11px;
-  background:#f1f4fb;
-  color:#566a8b;
-  font-size:27px;
-  font-weight:400;
-  line-height:1;
-  cursor:pointer;
- }
- body.rd .rd-more-sheet .rd-nav-btn{
-  box-sizing:border-box;
-  display:flex;
-  flex:0 0 auto;
-  align-items:center;
-  justify-content:flex-start;
-  gap:12px;
-  width:100%;
-  min-width:0;
-  min-height:47px;
-  height:47px;
-  margin:0;
-  padding:9px 12px;
-  line-height:1.25;
-  border-radius:11px;
-  font-size:15px;
- }
- body.rd .rd-more-sheet .rd-nav-btn[aria-current="page"]{
-  background:#eff1ff;
-  color:#4057ef;
- }
-}
 
 /* Mobile orders filters bottom sheet (2026-11-11).
    Dialog is appended to body (top layer), not the order list's layout flow. */
@@ -428,19 +204,6 @@ body.rd .rd-nav-more[hidden]{display:none!important}
   body.rd #appScreen.rd-view-calendar #rdCalendarNavigation.is-filters-open>#rdCalendarStatus {
     grid-column:3/5;
     grid-row:3;
-  }
-}
-
-/* Keep mobile navigation anchored to the viewport on iOS (2026-11-11). */
-body.rd > #rdMobileNav[hidden] { display:none !important; }
-@media (max-width:790px) {
-  body.rd > #rdMobileNav {
-    position:fixed !important;
-    inset:auto 0 0 0;
-    width:100%;
-    margin:0;
-    transform:none;
-    z-index:28;
   }
 }
 

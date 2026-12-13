@@ -34,7 +34,6 @@ body.rd {
   --rd-fab-height:46px;
   --rd-fab-gap:10px;
   --rd-dock-ink:#494d66;
-  --rd-dock-border:#e6eaf3;
 }
 
 body.rd[data-rd-role="master"] {
@@ -200,24 +199,34 @@ html.rd-app-open body.rd:has(dialog[open], > :is(#orderOverlay,.qs-backdrop,.rd-
 body.rd:not([data-rd-role]) > #rdSideNav {display:none}
 body.rd:not([data-rd-role="master"]) > #mwMasterNav {display:none}
 body.rd :is(#rdSideNav,#rdMobileNav,#mwMasterNav,#rdNoModules,#masterPushPanel)[hidden],
-body.rd :is(#rdSideNav,#rdMobileNav,#rdMobileMoreSheet,#mwMasterNav) button[hidden] {display:none!important}
+body.rd :is(#rdSideNav,#rdMobileNav,#mwMasterNav) button[hidden] {display:none!important}
 body.rd > :is(#mwMasterNav,#rdMobileNav) {
   position:fixed;
   inset:auto 0 var(--rd-viewport-bottom, 0px);
   z-index:40;
   display:grid;
-  grid-template-columns:repeat(var(--rd-dock-columns),minmax(0,1fr));
+  /* On phones, a glimpse of the fifth button hints at horizontal scrolling.
+     With fewer sections or a wide screen, share the available space equally. */
+  grid-auto-flow:column;
+  grid-auto-columns:minmax(clamp(56px,calc((100% - 8px) / 4.6),96px),1fr);
   grid-template-rows:var(--rd-dock-row);
   gap:2px;
   box-sizing:border-box;
   height:var(--rd-dock-height);
   margin-inline:auto;
-  padding:var(--rd-dock-top) max(6px, var(--rd-safe-right)) var(--rd-dock-bottom) max(6px, var(--rd-safe-left));
-  overflow:hidden;
-  border:0;
-  transform:none;
-  scroll-snap-type:none;
+  padding:var(--rd-dock-top) 0 var(--rd-dock-bottom);
+  overflow-x:auto;
+  overflow-y:hidden;
+  overscroll-behavior-x:contain;
+  touch-action:pan-x pinch-zoom;
+  scrollbar-width:none;
+  /* Keep the scrollport itself inside the safe area at every scroll offset. */
+  border:0 solid transparent;
+  border-left-width:max(6px, var(--rd-safe-left));
+  border-right-width:max(6px, var(--rd-safe-right));
 }
+
+body.rd > :is(#mwMasterNav,#rdMobileNav)::-webkit-scrollbar {display:none}
 
 body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
   border-top:1px solid #fff;
@@ -226,17 +235,8 @@ body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
   box-shadow:0 -4px 12px #474b8a09;
 }
 
-body.rd > #mwMasterNav {
-  --rd-dock-columns:4;
-  max-width:var(--rd-content-max);
-}
-
-body.rd > #rdMobileNav {--rd-dock-columns:4;display:none}
-
-/* Six manager tabs still need a 44px touch target inside narrow safe areas. */
-@media (max-width:360px) {
-  body.rd[data-rd-role="manager"] > #rdMobileNav {column-gap:0}
-}
+body.rd > #mwMasterNav {max-width:var(--rd-content-max)}
+body.rd > #rdMobileNav {display:none}
 
 body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) {
   display:flex;
@@ -275,6 +275,8 @@ body.rd > :is(#mwMasterNav,#rdMobileNav) > :is(.mw-nav-btn,.rd-nav-btn) :is(.mw-
   height:22px;
   color:inherit;
 }
+
+body.rd > #rdMobileNav .rd-icon .rd-svgicon {width:22px;height:22px}
 
 body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button {
   border-radius:11px;
@@ -474,69 +476,6 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
   body.rd[data-rd-role="master"] > #mwMasterNav {max-width:none}
   body.rd #appScreen {scrollbar-width:none}
   body.rd #appScreen::-webkit-scrollbar {display:none}
-
-  body.rd.rd-more-open > #rdMobileNav {z-index:102}
-  body.rd > #rdMobileMoreVeil:not([hidden]) {
-    position:fixed;
-    inset:0;
-    z-index:101;
-    display:block;
-    width:100%;
-    height:100%;
-    border:0;
-    background:#11182766;
-    touch-action:none;
-  }
-
-  body.rd > #rdMobileMoreSheet:not([hidden]) {
-    position:fixed;
-    inset:auto max(9px, var(--rd-safe-right)) calc(var(--rd-bottom-edge) + 6px) max(9px, var(--rd-safe-left));
-    z-index:103;
-    display:flex;
-    flex-direction:column;
-    gap:3px;
-    height:auto;
-    min-height:0;
-    max-height:calc(var(--rd-visible-height) - var(--rd-content-bottom) - var(--rd-safe-top) - 12px);
-    padding:10px 13px;
-    overflow-y:auto;
-    overscroll-behavior:contain;
-    border:1px solid var(--rd-dock-border);
-    border-radius:16px;
-    background:var(--rd-paper);
-    box-shadow:0 12px 36px #172a4a30;
-  }
-
-  body.rd #rdMobileMoreSheet .rd-more-header {
-    position:sticky;
-    top:0;
-    z-index:1;
-    display:flex;
-    flex:none;
-    align-items:center;
-    justify-content:space-between;
-    gap:8px;
-    margin:0;
-    padding:0 0 0 10px;
-    background:var(--rd-paper);
-  }
-
-  body.rd #rdMobileMoreSheet .rd-more-header h2 {margin:0;font-size:17px}
-  body.rd #rdMobileMoreSheet .rd-more-close {
-    display:grid;
-    place-items:center;
-    width:var(--rd-touch-target);
-    height:var(--rd-touch-target);
-    padding:0;
-    border:0;
-    border-radius:11px;
-    background:#f1f4fb;
-    color:var(--rd-dock-ink);
-    font-size:25px;
-    line-height:1;
-  }
-
-  body.rd #rdMobileMoreSheet .rd-nav-btn {flex:none;min-height:47px}
 }
 /* Service diagnostics use the same flow as the other settings panels. */
 .rd-system-status {display:grid;gap:8px;margin:12px 0}

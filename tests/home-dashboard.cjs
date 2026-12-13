@@ -3,9 +3,7 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const {createDashboardView}=require("../modules/dashboard.js");
- const source=fs.readFileSync("redesign.js","utf8");
 const index=fs.readFileSync("index.html","utf8");
-const styles=fs.readFileSync("ui-alignment-mobile.css","utf8");
 const sharedStyles=fs.readFileSync("ui-alignment-home-calendar.css","utf8");
 
 class Node {
@@ -119,7 +117,6 @@ test("owner dashboard is a compact control center without duplicate operations o
  assert.deepEqual(calls.slice(1).map(call=>call.type),["orders","leads","finance","staff"]);
  assert.ok(index.includes("window.__rdQuickSlotsSnapshot="));
  assert.ok(index.includes("window.__rdQuickSlotFill="));
-  assert.ok(styles.includes("rd-nav-more"));
 });
 
 test("slot refresh hook updates only a changed dashboard date and performs no slot reads",()=>{
@@ -202,9 +199,10 @@ test("dashboard links overdue work to the matching order view and respects hidde
  assert.equal(loading.home.querySelector(".rd-home-all-clear"),undefined);
 });
 
-test("fixed mobile navigation exposes additional sections through the More menu",()=>{
- assert.ok(source.includes('mobile.append(navMore);'));
- assert.ok(source.includes('navMore.setAttribute("aria-controls","rdMobileMoreSheet");'));
- assert.ok(source.includes('navMore.setAttribute("aria-expanded",String(opening));'));
- assert.ok(source.includes('moreSheet.hidden=!opening;'));
+test("the role-specific docks expose sections without an overflow menu",()=>{
+ for(const [file,nav] of [["redesign.js","rdMobileNav"],["money-workspace.js","mwMasterNav"]]){
+  const source=fs.readFileSync(file,"utf8");
+  assert.ok(source.includes(nav));
+  assert.doesNotMatch(source,/(?:rdMobile|mwMaster)More(?:Sheet|Btn|Veil)/);
+ }
 });

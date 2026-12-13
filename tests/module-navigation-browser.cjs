@@ -44,6 +44,11 @@ const sectionsByRole = {
   manager: ["clients", "settings", "home", "salary","orders"],
   master: ["payments", "reports", "salary","settings", "orders"],
 };
+const dockTabs = {
+  owner:["home","orders","finance","clients","reports","growth","settings","ai"],
+  manager:["orders","home","clients","salary","settings"],
+  master:["orders","payments","reports","salary","settings"],
+};
 const sectionTitles = {
   home: "Главная", orders: "Заказы", calendar: "Заказы", expenses: "Финансы", growth: "Развитие MOBA",
   finance: "Финансы", payments: "Платежи", reports: "Аналитика и отчёты", leads: "Консультация", clients: "Клиенты", settings: "Настройки",salary:"Зарплата",
@@ -57,7 +62,7 @@ function deferred() {
 }
 
 async function fixture(browser, source, width, role, {safeArea = null, standalone = false, height = 760, touch = true,
-  hiddenModules = [], masterName = fixtureMaster.master_name, clientLedger = false, ownerPayroll = false, masterId = fixtureMaster.user_id, consultationRows = null} = {}) {
+  hiddenModules = [], shownModules = [], masterName = fixtureMaster.master_name, clientLedger = false, ownerPayroll = false, masterId = fixtureMaster.user_id, consultationRows = null} = {}) {
   const masterFixture={...fixtureMaster,user_id:masterId};
   const context = await browser.newContext({
     ...(touch ? devices["iPhone 13"] : {}), viewport: { width, height }, screen: { width, height },
@@ -239,8 +244,8 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       if (endpoint === "user") json = { id: member.user_id, email: member.user_id + "@test.invalid" };
       if (bucket === "membership") json = url.searchParams.has("role") && role !== "owner" ? [] : [member];
       if (bucket === "staff") json = [member, masterFixture,...(ownerPayroll?[fixturePayrollManager]:[])];
-      if (endpoint === "rabota_module_visibility" && hiddenModules.length)
-        json = [{user_id: member.user_id, hidden_modules: hiddenModules, shown_modules: [], revision: 1}];
+      if (endpoint === "rabota_module_visibility" && (hiddenModules.length || shownModules.length))
+        json = [{user_id: member.user_id, hidden_modules: hiddenModules, shown_modules: shownModules, revision: 1}];
       if (bucket === "orders") json = orders;
       if (bucket === "growth") json = role === "owner" ? state.tasks : [];
       if (bucket === "rabota_leads" && role !== "master") json = consultationRows||leads;
@@ -288,11 +293,6 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
   return { page, state, requests, documents, writes, close, newPage };
 }
 
-function navigation(page, view) {
-  const dock = page.locator('#rdMobileNav [data-page="' + view + '"]');
-  return { dock, menu: page.locator('#rdMobileMoreSheet [data-page="' + view + '"]') };
-}
-
 async function destination(page, view) {
   await page.locator("#rdMobileNav").waitFor();
   const expenses = page.locator('#financePanel [data-finance-section="expenses"]');
@@ -300,10 +300,7 @@ async function destination(page, view) {
     if (!(await expenses.isVisible())) await page.locator('#rdMobileNav [data-page="finance"]').click();
     return expenses;
   }
-  const { dock, menu } = navigation(page, view);
-  if (await dock.count()) return dock;
-  await page.locator("#rdMobileMoreBtn").click();
-  return menu;
+  return page.locator('#rdMobileNav > [data-page="' + view + '"]');
 }
 
 async function go(page, view) {
@@ -354,9 +351,19 @@ async function ownerBenchmark(browser, source, width, standaloneModules = false)
       };
     }
     await measure("expenses", await destination(page, "expenses"), "#exMain", "#exList .ex-item");
-    if (standaloneModules) await page.locator("#exMoreButton").click();
-    await measure("growth", standaloneModules ? page.locator('#exMore a[href="/growth.html"]') : await destination(page, "growth"),
-      "#gwMain", "#gwContent .gw-task");
+    let growth;
+    if (standaloneModules) {
+      await page.locator("#exMoreButton").click();
+      growth = page.locator('#exMore a[href="/growth.html"]');
+    } else {
+      growth = await destination(page, "growth");
+      // BASELINE_ROOT may point at an archived release with a separate overflow menu.
+      if (source !== root && !await growth.count()) {
+        await page.getByRole("button", {name:/^Ещё:/}).click();
+        growth = page.getByRole("navigation", {name:"Дополнительные разделы"}).locator('[data-page="growth"]');
+      }
+    }
+    await measure("growth", growth, "#gwMain", "#gwContent .gw-task");
     await measure("orders", standaloneModules ? page.locator('#gwBottom a[href="/?view=orders"]') : await destination(page, "orders"),
       "#ordersArea", "#calendarPanel");
     if (!standaloneModules) {
@@ -372,29 +379,52 @@ async function ownerBenchmark(browser, source, width, standaloneModules = false)
   } finally { await s.close(); }
 }
 
-async function assertDock(page, role, view) {
+async function assertDockCentered(nav) {
+  const position = await nav.evaluate(async node => {
+    const active = node.querySelector('[aria-current="page"]');
+    const start = performance.now();
+    for (;;) {
+      const item = active.getBoundingClientRect();
+      const center = node.getBoundingClientRect().left + node.clientLeft + node.clientWidth / 2;
+      const left = node.scrollLeft;
+      const target = Math.max(0, Math.min(node.scrollWidth - node.clientWidth, left + item.left + item.width / 2 - center));
+      if (Math.abs(left - target) <= 1 || performance.now() - start > 1000) return {left, target};
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+  });
+  assert.ok(Math.abs(position.left - position.target) <= 1, "center the selected tab within scroll limits " + JSON.stringify(position));
+  return position.target;
+}
+
+async function assertDock(page, role, view, expected = dockTabs[role]) {
   const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
   await nav.waitFor();
+  await assertDockCentered(nav);
   const state = await nav.evaluate(node => {
     const { bottom, top } = node.getBoundingClientRect();
     const box = node => {
       const { top, bottom, left, right, width } = node.getBoundingClientRect();
       return { top, bottom, left, right, width };
     };
-    const buttons = [...node.querySelectorAll("button, a")].filter(button => button.getClientRects().length)
-      .map(button => ({...box(button), key:button.dataset.page || button.dataset.mwPage || "more",
+    const buttons = [...node.querySelectorAll(":scope > button")].filter(button => button.getClientRects().length)
+      .map(button => ({...box(button), key:button.dataset.page || button.dataset.mwPage,
         current:button.getAttribute("aria-current") === "page", background:getComputedStyle(button).backgroundColor}));
     return { bottom, top, buttons, parent:node.parentElement?.tagName, position:getComputedStyle(node).position,
+      left:node.scrollLeft, max:node.scrollWidth-node.clientWidth, overflow:getComputedStyle(node).overflowX,
       viewport: innerHeight, width: innerWidth, documentWidth: document.documentElement.scrollWidth };
   });
-  assert.equal(state.buttons.length, role === "owner" ? 4 : 5);
+  assert.deepEqual(state.buttons.map(button => button.key), expected, role + ": permitted tabs in dock order");
+  if (state.width <= 430 && expected.length > 4) {
+    assert.match(state.overflow, /^(auto|scroll)$/);
+    assert.ok(state.max > 0, "the dock scrolls horizontally on phones");
+  }
   assert.equal(state.parent, "BODY", "fixed navigation is outside the scroll container");
   assert.equal(state.position, "fixed");
   assert.ok(Math.abs(state.bottom - state.viewport) <= 3, JSON.stringify(state));
   assert.ok(state.documentWidth <= state.width + 1, "page must not overflow horizontally: " + JSON.stringify(state));
   for (const [index, button] of state.buttons.entries()) {
-    assert.ok(button.width >= 44 && button.bottom - button.top >= 44 && button.left >= 0 &&
-      button.right <= state.width + 1 && Math.abs(button.top - state.buttons[0].top) < 1 &&
+    assert.ok(button.width >= 44 && button.bottom - button.top >= 44 &&
+      Math.abs(button.top - state.buttons[0].top) < 1 &&
       Math.abs(button.bottom - state.buttons[0].bottom) < 1 &&
       (index === 0 || state.buttons[index - 1].right <= button.left + 1), JSON.stringify(state));
   }
@@ -402,12 +432,29 @@ async function assertDock(page, role, view) {
   assert.equal(active.length, 1, "exactly one visible dock section is selected");
   assert.deepEqual(state.buttons.filter(button => button.background !== "rgba(0, 0, 0, 0)"), active,
     "only the active dock item has selected styling");
-  assert.equal(state.buttons.some(button=>button.key==="leads"),false,"consultation removed");
-  if (view) {
-    const section = view === "expenses" ? "finance" : view;
-    assert.equal(active[0].key, state.buttons.some(button => button.key === section) ? section : "more");
-  }
+  if (view) assert.equal(active[0].key, view === "expenses" ? "finance" : view);
+  assert.ok(active[0].left >= -1 && active[0].right <= state.width + 1, "the selected tab is fully visible");
   return state;
+}
+
+async function scrollDockOnly(page, role, dock) {
+  if (!dock.max) return;
+  const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
+  const url = page.url();
+  const top = await page.locator("#appScreen").evaluate(el => el.scrollTop);
+  // Synthetic touches exercise the gesture handlers. Drive the native scroll separately.
+  await swipeOn(nav, -120);
+  const end = await nav.evaluate(async node => {
+    node.scrollTo({left:node.scrollWidth, behavior:"instant"});
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return node.scrollLeft;
+  });
+  assert.ok(Math.abs(end-dock.max) <= 1, "all tabs can be reached without activating one");
+  assert.equal(page.url(), url);
+  assert.equal(await nav.locator('[aria-current="page"]').evaluate(node => node.dataset.page || node.dataset.mwPage), "orders");
+  assert.equal(await page.locator("#appScreen").evaluate(el => el.scrollTop), top);
+  assert.equal(await page.locator("#ordersArea").isVisible(), true);
+  await nav.evaluate((node,left) => node.scrollTo({left,behavior:"instant"}), dock.left);
 }
 
 async function assertHeaderLayout(page, view, initial = null, detail = null) {
@@ -708,9 +755,6 @@ async function roleLayout(browser, width, role) {
       }
       assert.equal(await page.evaluate(() => window.fixtureHeader === document.getElementById("rdScreenHeader")),
         true, "navigation retains the same header element");
-      if (role !== "master") {
-        assert.equal(await page.locator("#rdMobileMoreBtn").getAttribute("aria-expanded"), "false");
-      }
       if (role === "owner" && ["expenses", "growth"].includes(view)) {
         if (view === "expenses") {
           await assertPeriodControls(page, "#exPrev, #exNext", 2);
@@ -725,14 +769,7 @@ async function roleLayout(browser, width, role) {
         await assertInlineOrderAction(page,dock);
       }
     }
-    if (role !== "master") {
-      await page.locator("#rdMobileMoreBtn").click();
-      const menu = await page.locator("#rdMobileMoreSheet").boundingBox();
-      const dock = await assertDock(page, role);
-      assert.ok(menu && menu.y >= 0 && menu.y + menu.height <= dock.top + 1);
-      await page.keyboard.press("Escape");
-      assert.equal(await page.locator("#rdMobileMoreBtn").getAttribute("aria-expanded"), "false");
-    }
+    await scrollDockOnly(page, role, await assertDock(page, role, "orders"));
     await assertRapidNavigation(page, role);
     await assertScrollRestored(page, role);
     await assertProfileTargets(page, role);
@@ -746,7 +783,7 @@ async function roleLayout(browser, width, role) {
       assert.equal(await page.locator("#exMain:visible, #gwMain:visible").count(), 0);
       assert.ok(!requests.includes("growth") && !requests.includes("expenses") && !requests.includes("operations"),
         JSON.stringify(requests));
-      assert.equal(await page.locator('#rdMobileNav [data-page="expenses"], #rdMobileMoreSheet [data-page="growth"]').count(), 0);
+      assert.equal(await page.locator('#rdMobileNav [data-page="expenses"], #rdMobileNav [data-page="growth"]').count(), 0);
     }
     for (const read of slowReads[role]) {
       assert.ok(requests.includes(read), "fixture exercised the delayed " + read + " request");
@@ -815,9 +852,12 @@ async function assertWorkScroll(page, layout) {
 }
 
 function assertDockInsets(dock, insets) {
+  // Check both ends of the strip at their respective scroll limits.
+  assert.ok(dock.buttons[0].left + dock.left >= insets.left - 1);
+  assert.ok(dock.buttons.at(-1).right + dock.left - dock.max <= dock.width - insets.right + 1);
   for (const button of dock.buttons) {
-    assert.ok(button.left >= insets.left - 1 && button.right <= dock.width - insets.right + 1,
-      "dock controls stay inside the left and right safe areas " + JSON.stringify({button, dockWidth:dock.width, insets}));
+    if (button.current || !dock.max) assert.ok(button.left >= insets.left - 1 && button.right <= dock.width - insets.right + 1,
+      "the selected tab stays inside the safe area " + JSON.stringify({button, dockWidth:dock.width, insets}));
     assert.ok(button.bottom <= dock.viewport - insets.bottom + 1,
       "dock controls clear the bottom home indicator " + JSON.stringify({button, insets}));
   }
@@ -833,7 +873,7 @@ async function touchSequence(target, points) {
       if (extra) touches.push({...finger, identifier:2, clientY:420});
       const event = Object.assign(new Event(type, {bubbles:true, cancelable:true}), {touches, changedTouches:[finger]});
       Object.defineProperty(event, "timeStamp", {value:timeStamp});
-      node.dispatchEvent(event);
+      if (!node.dispatchEvent(event) && node.closest("nav")) throw Error("dock touches must allow native scrolling");
       preview ||= !!document.querySelector("[data-rd-swipe-preview]");
     }
     return preview;
@@ -873,10 +913,14 @@ function shellReader(dock, {from,to}) {
     const colors = {};
     for (const button of dock.querySelectorAll("button")) {
       if (!button.getClientRects().length) continue;
-      const key = button.dataset.page || button.dataset.mwPage || "more";
+      const key = button.dataset.page || button.dataset.mwPage;
       const icon = button.querySelector("svg"), style = getComputedStyle(button);
       const paint = [style.backgroundColor,style.color,getComputedStyle(icon).stroke];
-      fixed.tabs[key] = [box(button),box(icon),style.fontSize];
+      // The strip can scroll. Its controls keep their relative positions and sizes.
+      const tabBox = box(button), iconBox = box(icon);
+      iconBox[0] = Math.round(iconBox[0] - tabBox[0]);
+      tabBox[0] = button.offsetLeft;
+      fixed.tabs[key] = [tabBox,iconBox,style.fontSize];
       if (key === from || key === to) colors[button.getAttribute("aria-current") === "page" ? "on" : "off"] = paint;
       else fixed.tabs[key].push(paint);
     }
@@ -898,12 +942,15 @@ async function assertContinuousSwipe(page, nav, from, to) {
   const reader = await nav.evaluateHandle(shellReader, {from,to});
   const shell = () => reader.evaluate(read => read());
   const initial = await shell();
+  const startLeft = await assertDockCentered(nav);
+  let nextLeft;
   assert.notDeepEqual(initial.colors.on, initial.colors.off);
   async function tap(key) {
     await nav.locator('[data-page="'+key+'"],[data-mw-page="'+key+'"]').click();
     assert.deepEqual((await shell()).fixed, initial.fixed, "a tap keeps the shell stable");
     await nav.evaluate(node => Promise.all(node.getAnimations({subtree:true}).map(a => a.finished.catch(() => {}))));
     assert.deepEqual(await shell(), initial, "a tap transfers the same selected and idle colors");
+    return assertDockCentered(nav);
   }
   async function release(point) {
     // Sample the handoff before a second CSS transition could hide a one-frame flash.
@@ -925,12 +972,13 @@ async function assertContinuousSwipe(page, nav, from, to) {
     assert.deepEqual(await handoff.evaluate(result => result.first), initial, "stable shell at swipe completion");
     await handoff.dispose();
     assert.deepEqual(await shell(), initial);
+    await assertDockCentered(nav);
   }
   if (!helper) {
     const strip = page.locator("#weekDays");
     await page.waitForFunction(() => document.getElementById("weekDays").scrollLeft > 0);
     const left = await strip.evaluate(node => node.scrollLeft);
-    await tap(to);
+    nextLeft = await tap(to);
     for (const end of ["touchcancel","touchend"]) {
       await touchSequence(target, [["touchstart",80,10],["touchmove",260,210]]);
       await frame();
@@ -946,7 +994,7 @@ async function assertContinuousSwipe(page, nav, from, to) {
     await page.locator("#orders :is(.rd-list-toggle,.master-schedule-toggle)").nth(3).waitFor();
     await screen.evaluate(node => { node.scrollTop = 90; });
   } else {
-    await tap(to);
+    nextLeft = await tap(to);
     await tap(from);
   }
   await frame();
@@ -965,6 +1013,8 @@ async function assertContinuousSwipe(page, nav, from, to) {
       node.animationsPaused() && node.querySelector("path").getPointAtLength(0).y > 13));
     assert.ok(Math.abs((await content.boundingBox()).x - start.x + 170) <= 1);
     assert.deepEqual((await shell()).fixed, initial.fixed, "only the two changing tabs may interpolate");
+    const expectedLeft = startLeft + (nextLeft-startLeft)*170/area.width;
+    assert.ok(Math.abs(await nav.evaluate(node => node.scrollLeft) - expectedLeft) <= 2, "the strip follows the drag");
     assert.equal(await current(), from);
     assert.equal(page.url(), url);
     if (action === "cancel") {
@@ -1005,18 +1055,26 @@ async function assertContinuousSwipe(page, nav, from, to) {
 }
 
 async function moduleSwipes(browser) {
-  for (const [role, tabs, hiddenModules = []] of [
-    ["owner", ["home","orders","finance"]],
-    ["manager", ["orders","home","clients","salary"]],
-    ["manager", ["orders","clients","salary"], ["home"]],
-    ["master", ["orders","payments","reports","salary","settings"]],
+  for (const [role, items, hiddenModules = [], shownModules = []] of [
+    ...Object.entries(dockTabs),
+    ["manager", ["orders","clients","salary","settings"], ["home"]],
+    ["manager", ["orders","home","clients","salary","reports","settings"], [], ["reports"]],
+    ["master", [...dockTabs.master,"home","clients"], [], ["home","clients"]],
   ]) {
-    const f = await fixture(browser, root, 390, role, {standalone:true, hiddenModules});
+    // The owner's final AI button opens a separate document.
+    const tabs = items.filter(key => key !== "ai");
+    const f = await fixture(browser, root, 390, role, {standalone:true, hiddenModules, shownModules});
     const {page} = f;
     try {
       await page.goto(origin);
       await switchSection(page, role, "orders");
       const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
+      assert.equal(await page.locator("#rdMobileMoreBtn,#rdMobileMoreSheet,#mwMasterMoreBtn,#mwMasterMoreSheet").count(), 0);
+      const dock = await assertDock(page, role, "orders", items);
+      if (items.length > 4) {
+        assert.ok(dock.buttons[3].right <= dock.width && dock.buttons[4].left < dock.width &&
+          dock.buttons[4].right > dock.width, "four complete tabs and a glimpse of the next one");
+      }
       async function swipe(dx, expected, {target="#appScreen", ...options} = {}) {
         await swipeOn(page.locator(target).first(), dx, options);
         assert.equal(await nav.locator('[aria-current="page"]').evaluate(node => node.dataset.page || node.dataset.mwPage),
@@ -1048,11 +1106,27 @@ async function moduleSwipes(browser) {
         "reduced motion switches tabs without sliding");
       await switchSection(page, role, tabs[0]);
       await swipe(120, tabs[0]);
-      for (const tab of tabs.slice(1)) await swipe(-120, tab);
-      await swipe(-120, tabs.at(-1));
-      assert.equal(await page.locator("#rdMobileMoreSheet:visible,#mwMasterMoreSheet:visible").count(), 0);
-      for (const tab of tabs.slice(0,-1).reverse()) await swipe(120, tab);
+      for (const tab of tabs.slice(1)) {
+        await swipe(-120, tab);
+        await assertDockCentered(nav);
+      }
+      if (!items.includes("ai")) await swipe(-120, tabs.at(-1));
+      for (const tab of tabs.slice(0,-1).reverse()) {
+        await swipe(120, tab);
+        await assertDockCentered(nav);
+      }
       assert.equal(f.documents.length, 1);
+      if (role === "owner") {
+        await switchSection(page, role, "settings");
+        await swipe(-120, "settings", {cancel:true});
+        assert.equal(f.documents.length, 1, "cancelled swipes stay in the CRM");
+        await swipeOn(page.locator("#appScreen"), -120);
+        await page.waitForURL(origin + "/ai.html?from=settings");
+        assert.equal(f.documents.length, 2, "one confirmed swipe opens the separate chat once");
+        await page.locator("#crmBack").click();
+        await nav.locator('[data-page="settings"][aria-current="page"]').waitFor();
+        await assertDockCentered(nav);
+      }
       assert.deepEqual(f.writes, []);
     } finally { await f.close(); }
   }
@@ -1164,30 +1238,10 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
       await page.waitForFunction(previous => document.getElementById("appScreen").scrollTop === previous, scrolled.content);
     }
 
-    if (role !== "master") {
-      const more = page.locator("#rdMobileMoreBtn");
-      const paint = () => more.evaluate(node => getComputedStyle(node).backgroundColor);
-      const idle = await paint();
-      await more.evaluate(node => node.click());
-      const sheet = page.locator("#rdMobileMoreSheet");
-      await sheet.waitFor();
-      await assertDock(page, role, "orders");
-      assert.equal(await paint(), idle, "opening More does not highlight a second dock item");
-      const bounds = await sheet.boundingBox();
-      assert.ok(bounds.x >= insets.left - 1 && bounds.x + bounds.width <= width - insets.right + 1 &&
-        bounds.y >= insets.top - 1 && bounds.y + bounds.height < dock.top, "More stays within the safe content area");
-      const view = role === "owner" ? "growth" : "settings";
-      await sheet.locator('[data-page="' + view + '"]').click();
-      await page.locator(sectionRoots[view]).waitFor();
-      await assertDock(page, role, view);
-      assert.notEqual(await paint(), idle, "More represents a secondary active section");
-      await more.evaluate(node => node.click());
-      await sheet.waitFor();
-      assert.equal(await sheet.locator('[aria-current="page"]').count(), 1);
-      assert.equal(await sheet.locator('[aria-current="page"]').getAttribute("data-page"), view);
-      await page.keyboard.press("Escape");
-      await sheet.waitFor({state:"hidden"});
-    } else await switchSection(page, role, "payments");
+    await scrollDockOnly(page, role, dock);
+    const view = role === "owner" ? "growth" : "settings";
+    await switchSection(page, role, view);
+    assertDockInsets(await assertDock(page, role, view), insets);
     await switchSection(page, role, "orders");
     await page.waitForFunction(previous => document.getElementById("appScreen").scrollTop === previous, scrolled.content);
     await assertHeaderLayout(page, "orders", header);
@@ -1608,7 +1662,7 @@ async function clientsAndStaff(browser) {
       const {page} = f;
       await page.goto(origin + (role==="manager"?"/?view=leads":"/"));
       await page.locator("#ordersArea").waitFor();
-      assert.equal(await page.locator('#rdMobileNav [data-page="leads"], #rdSideNav [data-page="leads"], #rdMobileMoreSheet [data-page="leads"]').count(),0);
+      assert.equal(await page.locator('#rdMobileNav [data-page="leads"], #rdSideNav [data-page="leads"]').count(),0);
       assert.equal(await page.locator("#rdLeads").isVisible(),false);
       assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
       assert.equal(await page.evaluate(()=>window.__rdOpenConsultation()),false);
@@ -1874,7 +1928,7 @@ async function retiredConsultationLayout(browser){
         const {page}=f;
         await page.goto(origin+"/?view=leads");
         await page.locator("#ordersArea").waitFor();
-        assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"],#rdMobileMoreSheet [data-page="leads"]').count(),0);
+        assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"]').count(),0);
         assert.equal(await page.evaluate(()=>window.__rdOpenConsultation()),false);
         assert.equal(await page.evaluate(()=>window.__rdLeadsEnter("consultation")),false);
         assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
@@ -2033,7 +2087,7 @@ async function ownerPayrollOverview(browser){
     }finally{await f.close();}
   }
 }
-module.exports = { fixture, go, assertHeaderLayout, moduleSwipes, assertContinuousSwipe, swipeOn, modalFocus, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview };
+module.exports = { fixture, go, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, assertContinuousSwipe, swipeOn, modalFocus, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,

@@ -18,7 +18,8 @@
     ["reports","Отчёты","reports"],["salary","Зарплата","salary"],["settings","Настройки","settings"]];
   const extraModules=[["home","Главная","home"],["leads","Лиды","leads"],["clients","Клиенты","clients"],
     ["expenses","Расходы","expenses"],["growth","Развитие MOBA","growth"],["ai","ИИ-чат","ai"]];
-  const masterModuleLabels=new Map([...masterModules,...extraModules]);
+  const masterNavigation=[...masterModules,...extraModules];
+  const masterModuleLabels=new Map(masterNavigation);
   const defaultMasterModules=new Set(masterModules.map(([key])=>key));
   const normalizeMasterPage=page=>page==="calendar"?"day":page==="finance"?"payments":page;
   const masterModuleForPage=page=>page==="day"?"orders":page;
@@ -51,7 +52,6 @@
       payments:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M16 15h3"/>',
       reports:'<path d="M4 20V11M10 20V4M16 20v-9M22 20V7M2 21h21"/>',
       salary:'<rect x="3" y="6" width="18" height="15" rx="3"/><path d="M4 9V6a3 3 0 0 1 3-3h11M16 13h6v5h-6a2.5 2.5 0 0 1 0-5Z"/>',
-      more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
       home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
       leads:'<path d="M5 5h14v14H5zM8 9h8M8 13h5"/><circle cx="19" cy="18" r="3"/>',
       clients:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
@@ -78,44 +78,6 @@
     icon.setAttribute("aria-hidden","true");
     icon.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+shapes[value]+'</svg>';
     return icon;
-  }
-  function closeMasterMore(){
-    const sheet=$("mwMasterMoreSheet");
-    if(sheet?.open)sheet.close();
-  }
-  function setupMasterMore(nav){
-    const sheet=el("dialog");sheet.id="mwMasterMoreSheet";
-    sheet.setAttribute("aria-labelledby","mwMasterMoreTitle");
-    const title=el("h2","","Другие разделы");title.id="mwMasterMoreTitle";
-    const close=btn("Закрыть","secondary",closeMasterMore);
-    const entries=el("div","mw-more-items");
-    for(const [key,label,icon] of extraModules){
-      const item=btn("","mw-more-entry",()=>switchPage(key));
-      item.dataset.mwPage=key;
-      item.append(navIcon(icon),el("span","",label));entries.append(item);
-    }
-    sheet.append(box("mw-more-heading",title,close),entries);
-    const more=btn("","mw-nav-btn",()=>{
-      if(nav.hidden||more.hidden||sheet.open)return;
-      window.__rdCloseHeaderMenus?.();
-      sheet.showModal();
-      more.setAttribute("aria-expanded","true");
-    });
-    more.id="mwMasterMoreBtn";
-    more.hidden=true;
-    more.setAttribute("aria-haspopup","dialog");
-    more.setAttribute("aria-expanded","false");
-    more.setAttribute("aria-controls",sheet.id);
-    more.append(navIcon("more"),el("span","","Ещё"));
-    sheet.addEventListener("close",()=>more.setAttribute("aria-expanded",String(sheet.open)));
-    sheet.addEventListener("click",event=>{
-      if(event.target!==sheet)return;
-      const rect=sheet.getBoundingClientRect();
-      if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)
-        closeMasterMore();
-    });
-    window.addEventListener("pagehide",closeMasterMore);
-    nav.append(more);document.body.append(sheet);
   }
   function setupMaster(){
     if(masterReady||api()?.snapshot()?.role!=="master")return;
@@ -169,19 +131,22 @@
     const nav=el("nav","mw-bottom-nav");nav.id="mwMasterNav";
     nav.setAttribute("aria-label","Разделы мастера");
     const destination=key=>key==="orders"&&window.__rdOrdersWorkspace?.currentMode?.()==="calendar"?"day":key;
-    for(const [key,label,icon] of masterModules){
+    for(const [key,label,icon] of masterNavigation){
       const item=btn("","mw-nav-btn",()=>switchPage(destination(key)));
       item.dataset.mwPage=key;
-      item.append(navIcon(icon),el("span","",label));nav.append(item);
+      if(key==="growth")item.setAttribute("aria-label",label);
+      item.append(navIcon(icon),el("span","",key==="growth"?"Развитие":label));nav.append(item);
     }
     // Prepare only the hidden section from the current account's local snapshot.
     // Navigation, header updates and refreshes stay in showMasterPage.
     nav.rdSwipePreview=key=>{
-      if(app.hidden||nav.hidden||!defaultMasterModules.has(key)||!canShowMasterModule(key)||
+      if(app.hidden||nav.hidden||!canShowMasterModule(key)||
         key===masterModuleForPage(page)||!nav.querySelector('[data-mw-page="'+key+'"]')?.getClientRects().length)return null;
       const member=api()?.snapshot();
       if(member?.role!=="master"||!navigationUser||member.actorId!==navigationUser)return null;
-      const node={orders,payments,reports,salary,settings}[key];
+      if(key==="home")drawMasterHome({preview:true});
+      if(key==="clients")drawMasterClients({preview:true});
+      const node={orders,payments,reports,salary,settings,home:$("rdHome"),clients:$("rdClients")}[key];
       if(!node?.hidden)return null;
       if(key==="payments")renderMasterPayments({preview:true});
       if(key==="salary")renderMasterSalary(salary);
@@ -196,9 +161,8 @@
       }
       return node.firstChild?{node,scrollTop:scrollPositions.get(destination(key))||0}:null;
     };
-    setupMasterMore(nav);
     document.body.append(nav);masterReady=true;
-    syncFilterChips(filters);updateNav();
+    syncFilterChips(filters);
   }
   function syncFilterChips(filters){
     for(const chip of filters.querySelectorAll("[data-status]")){
@@ -250,6 +214,7 @@
   }
   function createMasterSection(id,key){
     const section=el("section","rd-view");section.id=id;
+    section.hidden=page!==key;
     section.setAttribute("aria-label",masterModuleLabels.get(key));
     $("appScreen").insertBefore(section,$("financePanel"));
     return section;
@@ -257,7 +222,7 @@
   const masterDateLong=day=>parseDate(day).toLocaleDateString("ru-RU",{day:"numeric",month:"long"});
   const customerAmount=order=>window.__rdOrderCustomerTotal(order);
   const showOrders=()=>canShowMasterModule("orders");
-  function drawMasterHome(){
+  function drawMasterHome({preview=false}={}){
     if(!masterHomeView&&window.__rdCreateDashboardView){
       const root=createMasterSection("rdHome","home");
       masterHomeView=window.__rdCreateDashboardView({
@@ -285,9 +250,10 @@
         }))
       });
     }
-    masterHomeView?.draw();
+    if(preview)masterHomeView?.preview();
+    else masterHomeView?.draw();
   }
-  function drawMasterClients(){
+  function drawMasterClients({preview=false}={}){
     if(!masterClientsView&&window.__rdCreateClientsView){
       const section=createMasterSection("rdClients","clients");
       masterClientsView=window.__rdCreateClientsView({
@@ -303,29 +269,21 @@
         customerAmount,dateLong:masterDateLong,cash:rub
       });
     }
-    masterClientsView?.draw();
+    if(preview)masterClientsView?.preview();
+    else masterClientsView?.draw();
   }
   function updateNav(){
     const nav=$("mwMasterNav");if(!nav)return;
-    const sheet=$("mwMasterMoreSheet"),more=$("mwMasterMoreBtn");
     const destination=masterModuleForPage(page);
-    const selector=destination?'[data-mw-page="'+destination+'"]':null;
-    const activeExtra=selector?sheet.querySelector(selector):null;
-    window.__rdSetActiveNavItem(nav,selector?nav.querySelector(selector):null);
-    window.__rdSetActiveNavItem(sheet,activeExtra);
-    more.setAttribute("aria-current",activeExtra?"page":"false");
+    window.__rdSetActiveNavItem(nav,destination?nav.querySelector('[data-mw-page="'+destination+'"]'):null);
   }
   function syncMasterNavigation(initial=false){
-    const nav=$("mwMasterNav"),sheet=$("mwMasterMoreSheet"),more=$("mwMasterMoreBtn");
+    const nav=$("mwMasterNav");
     const visible=[...masterModuleLabels.keys()].filter(canShowMasterModule);
-    const dockCount=visible.filter(key=>defaultMasterModules.has(key)).length;
     for(const item of nav.querySelectorAll("[data-mw-page]"))item.hidden=!visible.includes(item.dataset.mwPage);
-    for(const item of sheet.querySelectorAll("[data-mw-page]"))item.hidden=!visible.includes(item.dataset.mwPage);
-    more.hidden=visible.length===dockCount;
-    if(more.hidden||sheet.contains(document.activeElement)&&document.activeElement.hidden)closeMasterMore();
     nav.hidden=visible.length===0;
-    nav.style.setProperty("--rd-dock-columns",String((dockCount+Number(!more.hidden))||1));
     if(!initial&&visible.includes(masterModuleForPage(page))){
+      updateNav();
       if(page==="home")drawMasterHome();
       if(page==="clients")drawMasterClients();
       if(page==="settings")masterSettingsHub?.activate();
@@ -346,7 +304,6 @@
     const reports=$("mwMasterReports"),payments=$("mwMasterPayments"),
       settings=$("mwMasterSettings"),orders=$("ordersArea"),finance=$("financePanel");
     if(!reports||!payments||!orders||!finance)return;
-    closeMasterMore();
     if(which!==page){
       if(page==="settings")masterSettingsHub?.deactivate();
       window.__rdCloseHeaderMenus?.();
@@ -973,7 +930,6 @@
       }
       syncMasterNavigation(initial);
     }else{
-      closeMasterMore();
       masterSettingsHub?.deactivate();
       navigationUser=null;
       const nav=$("mwMasterNav"),reports=$("mwMasterReports"),
@@ -1007,7 +963,6 @@
   };
   window.__rdPaymentsRender=ownerPayments;
   window.__rdResetMoneyViews=()=>{
-    closeMasterMore();
     masterSettingsHub?.deactivate();
     masterSettingsHub?.reset();
     window.__rdCloseCashbookDialog();

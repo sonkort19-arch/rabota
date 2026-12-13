@@ -265,6 +265,20 @@ async function verifyWorkspaceScroll(page,label){
    const mobile=await setup(browser,devices[profile],role),p=mobile.page;
    await p.goto('https://crm.test/');await p.locator('#appScreen').waitFor({state:'visible'});
    await verifyProfile(p,role);
+   const dock=p.locator(role==='master'?'#mwMasterNav':'#rdMobileNav');
+   await dock.waitFor();
+   const layout=await dock.evaluate(nav=>{
+    const left=nav.getBoundingClientRect().left+nav.clientLeft,right=left+nav.clientWidth;
+    const buttons=Array.from(nav.querySelectorAll(':scope > button'),button=>button.getBoundingClientRect())
+     .filter(rect=>rect.width>0);
+    return {
+     scrollable:['auto','scroll'].includes(getComputedStyle(nav).overflowX)&&nav.scrollWidth>nav.clientWidth,
+     full:buttons.filter(rect=>rect.left>=left-1&&rect.right<=right+1).length,
+     partialFifth:buttons[4]?.left<right-1&&buttons[4].right>right+1
+    };
+   });
+   assert.deepEqual(layout,{scrollable:true,full:4,partialFifth:true},profile+' '+role+' scrollable dock');
+   results.push(await scan(p,profile+' '+role+' menu'));
    if(role==='master'){
     await p.locator('.master-schedule-toggle').first().click();results.push(await scan(p,profile+' master schedule'));
     await p.locator('.master-order-sheet .mw-order-modal-close').click();
@@ -272,11 +286,9 @@ async function verifyWorkspaceScroll(page,label){
     await p.locator('#mwMasterPayments .mw-payment-breakdown').waitFor();
     results.push(await scan(p,profile+' master finance'));
    }else{
-    await p.locator('#rdMobileMoreBtn').click();results.push(await scan(p,profile+' '+role+' menu'));
-    await p.locator('#rdMobileMoreSheet [data-page="'+(role==='owner'?'clients':'settings')+'"]').click();
-    assert.equal(await p.locator('.rd-more-sheet').isVisible(),false);
-    if(role==='manager')await p.locator('#rdMobileNav [data-page="clients"]').click();
-    await p.locator('.rd-mobilebar [data-page="orders"]').click();await p.locator('#newOrderBtn').click();
+    if(role==='manager')await dock.locator('[data-page="settings"]').click();
+    await dock.locator('[data-page="clients"]').click();
+    await dock.locator('[data-page="orders"]').click();await p.locator('#newOrderBtn').click();
     await p.locator('#orderOverlay .sheet').evaluate(e=>e.scrollTop=e.scrollHeight);
     assert.equal(await p.locator('.order-submit-bar .save').isVisible(),true);
     results.push(await scan(p,profile+' '+role+' form'));
