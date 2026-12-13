@@ -115,7 +115,7 @@ async function assertVisualViewport(page,searchOpen){
   if(!aligned(header.top,offsetTop)||!aligned(content.top,header.bottom)||
    profile.top<header.top+safeTop||add.bottom>=content.bottom)return false;
   if(searchOpen)return dock.height===0&&aligned(content.bottom,offsetTop+height);
-  return aligned(content.bottom,dock.top)&&aligned(dock.bottom+safeBottom,offsetTop+height)&&
+  return aligned(content.bottom,offsetTop+height)&&aligned(dock.bottom+safeBottom,content.bottom)&&
    dockButton.bottom<=dock.bottom;
  },{...keyboard,safeTop,safeBottom,searchOpen},{timeout:3000});
  assert.equal(await page.evaluate(()=>document.documentElement.clientHeight),layoutHeight);
