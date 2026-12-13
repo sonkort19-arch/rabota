@@ -4,6 +4,7 @@ const {existsSync}=require("node:fs");
 const path=require("node:path");
 const {chromium,webkit,devices}=require("playwright");
 const {setVisualViewport}=require("./fixtures/mobile-keyboard.cjs");
+const {assertUiTheme}=require("./fixtures/ui-theme.cjs");
 
 const root=path.resolve(__dirname,"..");
 const origin="https://crm.test";
@@ -119,6 +120,7 @@ async function owner(browser,width){
  const {page,gates,writes,reads,sentToAI,state}=f;
  try{
   await page.locator("#layout").waitFor();
+  await assertUiTheme(page,"owner","chat");
   const slow=deferred();
   gates.set("chat-a",slow);
   await openChat(page,"Чат A");
@@ -188,6 +190,7 @@ async function travelPreview(browser,width,orderReadOverrides){
   await page.locator("#input").fill("Новый заказ, промывка 10000 ₽, дорога 1000 ₽");
   await page.locator("#send").click();
   await page.locator("#proposalCard").waitFor();
+  await assertUiTheme(page,"owner","proposal");
   const lines=await page.locator("#proposalDetails").textContent();
   assert.match(lines,/Стоимость промывки — 10\s000 ₽\nДорога — 1\s000 ₽\nИтого клиенту — 11\s000 ₽/);
   assert.equal(orderWrites.length,1);

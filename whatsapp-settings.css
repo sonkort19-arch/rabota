@@ -1,35 +1,23 @@
 /* Manual WhatsApp template editor. The settings hub owns navigation and layout. */
 .wa-settings-editor {
   display:grid;
-  gap:12px;
+  gap:var(--rd-gap);
   min-width:0;
   max-width:720px;
-  color:#27334b;
+  color:var(--rd-ink);
 }
 .wa-settings-editor :is(.wa-settings-intro,.wa-settings-hint,.wa-settings-locality) {
   margin:0;
-  font-size:14px;
+  font-size:var(--rd-text-size);
   line-height:1.45;
-  color:#55647c;
-}
-.wa-settings-editor .wa-template-card {
-  min-width:0;
-  padding:15px;
-  border:1px solid #e0e7f2;
-  border-radius:16px;
-  background:#fff;
-}
-.wa-settings-editor :is(.wa-template-card h3,.wa-review-links-heading) {
-  margin:0 0 6px;
-  font-size:16px;
-  color:#223554;
+  color:var(--rd-secondary);
 }
 .wa-settings-editor .wa-settings-label {
   display:block;
   margin:12px 0 6px;
-  font-size:14px;
+  font-size:var(--rd-text-size);
   font-weight:650;
-  color:#405370;
+  color:var(--rd-ink);
 }
 .wa-settings-editor :is(.wa-settings-textarea,.wa-settings-url) {
   display:block;
@@ -37,24 +25,24 @@
   width:100%;
   min-width:0;
   padding:10px 12px;
-  border:1px solid #ced8e9;
-  border-radius:12px;
-  background:#fff;
-  color:#1c2d49;
+  border:1px solid var(--rd-line);
+  border-radius:var(--rd-control-radius);
+  background:var(--rd-paper);
+  color:var(--rd-ink);
   font:inherit;
-  font-size:16px;
+  font-size:var(--rd-input-size);
   line-height:1.5;
 }
 .wa-settings-editor .wa-settings-textarea {
   resize:vertical;
   min-height:128px;
 }
-.wa-settings-editor .wa-settings-url {min-height:44px}
+.wa-settings-editor .wa-settings-url {min-height:var(--rd-touch-target)}
 .wa-settings-editor select.wa-settings-url {
   appearance:none;
   padding-right:34px;
-  background-image:linear-gradient(45deg,transparent 50%,#55647c 50%),
-    linear-gradient(135deg,#55647c 50%,transparent 50%);
+  background-image:linear-gradient(45deg,transparent 50%,var(--rd-secondary) 50%),
+    linear-gradient(135deg,var(--rd-secondary) 50%,transparent 50%);
   background-position:calc(100% - 18px) center,calc(100% - 13px) center;
   background-repeat:no-repeat;
   background-size:5px 5px;
@@ -66,15 +54,14 @@
   margin:10px 0 12px;
 }
 .wa-settings-editor .wa-template-chip {
-  min-height:44px;
-  min-width:44px;
+  min-height:var(--rd-touch-target);
+  min-width:var(--rd-touch-target);
   padding:8px 10px;
-  font-size:14px;
 }
 .wa-settings-editor .wa-settings-preview-title {
   margin:0 0 5px;
-  color:#53627b;
-  font-size:14px;
+  color:var(--rd-secondary);
+  font-size:var(--rd-text-size);
   font-weight:650;
 }
 .wa-settings-editor .wa-settings-preview {
@@ -83,11 +70,11 @@
   margin:0;
   padding:10px 12px;
   border:1px solid #cce9d3;
-  border-radius:12px;
+  border-radius:var(--rd-control-radius);
   background:#e9f6ec;
   color:#214339;
   font:inherit;
-  font-size:14px;
+  font-size:var(--rd-text-size);
   line-height:1.45;
   overflow:auto;
   overflow-wrap:anywhere;
@@ -109,20 +96,16 @@
   margin-top:4px;
 }
 .wa-settings-editor .wa-settings-actions button {
-  min-height:44px;
+  min-height:var(--rd-touch-target);
   padding:9px 10px;
-  font-size:14px;
   white-space:normal;
 }
 .wa-settings-editor .wa-settings-status {
   min-height:0;
   color:#19754f;
-  font-size:14px;
+  font-size:var(--rd-text-size);
 }
 .wa-settings-editor .wa-settings-status.is-error {color:#b02323}
 @media (max-width:520px) {
   .wa-settings-editor .wa-review-links {grid-template-columns:1fr}
-}
-@media (max-width:390px) {
-  .wa-settings-editor .wa-template-card {padding:11px}
 }

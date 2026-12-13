@@ -39,7 +39,7 @@ body.rd .rd-user strong{color:#252525}
 body.rd .rd-user-dot{background:#e9e9eb;color:#333}
 body.rd .rd-view-title{color:#202123;font-weight:700}
 body.rd .rd-view-subtitle,body.rd .rd-muted,body.rd .rd-panel-intro,
-body.rd .rd-empty,body.rd .rd-view-area .rd-note{color:#6b6e75}
+body.rd .rd-view-area .rd-note{color:#6b6e75}
 body.rd .rd-stat,body.rd .rd-panel,
 body.rd .rd-calendar-day,body.rd .panel,body.rd .order-card,
 body.rd .finance-hero,body.rd .finance-entry,
@@ -95,7 +95,7 @@ body.rd .finance-hero-value,body.rd .master-day-heading h3,
 body.rd .master-schedule-name{color:#222}
 body.rd .date-pill{background:#f1f4f8;color:#4b5b72}
 body.rd .secondary,body.rd .action,body.rd .compact-select,
-body.rd .calendar-date,body.rd .payment,body.rd .close,
+body.rd .calendar-date,body.rd .payment,
 body.rd .master-schedule-toggle{
  background:#fff;border-color:#dedee1;color:#32353a;
 }
@@ -132,12 +132,7 @@ body.rd .master-schedule-details>.order-card{background:transparent;box-shadow:n
 body.rd .master-schedule-time,body.rd .master-schedule-price{color:#315c9b}
 body.rd .sync-note{color:#70757d}
 body.rd .sync-note.sync-error,body.rd .auth-message,body.rd .error{color:#b42318}
-body.rd .login-card{background:#fff;border:1px solid #e7e7e7;color:#242424;box-shadow:0 10px 34px #0000000b}
-body.rd .login-card h1,body.rd .login-card h2{color:#242424}
 body.rd .rd-footer{color:#73777f}
-body.rd .rd-history-row{color:#333;border-color:#ebebed}
-body.rd .rd-history-row strong{color:#252525}
-body.rd .rd-history-row span{color:#6a6e75}
 body.rd .rd-order-expand{color:#335f9c}
 body.rd .rd-day-chip{
  background:#f8f8f9;border-color:#e1e2e5;color:#5c5e65;

@@ -32,13 +32,13 @@ body.rd #rdHome .rd-home-paid-summary{
   display:grid;grid-template-columns:1fr auto;column-gap:10px;row-gap:2px;
   align-items:baseline;margin:2px 0 var(--rd-gap)
 }
-body.rd #rdHome .rd-home-paid-label{color:#657791;font-size:12px;line-height:1.4}
+body.rd #rdHome .rd-home-paid-label{color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.4}
 body.rd #rdHome .rd-home-paid-total{
-  color:#203b62;font-size:22px;font-weight:800;white-space:nowrap;
+  color:var(--rd-ink);font-size:22px;font-weight:800;white-space:nowrap;
   font-variant-numeric:tabular-nums
 }
 body.rd #rdHome .rd-home-paid-hint{
-  grid-column:1/-1;color:#8b98ad;font-size:10px;line-height:1.35
+  grid-column:1/-1;color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.35
 }
 body.rd #rdHome .rd-home-primary-panel{
   margin:0 0 var(--rd-gap)
@@ -49,53 +49,34 @@ body.rd #rdHome .rd-home-primary-panel .rd-row{
   min-height:54px;padding:9px 0;align-items:center
 }
 body.rd #rdHome .rd-home-primary-panel .rd-row:last-child{padding-bottom:0}
-body.rd #rdHome .rd-home-primary-panel .rd-row-main strong{font-size:14px}
-body.rd #rdHome .rd-home-primary-panel .rd-row-main span{font-size:11px}
 body.rd #rdHome .rd-home-primary-panel .rd-row-meta{font-size:14px;font-weight:750}
-body.rd #rdHome .rd-home-analytics{
-  border:1px solid #dae3f2;background:#fff;border-radius:14px;
-  overflow:hidden;min-width:0;margin-bottom:10px
-}
-body.rd #rdHome .rd-home-analytics-toggle{
-  display:flex;align-items:center;justify-content:space-between;
-  padding:14px 15px;min-height:47px;cursor:pointer;
-  font-size:13px;font-weight:750;color:#334e76;list-style:none
-}
-body.rd #rdHome .rd-home-analytics-toggle::-webkit-details-marker{display:none}
-body.rd #rdHome .rd-home-analytics-toggle:after{
-  content:"⌄";font-size:24px;font-weight:500;line-height:.7;margin-left:12px
-}
-body.rd #rdHome .rd-home-analytics[open] .rd-home-analytics-toggle:after{
-  transform:rotate(180deg)
-}
 body.rd #rdHome .rd-home-analytics-content{
-  display:grid;gap:12px;padding:12px 12px 15px;border-top:1px solid #e7edf6
+  display:grid;gap:var(--rd-gap);padding:8px 0 0;border-top:1px solid var(--rd-line)
 }
 body.rd #rdHome .rd-home-analytics-content .rd-stats{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0
 }
 body.rd #rdHome .rd-home-analytics-content .rd-stat{
-  min-height:90px;padding:12px;gap:6px;border-radius:12px
+  min-height:90px;padding:var(--rd-card-pad);gap:6px;border-radius:var(--rd-card-radius)
 }
 body.rd #rdHome .rd-home-analytics-content .rd-stat .rd-stat-heading{
   min-height:0;gap:5px
 }
 body.rd #rdHome .rd-home-analytics-content .rd-stat .rd-stat-heading small{
-  font-size:12px
+  font-size:var(--rd-note-size);color:var(--rd-secondary)
 }
 body.rd #rdHome .rd-home-analytics-content .rd-stat .rd-stat-body strong.rd-accent{
   font-size:23px
 }
 body.rd #rdHome .rd-home-analytics-content .rd-stat .rd-stat-hint{display:none}
 body.rd #rdHome .rd-home-analytics-content .rd-panel{
-  border:1px solid #e2eaf5;border-radius:12px;padding:12px;margin:0;min-width:0
+  margin:0;min-width:0
 }
 body.rd .rd-chart-future-separator{stroke:#b8c6dc;stroke-width:1.5;stroke-dasharray:5 5}
 body.rd .rd-chart-future-label{fill:#8795ac;font-size:11px}
 @media(max-width:790px){
   body.rd #rdHome .rd-home-titlebar{margin-bottom:11px}
   body.rd #rdHome .rd-home-titlebar .rd-view-title{font-size:23px}
-  body.rd #rdHome .rd-home-paid-summary{padding:11px 12px}
   body.rd #rdHome .rd-home-paid-total{font-size:19px}
 }
 @media(max-width:370px){
@@ -291,7 +272,7 @@ body.rd #rdCalendarNavigation>.rd-cal-filter-toggle{display:none}
 
 
 /* Shared control center: one layout for every role. */
-body.rd #appScreen #rdHome .rd-home-control-panel {padding:12px}
+body.rd #appScreen #rdHome .rd-home-control-panel {padding:var(--rd-card-pad)}
 body.rd #rdHome .rd-home-control-rows {display:grid;min-width:0}
 body.rd #rdHome .rd-home-control-row {
  display:grid;grid-template-columns:36px minmax(0,1fr) 12px;align-items:center;gap:10px;
@@ -308,11 +289,9 @@ body.rd #rdHome .rd-home-control-arrow {font-size:24px;line-height:1;color:var(-
 body.rd #rdHome .rd-home-control-row:focus-visible {outline:2px solid var(--rd-brand,#3158c8);outline-offset:2px}
 
 /* Existing manager history uses the same row as all other capabilities. */
-body.rd #rdHome .rd-home-control-rows>.rd-home-analytics {margin:0;border:0;border-top:1px solid var(--rd-line,#e5eaf2);border-radius:0;background:transparent;overflow:visible}
-body.rd #rdHome .rd-home-control-rows>.rd-home-analytics:first-child {border-top:0}
+body.rd #rdHome .rd-home-control-rows>.rd-home-analytics {min-width:0}
 body.rd #rdHome .rd-home-control-rows>.rd-home-analytics>summary {list-style:none;cursor:pointer}
 body.rd #rdHome .rd-home-control-rows>.rd-home-analytics>summary::-webkit-details-marker {display:none}
 body.rd #rdHome .rd-home-control-rows>.rd-home-analytics[open] .rd-home-control-arrow {transform:rotate(90deg)}
 body.rd #rdHome .rd-home-control-rows .rd-home-paid-summary {margin:0 0 8px;padding:10px}
-body.rd #rdHome .rd-home-control-rows .rd-home-analytics-content {padding:8px 0 0}
 body.rd #rdHome .rd-home-control-icon>.mw-icon {display:grid;place-items:center;width:20px;height:20px}

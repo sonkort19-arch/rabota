@@ -233,7 +233,12 @@ async function scenario(browser,device){
     await backToCard();
     await card.getByRole("heading",{name:"Иван Тестов Обновлённый",exact:true}).waitFor();
     await openSection("Права доступа");
-    await card.getByRole("checkbox",{name:"Заказы и календарь",exact:true}).uncheck();
+    const ordersToggle=card.getByRole("checkbox",{name:"Заказы и календарь",exact:true});
+    const toggle=await ordersToggle.evaluate(input=>({
+      width:input.offsetWidth,height:input.offsetHeight,row:input.closest("label").offsetHeight
+    }));
+    assert.ok(toggle.width===42&&toggle.height===24&&toggle.row>=44,JSON.stringify(toggle));
+    await ordersToggle.uncheck();
     await card.getByRole("button",{name:"Сохранить права",exact:true}).click();
     await card.getByText("Изменения сохранены.",{exact:true}).waitFor();
     await backToCard();

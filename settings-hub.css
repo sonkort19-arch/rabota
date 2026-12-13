@@ -5,22 +5,55 @@ body.rd #appScreen .settings-hub {
   margin:0 auto;
   padding:0 0 var(--rd-card-pad);
   color:var(--rd-ink);
+  font-size:var(--rd-text-size);
 }
 .settings-hub :is(.settings-menu,.settings-panel,.settings-group)[hidden] {display:none!important}
 .settings-hub .settings-group + .settings-group {margin-top:16px}
-.settings-hub .settings-group-title {
+/* Shared settings components, including the staff and WhatsApp detail pages. */
+.settings-hub :is(.settings-group-title,.settings-tools-title,.team-title,.team-visibility-title,
+                  .staff-card h2,.settings-panel h3) {
   margin:0 0 8px;
   color:var(--rd-ink);
   font-size:var(--rd-title-size);
   line-height:1.3;
   font-weight:var(--rd-title-weight);
 }
-.settings-hub .settings-group-rows {
-  padding:0 var(--rd-card-pad);
+.settings-hub :is(.settings-group-rows,.settings-tool-card,.business-settings,.rd-push-phone-settings,
+                  [data-settings-panel="system"],.team-member-detail,.staff-overview,.staff-card-body,
+                  .staff-filters,.wa-template-card) {
+  min-width:0;
+  padding:var(--rd-card-pad);
   border:1px solid var(--rd-line);
   border-radius:var(--rd-card-radius);
   background:var(--rd-paper);
   box-shadow:var(--rd-card-shadow);
+}
+.settings-hub .settings-group-rows {padding-block:0}
+.settings-hub :is(.business-settings label,.staff-field,.staff-toggle,.team-visibility-option) {
+  margin:0;
+  font-size:var(--rd-text-size);
+  font-weight:650;
+  line-height:1.35;
+}
+.settings-hub :is(.business-settings legend,.staff-form-fields legend,.team-visibility-fields legend) {
+  margin-bottom:6px;
+  padding:0;
+  font-size:var(--rd-item-size);
+  font-weight:var(--rd-title-weight);
+}
+.settings-hub :is(.business-settings,.staff-card,[data-settings-panel="system"]) :is(.primary,.secondary) {
+  min-height:var(--rd-touch-target);
+  max-width:100%;
+  padding:10px 12px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.settings-hub :is(.business-settings,.staff-card) summary {
+  min-height:var(--rd-touch-target);
+  padding:10px 0;
+  cursor:pointer;
+  font-size:var(--rd-button-size);
+  font-weight:var(--rd-title-weight);
 }
 .settings-hub .settings-row {
   display:grid;
@@ -57,28 +90,18 @@ body.rd #appScreen .settings-hub {
 .settings-hub .settings-row-description {color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.35}
 .settings-hub :is(.settings-chevron,.team-member-chevron) {color:var(--rd-secondary);font-size:24px;line-height:1}
 .settings-hub .settings-panel {min-width:0}
-.settings-hub :is(.settings-tool-card,.team-member-detail,.rd-push-phone-settings) {
-  min-width:0;
-  padding:var(--rd-card-pad);
-  border:1px solid var(--rd-line);
-  border-radius:var(--rd-card-radius);
-  background:var(--rd-paper);
-}
-.settings-hub .settings-tool-card {margin-bottom:12px}
+.settings-hub .settings-tool-card {margin-bottom:var(--rd-gap)}
 .settings-hub :is(.settings-tools-title,.team-visibility-title) {
-  margin:0 0 8px;
   padding:0;
   min-height:0;
   cursor:auto;
-  font-size:var(--rd-title-size);
-  font-weight:var(--rd-title-weight);
 }
-.settings-hub .settings-tool-note {margin:0 0 12px;color:var(--rd-secondary);line-height:1.4;font-size:14px}
+.settings-hub .settings-tool-note {margin:0 0 var(--rd-gap);color:var(--rd-secondary);line-height:1.4;font-size:var(--rd-text-size);overflow-wrap:anywhere}
 .settings-hub .settings-tool-card .rd-raul-share-tools {display:flex;flex-wrap:wrap;gap:8px;margin:0}
 .settings-hub .settings-tool-card button {
   max-width:100%;
-  min-width:var(--rd-touch-target,44px);
-  min-height:var(--rd-touch-target,44px);
+  min-width:var(--rd-touch-target);
+  min-height:var(--rd-touch-target);
   margin:0;
   padding:8px 12px;
   border:1px solid var(--rd-line);
@@ -91,45 +114,34 @@ body.rd #appScreen .settings-hub {
   overflow-wrap:anywhere;
   white-space:normal;
 }
-.settings-hub .settings-tool-card .rd-orders-quick-slots {background:var(--rd-brand);color:#fff}
-.settings-hub #teamPanel {padding:0;margin:0;border:0;background:transparent;box-shadow:none}
-.settings-hub .team-list-actions {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
-.settings-hub .team-title {margin:0 0 6px;font-size:15px}
-.settings-hub .team-list-actions .team-title {margin:0}
+.settings-hub .settings-tool-card .rd-orders-quick-slots {background:var(--rd-accent);color:#fff}
+.settings-hub [data-settings-panel="system"] > p {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:var(--rd-gap) 0;
+}
+.settings-hub [data-settings-panel="system"] > p[role="status"] {font-size:var(--rd-note-size);color:var(--rd-secondary)}
+.settings-hub [data-settings-panel="system"] h3:not(:first-child) {
+  padding-top:var(--rd-card-pad);
+  border-top:1px solid var(--rd-line);
+}
+.settings-hub [data-settings-panel="system"] a.secondary {display:inline-flex;align-items:center}
+body.rd .settings-hub #teamPanel {color:inherit;padding:0;margin:0;border:0;background:transparent;box-shadow:none}
+.settings-hub .team-list-actions {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.settings-hub .team-list-actions .team-title {margin:0;min-width:0;overflow-wrap:anywhere}
 .settings-hub .rd-push-phone-settings .push-setting-row {border-bottom:0;padding:0}
 .settings-hub #teamRequests {margin-top:18px}
-.settings-hub .team-member-button {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:12px;
-  width:100%;
-  min-width:0;
-  min-height:var(--rd-touch-target,44px);
-  margin:6px 0 0;
-  padding:9px 12px;
-  border-color:var(--rd-line);
-  border-radius:var(--rd-control-radius);
-  background:var(--rd-paper);
-  color:inherit;
-  text-align:left;
-}
 .settings-hub .team-member-copy {display:grid;min-width:0;gap:3px;overflow-wrap:anywhere}
-.settings-hub .team-member-meta {margin:0 0 14px;overflow-wrap:anywhere}
 .settings-hub .team-visibility {padding-top:12px;margin:0;border-color:var(--rd-line)}
-.settings-hub .team-visibility-fields legend {font-size:14px;font-weight:650}
 .settings-hub .team-visibility-fields > p {margin:4px 0 6px}
 .settings-hub .team-visibility-fields .team-visibility-option {padding-block:3px}
 .settings-hub .team-visibility-action {margin-top:6px}
-.settings-hub :is(#refreshTeam,.team-approve,.team-name) {min-height:var(--rd-touch-target,44px)}
+.settings-hub :is(.team-approve,.team-name) {min-height:var(--rd-touch-target)}
 .settings-hub button:focus-visible {outline:2px solid var(--rd-brand);outline-offset:2px}
 .settings-hub .business-settings {
   display:grid;
   gap:var(--rd-gap);
-  padding:var(--rd-card-pad);
-  border:1px solid var(--rd-line);
-  border-radius:var(--rd-card-radius);
-  background:var(--rd-paper);
 }
 .settings-hub .business-settings .settings-tool-note {margin:0}
 .settings-hub .business-fields {
@@ -142,27 +154,36 @@ body.rd #appScreen .settings-hub {
   border:0;
 }
 .settings-hub .business-control {display:grid;gap:6px;min-width:0}
-.settings-hub .business-control :is(input,textarea) {width:100%;margin:0}
-.settings-hub .business-methods {display:grid;gap:10px;border:0;margin:0;padding:0}
-.settings-hub .business-methods legend {margin-bottom:8px;font-weight:650}
-.settings-hub .business-methods label {display:flex;gap:8px;align-items:center}
-.settings-hub .business-methods input {width:auto;margin:0}
+.settings-hub .business-settings :is(input:not([type="checkbox"]),textarea) {
+  width:100%;
+  min-width:0;
+  min-height:var(--rd-touch-target);
+  margin:0;
+  padding:9px 10px;
+  border-color:var(--rd-line);
+  border-radius:var(--rd-control-radius);
+  color:var(--rd-ink);
+  font-size:var(--rd-input-size);
+  font-weight:400;
+}
+.settings-hub .business-methods {display:grid;min-width:0;border:0;margin:0;padding:0}
+.settings-hub .business-methods label {display:flex;gap:8px;align-items:center;min-height:var(--rd-touch-target)}
+.settings-hub .business-methods input {flex:none;width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--rd-brand)}
 .settings-hub .business-travel-tariffs {grid-column:1/-1;min-width:0;margin:0;padding:0;border:0}
-.settings-hub .business-travel-tariffs legend {margin-bottom:8px;font-weight:650}
 .settings-hub .business-travel-tariff-rows {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.settings-hub .business-travel-tariff-rows input {width:100%;min-width:0;margin:0}
+.settings-hub .business-travel-tariff-rows span {font-weight:650}
 .settings-hub .business-travel-tariffs .settings-tool-note {margin-top:8px}
 .settings-hub .business-actions {display:flex;flex-wrap:wrap;gap:8px}
-.settings-hub .business-status {margin:0;color:var(--rd-secondary)}
+.settings-hub .business-status {margin:0;color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.4}
 .settings-hub .business-status.is-error {color:#b42318}
-.settings-hub .business-history {padding-top:12px;border-top:1px solid var(--rd-line)}
-.settings-hub .business-history summary {cursor:pointer;font-weight:650}
+.settings-hub .business-history {border-top:1px solid var(--rd-line)}
+.settings-hub .business-history:empty {display:none}
 .settings-hub .business-history-list {list-style:none;margin:8px 0;padding:0}
 .settings-hub .business-history-list li {padding:8px 0;border-bottom:1px solid var(--rd-line)}
-.settings-hub .business-history-values {display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
-.settings-hub .business-history-values dd {margin:0;overflow-wrap:anywhere}
+.settings-hub .business-history-values {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;overflow-wrap:anywhere}
+.settings-hub .business-history-values dd {margin:0}
 .settings-hub .business-history-values dt {color:var(--rd-secondary)}
-.settings-hub .business-account-name {font-weight:700;overflow-wrap:anywhere}
+.settings-hub .business-account-name {margin:0 0 6px;font-size:var(--rd-item-size);font-weight:var(--rd-title-weight);overflow-wrap:anywhere}
 #orderQuoteButton[hidden] {display:none!important}
 #orderQuoteButton {padding:8px 10px;justify-self:start}
 @media(prefers-reduced-motion:reduce) {

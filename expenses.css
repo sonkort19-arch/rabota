@@ -8,7 +8,9 @@
 .ex-large-number{display:block;font-size:30px;line-height:1.25;letter-spacing:-1px;color:var(--rd-brand);margin:5px 0 8px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .ex-summary-bottom{display:flex;flex-wrap:wrap;justify-content:space-between;color:var(--rd-secondary);font-size:var(--rd-note-size);gap:4px var(--rd-gap);border-top:1px solid var(--rd-line);padding-top:8px}
 .ex-scope{margin:7px 0 0;color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.4}
-.ex-main h2,.ex-dialog-heading h2{font-size:var(--rd-title-size);line-height:1.3;margin:0;font-weight:var(--rd-title-weight)}
+.ex-main h2,.ex-dialog-heading h2{line-height:1.3;margin:0;font-weight:var(--rd-title-weight)}
+.ex-main h2{font-size:var(--rd-title-size)}
+.ex-dialog-heading h2{font-size:var(--rd-dialog-title-size)}
 .ex-history{margin-top:var(--rd-gap);padding-bottom:var(--rd-card-pad)}
 .ex-main .ex-history-heading{margin-bottom:var(--rd-gap)}
 .ex-filter{display:flex;align-items:center;gap:8px;margin-bottom:var(--rd-gap);font-size:var(--rd-text-size);font-weight:650}
@@ -49,17 +51,17 @@
 
 .ex-dialog::backdrop {background:#101c3566}
 .ex-dialog-heading {display:flex;align-items:center;justify-content:space-between;gap:var(--rd-gap);margin-bottom:8px}
-.ex-dialog-heading .close {flex:0 0 44px;width:44px;height:44px;padding:0}
 .ex-dialog fieldset {min-width:0;margin:0;padding:0;border:0}
-.ex-dialog form label {margin:8px 0 4px;color:var(--rd-secondary);font-size:var(--rd-note-size)}
+.ex-dialog form label {margin:8px 0 4px;color:var(--rd-secondary);font-size:var(--rd-text-size);font-weight:650}
 .ex-dialog form label:first-child {margin-top:0}
 .ex-dialog form :is(input,select) {
   min-height:44px;
   padding:8px 11px;
-  border-color:#dbe4f3;
-  background:var(--ui-surface);
-  color:var(--ui-ink);
-  font-size:16px;
+  border-color:var(--rd-line);
+  border-radius:var(--rd-control-radius);
+  background:var(--rd-paper);
+  color:var(--rd-ink);
+  font-size:var(--rd-input-size);
 }
 
 .ex-tip {margin:8px 0 var(--rd-gap);color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.4}

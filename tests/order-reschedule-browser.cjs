@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium, webkit } = require("playwright");
 const { fixture } = require("./module-navigation-browser.cjs");
+const { assertUiTheme } = require("./fixtures/ui-theme.cjs");
 
 const source = path.resolve(__dirname, "..");
 const today = "2031-04-09";
@@ -141,6 +142,7 @@ async function openMove(page) {
   await order.getByRole("button", { name: "Перенести", exact: true }).click();
   const sheet = dialog(page);
   await page.getByRole("dialog", { name: "Перенести заказ", exact: true }).waitFor();
+  await assertUiTheme(page, await page.locator("body").getAttribute("data-rd-role"), "reschedule");
   return sheet;
 }
 

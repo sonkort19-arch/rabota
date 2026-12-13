@@ -342,35 +342,35 @@ body.rd #appScreen.rd-unified-orders #owCalendarActions :is(#owFindSlots,#owWork
 body.rd #appScreen.rd-unified-orders #owCalendarActions #owWorkload summary {box-sizing:border-box;padding-block:13px}
 
 /* Details use the original controls, with a bounded header for long customer names. */
-body.rd.rd-orders-open :is(.rd-order-heading,.master-order-sheet .mw-order-modal-headtext){
+body.rd .master-order-sheet .mw-order-modal-headtext{
   max-height:24dvh;overflow:auto;overflow-wrap:anywhere;
 }
-body.rd.rd-orders-open :is(.rd-order-title,.master-order-sheet .mw-order-modal-title){
-  color:var(--rd-ink);white-space:normal;font-size:20px;line-height:1.2;overflow-wrap:anywhere;
+body.rd :is(.rd-order-title,.master-order-sheet .mw-order-modal-title){
+  margin:0;color:var(--rd-ink);white-space:normal;overflow-wrap:anywhere;
+  font-size:var(--rd-dialog-title-size);font-weight:var(--rd-title-weight);line-height:1.25;
 }
-body.rd.rd-orders-open .rd-order-total{
-  white-space:normal;overflow-wrap:anywhere;min-width:0;color:var(--rd-ink);
+body.rd :is(.rd-order-primary,.master-order-sheet .master-action.primary){
+  background:var(--rd-accent);border-radius:var(--rd-control-radius);box-shadow:none;
+  font-size:var(--rd-button-size);font-weight:var(--rd-title-weight);
 }
-body.rd.rd-orders-open :is(.rd-order-primary,.master-order-sheet .master-action.primary){
-  background:var(--rd-accent);border-radius:var(--rd-card-radius);box-shadow:none;
-}
-body.rd.rd-orders-open :is(.rd-order-actions-list,.master-sheet-shortcuts).actions{
+body.rd :is(.rd-order-actions-list,.master-sheet-shortcuts).actions{
   gap:6px;
 }
-body.rd.rd-orders-open :is(.rd-order-actions-list,.master-sheet-shortcuts).actions .action{
-  min-width:0;min-height:44px!important;height:auto;white-space:normal;overflow-wrap:anywhere;
-  border-radius:10px;font-size:12px;line-height:1.2;
+body.rd :is(.rd-order-actions-list,.master-sheet-shortcuts).actions .action{
+  min-width:0;min-height:var(--rd-touch-target)!important;height:auto;white-space:normal;overflow-wrap:anywhere;
+  border-radius:var(--rd-control-radius);font-size:clamp(var(--rd-note-size),3.4vw,var(--rd-button-size));
+  font-weight:var(--rd-title-weight);line-height:1.25;
 }
-body.rd.rd-orders-open :is(.rd-order-actions-list,.master-sheet-shortcuts).actions .action:not(.wa,.rd-share-raul-wa,.refund){
+body.rd :is(.rd-order-actions-list,.master-sheet-shortcuts).actions .action:not(.wa,.rd-share-raul-wa,.refund){
   color:#2949ad;background:#f2f4ff;border:1px solid #e0e6fd;
 }
-body.rd.rd-orders-open .master-order-sheet .master-sheet-shortcuts.actions{
+body.rd .master-order-sheet .master-sheet-shortcuts.actions{
   grid-template-columns:repeat(auto-fit,minmax(min(22%,85px),1fr));
 }
-body.rd.rd-orders-open .master-order-sheet .master-sheet-shortcuts.actions > a{
+body.rd .master-order-sheet .master-sheet-shortcuts.actions > a{
   padding:6px 2px;gap:5px;
 }
-body.rd.rd-orders-open .master-order-sheet .master-sheet-shortcuts.actions > a::before{
+body.rd .master-order-sheet .master-sheet-shortcuts.actions > a::before{
   flex-basis:20px;width:20px;height:20px;
 }
 

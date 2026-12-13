@@ -134,7 +134,7 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
 .pr-detail .pr-paid-count {
   align-self:end;
   color:var(--pr-accent);
-  font-size:11px;
+  font-size:var(--rd-note-size);
   line-height:1.1;
   font-weight:700;
 }
@@ -159,7 +159,7 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
 .pr-net-copy {display:grid;align-content:start;gap:3px;min-width:0}
 .pr-net-copy > span {color:inherit;font-weight:750}
 .pr-net-copy > strong {font-size:clamp(18px,5.65vw,25px);font-weight:790;letter-spacing:-.025em}
-.pr-detail :is(.pr-average,.pr-net-card) small {color:var(--pr-muted);font-size:10px;line-height:1.25}
+.pr-detail :is(.pr-average,.pr-net-card) small {color:var(--pr-muted);font-size:var(--rd-note-size);line-height:1.25}
 .pr-net-card .pr-icon {
   position:absolute;
   inset-block-start:8px;
@@ -277,7 +277,7 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
 .pr-detail :is(.pr-chart-foot,.pr-chart-empty) {
   margin-top:4px;
   color:var(--pr-muted);
-  font-size:11px;
+  font-size:var(--rd-note-size);
   line-height:1.35;
 }
 .pr-detail :is(.pr-review-link,.pr-review-intro) {
@@ -333,7 +333,7 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
   background:transparent;
   box-shadow:none;
   color:var(--pr-ink);
-  font-size:16px;
+  font-size:var(--rd-input-size);
 }
 .pr-search input::placeholder {color:var(--pr-muted)}
 .pr-detail :is(.pr-list-actions,.pr-filter-status) select {
@@ -344,7 +344,7 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
   border-radius:var(--pr-control-radius);
   background:var(--pr-bg);
   color:var(--pr-ink);
-  font-size:16px;
+  font-size:var(--rd-input-size);
 }
 .pr-detail .pr-export {
   width:auto;
@@ -376,7 +376,7 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
 .pr-row-main strong {font-size:var(--rd-item-size);line-height:1.3;font-weight:var(--rd-title-weight)}
 .pr-row-main small,.pr-row-finance small {color:var(--pr-muted);font-size:var(--rd-note-size);font-weight:400;line-height:1.35}
 .pr-row-finance {text-align:end}
-.pr-row-finance strong {font-size:15px;font-weight:740}
+.pr-row-finance strong {font-size:var(--rd-item-size);font-weight:var(--rd-title-weight)}
 .pr-row-finance .pr-row-warning {color:var(--pr-review-ink)}
 .pr-detail .pr-more-btn {justify-self:center;padding:6px 14px;color:var(--pr-accent);font-size:var(--rd-button-size);font-weight:var(--rd-title-weight)}
 .pr-detail :is(.pr-empty,.pr-finance-status) {
@@ -428,7 +428,7 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
 }
 .pr-detail-line {
   color:var(--pr-muted);
-  font-size:13px;
+  font-size:var(--rd-text-size);
   line-height:1.45;
 }
 .pr-detail-line + .pr-detail-line {margin-top:4px}
@@ -485,6 +485,7 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
   width:7px;
   height:7px;
   margin-inline-start:auto;
+  margin-inline-end:2px;
   border:solid var(--pr-muted);
   border-width:0 1.5px 1.5px 0;
   transform:rotate(45deg);
@@ -539,7 +540,7 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
   gap:8px;
 }
 .pr-filter-head :is(h2,h3) {
-  font-size:var(--rd-title-size);
+  font-size:var(--rd-dialog-title-size);
   font-weight:var(--rd-title-weight);
   line-height:1.3;
 }
@@ -632,9 +633,10 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
   border-radius:var(--pr-control-radius);
   background:var(--pr-bg);
   color:var(--pr-ink);
-  font-size:13px;
+  font-size:var(--rd-text-size);
+  font-weight:650;
 }
-.pr-detail .pr-filter-status select {border:0;width:auto;min-width:0;min-height:42px;padding:0;font-size:16px}
+.pr-detail .pr-filter-status select {border:0;width:auto;min-width:0;min-height:42px;padding:0;font-size:var(--rd-input-size)}
 .pr-detail .pr-custom input[type="date"] {
   width:100%;
   min-width:0;
@@ -644,7 +646,7 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
   border-radius:var(--pr-control-radius);
   background:var(--pr-bg);
   color:var(--pr-ink);
-  font-size:16px;
+  font-size:var(--rd-input-size);
 }
 .pr-detail .pr-apply {
   min-height:44px;
@@ -661,7 +663,7 @@ body.rd :is(#rdReports,.pr-report-scope) .pr-report-link:focus-visible {
   grid-template-columns:repeat(2,minmax(0,1fr));
   gap:7px;
 }
-.pr-custom > label {display:grid;gap:4px;min-width:0;margin:0;color:var(--pr-muted);font-size:var(--rd-note-size)}
+.pr-custom > label {display:grid;gap:4px;min-width:0;margin:0;color:var(--pr-muted);font-size:var(--rd-text-size);font-weight:650}
 .pr-detail .pr-filter-error {color:var(--pr-loss);font-size:var(--rd-text-size);line-height:1.4}
 
 @media(max-width:355px) {
