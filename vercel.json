@@ -15,6 +15,7 @@
       "codex/crm-reorganization": false,
       "codex/staff-management": false,
       "test/booking-availability": false,
+      "test/heating-diagnostics": false,
       "main": true
     }
   }
