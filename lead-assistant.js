@@ -164,6 +164,7 @@
     const search=parkSearch();if(search)search.value="";
     consultationCalendarView?.destroy();consultationCalendarView=null;consultationBookingCheck=null;
     $("rdLeadsMount")?.replaceChildren();
+    syncLeadTotal();
   }
   const load=()=>leadCache;
   function fromRow(row){
@@ -250,8 +251,15 @@
     return leads.filter(lead=>needsCall(lead,day,clock));
   }
   const countDue=()=>dueLeads().length;
+  function syncLeadTotal(){
+    const count=$("rdLeadCount");
+    if(!count)return;
+    const available=cloudReady&&!loadError&&window.__rdLeadDirectoryAvailable?.();
+    count.textContent=available?"("+load().length+")":"";
+  }
   function syncNav(){
     resetForAccount();
+    syncLeadTotal();
     const allowed=canConsultation(),count=allowed?countDue():0;
     document.querySelectorAll(".rd-nav-btn[data-page=leads]").forEach(b=>{
       b.disabled=!allowed;
@@ -264,7 +272,7 @@
     resetForAccount();
     if(!cachedUserId)return;
     if(read?.version===cacheVersion)return read.promise;
-    if(!force&&cloudReady&&Date.now()-lastFetch<30000)return;
+    if(!force&&cloudReady&&!loadError&&Date.now()-lastFetch<30000)return;
     const account=accountVersion,version=cacheVersion;
     const request={version};
     request.promise=(async()=>{
@@ -288,7 +296,7 @@
       const recovered=Boolean(loadError);
       if(changed)leadCache=rows.map(fromRow);
       cloudReady=true;loadError="";lastFetch=Date.now();
-      if(firstCloudLoad||!editing&&(changed||recovered)&&!$("rdLeads")?.hidden)render();
+      if(!$("rdLeads")?.hidden&&(firstCloudLoad||!editing&&(changed||recovered)))render();
       else syncNav();
       maybeNotify();
     })().catch(error=>{
@@ -299,6 +307,7 @@
       const message=error.message||String(error);
       if(loadError!==message){
         loadError=message;
+        syncLeadTotal();
         if((!editing||!cloudReady)&&!$("rdLeads")?.hidden)render();
       }
     }).finally(()=>{if(read===request)read=null;});
@@ -353,7 +362,7 @@
     editing=false;openId=null;draft=blank();consultationStep=null;anonymousActive=false;render();
     if(usesScreenHeader()){
       window.__rdViewportScroll?.restore(listScroll);
-      ($("rdLeadsMount")?.querySelector(".la-compact-heading button")||$("rdLeadsMount")?.querySelector(".la-views .is-active"))?.focus({preventScroll:true});
+      ($("rdClientAdd")||$("rdLeadsMount")?.querySelector(".la-compact-heading button")||$("rdLeadsMount")?.querySelector(".la-views .is-active"))?.focus({preventScroll:true});
     }
     refresh();
   }
@@ -1637,6 +1646,7 @@
       const back=btn("← К списку","la-neutral",listView);
       wrap.append(group("la-title",node("h2","",editorTitle()),back));
     }else wrap.setAttribute("aria-label",editorTitle());
+    if(!openId)wrap.append(node("p","la-muted","Новый контакт сохраняется в лидах до оформления заказа."));
     if(notice){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message)}
     if(canConsultation()&&canConsult(draft))wrap.append(btn("Начать консультацию","la-primary la-wide",()=>{
       if(window.__rdGoToLeads&&window.__rdGoToLeads(true)!==true)return;
@@ -1883,7 +1893,7 @@
     }
     if(activeView==="drafts")wrap.append(node("h2","la-workspace-heading","Незавершённые консультации"));
     if(activeView==="reminders")wrap.append(node("h2","la-workspace-heading","Повторные звонки"));
-    if(activeView==="leads")wrap.append(group("la-title la-compact-heading",btn("+ Новый лид","la-primary",()=>selectLead(null))));
+    if(activeView==="leads"&&!$("rdClientAdd"))wrap.append(group("la-title la-compact-heading",btn("+ Новый лид","la-primary",()=>selectLead(null))));
     if(notice){const message=node("p","la-message",notice);message.setAttribute("role","status");wrap.append(message)}
     appendLoadStatus(wrap);
     const all=load(),due=dueLeads(all);
@@ -1995,6 +2005,7 @@
   };
   window.__rdOpenNewLead=()=>{
     resetForAccount();
+    if(window.__rdLeadSurface?.()==="directory")return !editing&&selectLead(null);
     if(!cachedUserId||write||!(window.__rdGoToLeadDirectory||window.__rdGoToLeads)?.())return false;
     activeView="leads";activeFilter="all";page=0;return selectLead(null);
   };
@@ -2011,9 +2022,17 @@
   window.__rdLeadsSyncNav=syncNav;
   window.__rdLeadDueCount=()=>{resetForAccount();return countDue()};
   window.__rdResetLeads=()=>resetForAccount(true);
+  const totalsVisible=()=>window.__rdCurrentPage==="clients"&&window.__rdLeadDirectoryAvailable?.();
+  // Both tabs share the same paginated read, including an in-flight request.
+  window.__rdLoadLeadTotal=()=>{
+    if(!totalsVisible())return;
+    resetForAccount();
+    syncLeadTotal();
+    return refresh();
+  };
   function refreshVisible(){
-    if(document.hidden||$("appScreen")?.hidden||$("rdLeads")?.hidden)return;
-    if(!editing&&lastDueKey!==dueLeads().map(lead=>lead.id).join("|"))render();
+    if(document.hidden||$("appScreen")?.hidden||($("rdLeads")?.hidden&&!totalsVisible()))return;
+    if(!$("rdLeads")?.hidden&&!editing&&lastDueKey!==dueLeads().map(lead=>lead.id).join("|"))render();
     refresh();
   }
   window.setInterval?.(()=>{
@@ -2023,6 +2042,6 @@
     }
   },60000);
   window.addEventListener("focus",refreshVisible);
-  window.addEventListener("online",()=>{if(!$("appScreen")?.hidden&&!$("rdLeads")?.hidden)refresh(true)});
+  window.addEventListener("online",()=>{if(!$("appScreen")?.hidden&&(!$("rdLeads")?.hidden||totalsVisible()))refresh(true)});
 
 })();
