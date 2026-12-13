@@ -2,6 +2,8 @@
  * dialogs, permissions and persistence remain in their original modules. */
 "use strict";
 (()=>{
+  const services=typeof module==="object"&&module.exports?
+    require("./order-model.js").orderServices:window.__rdOrderServices;
   function isOrderOverdue(order,now,timeMinutes){
     if(!order.date||order.date>now.date||!["Записан","В работе"].includes(order.status))return false;
     if(order.date<now.date)return true;
@@ -15,7 +17,7 @@
     return rows.filter(order=>{
       if(role==="master"&&(!userId||order.assignedUserId!==userId))return false;
       if(master&&String(order.master||"").trim()!==master)return false;
-      if(status&&(status==="unpaid"?!(order.status==="Выполнен"&&!order.paid):order.status!==status))return false;
+      if(status&&(status==="unpaid"?!(order.status==="Выполнен"&&!order.paid&&!services.isFreeDiagnostic(order)):order.status!==status))return false;
       if(quick==="overdue"&&!isOrderOverdue(order,now,timeMinutes))return false;
       if(["active","unassigned"].includes(quick)&&(["Выполнен","Отменён"].includes(order.status)||
         (quick==="unassigned"&&String(order.master||"").trim())))return false;
@@ -23,7 +25,7 @@
       if(!term)return true;
       let haystack=searchText?.get(order);
       if(haystack===undefined){
-        haystack=normalize([order.name,order.phone,order.address,order.master,
+        haystack=normalize([order.name,order.phone,order.address,order.master,services.label(order),
           order.date,order.time,order.status,order.referenceCode,order.orderNumber,order.id].join(" "));
         searchText?.set(order,haystack);
       }

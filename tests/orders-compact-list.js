@@ -5,7 +5,7 @@
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
-const {orderCustomerTotal,travelAmount,travelOutcomeLabel,payableAmount,payableOrderTotal}=require("../order-model.js");
+const {orderServices,orderCustomerTotal,travelAmount,travelOutcomeLabel,payableAmount,payableOrderTotal}=require("../order-model.js");
 const script=fs.readFileSync(path.join(__dirname,"../orders-list.js"),"utf8");
 class Element {
  constructor(tag="div"){
@@ -50,7 +50,7 @@ class Element {
  querySelector(selector){return this.querySelectorAll(selector)[0]||null}
 }
 function el(tag,cls="",label=""){const e=new Element(tag);e.className=cls;e.textContent=label;return e}
-function fixture(role,{lazy=false}={}){
+function fixture(role,{lazy=false,fields={}}={}){
  const root=el("section"),body=el("body");let legacy=0,refreshed=0,edits=0,pays=0;
  const document={
   body,activeElement:null,createElement:tag=>el(tag),getElementById:id=>id==="orders"?root:id==="orderOverlay"?{hidden:true}:null,
@@ -62,7 +62,7 @@ function fixture(role,{lazy=false}={}){
  const window={__rdCurrentPage:"orders",__rdDecorateOrder:()=>legacy++,__rdRefresh:()=>refreshed++,
   __rdOrderCustomerTotal:orderCustomerTotal,__rdTravelAmount:travelAmount,__rdTravelOutcomeLabel:travelOutcomeLabel,
   __rdPayableOrderAmount:payableAmount,__rdPayableOrderTotal:payableOrderTotal,
-  __rdOrderNotes:{display:()=>""}};
+  __rdOrderServices:orderServices,__rdOrderNotes:{display:()=>""}};
  let cardsBuilt=0;
  function makeCard(){
   cardsBuilt++;
@@ -78,7 +78,7 @@ function fixture(role,{lazy=false}={}){
  const controls=el("div","card-controls");controls.append(payment);
  if(!lazy)card.append(el("div","card-top"),el("div","info","Адрес: тестовый"),actions,controls);
  const order={id:"synthetic-id",name:"Тестовая запись",address:"Тестовый адрес",
-  date:"2026-11-02",time:"11:00",master:"Рауль",price:12345,status:"Записан",paid:false};
+  date:"2026-11-02",time:"11:00",master:"Рауль",price:12345,status:"Записан",paid:false,...fields};
  window.__rdDecorateOrder(card,order);root.append(card);
  window.__rdRefresh();window.__rdRefresh();
  return {root,body,card,edit,payment,window,get cardsBuilt(){return cardsBuilt},get legacy(){return legacy},
@@ -112,10 +112,29 @@ for(const role of ["owner","manager"]){
   button.click();
   assert.ok(f.body.querySelector(".rd-order-overlay"),"dialog appears");
   assert.match(f.body.textContent,/Тестовая запись/);
+  assert.match(f.body.textContent,/Промывка/);
   assert.equal(f.body.querySelector(".action.edit"),f.edit,"original edit action moved, not cloned");
   f.edit.click();assert.equal(f.edits,1);
   assert.equal(f.body.querySelector(".rd-order-overlay"),null,"edit closes dialog");
   assert.equal(f.refreshed,2);
+ });
+ test(role+" — a free diagnostic shows the service and no payment CTA, helper or flush fields",()=>{
+  const f=fixture(role,{fields:{serviceType:"diagnostic",serviceMinutes:45,status:"Выполнен",
+    price:0,travelAmount:0,radiators:0,radiatorType:"Сталь",floorLoops:0}});
+  f.window.__rdHelperOrderPanel=()=>assert.fail("Diagnostic cannot have a helper");
+  assert.equal(f.window.__rdOpenOrderDetail("synthetic-id"),true);
+  assert.match(f.body.textContent,/Диагностика/);
+  assert.match(f.body.textContent,/45 мин/);
+  assert.match(f.body.textContent,/Оплата не требуется/);
+  assert.doesNotMatch(f.body.textContent+f.card.textContent,/Промывка|Радиатор|Сталь|Тёплый пол|Ждём оплату|Принять оплату/);
+  assert.equal(f.body.querySelector(".rd-order-primary"),null);
+  assert.equal(f.body.querySelector(".rd-order-manual-link"),null);
+ });
+ test(role+" — unpaid travel still requires payment on a zero-price diagnostic",()=>{
+  const f=fixture(role,{fields:{serviceType:"diagnostic",status:"Выполнен",price:0,travelAmount:1000}});
+  f.card.querySelector(".rd-list-toggle").click();
+  assert.match(f.body.textContent,/Диагностика0 ₽Дорога1\s000 ₽/);
+  assert.equal(f.body.querySelector(".rd-order-primary").textContent,"Принять оплату");
  });
  test(role+" — owner/manager detail deep link opens same modal",()=>{
   const f=fixture(role);

@@ -118,12 +118,7 @@
       if(!owner())return;
       const toggle=card?.querySelector(".rd-list-toggle");
       if(!toggle)return;
-      const fields=[];
-      if(order.master)fields.push(String(order.master));
-      if(order.radiators!==""&&order.radiators!==null&&order.radiators!==undefined)
-        fields.push("Радиаторы: "+order.radiators);
-      if(order.floorLoops!==""&&order.floorLoops!==null&&order.floorLoops!==undefined&&Number(order.floorLoops)>0)
-        fields.push("Тёплый пол: "+order.floorLoops+" конт.");
+      const fields=[order.master,window.__rdOrderServices.workSummary(order)].filter(Boolean);
       const work=make("span","owner-list-work",fields.join(" · ")||"Детали заказа");
       const before=toggle.querySelector(".rd-list-state");
       toggle.insertBefore(work,before);

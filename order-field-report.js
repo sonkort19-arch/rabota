@@ -328,10 +328,10 @@
         const reference = order.referenceCode || (order.orderNumber ? "№" + order.orderNumber : "");
         const refund = order.reportRefundedAmount;
         description.append(node("strong", "", primary),
-          node("small", "", [reference, orderDay(order), refund ? "" : order.status].filter(Boolean).join(" · ")));
+          node("small", "", [reference, orderDay(order), root.__rdOrderServices.label(order), refund ? "" : order.status].filter(Boolean).join(" · ")));
         const payment = node("span", "of-order-payment");
         const caption = refund ? "Возврат" : order.reportPaymentUnverified ? "Оплата на сверке" :
-          order.reportReceived > 0 ? "Оплачено" : "Не оплачено";
+          order.reportReceived > 0 ? "Оплачено" : order.reportFree ? "Оплата не требуется" : "Не оплачено";
         payment.append(node("small", "", caption));
         if (refund || order.reportReceived > 0) payment.append(amountNode("strong", refund || order.reportReceived));
         action.append(description, payment);

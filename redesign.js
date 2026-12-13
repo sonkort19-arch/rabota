@@ -642,6 +642,7 @@ function build(){
     member:(id,section)=>window.__rdShowSettingsMember(id,section)
    },
    pricing:settingsSection("pricing"),
+   diagnostic:settingsSection("diagnostic"),
    scheduleRules:settingsSection("schedule"),
    expenseCategories:settingsSection("expenses"),
    paymentMethods:settingsSection("payments"),
@@ -993,7 +994,7 @@ function drawOrderSummary(){
  const active=getOrders().filter(o=>!["Отменён","Выполнен"].includes(o.status));
  const inProgress=active.filter(o=>o.status==="В работе");
  // Payment is due only for completed, unpaid jobs; booked jobs are not debts.
- const unpaid=getOrders().filter(o=>o.status==="Выполнен"&&!o.paid);
+ const unpaid=getOrders().filter(o=>o.status==="Выполнен"&&!o.paid&&!window.__rdOrderServices.isFreeDiagnostic(o));
  stats(el,[{label:"Активные",value:String(active.length),hint:"Не завершены",filter:"active"},
  {label:"В работе",value:String(inProgress.length),hint:"Сейчас выполняют",filter:"progress"},
  {label:"Ждём оплату",value:String(unpaid.length),hint:"Выполнены без оплаты",filter:"unpaid"}]);
@@ -1146,8 +1147,12 @@ function drawCalendar(){
   const brief=withDate&&o.date?
    [parseDate(o.date).toLocaleDateString("ru-RU",{day:"numeric",month:"short"}),o.master||"Мастер не назначен"]:
    [o.master||"Мастер не назначен"];
-  if(o.radiators!==""&&o.radiators!=null)brief.push(o.radiators+" радиаторов");
-  if(o.floorLoops!==""&&o.floorLoops!=null)brief.push(o.floorLoops+" контур(ов)");
+  const diagnostic=window.__rdOrderServices.isDiagnostic(o);
+  if(diagnostic)brief.push(window.__rdOrderServices.workSummary(o));
+  else{
+   if(o.radiators!==""&&o.radiators!=null)brief.push(o.radiators+" радиаторов");
+   if(o.floorLoops!==""&&o.floorLoops!=null)brief.push(o.floorLoops+" контур(ов)");
+  }
   const secondary=makeNode("div","rd-cal-summary-bottom");
   secondary.append(boxText("span",brief.join(" · "),"rd-cal-summary-brief"));
   if(amount(o))secondary.append(boxText("strong",amount(o),"rd-cal-summary-price"));
@@ -1159,10 +1164,12 @@ function drawCalendar(){
   const referenceRow=window.__rdOrderReference?.createRow(o.orderNumber,document);
   if(referenceRow)expanded.append(referenceRow);
   if(smText(o.address))expanded.append(boxText("div",o.address,"rd-cal-expanded-address"));
-  const specs=[];
-  if(o.radiators!==""&&o.radiators!=null)specs.push("Радиаторы: "+o.radiators+" шт.");
-  if(o.floorLoops!==""&&o.floorLoops!=null)specs.push("Тёплый пол: "+o.floorLoops+" контур(ов)");
-  if(specs.length)expanded.append(boxText("div",specs.join(" · "),"rd-calendar-note"));
+  const specs=[window.__rdOrderServices.label(o)];
+  if(!diagnostic){
+   if(o.radiators!==""&&o.radiators!=null)specs.push("Радиаторы: "+o.radiators+" шт.");
+   if(o.floorLoops!==""&&o.floorLoops!=null)specs.push("Тёплый пол: "+o.floorLoops+" контур(ов)");
+  }
+  expanded.append(boxText("div",specs.join(" · "),"rd-calendar-note"));
   const visibleNote=window.__rdOrderNotes?.display(o.details,currentRole)||"";
   if(smText(visibleNote))expanded.append(boxText("p",visibleNote,"rd-calendar-note"));
   const actions=makeNode("div","rd-calendar-actions");

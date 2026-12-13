@@ -154,6 +154,18 @@ test("completed card reports an unpaid order and keeps paid history openable",()
   paidCard.click();
   assert.deepEqual(x.opened,["b"]);
 });
+test("master cards replace flush fields with diagnostic duration and distinguish travel-only payment",()=>{
+  const {ui}=setup();
+  for(const travelAmount of [0,500]){
+    const order=newOrder("diagnostic",{status:"Выполнен",serviceType:"diagnostic",serviceMinutes:30,
+      price:0,travelAmount});
+    const toggle=ui.makeMasterScheduleRow(order).children[0];
+    const work=toggle.children.find(n=>n.className==="master-schedule-work").textContent;
+    assert.match(work,/Диагностика.*30 мин/);
+    assert.doesNotMatch(work,/Радиаторы|Тёплый пол/);
+    assert.equal(toggle.children.some(n=>n.className==="master-money-note"),travelAmount>0);
+  }
+});
 test("schedule creates same group headings and rows for all orders",()=>{
   const rows=[
     newOrder("a",{date:"2099-11-15"}),

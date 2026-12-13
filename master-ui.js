@@ -13,6 +13,8 @@
       !deps.doc||!deps.ordersNode)throw new TypeError("Нет зависимостей интерфейса мастера");
     const DateImpl=deps.DateImpl||Date; // deterministic tests; production uses native Date
     const orderCustomerTotal=deps.orderCustomerTotal||root?.__rdOrderCustomerTotal||(order=>order.price);
+    const services=typeof module==="object"&&module.exports?
+      require("./order-model.js").orderServices:root.__rdOrderServices;
     let priceFormatter;
     const {make,parseDate,formatDate,getOrders,
       getCurrentRole,getCurrentTab,doc,ordersNode,
@@ -112,11 +114,12 @@ function makeMasterScheduleRow(order,isNext=false) {
       article.dataset.orderId=id;
       article.dataset.status=order.status||"Записан";
       article.dataset.search=[order.name,order.phone,order.address,order.date,
-        order.time,order.status,order.radiatorType,order.referenceCode,order.id].join(" ").toLocaleLowerCase("ru");
+        order.time,order.status,services.label(order),order.radiatorType,order.referenceCode,order.id].join(" ").toLocaleLowerCase("ru");
       const toggle=make("button","master-schedule-toggle");
       toggle.type="button";
 
-      toggle.setAttribute("aria-label","Открыть заказ "+(order.name||"Без имени")+", "+(order.time||"время не указано"));
+      toggle.setAttribute("aria-label","Открыть заказ "+(order.name||"Без имени")+", "+(order.time||"время не указано")+
+        (services.isDiagnostic(order)?", "+services.label(order):""));
 
       const name=String(order.name||"Без имени");
       const client=make("span","master-schedule-name",name);
@@ -137,11 +140,7 @@ function makeMasterScheduleRow(order,isNext=false) {
         toggle.append(main,time,chevron);
       }
 
-      const work=[];
-      if(order.radiators!==""&&order.radiators!=null)work.push("Радиаторы: "+order.radiators);
-      if(order.floorLoops!==""&&order.floorLoops!=null&&Number(order.floorLoops)>0)
-        work.push("Тёплый пол: "+order.floorLoops+" конт.");
-      const workNode=make("span","master-schedule-work",work.join(" · "));
+      const workNode=make("span","master-schedule-work",services.workSummary(order));
       const state=STATUSES.includes(order.status)?order.status:"Записан";
       const classes={"Записан":"s-booked","В работе":"s-progress","Выполнен":"s-done","Отменён":"s-cancelled"};
       const meta=make("span","master-schedule-meta");
@@ -151,7 +150,7 @@ function makeMasterScheduleRow(order,isNext=false) {
         "Стоимость не указана":(priceFormatter??=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2})).format(Number(total))+" ₽";
       const price=make("span","master-schedule-price",priceText);
       toggle.append(workNode,meta,price);
-      if(state==="Выполнен"&&!order.paid)
+      if(state==="Выполнен"&&!order.paid&&!services.isFreeDiagnostic(order))
         toggle.append(make("span","master-money-note","Оплата ещё не отмечена"));
       toggle.addEventListener("click",()=>openMasterOrderDialog(order));
       article.append(toggle);

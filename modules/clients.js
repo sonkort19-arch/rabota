@@ -209,9 +209,10 @@
    for(const order of client.items){
     const card=makeNode("article","rd-history-row");
     const amount=customerAmount(order);
-    const payment=order.paid?(order.status==="Отменён"?"Оплата в истории":"Оплачено"):"Не оплачено";
+    const payment=root.__rdOrderServices.isFreeDiagnostic(order)?"Оплата не требуется":
+      order.paid?(order.status==="Отменён"?"Оплата в истории":"Оплачено"):"Не оплачено";
     card.append(textNode("strong",[order.referenceCode,order.date?dateLong(order.date):"Без даты",order.time].filter(Boolean).join(" · ")),
-      textNode("span",(order.status||"Записан")+(order.master?" · "+order.master:"")),
+      textNode("span",[root.__rdOrderServices.label(order),order.status||"Записан",order.master].filter(Boolean).join(" · ")),
       textNode("span",order.address||"Адрес не указан"),
       textNode("span",(amount===null?"Стоимость не указана":cash(amount))+" · "+payment));
     if(showOrderActions)card.append(button("Открыть заявку",event=>{

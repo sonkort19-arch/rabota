@@ -58,3 +58,12 @@ test("search text is built once per order object and never bypasses visibility o
   assert.deepEqual(find([{...first,name:"Новое имя"}],"тест"),[]);
   assert.equal(terms,2);
 });
+
+test("free diagnostics are searchable but never counted as unpaid work",()=>{
+  const closed={...base,status:"Выполнен",paid:false,price:0,travelAmount:0};
+  const rows=[closed,{...closed,serviceType:"diagnostic"},{...closed,serviceType:"diagnostic",travelAmount:1000}];
+  const filter=criteria=>filterOrderRows(rows,{normalize:orderReference.normalize,normalizePhone,role:"owner",...criteria});
+  assert.deepEqual(filter({status:"unpaid"}),[rows[0],rows[2]]);
+  assert.deepEqual(filter({query:"диагностика"}),[rows[1],rows[2]]);
+  assert.deepEqual(filter({query:"промывка"}),[rows[0]]);
+});

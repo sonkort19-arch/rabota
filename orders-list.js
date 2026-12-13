@@ -3,6 +3,7 @@
 (()=>{
   const originalDecorate=window.__rdDecorateOrder;
   const originalRefresh=window.__rdRefresh;
+  const services=window.__rdOrderServices;
   if(typeof originalDecorate!=="function")return;
   const dateFormatter=new Intl.DateTimeFormat("ru-RU",{timeZone:"UTC",day:"numeric",month:"short",year:"numeric"});
 
@@ -111,6 +112,8 @@
     if(refund&&order.status==="Отменён")
       return text("span","Возврат учтён · "+formatMoney(refund.amount),"rd-order-payment-state");
     if(order.status!=="Выполнен")return null;
+    if(services.isFreeDiagnostic(order))
+      return text("span","Оплата не требуется","rd-order-payment-state");
     if(order.paid&&window.__rdPayrollMode?.()==="v3"){
       const amount=window.__rdPayableOrderAmount(order.paymentAmount);
       if(amount===null||amount!==window.__rdPayableOrderTotal(order))
@@ -169,14 +172,17 @@
     inside.append(heading);
     const entries=text("div","","rd-order-attributes");
     const travelOutcome=window.__rdTravelOutcomeLabel(order);
+    const diagnostic=services.isDiagnostic(order);
+    const service=services.label(order);
     const radiator=(order.radiators!==""&&order.radiators!=null?order.radiators+" шт.":"")+
       (order.radiatorType?(order.radiators!==""&&order.radiators!=null?" · ":"")+order.radiatorType:"");
     const attrs=[
-      travel>0?labeledRow("Промывка",formatMoney(order.price)):null,
+      travel>0?labeledRow(service,formatMoney(order.price)):labeledRow("Услуга",service),
       travel>0?labeledRow("Дорога",formatMoney(travel)+(travelOutcome?" · "+travelOutcome:"")):null,
       labeledRow("Адрес",order.address),
-      labeledRow("Радиаторы",radiator),
-      labeledRow("Тёплый пол",order.floorLoops!==""&&order.floorLoops!=null?order.floorLoops+" контур(ов)":""),
+      diagnostic&&order.serviceMinutes?labeledRow("Время работ",order.serviceMinutes+" мин"):null,
+      diagnostic?null:labeledRow("Радиаторы",radiator),
+      diagnostic?null:labeledRow("Тёплый пол",order.floorLoops!==""&&order.floorLoops!=null?order.floorLoops+" контур(ов)":""),
       labeledRow("Мастер",order.master),
       creatorRow(order,previousCreator)
     ];
@@ -199,14 +205,18 @@
     }
     const history=window.__rdOrderReschedule?.createHistory(order,{opened:historyOpened});
     if(history)inside.append(history);
-    const helper=previousHelper?.dataset.orderId===order.id&&previousHelper.dataset.orderPaid===String(Boolean(order.paid))?previousHelper:window.__rdHelperOrderPanel?.(order);
-    if(helper)inside.append(helper);
-    if(payload?.controls){
+    if(!diagnostic){
+      const helper=previousHelper?.dataset.orderId===order.id&&previousHelper.dataset.orderPaid===String(Boolean(order.paid))?previousHelper:window.__rdHelperOrderPanel?.(order);
+      if(helper)inside.append(helper);
+    }
+    const closedDiagnostic=diagnostic&&order.status==="Выполнен"&&(order.paid||services.isFreeDiagnostic(order));
+    const statusControls=closedDiagnostic?null:payload?.controls;
+    if(statusControls){
       const manual=document.createElement("details");
       manual.className="rd-order-manual-status";
       manual.append(text("summary","Другой статус","rd-order-manual-label"));
       const controls=text("div","","rd-order-status-controls");
-      controls.append(payload.controls);
+      controls.append(statusControls);
       manual.append(controls);
       // Used by the compact footer shortcut. No second visible status selection.
       inside.append(manual);
@@ -221,13 +231,13 @@
     next.disabled=index<0||index===total-1;
     position.textContent=(index+1)+"/"+total;
     // Existing status control handlers remain active inside the collapsed editor.
-    const select=payload?.controls?.querySelector("select.compact-select");
+    const select=statusControls?.querySelector("select.compact-select");
     let ctaLabel=null,newStatus=null,existingButton=null;
     if(order.status==="В работе"&&!order.paid){ctaLabel="Завершить заказ";newStatus="Выполнен";}
     else if(order.status==="Записан"){ctaLabel="Начать работу";newStatus="В работе";}
-    else if(order.status==="Выполнен"&&!order.paid){
+    else if(order.status==="Выполнен"&&!order.paid&&!closedDiagnostic){
       ctaLabel="Принять оплату";
-      existingButton=payload?.controls?.querySelector("button.payment");
+      existingButton=statusControls?.querySelector("button.payment");
     }
     if(ctaLabel&&!select?.disabled){
       const cta=text("button",ctaLabel,"rd-order-primary");
@@ -244,7 +254,7 @@
       });
       footer.append(cta);
     }
-    if(payload?.controls){
+    if(statusControls){
       const manualLink=text("button","Другой статус","rd-order-manual-link");
       manualLink.type="button";
       manualLink.setAttribute("aria-label","Показать ручное изменение статуса заказа");
@@ -262,6 +272,7 @@
       });
       footer.append(manualLink);
     }
+    footer.hidden=closedDiagnostic;
     if(resetScroll){
       inside.scrollTop=0;
       activeDialog.querySelector(".rd-order-dialog").focus({preventScroll:true});
@@ -370,7 +381,7 @@
     }
     const state=cell("state",text("span",order.status||"Записан",
       "rd-list-status "+(colorByStatus[order.status]||"s-booked")));
-    const paymentLabel=order.status==="Выполнен"?
+    const paymentLabel=order.status==="Выполнен"&&!services.isFreeDiagnostic(order)?
       (order.paid?"Оплачено":"Ждём оплату"):"";
     toggle.append(state);
     if(paymentLabel)toggle.append(cell("paid",text("span",paymentLabel,
@@ -381,7 +392,7 @@
     }
     card.__rdOrder=order;
     card.dataset.rdOrderId=id;
-    toggle.setAttribute("aria-label","Открыть заказ: "+name);
+    toggle.setAttribute("aria-label","Открыть заказ: "+name+(services.isDiagnostic(order)?", "+services.label(order):""));
     toggle.addEventListener("click",()=>openDialog(id,toggle));
     card.classList.add("rd-list-row");
     card.replaceChildren(toggle);
