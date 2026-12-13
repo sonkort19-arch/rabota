@@ -3,7 +3,7 @@
 ((root)=>{
   const historyKey="rabotaSettings";
   const groups=[
-    ["Управление",["staff","pricing","scheduleRules","schedule"]],
+    ["Управление",["staff","pricing","diagnostic","scheduleRules","schedule"]],
     ["Финансы",["expenseCategories","paymentMethods","payrollRules"]],
     ["Коммуникации",["whatsapp","notifications"]],
     ["Приложение",["aiRules","system","account"]]
@@ -13,6 +13,8 @@
       '<circle cx="9" cy="8" r="3"/><path d="M3 19v-2a6 6 0 0 1 12 0v2m1-14a3 3 0 0 1 0 6m2 2a5 5 0 0 1 3 4v2"/>'],
     pricing:["Ценообразование","Промывка и стоимость выезда",
       '<path d="M8 21V3h5a5 5 0 0 1 0 10H5m0 4h11"/>'],
+    diagnostic:["Диагностика","Стоимость, длительность и зарплата",
+      '<circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M5 10h3l2-4 2 8 2-4h2"/>'],
     scheduleRules:["Настройки расписания","Рабочее время, длительность работ и дороги",
       '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v3l2 1"/>'],
     schedule:["Подбор времени","Свободные окна для записи",

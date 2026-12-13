@@ -1,11 +1,13 @@
 /* Shared settings model and defaults. */
 "use strict";
 (function(root){
+  const diagnosticOffer=Object.freeze({price:3000,durationMinutes:30});
   const defaults=Object.freeze({
     pricing:Object.freeze({
       radiatorPrice:2000,loopPrice:1000,minimumPrice:10000,
       cityFare:null,outsideFare:null,freeTravelFrom:null
     }),
+    diagnostic:Object.freeze({...diagnosticOffer,ratePercent:50,managerFee:250}),
     schedule:Object.freeze({
       start:"11:00",lastArrival:"18:00",end:"20:00",
       setupMinutes:25,radiatorMinutes:25,loopMinutes:10,packMinutes:30,
@@ -65,7 +67,13 @@
       new Set(tariffs.map(tariff=>tariff.amount)).size===tariffs.length;
   }
 
-  function validate(section,values){
+  function validate(section,values,role="owner"){
+    if(section==="diagnostic"){
+      const owner=role==="owner";
+      return sameFields(owner?defaults.diagnostic:diagnosticOffer,values)&&
+        money(values.price)&&minutes(values.durationMinutes,1)&&
+        (!owner||money(values.ratePercent,100)&&money(values.managerFee));
+    }
     const baseline=section==="payroll"?{ratePercent:0,bonus:0}:defaults[section];
     if(!sameFields(baseline,values))return false;
     switch(section){
@@ -108,9 +116,12 @@
   }
   function createStore({request,getRole,onChange=()=>{}}){
     let snapshot={},generation=0,pending=null;
+    const publicOffer=section=>section==="diagnostic"&&getRole()!=="owner";
     function parseEntry(section,row){
-      const values=section==="schedule"?normalizeSchedule(row?.settings):row?.settings;
-      if(!Number.isSafeInteger(row?.revision)||row.revision<1||!validate(section,values))
+      const data=row?.settings;
+      const values=section==="schedule"?normalizeSchedule(data):
+        publicOffer(section)?{price:data?.price,durationMinutes:data?.durationMinutes}:data;
+      if(!Number.isSafeInteger(row?.revision)||row.revision<1||!validate(section,values,getRole()))
         throw Error("Сервер вернул недопустимые настройки.");
       if(section==="schedule")for(const tariff of values.travelTariffs)Object.freeze(tariff);
       for(const value of Object.values(values))if(Array.isArray(value))Object.freeze(value);
@@ -126,7 +137,14 @@
       if(pending)return pending;
       const scope=generation;
       const work=(async()=>{
-        const result=await request("rpc/rabota_business_settings_v1","GET");
+        let result;
+        try{
+          result=await request("rpc/rabota_business_settings_v1?p_services=true","GET");
+        }catch(error){
+          // During rollout the previous RPC still supplies all flushing rules.
+          if(error.code!=="PGRST202"||scope!==generation)throw error;
+          result=await request("rpc/rabota_business_settings_v1","GET");
+        }
         if(scope!==generation)throw Error("Сеанс изменился.");
         if(!result||typeof result!=="object"||Array.isArray(result))
           throw Error("Сервер вернул недопустимые настройки.");
@@ -163,7 +181,7 @@
     }
     return {
       load,history,save,
-      value:section=>snapshot[section]?.settings??defaults[section]??null,
+      value:section=>snapshot[section]?.settings??(publicOffer(section)?diagnosticOffer:defaults[section])??null,
       revision:section=>snapshot[section]?.revision??(defaults[section]?1:null),
       ready:section=>Object.hasOwn(snapshot,section),
       reset(){generation++;snapshot={};pending=null;}

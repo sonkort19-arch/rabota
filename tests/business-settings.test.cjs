@@ -21,6 +21,57 @@ test("settings preserve baseline and apply precise future estimates",()=>{
   assert.equal(validate("pricing",{...pricing,loopPrice:100.001}),false);
 });
 
+test("diagnostic settings accept zero fees and validate the owner's complete policy",()=>{
+  assert.deepEqual(defaults.diagnostic,{price:3000,durationMinutes:30,ratePercent:50,managerFee:250});
+  const valid=patch=>validate("diagnostic",{...defaults.diagnostic,...patch});
+  assert.equal(valid({price:0,managerFee:0,ratePercent:0,durationMinutes:1}),true);
+  assert.equal(valid({price:10000000,managerFee:250.01,ratePercent:100,durationMinutes:480}),true);
+  for(const patch of [
+    {price:-1},{managerFee:10000001},{managerFee:0.001},{ratePercent:100.01},{ratePercent:"50"},
+    {durationMinutes:0},{durationMinutes:20.5},{durationMinutes:481},{travelTariffs:[]}
+  ])assert.equal(valid(patch),false);
+  assert.equal(validate("diagnostic",{price:3000,durationMinutes:30}),false);
+});
+
+test("diagnostic estimates for staff omit payroll, updates and history remain owner-only",async()=>{
+  const offer={price:0,durationMinutes:45};
+  for(const role of ["master","manager"]){
+    const store=createStore({
+      getRole:()=>role,
+      request:async(path,method)=>{
+        assert.equal(path,"rpc/rabota_business_settings_v1?p_services=true");
+        assert.equal(method,"GET");
+        return {...Object.fromEntries(["pricing","payments","schedule"].map(section=>[section,
+          {revision:1,settings:defaults[section]}])),diagnostic:{revision:2,settings:offer}};
+      }
+    });
+    assert.deepEqual(store.value("diagnostic"),{price:3000,durationMinutes:30});
+    await store.load();
+    assert.deepEqual(store.value("diagnostic"),offer);
+    assert.equal(store.revision("diagnostic"),2);
+    await assert.rejects(store.history("diagnostic"),/владельцу/);
+    await assert.rejects(store.save("diagnostic",{revision:2,values:defaults.diagnostic}),/владелец/);
+  }
+});
+
+test("original business rules still load before service settings are available",async()=>{
+  const store=createStore({
+    getRole:()=>"owner",
+    request:async path=>{
+      if(path.includes("?p_services="))throw Object.assign(Error(),{code:"PGRST202"});
+      assert.equal(path,"rpc/rabota_business_settings_v1");
+      return {
+        pricing:{revision:2,settings:{...defaults.pricing,radiatorPrice:2350}},
+        payments:{revision:1,settings:defaults.payments},schedule:{revision:3,settings:defaults.schedule}
+      };
+    }
+  });
+  await store.load();
+  assert.equal(store.ready("diagnostic"),false);
+  assert.equal(store.value("pricing").radiatorPrice,2350);
+  assert.equal(store.revision("schedule"),3);
+});
+
 test("schedule validates working hours and updates estimates without changing reservations",()=>{
   const schedule={...defaults.schedule,start:"08:30",lastArrival:"16:40",end:"17:30",
     setupMinutes:35,radiatorMinutes:45,outsideTravelMinutes:90};

@@ -46,6 +46,7 @@ async function scenario(browser){
         earned:0,paid:0,due:0,orders:[],payouts:[],accounting_receipts:[],accounting_payouts:[]
       });
       case "rabota_business_settings_v1":
+        assert.equal(url.searchParams.get("p_services"),"true");
         return settingsRead.then(()=>json(Object.fromEntries(Object.keys(versions).map(section=>[section,latest(section)]))));
       case "rabota_business_settings_history_v1": {
         const {p_section,p_before_revision}=request.postDataJSON();
@@ -115,6 +116,47 @@ async function scenario(browser){
     await panel.getByText("Действует версия 3.").waitFor();
     assert.equal(await price.inputValue(),"2000");
     assert.equal(latest("pricing").restored_from,1);
+    await page.getByRole("button",{name:"Назад к настройкам"}).click();
+    const diagnosticEntry=page.locator('#rdSettings [data-settings-page="diagnostic"]');
+    await diagnosticEntry.click();
+    const diagnostic=page.locator('[data-settings-panel="diagnostic"]');
+    await diagnostic.getByText("Текущая версия 1.").waitFor();
+    const diagnosticFields=[
+      ["Стоимость диагностики, ₽","3000","0"],
+      ["Продолжительность, мин","30","45"],
+      ["Доля мастера, %","50","62.5"],
+      ["Начисление менеджеру, ₽","250","300"]
+    ];
+    for(const [label,baseline,updated] of diagnosticFields){
+      const input=diagnostic.getByLabel(label,{exact:true});
+      assert.equal(await input.inputValue(),baseline);
+      await input.fill(updated);
+    }
+    await diagnostic.getByRole("button",{name:"Сохранить",exact:true}).click();
+    await diagnostic.getByText("Действует версия 2.").waitFor();
+    const updatedPolicy={price:0,durationMinutes:45,ratePercent:62.5,managerFee:300};
+    assert.deepEqual(latest("diagnostic").settings,updatedPolicy);
+    assert.deepEqual(await page.evaluate(()=>window.__rdBusinessSettings.value("diagnostic")),updatedPolicy);
+    const lastDiagnosticStart=()=>page.evaluate(()=>{
+      const {analyzeDay,format}=window.__rdBookingTimeline;
+      const draft={serviceType:"diagnostic"};
+      const last=visit=>format(analyzeDay([],"2027-01-10",visit).windows.at(-1).end);
+      return {newVisit:last(draft),booked:last({...draft,serviceMinutes:30})};
+    });
+    assert.deepEqual(await lastDiagnosticStart(),{newVisit:"19:15",booked:"19:30"});
+    assert.equal(latest("payroll").revision,1);
+    assert.equal(latest("schedule").revision,1);
+    await page.getByRole("button",{name:"Назад к настройкам"}).click();
+    await diagnosticEntry.click();
+    await diagnostic.getByText("Текущая версия 2.").waitFor();
+    for(const [label,,updated] of diagnosticFields)
+      assert.equal(await diagnostic.getByLabel(label,{exact:true}).inputValue(),updated);
+    await diagnostic.getByText("История изменений",{exact:true}).click();
+    await diagnostic.getByText(/^Версия 1 ·/).click();
+    await diagnostic.getByRole("button",{name:"Восстановить версию 1"}).click();
+    await diagnostic.getByText("Действует версия 3.").waitFor();
+    assert.deepEqual(latest("diagnostic").settings,defaults.diagnostic);
+    assert.deepEqual(await lastDiagnosticStart(),{newVisit:"19:30",booked:"19:30"});
     await page.getByRole("button",{name:"Назад к настройкам"}).click();
     await page.locator('#rdSettings [data-settings-page="scheduleRules"]').click();
     const schedule=page.locator('[data-settings-panel="scheduleRules"]');

@@ -273,9 +273,15 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       if (endpoint === "rabota_reminders") json = {total:0, pending:[]};
       if (bucket === "growth") json = role === "owner" ? state.tasks : [];
       if (bucket === "rabota_leads" && role !== "master") json = leadRows;
-      if (endpoint === "rabota_business_settings_v1" && consultationRows){
+      if (endpoint === "rabota_business_settings_v1"){
         const {defaults}=require("../modules/business-settings.js");
-        json=Object.fromEntries(["pricing","schedule","payments","expenses"].map(section=>[section,{revision:1,settings:defaults[section]}]));
+        const sections=["pricing","schedule","payments"];
+        if(role==="owner")sections.push("expenses");
+        json=Object.fromEntries(sections.map(section=>[section,{revision:1,settings:defaults[section]}]));
+        if(url.searchParams.get("p_services")==="true"){
+          const {price,durationMinutes}=defaults.diagnostic;
+          json.diagnostic={revision:1,settings:role==="owner"?defaults.diagnostic:{price,durationMinutes}};
+        }
       }
       if (endpoint === "rabota_ai_settings_snapshot") {
         assert.equal(role, "owner");
@@ -2090,7 +2096,7 @@ async function settingsHubLayout(browser) {
   const screenshotDirectory = process.env.RABOTA_SETTINGS_SCREENSHOTS;
   if (screenshotDirectory) mkdirSync(screenshotDirectory, {recursive:true});
   const expectedPages = {
-    owner:["account","aiRules","expenseCategories","paymentMethods","payrollRules","pricing","schedule","scheduleRules","staff","system","whatsapp"],
+    owner:["account","aiRules","diagnostic","expenseCategories","paymentMethods","payrollRules","pricing","schedule","scheduleRules","staff","system","whatsapp"],
     manager:["account","schedule","whatsapp"],
     master:["account","notifications","whatsapp"],
   };
@@ -2170,6 +2176,11 @@ async function settingsHubLayout(browser) {
             loadingAI.release();
             await entry.click();
             await panel.getByText("Настройки загружены. Версия 0.").waitFor();
+          } else if (subsection === "diagnostic") {
+            await panel.getByText("Текущая версия 1.").waitFor();
+            assert.equal(await panel.locator("input:enabled").count(),4);
+            await assertFits(subsection);
+            await capture("settings-diagnostic-390");
           } else if (subsection === "staff") {
             const employee = panel.locator('[data-settings-member="fixture-master"]');
             await employee.waitFor();
