@@ -245,8 +245,8 @@ async function fixture(browser,{source=root,latency=0,role="owner",width=390,pay
 const dock=(page,name)=>page.locator('#rdMobileNav [data-page="'+name+'"]');
 const financeTab=(page,name)=>page.locator('#financePanel [data-finance-section="'+name+'"]');
 async function openReports(page){
-  await page.locator('#rdMobileMoreBtn').click();
-  await page.locator('#rdMobileMoreSheet [data-page="reports"]').click();
+  await dock(page,"reports").click();
+  assert.equal(await dock(page,"reports").getAttribute("aria-current"),"page");
 }
 const count=(calls,name)=>calls.filter(resource=>resource===name).length;
 async function assertNoCustody(view,calls){
@@ -987,7 +987,7 @@ async function v3Manager(browser,width){
     await page.locator("#ordersArea").waitFor();
     assert.equal(await v3Report(page).count(),0);
     assert.equal(await page.locator('#rdMobileNav [data-page="reports"]').count(),0);
-    assert.equal(await page.locator('#rdMobileMoreSheet [data-page="reports"]').count(),0);
+    assert.equal(await page.locator('#rdSideNav [data-page="reports"]').count(),0);
     assert.equal(await page.locator(".mw-owner-history, .mw-payment-row").count(),0);
     if(width===390){
       await page.locator("#orders .rd-list-row:visible").filter({hasText:managerOrder.name}).locator("button").first().click();

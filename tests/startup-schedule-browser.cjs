@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
 const { chromium, webkit, devices } = require("playwright");
-const { assertHeaderLayout } = require("./module-navigation-browser.cjs");
+const { assertDock, assertHeaderLayout } = require("./module-navigation-browser.cjs");
 const built = process.argv.includes("--built");
 const root = path.resolve(__dirname, "..", built ? "dist" : ".");
 const bundleSources = {core:"/staff-invite.js", workspace:"/orders-workspace.js",
@@ -441,9 +441,7 @@ async function reconnectAndSignOutAcrossTabs(browser) {
     await s.page.locator("#resumeSession").click();
     await s.page.locator("#exMain").waitFor();
     assert.equal(s.requests.filter(endpoint=>endpoint==="user").length,2);
-    const settings=s.page.locator("#rdMobileMoreSheet [data-page=settings]");
-    await s.page.locator("#rdMobileMoreBtn").click();
-    await settings.click();
+    await s.page.locator("#rdMobileNav > [data-page=settings]").click();
     await s.page.locator('#rdSettings [data-settings-page="staff"]').click();
     await s.page.locator("#teamMembers").getByText("Рауль",{exact:true}).waitFor();
     const tab = await s.context.newPage();
@@ -777,6 +775,14 @@ async function ownerSavesEmployeeModules(browser) {
   } finally { await s.close(); }
 }
 
+async function assertShortDock(page, role, view, expected) {
+  const {buttons, max} = await assertDock(page, role, view, expected);
+  const widths = buttons.map(button => button.width);
+  assert.ok(max <= 1, "short menus do not need horizontal scrolling");
+  assert.ok(Math.max(...widths) - Math.min(...widths) <= 1, "short menus share space evenly");
+  assert.ok(buttons.at(-1).right - buttons[0].left >= page.viewportSize().width - 24, "buttons fill the dock");
+}
+
 async function managerCannotOpenHiddenModules(browser) {
   const s = await session(browser, {role: "manager", view: "calendar", hiddenModules: ["orders", "leads"],
     legacyVisibilitySchema: true});
@@ -786,10 +792,11 @@ async function managerCannotOpenHiddenModules(browser) {
     s.finance.release(); s.notices.release();
     const {page} = s;
     await page.locator("#rdHome").waitFor();
+    await assertShortDock(page, "manager", "home", ["home", "clients", "salary", "settings"]);
     assert.equal(await page.locator('#rdMobileNav [data-page="orders"]').isVisible(), false);
     assert.equal(await page.locator('#rdSideNav [data-page="orders"]').evaluate(el => el.hidden), true);
     // Consultation was retired in main; ordinary leads remain permission-gated in Clients.
-    assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"],#rdMobileMoreSheet [data-page="leads"]').count(),0);
+    assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"]').count(),0);
     assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
     await page.evaluate(() => {
       window.__rdNavigate("calendar");
@@ -815,6 +822,7 @@ async function masterModuleVisibilityIsRechecked(browser) {
     s.finance.release(); s.notices.release();
     const {page} = s;
     await page.locator("#mwMasterPayments").waitFor();
+    await assertShortDock(page, "master", "payments", ["payments", "salary", "settings"]);
     assert.equal(await page.locator('#mwMasterNav [data-mw-page="salary"]').isVisible(),true,"Personal salary does not require the Reports module");
     for(const key of ["orders", "reports"])
       assert.equal(await page.locator(`#mwMasterNav [data-mw-page="${key}"]`).isVisible(), false);
@@ -852,11 +860,10 @@ async function managerCanSeeEnabledExtrasWithoutOwnerAccess(browser) {
     const restricted = page.locator("#rdRestrictedModule");
     await restricted.waitFor();
     assert.equal(await page.locator("#appTitle").innerText(), "Платежи");
-    await page.locator("#rdMobileMoreBtn").click();
-    const sheet=page.locator("#rdMobileMoreSheet");
-    for (const key of ["payments", "reports", "expenses", "growth", "ai"])
-      assert.equal(await sheet.locator(`[data-page="${key}"]`).isVisible(), true);
-    await sheet.locator('[data-page="expenses"]').click();
+    const dock=page.locator("#rdMobileNav");
+    await assertDock(page, "manager", "payments", ["orders", "home", "clients", "salary", "expenses",
+      "payments", "reports", "growth", "settings", "ai"]);
+    await dock.locator('[data-page="expenses"]').click();
     assert.equal(await page.locator("#appTitle").innerText(), "Расходы");
     for (const [key,label] of extras) {
       await page.evaluate(key => window.__rdNavigate(key), key);
@@ -879,11 +886,11 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
   try {
     s.finance.release(); s.notices.release();
     const {page} = s;
-    const sheet = page.locator("#mwMasterMoreSheet");
+    const dock = page.locator("#mwMasterNav");
     const restricted = page.locator("#rdRestrictedModule");
-    const more = page.locator("#mwMasterMoreBtn");
-    await more.click();
-    await sheet.locator('[data-mw-page="home"]').click();
+    await assertDock(page, "master", "orders", ["orders", "payments", "reports", "salary", "settings",
+      "home", "leads", "clients", "ai"]);
+    await dock.locator('[data-mw-page="home"]').click();
     const home=page.locator("#rdHome");
     await home.waitFor();
     assert.equal(await page.locator("#appTitle").innerText(), "Главная");
@@ -895,8 +902,7 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
     assert.equal(await home.getByRole("button",{name:"Контроль продаж",exact:true}).count(),0);
     await home.getByRole("button",{name:"Платежи",exact:true}).waitFor();
     await home.getByRole("button",{name:"Отчёты",exact:true}).waitFor();
-    await more.click();
-    await sheet.locator('[data-mw-page="clients"]').click();
+    await dock.locator('[data-mw-page="clients"]').click();
     const clients = page.locator("#rdClients");
     await clients.getByText("Тестовый выезд", {exact:true}).waitFor();
     assert.equal(await clients.getByText("Клиент другого мастера", {exact:true}).count(), 0);
@@ -906,8 +912,7 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
     assert.equal(await history.getByRole("heading",{name:"Связанные обращения"}).count(),0);
     await page.getByRole("button",{name:"Назад к клиентам"}).click();
     for (const [key,label] of [["leads","Лиды"],["ai","ИИ-чат"]]) {
-      await more.click();
-      await sheet.locator(`[data-mw-page="${key}"]`).click();
+      await dock.locator(`[data-mw-page="${key}"]`).click();
       await restricted.waitFor();
       assert.equal(await page.locator("#appTitle").innerText(), label);
     }

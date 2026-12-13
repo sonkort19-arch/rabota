@@ -49,8 +49,13 @@ test("the base alignment and scoped legacy staff rule survive Home layout change
   assert.doesNotMatch(css,/^#teamPanel\s*\{\s*display:\s*none/m);
   assert.equal(
     gitBlobSha(alignment.slice(0,2).map(read).join("")),
-    "c1f95d5f174abbcff2bbfa8af1692a15c6fbec86"
+    "24187925cc81202099ef019a7123e682dfffd587"
   );
+});
+test("app-shell owns the scrollable dock without legacy More sheet styles",()=>{
+  for(const name of [...alignment,"redesign.css","polished-v2.css","light-theme.css","money-workspace.css","app-shell.css"]){
+    assert.doesNotMatch(read(name),/\.rd-mobilebar|\.rd-nav-more|\.rd-more-|#rdMobileMore|#mwMasterMore|--rd-dock-columns/,name);
+  }
 });
 test("master-dense: preserves accepted CSS before the unified workspace",()=>{
   // Accepted main baseline 8710b5e; the unified workspace adds a separate

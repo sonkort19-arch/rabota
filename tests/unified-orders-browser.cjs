@@ -373,9 +373,10 @@ async function checkGeometry(s) {
   if (width <= 790) {
     const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
     const expected = role === "master" ? ["orders", "payments", "reports", "salary", "settings"] :
-      role === "owner" ? ["home", "orders", "finance", "more"] : ["orders", "home", "clients", "salary", "more"];
-    const actions = await nav.locator("button:visible").evaluateAll(buttons =>
-      buttons.map(button => button.dataset.mwPage || button.dataset.page || (button.id==="rdMobileMoreBtn"?"more":"unknown")));
+      role === "owner" ? ["home", "orders", "finance", "clients", "reports", "growth", "settings", "ai"] :
+      ["orders", "home", "clients", "salary", "settings"];
+    const actions = await nav.locator(":scope > button:visible").evaluateAll(buttons =>
+      buttons.map(button => button.dataset.mwPage || button.dataset.page));
     assert.deepEqual(actions, expected, role + ": correct role-specific actions; manager gains no financial rights");
     const boxes=await nav.locator("button:visible").evaluateAll(buttons=>buttons.map(b=>{const r=b.getBoundingClientRect();return {top:r.top,bottom:r.bottom,width:r.width}}));
     assert.ok(boxes.every(b=>Math.abs(b.top-boxes[0].top)<1&&Math.abs(b.bottom-boxes[0].bottom)<1&&b.width>=44),role+": mobile navigation fits in one tappable row");
@@ -644,9 +645,7 @@ async function checkInteraction(s) {
 }
 
 async function checkWhatsAppSettings({ page, role }, nav, attribute) {
-  const direct=nav.locator('button[' + attribute + '="settings"]');
-  if(await direct.count())await direct.tap();
-  else{await page.locator("#rdMobileMoreBtn").tap();await page.locator('#rdMobileMoreSheet [data-page="settings"]').tap();}
+  await nav.locator('button[' + attribute + '="settings"]').tap();
   const settings = page.locator(role === "master" ? "#mwMasterSettings" : "#rdSettings");
   const entry = settings.locator('[data-settings-page="whatsapp"]');
   const header = page.locator("#rdScreenHeader");
@@ -1296,10 +1295,7 @@ async function checkLargeOrderList(browser,kind){
         const nav=role==="owner"?"#rdMobileNav":"#mwMasterNav";
         const destination=role==="owner"?'[data-page="reports"]':'[data-mw-page="reports"]';
         const ordersButton=role==="owner"?'[data-page="orders"]':'[data-mw-page="orders"]';
-        if(role==="owner"){
-          await page.locator("#rdMobileMoreBtn").click();
-          await page.locator("#rdMobileMoreSheet").locator(destination).click();
-        }else await page.locator(nav).locator(destination).click();
+        await page.locator(nav).locator(destination).click();
         await page.locator(nav).locator(ordersButton).click();
         assert.match(await pager.innerText(),/2 из 20/);
         await page.waitForFunction(()=>Math.abs(document.getElementById("appScreen").scrollTop-240)<=1);
