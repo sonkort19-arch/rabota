@@ -3,6 +3,7 @@
 BEGIN;
 SET LOCAL lock_timeout='5s';
 SET LOCAL statement_timeout='30s';
+SET LOCAL search_path='';
 
 DO $preflight$
 BEGIN
@@ -213,6 +214,7 @@ BEGIN
   FOR other IN
     SELECT o.* FROM public.rabota_orders o
     WHERE o.id<>candidate.id AND o.status<>'Отменён'
+      AND (strict_check OR o.service_type='diagnostic')
       AND o.appointment_date IS NOT NULL AND o.appointment_date<=finish::date+1
       AND CASE WHEN o.assigned_user_id IS NOT NULL AND candidate.assigned_user_id IS NOT NULL
         THEN o.assigned_user_id=candidate.assigned_user_id
@@ -222,15 +224,13 @@ BEGIN
     ORDER BY o.appointment_date,o.appointment_time NULLS FIRST
   LOOP
     at_other := other.appointment_date+other.appointment_time;
-    IF strict_check OR other.service_type='diagnostic' THEN
-      IF at_other IS NULL OR at_other=arrival OR
-        (at_other<arrival AND at_other+make_interval(mins=>
-          private.rabota_work_minutes(other,rules)+private.rabota_leg_minutes(other,candidate,rules))>arrival) OR
-        (at_other>arrival AND finish+make_interval(mins=>
-          private.rabota_leg_minutes(candidate,other,rules))>at_other)
-      THEN
-        RAISE EXCEPTION 'Мастер не успевает к следующей записи с учётом дороги' USING ERRCODE='23P01';
-      END IF;
+    IF at_other IS NULL OR at_other=arrival OR
+      (at_other<arrival AND at_other+make_interval(mins=>
+        private.rabota_work_minutes(other,rules)+private.rabota_leg_minutes(other,candidate,rules))>arrival) OR
+      (at_other>arrival AND finish+make_interval(mins=>
+        private.rabota_leg_minutes(candidate,other,rules))>at_other)
+    THEN
+      RAISE EXCEPTION 'Мастер не успевает к следующей записи с учётом дороги' USING ERRCODE='23P01';
     END IF;
     EXIT WHEN at_other>=arrival;
   END LOOP;
@@ -241,9 +241,12 @@ CREATE FUNCTION private.rabota_order_service_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE
   changed boolean := TG_OP='UPDATE' AND NEW.service_type IS DISTINCT FROM OLD.service_type;
+  free_completion boolean := NEW.service_type='diagnostic' AND NEW.status='Выполнен'
+    AND NEW.price=0 AND NEW.travel_amount=0 AND NOT NEW.paid;
   terms private.rabota_business_settings_versions%ROWTYPE;
 BEGIN
-  IF changed AND (OLD.status NOT IN ('Записан','В работе') OR NEW.status NOT IN ('Записан','В работе')
+  IF changed AND (OLD.status NOT IN ('Записан','В работе')
+    OR (NEW.status NOT IN ('Записан','В работе') AND free_completion IS NOT TRUE)
     OR OLD.paid OR NEW.paid OR OLD.payment_amount IS NOT NULL OR OLD.payment_method IS NOT NULL
     OR OLD.paid_at IS NOT NULL OR OLD.paid_by IS NOT NULL OR OLD.payment_received_by IS NOT NULL) THEN
     RAISE EXCEPTION 'Услугу можно менять только у активного неоплаченного заказа' USING ERRCODE='23514';
@@ -257,7 +260,8 @@ BEGIN
       RAISE EXCEPTION 'Настройка начислений за диагностику ещё не завершена' USING ERRCODE='55000';
     END IF;
     IF TG_OP='INSERT' OR changed THEN
-      IF NEW.status NOT IN ('Записан','В работе') OR NEW.assigned_user_id IS NULL THEN
+      IF (NEW.status NOT IN ('Записан','В работе') AND free_completion IS NOT TRUE)
+        OR NEW.assigned_user_id IS NULL THEN
         RAISE EXCEPTION 'Назначьте мастера и запишите диагностику' USING ERRCODE='23514';
       END IF;
       IF changed AND EXISTS (SELECT FROM private.rabota_helper_assignments a
@@ -276,6 +280,9 @@ BEGIN
       NEW.floor_loops := NULL;
       NEW.radiator_type := '';
     END IF;
+    IF free_completion AND (TG_OP='INSERT' OR OLD.status<>'Выполнен') THEN
+      NEW.completed_at := coalesce(NEW.completed_at,clock_timestamp());
+    END IF;
     IF TG_OP='UPDATE' AND OLD.status='Выполнен' AND NOT OLD.paid AND
       ROW(NEW.status,NEW.price,NEW.travel_amount,NEW.completed_at,NEW.paid)
       IS DISTINCT FROM ROW(OLD.status,OLD.price,OLD.travel_amount,OLD.completed_at,OLD.paid) THEN
@@ -289,7 +296,7 @@ BEGIN
     NEW.service_revision := NULL;
   END IF;
 
-  IF NEW.status IN ('Записан','В работе') AND (
+  IF (NEW.status IN ('Записан','В работе') OR (free_completion AND (TG_OP='INSERT' OR changed))) AND (
     TG_OP='INSERT' OR changed OR OLD.status NOT IN ('Записан','В работе') OR
     ROW(NEW.appointment_date,NEW.appointment_time,NEW.master,NEW.assigned_user_id,
       NEW.travel_amount,NEW.address,NEW.radiators,NEW.floor_loops)
