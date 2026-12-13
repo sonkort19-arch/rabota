@@ -50,38 +50,74 @@ textarea.mw-input{min-height:69px;resize:vertical;line-height:1.4}
 .mw-radio input{accent-color:#416bdf;width:16px;height:16px}
 .mw-modal-actions{display:flex;flex-direction:column-reverse;gap:4px;margin-top:2px}
 .mw-modal-actions .mw-main-button{margin:0}
-.mw-owner-payments{display:flex;flex-direction:column;gap:var(--rd-gap);margin:0 0 15px;color:var(--rd-ink)}
-.mw-owner-data{display:flex;flex-direction:column;gap:var(--rd-gap);min-width:0}
+/* Owner cashbook. Keep rows free to grow for long labels or full rouble amounts. */
+.mw-owner-payments{
+  --mw-caption:clamp(10.5px,2.7vw,var(--rd-note-size));
+  --mw-inset:clamp(8px,2.8vw,var(--rd-card-pad));
+  --mw-space:clamp(6px,1.6vw,var(--rd-gap));
+  display:flex;flex-direction:column;margin:0;color:var(--rd-ink);
+}
+.mw-owner-payments > :is(.mw-create-menu,.mw-finance-status,.mw-owner-receipt){margin-bottom:var(--mw-space)}
+.mw-owner-data{display:flex;flex-direction:column;gap:var(--mw-space);min-width:0}
 .mw-owner-actions{display:flex;justify-content:flex-end}
-.mw-owner-create{border:0;background:var(--rd-accent);color:#fff;min-height:44px;border-radius:var(--rd-control-radius);padding:9px 16px}
+.mw-owner-create{
+  position:relative;isolation:isolate;border:0;background:transparent;color:#fff;
+  min-height:var(--rd-touch-target);padding:0 14px 4px;margin:0;line-height:1.2;
+  font-size:clamp(12px,3.15vw,var(--rd-button-size));
+}
+.mw-owner-create::before{
+  content:"";position:absolute;inset:5px 0 9px;z-index:-1;
+  border-radius:9px;background:var(--rd-accent);box-shadow:var(--rd-card-shadow);
+}
+.mw-owner-create:enabled:is(:hover,[aria-expanded=true])::before{filter:brightness(.95)}
 .mw-owner-create:disabled{opacity:.55;cursor:default}
 .mw-create-menu{display:flex;flex-direction:column;gap:2px;padding:5px;border:1px solid var(--rd-line);border-radius:var(--rd-card-radius);background:var(--rd-paper);box-shadow:var(--rd-card-shadow)}
 .mw-menu-action{background:var(--rd-paper);border:0;border-radius:var(--rd-control-radius);min-height:44px;text-align:left;padding:10px 12px;color:var(--rd-ink)}
 .mw-menu-action:active{background:#eef2ff}
-.mw-money-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--rd-gap)}
+.mw-money-stats{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:clamp(4px,1.1vw,8px) min(2.2vw,var(--rd-gap));
+}
 .mw-money-stat,.mw-owner-row,.mw-payment-breakdown,.mw-payment-day-rows{
   border:1px solid var(--rd-line);border-radius:var(--rd-card-radius);
   background:var(--rd-paper);box-shadow:var(--rd-card-shadow)
 }
-.mw-money-stat{display:flex;flex-direction:column;gap:5px;min-width:0;padding:var(--rd-card-pad)}
-.mw-money-stat small{font-size:var(--rd-note-size);color:var(--rd-secondary)}
-.mw-money-stat strong{font-size:18px;color:var(--rd-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.mw-money-stat,.mw-owner-row{
+  min-width:0;border-radius:clamp(8px,2.3vw,var(--rd-card-radius));overflow-wrap:anywhere;
+  padding:clamp(4px,1vw,8px) var(--mw-inset);
+}
+.mw-money-stat{display:flex;flex-direction:column;justify-content:center;gap:1px;line-height:1.14}
+.mw-money-stat small,.mw-owner-row small{font-size:var(--mw-caption);color:var(--rd-secondary)}
+.mw-money-stat strong,.mw-owner-row strong{font-weight:var(--rd-title-weight)}
+.mw-money-stat strong,.mw-owner-row-right strong{font-variant-numeric:tabular-nums}
+.mw-money-stat strong{
+  font-size:clamp(13px,3.9vw,19px);letter-spacing:-.012em;color:var(--rd-ink);
+  text-wrap:balance;
+}
 .mw-owner-receipt{margin:0;font-size:var(--rd-text-size);line-height:1.4;color:#146944}
-.mw-subheading{margin:var(--rd-gap) 0 2px;font-size:var(--rd-title-size);font-weight:var(--rd-title-weight)}
-.mw-owner-history{display:flex;flex-direction:column;gap:var(--rd-gap)}
+.mw-owner-data > .mw-notice{
+  display:flex;align-items:center;gap:var(--rd-gap);margin:0;
+  padding:var(--mw-space) var(--mw-inset);border-color:#fffc;border-radius:9px;
+  background:#ffffff40;box-shadow:var(--rd-card-shadow);
+  font-size:var(--mw-caption);line-height:1.25;overflow-wrap:anywhere;
+}
+.mw-owner-data > .mw-notice::before{
+  content:"i" / "";display:grid;place-items:center;flex:none;
+  width:1.2em;height:1.2em;color:var(--rd-brand);border:1.4px solid currentColor;
+  border-radius:50%;font-weight:var(--rd-title-weight);line-height:1;
+}
+.mw-subheading{margin:2px 0 0;font-size:var(--rd-title-size);font-weight:var(--rd-title-weight);line-height:1.2}
+.mw-owner-history{display:flex;flex-direction:column;gap:var(--mw-space)}
 .mw-owner-more{align-self:flex-start}
-.mw-owner-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:var(--rd-card-pad)}
-.mw-owner-row>div:first-child{display:flex;flex-direction:column;gap:3px;min-width:0}
-.mw-owner-row strong{font-size:var(--rd-item-size);font-weight:var(--rd-title-weight);overflow-wrap:anywhere}
-.mw-owner-row small{font-size:var(--rd-note-size);color:var(--rd-secondary);line-height:1.35;overflow-wrap:anywhere}
-.mw-owner-row-right{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;max-width:48%;text-align:right}
-.mw-owner-row-right strong{font-size:13px;font-variant-numeric:tabular-nums}
+.mw-owner-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;line-height:1.16}
+.mw-owner-row > div{display:flex;flex-direction:column;gap:1px;min-width:0}
+.mw-owner-row small:empty{display:none}
+.mw-owner-row > div:first-child strong{font-size:clamp(12px,3.33vw,var(--rd-item-size))}
+.mw-owner-row .mw-owner-row-right{gap:3px;flex:0 0 auto;max-width:48%;text-align:right;padding-top:1px}
+.mw-owner-row-right strong{font-size:clamp(11.5px,3.05vw,var(--rd-button-size))}
 .mw-owner-row[data-status="voided"]{background:#f5f7fb}
 .mw-owner-row[data-status="voided"] .mw-owner-row-right strong{color:#586a87}
 .mw-owner-row .mw-owner-voided{color:#586a87;font-weight:650}
-@media(max-width:350px){
- .mw-owner-row-right strong{font-size:11px}
-}
 @media(prefers-reduced-motion:reduce){.mw-modal,.mw-modal-backdrop{transition:none;animation:none}}
 
 
@@ -239,9 +275,6 @@ body.rd #appScreen.rd-master.master-mode #orders .master-day-heading[hidden]{
 .mw-order-modal-body .order-card .actions>a,
 .mw-order-modal-body .order-card .actions>button{flex:1 1 auto;min-height:41px}
 .mw-order-modal-body .order-card .master-action{width:100%;min-height:43px}
-@media(max-width:360px){
-  .mw-money-stat strong{font-size:13px}
-}
 
 /* No matches in the unified order list: never leave the screen looking broken. */
 body.rd #appScreen.rd-master.master-mode #orders .mw-filter-empty{
