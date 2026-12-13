@@ -359,6 +359,14 @@ body.rd .fp-loading-rows::after{width:85%}
   body.rd .fp-master-payroll .fp-guarantee{gap:6px}
   body.rd .fp-master-payroll .fp-history-title{padding-top:4px}
 }
+@media(max-width:790px) and (max-height:620px){
+  body.rd .fp-master-payroll .fp-screen.fp-v3-payroll{--rd-gap:6px;--rd-card-pad:7px}
+  body.rd .fp-master-payroll .fp-balance-hero{padding-block:10px}
+  body.rd .fp-master-payroll .fp-guarantee{gap:4px}
+  body.rd .fp-master-payroll .fp-forecast-head .fp-icon{width:26px;height:26px}
+  body.rd .fp-master-payroll .fp-person-summary-item{gap:3px}
+  body.rd .fp-master-payroll .fp-history-title{padding-top:0}
+}
 
 /* Owner payroll register: shared salary cards, clear totals and quick payout. */
 body.rd #rdSalaryReport .fp-owner-heading{

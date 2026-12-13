@@ -1218,6 +1218,14 @@ async function managerSalarySwipe(browser) {
     await report.locator('.fp-master-payroll[aria-busy="false"]').waitFor();
     assert.match(await report.locator(".fp-balance-value").innerText(),/^150\s*₽$/);
     assert.equal(reads(),3);
+    await page.setViewportSize({width:320,height:568});
+    await frame();
+    const first=await report.locator(".fp-ledger-row").first().boundingBox();
+    const smallDock=await page.locator("#rdMobileNav").boundingBox();
+    assert.ok(first.y+first.height<=smallDock.y,"The first operation clears the dock at 320 × 568");
+    await screen.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+    const controls=await report.locator(".fp-footer").boundingBox();
+    assert.ok(controls.y+controls.height<=smallDock.y,"Both controls scroll clear of the dock");
     assert.deepEqual(f.writes,[]);
   }finally{await f.close();}
 }
