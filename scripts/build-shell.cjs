@@ -22,15 +22,15 @@ function build(output) {
     if (!sources.length || sources.length !== tags.match(/<(?:link|script) /g).length)
       throw Error("Unexpected tags in "+name);
     const parts = sources.map(file => fs.readFileSync(path.join(root,file),"utf8"));
-    let body = parts.join(ext==="js"?"\n;\n":"\n");
-    if (ext==="js") {
-      const result = transformSync(body,{
-        sourcefile:name+".js", minifyWhitespace:true, minifyIdentifiers:true, charset:"utf8"
-      });
-      if (result.warnings.length) throw Error(JSON.stringify(result.warnings));
-      body = result.code;
-    }
-    else if (/@(?:import|charset|namespace)\b/i.test(body)) throw Error("Cannot concatenate CSS at-rules");
+    const input = parts.join(ext==="js"?"\n;\n":"\n");
+    if (ext==="css" && /@(?:import|charset|namespace)\b/i.test(input))
+      throw Error("Cannot concatenate CSS at-rules");
+    // Keep CSS source order, selectors and the cascade intact.
+    const result = transformSync(input,{
+      sourcefile:name+"."+ext, loader:ext, minifyWhitespace:true, minifyIdentifiers:ext==="js", charset:"utf8"
+    });
+    if (result.warnings.length) throw Error(JSON.stringify(result.warnings));
+    const body = result.code;
     const hash = createHash("sha256").update(body).digest("hex").slice(0,20);
     const filename = "crm-"+name+"-"+hash+"."+ext;
     fs.writeFileSync(path.join(output,filename),body);
