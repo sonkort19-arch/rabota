@@ -260,6 +260,10 @@ async function verify(browserType, executablePath) {
     await retry.waitFor();
     state.document = "healthy";
     await retry.click();
+    // The retry URL is unchanged. Wait for the new document and its deferred
+    // scripts before reading their release markers in WebKit.
+    await reopened.locator("#appScreen").waitFor({state:"attached"});
+    await reopened.waitForLoadState("domcontentloaded");
     await assertRelease(reopened, 2);
     assert.equal(reopened.url(), retryUrl);
 

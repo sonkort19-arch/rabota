@@ -1324,6 +1324,7 @@ async function openExpenseDialog(page) {
   await page.locator("#newExpenseBtn").click();
   const dialog = page.getByRole("dialog", {name:"Новый расход"});
   await dialog.waitFor();
+  await assertUiTheme(page, "owner", "expenseForm");
   return dialog;
 }
 
@@ -1667,6 +1668,7 @@ async function orderFocus(browser, role, width) {
     await create.click();
     const dialog = page.getByRole("dialog", { name: "Новый заказ" });
     await dialog.waitFor();
+    await assertUiTheme(page, role, "orderForm");
     await assertModalKeyboard(page, dialog, background,
       dialog.getByRole("button", { name: "Сохранить заказ", exact: true }),
       dialog.getByRole("button", { name: "Закрыть", exact: true }));
@@ -1718,10 +1720,12 @@ async function clientsAndStaff(browser) {
       const history = page.getByRole("region", {name:"История заказов клиента"});
       await history.waitFor();
       await history.getByText("Клиентская улица, 9",{exact:true}).first().waitFor();
+      await assertUiTheme(page, role, "history");
       assert.match(await history.locator(".rd-client-total").innerText(),/1\s?250/);
       await history.getByRole("button", {name:"Открыть заявку"}).click();
       const readOnlyOrder=page.locator(".rd-order-dialog");
       await readOnlyOrder.waitFor();
+      await assertUiTheme(page, role, "orderDetails");
       assert.match(await readOnlyOrder.innerText(),/Тестовый заказ 0/);
       assert.equal(await page.locator("#orderOverlay").isVisible(),false,"Paid orders open the details, not the edit form");
       await page.keyboard.press("Escape");
@@ -1734,6 +1738,7 @@ async function clientsAndStaff(browser) {
       await history.getByRole("button",{name:"Обращение по заказу №00123"}).click();
       const lead=page.locator("#rdLeadsMount").getByPlaceholder("Имя клиента");
       await lead.waitFor();
+      await assertUiTheme(page, role, "leadEditor");
       assert.equal(await lead.inputValue(),leads[0].name,"Client card opens the explicitly associated lead");
       await checkFieldKeyboard(lead, () => lead.fill("Обновлённое имя"));
       assert.equal(await lead.inputValue(), "Обновлённое имя", "client edits survive keyboard dismissal");
@@ -2019,6 +2024,7 @@ async function salesAndGrowthStatus(browser) {
         const editor = page.locator(".gw-editor");
         const label = "Тестовая новая задача";
         await editor.getByLabel("Название", {exact:true}).fill(label);
+        await assertUiTheme(page, "owner", "plan");
         const submit = editor.getByRole("button", {name:"Сохранить",exact:true});
         f.state.loseResponse.add(growthCreateRpc);
         await submit.click();

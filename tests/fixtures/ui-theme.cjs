@@ -9,6 +9,15 @@ async function assertUiTheme(page, role, view) {
     home: [["#rdHome .rd-home-control-copy strong", 15, 750], ["#rdHome .rd-home-control-copy span", 12]],
     orders: [["#listTitle", 16, 750], [master ? "#orders .master-schedule-name" : "#orders .rd-list-name", 15, 750]],
     clients: [["#rdClientsList .rd-client > strong", 15, 750], ["#rdClientToolbar .rd-client-new", 14]],
+    history: [["#rdClientHistory > h2", 16, 750], [".rd-history-row strong", 15, 750], [".rd-history-row span", 12], [".rd-history-row button", 14, 750]],
+    leadEditor: [[".la-editor .la-field", 14, 650], [".la-editor .la-input", 16]],
+    orderDetails: [["#rdOrderDialogTitle", 18, 750], [".rd-order-subtitle", 12]],
+    orderForm: [["#formTitle", 18, 750], ["#clientName", 16]],
+    reschedule: [["#rdRescheduleTitle", 18, 750], [".rd-reschedule-customer", 15, 750]],
+    expenseForm: [["#exDialogTitle", 18, 750], ["#exAmount", 16], ["#exSave", 14, 750]],
+    plan: [[".gw-editor h3", 16, 750], [".gw-editor-field", 14, 650], [".gw-editor-field input", 16]],
+    chat: [["#conversationTitle", 18, 750], ["#input", 16], [".hint", 12]],
+    proposal: [["#proposalTitle", 16, 750], ["#proposalDetails", 14], ["#confirmOrder", 14, 750]],
     expenses: [["#exHistoryTitle", 16, 750], [".ex-filter", 14], [".ex-summary-top", 12]],
     growth: [["#gwLoadStatus", 14], [".gw-hero-caption", 12]],
     settings: [[".settings-group-title", 16, 750], [".settings-row-copy strong", 15, 750], [".settings-row-description", 12]],
@@ -29,7 +38,14 @@ async function assertUiTheme(page, role, view) {
   }[view];
   if (tabs) await page.locator(tabs + ":visible").first().waitFor();
 
-  const errors = await page.evaluate(({ samples, tabs }) => {
+  const targets = {
+    history: ".rd-history-row button",
+    orderForm: "#closeOrderBtn",
+    expenseForm: "#exClose, #exSave",
+    chat: "#menu, #mic, #attachPhoto, #send",
+    proposal: "#confirmOrder, #cancelOrder",
+  }[view];
+  const errors = await page.evaluate(({ samples, tabs, targets }) => {
     const errors = [];
     const visible = selector => [...document.querySelectorAll(selector)].find(el => el.getClientRects().length);
     const family = getComputedStyle(document.body).fontFamily;
@@ -41,6 +57,11 @@ async function assertUiTheme(page, role, view) {
       if (style.fontFamily !== family) errors.push(selector + " uses " + style.fontFamily);
     }
     for (const [selector, size, weight] of samples) check(visible(selector), selector, size, weight);
+    if (targets) for (const button of document.querySelectorAll(targets)) {
+      if (!button.getClientRects().length) continue;
+      const {width, height} = button.getBoundingClientRect();
+      if (width < 44 || height < 44) errors.push((button.id || targets) + " below 44px");
+    }
     if (tabs) {
       const strip = visible(tabs);
       const buttons = [...strip.querySelectorAll(":scope > button")];
@@ -59,7 +80,7 @@ async function assertUiTheme(page, role, view) {
       }
     }
     return errors;
-  }, { samples: samples[view] || [], tabs });
+  }, { samples: samples[view] || [], tabs, targets });
   assert.deepEqual(errors, [], role + " " + view + " at " + page.viewportSize().width + "px");
 }
 
