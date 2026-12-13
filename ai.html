@@ -5,100 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>ИИ-чат · Работа</title>
-<style>
-:root{color-scheme:dark;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;background:#212121;color:#f4f4f5;font-synthesis:none}
-*{box-sizing:border-box}
-body{margin:0;min-height:100dvh}
-button,textarea{font:inherit}
-button{cursor:pointer}
-button:focus-visible,a:focus-visible,textarea:focus-visible{outline:2px solid #b7c9ff;outline-offset:3px}
-[hidden]{display:none!important}
-#gate{display:grid;place-content:center;gap:14px;text-align:center;min-height:100dvh;padding:24px}
-#gate p{color:#b4b4b7;max-width:520px;line-height:1.5}
-#gate a{color:#ccd8ff}
-#layout{display:flex;height:var(--rd-visual-height,100dvh);overflow:hidden}
-html[data-rd-keyboard-open] #layout{position:fixed;inset:var(--rd-viewport-top) 0 auto}
-aside{width:266px;flex:0 0 266px;background:#171717;border-right:1px solid #292929;display:flex;flex-direction:column;padding:18px 12px;gap:12px}
-.brand{display:flex;align-items:center;justify-content:space-between;padding:6px 9px 14px}
-.brand strong{font-size:17px;letter-spacing:-.3px}
-.back{color:#b8b8b8;text-decoration:none;font-size:13px}
-.back:hover{color:#fff}
-#newChat{border:1px solid #464646;background:transparent;color:#eee;text-align:left;border-radius:12px;padding:13px 14px;font-weight:600}
-#newChat:hover,.chat-row:hover{background:#292929}
-.sidebar-label{font-size:12px;color:#929292;padding:12px 9px 2px}
-#history{overflow-y:auto;flex:1;min-height:0}
-.chat-row{display:flex;align-items:center;gap:3px;border-radius:10px;padding:3px;margin:1px 0}
-.chat-row.is-active{background:#303030}
-.chat-open{min-width:0;flex:1;border:0;background:none;color:#ddd;text-align:left;padding:10px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
-.chat-remove{border:0;background:none;color:#9a9a9a;padding:7px 10px;border-radius:8px}
-.chat-remove:hover{background:#493131;color:#fff}
-.sidebar-foot{border-top:1px solid #303030;padding:13px 10px 2px;color:#9b9b9b;font-size:12px;line-height:1.45}
-#main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:#212121}
-.top{height:62px;flex-shrink:0;display:flex;gap:12px;align-items:center;padding:0 22px;border-bottom:1px solid #303030}
-.top h1{font-size:17px;font-weight:600;margin:0}.crm-back{color:inherit;text-decoration:none;font-size:13px;white-space:nowrap;padding:9px 5px;font-weight:600}
-.top span{margin-left:auto;font-size:12px;color:#858585}
-#menu{display:none;background:none;color:#ddd;border:0;font-size:23px}
-#messages{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:26px 20px 34px;scroll-behavior:smooth}
-.messages-inner{width:min(100%,750px);margin:0 auto;display:flex;flex-direction:column;gap:22px}
-.empty-state{min-height:40vh;display:grid;align-content:center;justify-items:center;text-align:center;gap:12px;color:#e8e8e8}
-.empty-state h2{font-size:28px;letter-spacing:-.6px;font-weight:600;margin:0}
-.empty-state p{color:#aaa;font-size:14px;margin:0}
-.quick-questions{display:flex;flex-wrap:wrap;justify-content:center;gap:9px;margin-top:13px;max-width:650px}
-.quick-question{border:1px solid #464646;border-radius:14px;background:#2a2a2a;color:#e3e3e3;padding:10px 13px;font-size:13px;text-align:left}
-.quick-question:hover{background:#363636}
-.bubble{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.72;font-size:15px}
-.bubble.user{align-self:flex-end;max-width:min(85%,560px);background:#303030;border-radius:19px;padding:11px 18px}
-.bubble.assistant{align-self:stretch;padding:3px 0 5px}
-.bubble.waiting{color:#aaa;font-style:italic}
-.composer-wrap{width:min(100%,800px);margin:0 auto;padding:0 18px max(14px,env(safe-area-inset-bottom));flex-shrink:0}
-#composer{border:1px solid #494949;border-radius:25px;background:#303030;display:flex;align-items:flex-end;padding:9px 10px 9px 18px;gap:10px;box-shadow:0 3px 20px #0001}
-#input{flex:1;min-width:0;min-height:35px;max-height:180px;background:transparent;color:#fff;border:0;resize:none;outline:none;line-height:1.5;font-size:16px;padding:7px 0}
-#input::placeholder{color:#a8a8a8}
-#send{width:38px;height:38px;flex:0 0 38px;border:0;border-radius:50%;font-size:22px;font-weight:700;background:#ededed;color:#262626;display:grid;place-content:center}
-#send:disabled{opacity:.35;cursor:not-allowed}
-#mic{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:#d0d0d3;padding:0}
-#mic:hover{background:#444}
-#mic.is-recording{background:#9f3340;color:#fff;animation:mic-glow 1.3s ease-in-out infinite}
-#mic:disabled{opacity:.4;cursor:not-allowed}
-#notice[data-voice="active"]{color:#a8e2bd}
-@keyframes mic-glow{50%{box-shadow:0 0 0 6px #9f334033}}
-#notice{min-height:21px;color:#f8b4a9;text-align:center;font-size:13px;padding:6px 8px 0}
-.hint{color:#888;text-align:center;font-size:11px;padding-top:4px}
-
-#proposalCard{border:1px solid #555;background:#292929;border-radius:17px;padding:16px;margin-bottom:12px}
-#proposalCard strong{font-size:15px}
-#proposalDetails{white-space:pre-wrap;word-break:break-word;color:#ddd;font-size:14px;line-height:1.65;margin:10px 0}
-#proposalActions{display:flex;gap:8px;flex-wrap:wrap}
-#confirmOrder,#cancelOrder{border-radius:12px;padding:10px 15px;border:1px solid #606060;color:#f7f7f7;background:#404040;font-size:14px}
-#confirmOrder{background:#e7e7e7;color:#222}
-#confirmOrder:disabled,#cancelOrder:disabled{opacity:.5;cursor:wait}
-#proposalHint{color:#a7a7a7;font-size:12px;padding-top:8px}
-.tight-consent{display:flex;gap:10px;align-items:flex-start;border:1px solid #aa7a40;border-radius:11px;padding:10px;margin:10px 0;background:#443327;color:#ffdcb3;font-size:13px}
-.tight-consent input{flex:0 0 20px;width:20px;height:20px;margin:0;accent-color:#f0ba7c}
-#photoPreview{display:flex;align-items:center;gap:8px;margin:0 0 7px;padding:7px;border:1px solid #666;border-radius:12px;background:#333;font-size:12px}
-#photoThumbnail{width:43px;height:43px;border-radius:8px;object-fit:cover;flex:0 0 43px}
-#photoLabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#removePhoto{border:0;background:none;color:#fff;font-size:23px;min-height:35px;min-width:35px}
-#attachPhoto{flex:0 0 36px;width:36px;height:36px;border:0;border-radius:10px;background:transparent;color:#ddd;font-size:25px;line-height:1;align-self:flex-end;padding:0}
-#attachPhoto:disabled{opacity:.4}
-#scrim{display:none}
-@media(max-width:760px){
- aside{position:fixed;top:0;bottom:0;left:0;z-index:20;transform:translateX(-100%);transition:transform .2s ease;box-shadow:12px 0 35px #0003}
- body.menu-open aside{transform:translateX(0)}
- body.menu-open #scrim{display:block;position:fixed;inset:0;background:#0009;z-index:19}
- #menu{display:block}
- .top{padding:0 15px}
- .top span{font-size:11px}
- .messages-inner{gap:18px}
- #messages{padding:20px 14px 30px}
- .composer-wrap{padding:0 10px max(10px,env(safe-area-inset-bottom))}
- .empty-state h2{font-size:23px}
-}
-</style>
-<link rel="stylesheet" href="/redesign-chat.css">
-<link rel="stylesheet" href="/light-chat.css">
-<link rel="stylesheet" href="/ui-theme.css?v=20261213-type">
-<link rel="stylesheet" href="/polished-chat-v2.css?v=20261213-type">
+<link rel="stylesheet" href="/ui-theme.css?v=20261213-details">
+<link rel="stylesheet" href="/polished-chat-v2.css?v=20261213-details">
 <script src="/app-viewport.js?v=20261212-mobile-input" defer></script>
 </head>
 <body>
@@ -127,7 +35,7 @@ aside{width:266px;flex:0 0 266px;background:#171717;border-right:1px solid #2929
         <div id="proposalHint">Изменение сохранится только после подтверждения. Проверка расписания повторится.</div>
       </section>
       <div id="photoPreview" hidden><img id="photoThumbnail" alt="Подготовленное фото заметки"><span id="photoLabel">Фото приложено</span><button id="removePhoto" type="button" aria-label="Удалить фото">×</button></div>
-      <form id="composer"><input id="photoFile" type="file" accept="image/*" hidden><button id="attachPhoto" type="button" aria-label="Добавить фото заметки" title="Добавить фото">＋</button><textarea id="input" placeholder="Напишите или продиктуйте сообщение..." rows="1" maxlength="12000" aria-label="Сообщение"></textarea><button id="mic" type="button" aria-label="Продиктовать сообщение" aria-pressed="false" title="Нажмите и говорите"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v4m-4 0h8"/></svg></button><button id="send" type="submit" aria-label="Отправить">↑</button></form>
+      <form id="composer"><input id="photoFile" type="file" accept="image/*" hidden><button id="attachPhoto" type="button" aria-label="Добавить фото заметки" title="Добавить фото">＋</button><textarea id="input" placeholder="Сообщение…" rows="1" maxlength="12000" aria-label="Сообщение"></textarea><button id="mic" type="button" aria-label="Продиктовать сообщение" aria-pressed="false" title="Нажмите и говорите"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v4m-4 0h8"/></svg></button><button id="send" type="submit" aria-label="Отправить">↑</button></form>
       <div id="notice" role="status"></div>
       <div class="hint">Проверяй номер, дату, время и сумму перед подтверждением заказа.</div>
     </div>
