@@ -1,24 +1,24 @@
 /* Read-only completed orders within Raul's selected-day calendar. */
 body.rd #appScreen.rd-master.master-mode .master-completed-day{
   margin:12px 0 7px;
-  border:1px solid #d9e0ec;
-  border-radius:15px;
-  background:#f7f9fd;
+  border:1px solid var(--rd-line);
+  border-radius:var(--rd-card-radius);
+  background:var(--rd-soft);
   overflow:hidden;
 }
 body.rd #appScreen.rd-master.master-mode .master-completed-toggle{
   display:flex;box-sizing:border-box;align-items:center;gap:9px;
   width:100%;min-height:48px;padding:9px 13px;
-  border:0;background:transparent;color:#42516b;
+  border:0;background:transparent;color:var(--rd-ink);
   text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;
 }
 body.rd #appScreen.rd-master.master-mode .master-completed-caption{
-  flex:1;min-width:0;font-size:14px;line-height:1.2;font-weight:750;
+  flex:1;min-width:0;font-size:var(--rd-item-size);line-height:1.2;font-weight:var(--rd-title-weight);
 }
 body.rd #appScreen.rd-master.master-mode .master-completed-count{
   display:inline-grid;place-items:center;min-width:25px;height:25px;
-  padding:0 6px;border-radius:8px;background:#e1e6ee;color:#536276;
-  font-size:12px;font-weight:750;font-variant-numeric:tabular-nums;
+  padding:0 6px;border-radius:8px;background:#e1e6ee;color:var(--rd-secondary);
+  font-size:var(--rd-note-size);font-weight:var(--rd-title-weight);font-variant-numeric:tabular-nums;
 }
 body.rd #appScreen.rd-master.master-mode .master-completed-chevron{
   font-size:20px;line-height:1;color:#6b7890;
@@ -32,12 +32,12 @@ body.rd #appScreen.rd-master.master-mode .master-completed-list{
 }
 body.rd #appScreen.rd-master.master-mode .master-completed-list[hidden]{display:none!important}
 body.rd #appScreen.rd-master.master-mode .master-completed-list .master-schedule-card{
-  margin-bottom:6px;background:#fff;
+  margin-bottom:6px;background:var(--rd-paper);
 }
 body.rd #appScreen.rd-master.master-mode .master-active-empty{
   margin:9px 0 0;padding:9px 11px;border:1px dashed #d8dfeb;
-  border-radius:12px;background:#f7f9fd;
-  color:#7b879c;font-size:13px;line-height:1.35;text-align:center;
+  border-radius:var(--rd-card-radius);background:var(--rd-soft);
+  color:var(--rd-secondary);font-size:var(--rd-text-size);line-height:1.35;text-align:center;
 }
 body.rd #appScreen.rd-master.master-mode .master-completed-toggle:focus-visible{
   outline:2px solid #365bd2;outline-offset:-3px;

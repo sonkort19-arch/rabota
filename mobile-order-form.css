@@ -31,20 +31,15 @@
   min-height: 58px;
   margin: 0;
   padding: 11px 17px;
-  border-bottom: 1px solid #e5eaf4;
+  border-bottom: 1px solid var(--rd-line);
   background: #fff;
 }
 #orderOverlay .sheet-head h2 {
   min-width: 0;
-  font-size: 18px;
+  color: var(--rd-ink);
+  font-size: var(--rd-dialog-title-size);
+  font-weight: var(--rd-title-weight);
   line-height: 1.3;
-}
-#orderOverlay .sheet-head .close {
-  flex: 0 0 38px;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border-radius: 12px;
 }
 #orderForm {
   display: flex;
@@ -100,20 +95,22 @@
   align-items: baseline;
   gap: 8px;
   padding: 5px 0 0;
-  color: #52647e;
-  font-size: 13px;
+  color: var(--rd-secondary);
+  font-size: var(--rd-text-size);
   overflow-wrap: anywhere;
 }
 #orderForm .order-customer-total output {
-  color: #203b67;
-  font-weight: 750;
+  color: var(--rd-ink);
+  font-weight: var(--rd-title-weight);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 #orderForm .order-form-scroll label {
   margin-top: 11px;
   margin-bottom: 5px;
-  font-size: var(--rd-note-size);
+  color: var(--rd-secondary);
+  font-size: var(--rd-text-size);
+  font-weight: 650;
   line-height: 1.3;
 }
 #orderForm .order-form-scroll :is(input:not([type="checkbox"]), select, textarea) {
@@ -124,9 +121,10 @@
   min-width: 0;
   min-height: 44px;
   padding: 10px 11px;
-  font-size: 16px;
+  color: var(--rd-ink);
+  font-size: var(--rd-input-size);
   line-height: 1.25;
-  border-radius: 10px;
+  border-radius: var(--rd-control-radius);
 }
 #orderForm .order-form-scroll input[type="date"],
 #orderForm .order-form-scroll input[type="time"] {
@@ -143,15 +141,16 @@
 }
 #orderForm .form-title {
   margin: 15px 0 3px;
-  font-size: var(--rd-button-size);
+  color: var(--rd-ink);
+  font-size: var(--rd-title-size);
   font-weight: var(--rd-title-weight);
 }
 #orderForm .order-advanced {
   box-sizing: border-box;
   margin-top: 17px;
-  border: 1px solid #dfe7f7;
-  border-radius: 12px;
-  background: #fafbff;
+  border: 1px solid var(--rd-line);
+  border-radius: var(--rd-card-radius);
+  background: var(--rd-soft);
   overflow: hidden;
 }
 #orderForm .order-advanced > summary {
@@ -178,12 +177,12 @@
 #orderForm .order-advanced > summary span {
   flex: 1 1 auto;
   min-width: 0;
-  color: #7d8da6;
-  font-size: 11px;
+  color: var(--rd-secondary);
+  font-size: var(--rd-note-size);
   font-weight: 400;
 }
 #orderForm .order-advanced-body {
-  border-top: 1px solid #e3eafa;
+  border-top: 1px solid var(--rd-line);
   padding: 2px 13px 15px;
   background: #fff;
 }
@@ -205,7 +204,6 @@
 }
 #orderForm .order-advanced-body .inline label {
   margin: 0;
-  font-size: 14px;
 }
 #orderForm .order-submit-bar {
   position: relative;
@@ -217,7 +215,7 @@
   margin: 0;
   padding: 11px 17px 13px;
   background: #fff;
-  border-top: 1px solid #e4e9f2;
+  border-top: 1px solid var(--rd-line);
   box-shadow: 0 -5px 14px #14294b09;
 }
 #orderForm .order-submit-bar .save {
@@ -248,7 +246,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 2px;
-  color: #253956;
+  color: var(--rd-ink);
+  font-size: var(--rd-text-size);
   overflow-wrap: anywhere;
 }
 #orderConflict summary {
@@ -265,7 +264,7 @@
   gap: 6px;
   margin-bottom: 4px;
 }
-#orderConflict .order-conflict-actions button { min-height: 44px; }
+#orderConflict .order-conflict-actions button { min-height: var(--rd-touch-target); font-size: var(--rd-button-size); }
 
 /* A landscape keyboard can leave less space than the header and actions.
    In that case scroll the sheet as a whole so every control stays reachable. */
