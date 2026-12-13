@@ -211,7 +211,7 @@ body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-naviga
   background:var(--rd-accent);
 }
 
-body.rd #appScreen :is(.wa-settings-entry,.wa-template-card) {
+body.rd #appScreen .wa-settings-entry {
   border-radius:var(--rd-card-radius);
 }
 
@@ -341,12 +341,12 @@ html.rd-app-open:has(#exMain:not([hidden])) body.rd[data-rd-role="owner"] > #new
   padding:0 16px;
   border:0;
   border-radius:999px;
-  background:linear-gradient(110deg,#4079f3,#603be9);
+  background:var(--rd-accent);
   color:#fff;
   box-shadow:0 6px 16px #445de72e;
-  font-size:14px;
+  font-size:var(--rd-button-size);
   line-height:1;
-  font-weight:750;
+  font-weight:var(--rd-title-weight);
   white-space:nowrap;
   touch-action:manipulation;
 }
@@ -415,14 +415,14 @@ body.rd #rdHeaderActions :is(#rdProfileMenu,#pushPopover) {
 
 body.rd #rdHeaderActions #rdProfileMenu {
   width:min(288px, calc(100vw - var(--rd-safe-left) - var(--rd-safe-right) - 2 * var(--rd-screen-gutter)));
-  padding:12px;
+  padding:var(--rd-card-pad);
 }
 
 body.rd #rdHeaderActions #pushPopover {
   width:min(365px, calc(100vw - var(--rd-safe-left) - var(--rd-safe-right) - 2 * var(--rd-screen-gutter)));
 }
 
-body.rd #rdHeaderActions #pushRoleMessage {margin:0;padding:16px}
+body.rd #rdHeaderActions #pushRoleMessage {margin:0;padding:var(--rd-card-pad)}
 body.rd #rdHeaderActions #pushMasterContent {display:flex;flex-direction:column}
 
 body.rd #rdProfileMenu .rd-profile-identity {
@@ -450,7 +450,11 @@ body.rd #rdProfileMenu .rd-profile-text {
   overflow-wrap:anywhere;
 }
 
-body.rd #rdProfileMenu .rd-profile-text small {font-size:12px;color:#586986}
+body.rd #rdProfileMenu .rd-profile-text strong {
+  font-size:var(--rd-item-size);
+  font-weight:var(--rd-title-weight);
+}
+body.rd #rdProfileMenu .rd-profile-text small {font-size:var(--rd-note-size);color:var(--rd-secondary)}
 
 body.rd #rdProfileMenu #logoutBtn {
   display:flex;
@@ -474,11 +478,11 @@ body.rd #appScreen .rd-inline-search {
   min-height:var(--rd-header-control);
   box-sizing:border-box;
   padding:8px 12px;
-  border:1px solid #dbe4f4;
+  border:1px solid var(--rd-line);
   border-radius:var(--rd-control-radius);
   background:var(--rd-paper);
-  color:#213653;
-  font-size:16px;
+  color:var(--rd-ink);
+  font-size:var(--rd-input-size);
 }
 
 body.rd #appScreen :is(.ex-filter,.ra-filter,.gw-status-filter) > select {
@@ -489,7 +493,7 @@ body.rd #appScreen :is(.ex-filter,.ra-filter,.gw-status-filter) > select {
 }
 
 body.rd #appScreen .rd-inline-search[hidden] {display:none}
-body.rd #rdLeadSearch,body.rd #rdOrderSearch {margin:0 0 8px}
+body.rd #rdOrderSearch {margin:0 0 8px}
 body.rd #rdCalendarIntro {margin:0 0 8px}
 
 @media (max-width:790px), (pointer:coarse) and (orientation:landscape) and (max-height:500px) {
@@ -516,10 +520,10 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
   body.rd #appScreen::-webkit-scrollbar {display:none}
 }
 /* Service diagnostics use the same flow as the other settings panels. */
-.rd-system-status {display:grid;gap:8px;margin:12px 0}
+.rd-system-status {display:grid;gap:var(--rd-gap);margin:var(--rd-card-pad) 0;color:var(--rd-ink);font-size:var(--rd-text-size);line-height:1.4}
 .rd-system-status > div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px}
 .rd-system-status dt {font-weight:650}
-.rd-system-status dd {margin:0;max-width:100%;overflow-wrap:anywhere}
+.rd-system-status dd {color:var(--rd-secondary);margin:0;max-width:100%;overflow-wrap:anywhere}
 
 /* Keep the longer consultation title readable in the existing mobile dock. */
 body.rd #rdMobileNav .rd-nav-btn[data-page="leads"]>span:last-child{font-size:clamp(8px,2.1vw,10px);white-space:normal;overflow-wrap:anywhere;line-height:1.05}
