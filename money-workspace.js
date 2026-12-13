@@ -332,7 +332,7 @@
     if(which==="reports")renderMaster();
     else if(which==="salary"&&salary){
       renderMasterSalary(salary);
-      void api()?.reloadPayroll?.();
+      void api()?.reloadPayroll?.({onOpen:true});
     }
     else if(which==="payments")renderMasterPayments();
     else if(which==="home")drawMasterHome();
