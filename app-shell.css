@@ -20,10 +20,10 @@ body.rd {
   --rd-header-edge:calc(var(--rd-viewport-top, 0px) + var(--rd-header-total));
   --rd-header-right:calc(var(--rd-safe-right) + var(--rd-screen-gutter));
   --rd-header-popover-space:max(0px, calc(var(--rd-visible-height) - var(--rd-header-total) - var(--rd-content-bottom) - 14px));
-  --rd-dock-row:48px;
-  --rd-dock-top:4px;
-  --rd-dock-bottom:max(4px, var(--rd-safe-bottom));
-  --rd-dock-height:calc(1px + var(--rd-dock-top) + var(--rd-dock-row) + var(--rd-dock-bottom));
+  --rd-dock-row:var(--rd-touch-target);
+  --rd-dock-bar:calc(var(--rd-dock-row) + 6px);
+  --rd-dock-bottom:max(12px, var(--rd-safe-bottom));
+  --rd-dock-height:calc(var(--rd-dock-bar) + var(--rd-dock-bottom));
   --rd-content-bottom:var(--rd-safe-bottom);
   --rd-bottom-edge:calc(var(--rd-viewport-bottom, 0px) + var(--rd-content-bottom));
   --rd-sidebar-width:242px;
@@ -32,7 +32,7 @@ body.rd {
   --rd-content-side-gap:max(0px, calc((100vw - var(--rd-content-left) - var(--rd-safe-right) - var(--rd-content-max)) / 2));
   --rd-fab-height:46px;
   --rd-fab-gap:10px;
-  --rd-dock-ink:#494d66;
+  --rd-dock-ink:#202238;
 }
 
 body.rd[data-rd-role="master"] {
@@ -104,7 +104,7 @@ html:not(.rd-app-open) #rdWorkspaceBackdrop {display:none}
   position:absolute;
   inset:auto 0 0;
   width:100%;
-  height:72px;
+  height:calc(72px + var(--rd-content-bottom));
 }
 html.rd-app-open body.rd #rdWorkspaceBackdrop,
 html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
@@ -113,6 +113,7 @@ html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-m
   max-width:var(--rd-content-max);
   margin:0 auto;
 }
+html.rd-app-open body.rd #rdWorkspaceBackdrop {bottom:var(--rd-viewport-bottom, 0px)}
 html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
   width:auto;
   height:auto;
@@ -237,89 +238,99 @@ body.rd:not([data-rd-role]) > #rdSideNav {display:none}
 body.rd:not([data-rd-role="master"]) > #mwMasterNav {display:none}
 body.rd :is(#rdSideNav,#rdMobileNav,#mwMasterNav,#rdNoModules,#masterPushPanel)[hidden],
 body.rd :is(#rdSideNav,#rdMobileNav,#mwMasterNav) button[hidden] {display:none!important}
-body.rd > :is(#mwMasterNav,#rdMobileNav) {
+/* The scrollport is the capsule itself. Keep both the workspace and the
+   device's home indicator outside it, including after keyboard dismissal. */
+body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
   position:fixed;
-  inset:auto 0 var(--rd-viewport-bottom, 0px);
+  inset:auto var(--rd-safe-right) calc(var(--rd-viewport-bottom, 0px) + var(--rd-dock-bottom)) var(--rd-safe-left);
   z-index:40;
   display:grid;
-  /* On phones, a glimpse of the sixth button hints at horizontal scrolling.
-     With fewer sections or a wide screen, share the available space equally. */
   grid-auto-flow:column;
-  grid-auto-columns:minmax(clamp(56px,calc((100% - 10px) / 5.6),80px),1fr);
+  grid-auto-columns:minmax(20%,1fr);
   grid-template-rows:var(--rd-dock-row);
-  gap:2px;
   box-sizing:border-box;
-  height:var(--rd-dock-height);
-  margin-inline:auto;
-  padding:var(--rd-dock-top) 0 var(--rd-dock-bottom);
-  overflow-x:auto;
-  overflow-y:hidden;
+  width:clamp(236px,75vw,324px);
+  max-width:calc(100% - var(--rd-safe-left) - var(--rd-safe-right) - 12px);
+  height:var(--rd-dock-bar);
+  margin:0 auto;
+  padding:0;
+  overflow:auto hidden;
   overscroll-behavior-x:contain;
   touch-action:pan-x pinch-zoom;
   scrollbar-width:none;
-  /* Keep the scrollport itself inside the safe area at every scroll offset. */
-  border:0 solid transparent;
-  border-left-width:max(6px, var(--rd-safe-left));
-  border-right-width:max(6px, var(--rd-safe-right));
+  scroll-snap-type:x mandatory;
+  border:3px solid transparent;
+  border-radius:999px;
+  background:rgba(255,255,255,.92);
+  box-shadow:inset 0 0 0 1px #ffffffd9,0 5px 18px #25285219,0 1px 3px #36375c0d;
 }
-
-body.rd > :is(#mwMasterNav,#rdMobileNav)::-webkit-scrollbar {display:none}
-
-body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
-  border-top:1px solid #fff;
-  border-radius:17px 17px 0 0;
-  background:#fafaff;
-  box-shadow:0 -4px 12px #474b8a09;
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
+    background:linear-gradient(112deg,#ffffffb8,#fdfdff8f);
+    -webkit-backdrop-filter:blur(18px) saturate(155%);
+    backdrop-filter:blur(18px) saturate(155%);
+  }
 }
-
-body.rd > #mwMasterNav {max-width:var(--rd-content-max)}
+@media (prefers-reduced-transparency:reduce) {
+  body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
+    background:var(--rd-paper);
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+}
+body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav)::-webkit-scrollbar {display:none}
+/* A module swipe drives the dock continuously between snap points. */
+body.rd:has([data-rd-swiping]) :is(#mwMasterNav,#rdMobileNav) {scroll-snap-type:none}
+body.rd #helperScreen .rd-helper-nav {z-index:90;width:clamp(200px,62vw,260px)}
 body.rd > #rdMobileNav {display:none}
 
 body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button {
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-  justify-content:center;
-  gap:3px;
+  position:relative;
+  display:grid;
+  place-items:center;
   box-sizing:border-box;
   min-width:0;
-  min-height:0;
+  min-height:var(--rd-touch-target);
   height:var(--rd-dock-row);
   margin:0;
-  padding:3px 0;
-  overflow:hidden;
+  padding:0;
   border:0;
-  border-radius:var(--rd-control-radius);
+  border-radius:999px;
   background:transparent;
   color:var(--rd-dock-ink);
-  font-family:var(--rd-font-family);
-  font-size:clamp(10px,2.7vw,11px);
-  font-weight:700;
-  line-height:1.15;
-  letter-spacing:-.1px;
-  text-align:center;
-  white-space:nowrap;
+  scroll-snap-align:center;
   touch-action:manipulation;
 }
-
-body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button > span:last-child {
-  max-width:100%;
-  overflow:hidden;
-  text-overflow:ellipsis;
+body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button:focus-visible {
+  outline:2px solid var(--rd-brand);
+  outline-offset:-2px;
 }
-
+/* Retain a name for VoiceOver and TalkBack without a second row. */
+body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button > span:last-child {
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+  white-space:nowrap;
+}
 body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button :is(.mw-icon,.rd-icon,svg) {
   display:block;
-  flex:none;
-  width:22px;
-  height:22px;
+  width:23px;
+  height:23px;
   color:inherit;
-  stroke-width:1.9;
+  stroke-width:2;
 }
-
 body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button[aria-current="page"] {
-  background:#e5e8fd;
-  color:#3120bb;
+  background:rgba(69,60,158,.12);
+  color:#231a60;
+}
+body.rd :is(#mwMasterNav,#rdMobileNav) > button[aria-current="page"]:is([data-page="orders"],[data-mw-page="orders"]) rect,
+body.rd :is(#mwMasterNav,#rdMobileNav) > button[aria-current="page"]:is([data-page="home"],[data-mw-page="home"]) path {
+  fill:currentColor;
+}
+body.rd :is(#mwMasterNav,#rdMobileNav) > button[aria-current="page"]:is([data-page="orders"],[data-mw-page="orders"]) path {
+  stroke:#fff;
 }
 
 body.rd > :is(#newOrderBtn,#newExpenseBtn) {display:none}

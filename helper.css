@@ -28,11 +28,6 @@ body.rd .rd-helper-row{display:flex;align-items:center;justify-content:space-bet
 body.rd .rd-helper-row h2{font-size:var(--rd-title-size);font-weight:var(--rd-title-weight);color:var(--rd-ink)}
 body.rd .rd-helper-status{font-size:var(--rd-note-size);color:#3154c5;background:#eef2fb;border-radius:8px;padding:4px 8px;white-space:nowrap}
 body.rd .rd-helper-notice{display:grid;gap:4px;padding-top:var(--rd-gap);border-top:1px solid var(--rd-line)}
-body.rd .rd-helper-nav{
- position:fixed;z-index:90;left:0;right:0;bottom:0;display:flex;align-items:stretch;justify-content:space-evenly;
- gap:3px;padding:4px max(6px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
-}
-body.rd .rd-helper-nav-button{flex:1;min-width:0;max-width:180px}
 body.rd .rd-helper-bell svg{width:24px;height:24px}
 body.rd .rd-helper-bell{
  display:grid;place-items:center;min-width:44px;min-height:44px;border:1px solid #d8e2f8;

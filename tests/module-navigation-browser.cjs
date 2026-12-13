@@ -420,45 +420,45 @@ async function assertDock(page, role, view, expected = dockTabs[role]) {
     const buttons = [...node.querySelectorAll(":scope > button")].filter(button => button.getClientRects().length)
       .map(button => {
         const bounds = box(button), icon = button.querySelector("svg"), label = button.lastElementChild;
-        const svg = getComputedStyle(icon), text = getComputedStyle(label), glyph = box(icon), caption = box(label);
+        const svg = getComputedStyle(icon), glyph = box(icon), caption = box(label);
         const appearance = {width:glyph.width, height:glyph.bottom-glyph.top, stroke:parseFloat(svg.strokeWidth),
-          cap:svg.strokeLinecap, join:svg.strokeLinejoin, family:text.fontFamily, size:text.fontSize,
-          weight:text.fontWeight, line:text.lineHeight};
-        const readable = label.textContent.trim() && text.visibility === "visible" && caption.width > 0 &&
-          caption.bottom > caption.top && caption.top >= glyph.bottom - 1 && caption.bottom <= bounds.bottom + 1 &&
-          caption.left >= bounds.left - 1 && caption.right <= bounds.right + 1 &&
-          label.scrollWidth <= label.clientWidth + 1 && label.scrollHeight <= label.clientHeight + 1;
+          cap:svg.strokeLinecap, join:svg.strokeLinejoin};
+        const name = button.getAttribute("aria-label") || label.textContent.trim();
+        const readable = name && !label.hidden && getComputedStyle(label).display !== "none" &&
+          getComputedStyle(label).visibility === "visible" && caption.width <= 1 &&
+          Math.abs(glyph.left+glyph.width/2-bounds.left-bounds.width/2) < 1 &&
+          Math.abs((glyph.top+glyph.bottom-bounds.top-bounds.bottom)/2) < 1;
         return {...bounds, key:button.dataset.page || button.dataset.mwPage, appearance, readable,
           current:button.getAttribute("aria-current") === "page", background:getComputedStyle(button).backgroundColor};
       });
-    return { bottom, top, buttons, parent:node.parentElement?.tagName, position:getComputedStyle(node).position,
+    return { bottom, top, buttons, inset:parseFloat(getComputedStyle(document.body).getPropertyValue("--rd-safe-bottom"))||0,
+      radius:parseFloat(getComputedStyle(node).borderRadius), portLeft:left+node.clientLeft,
+      parent:node.parentElement?.tagName, position:getComputedStyle(node).position,
       left:node.scrollLeft, max:node.scrollWidth-node.clientWidth, overflow:getComputedStyle(node).overflowX,
       portWidth:node.clientWidth, portRight:left+node.clientLeft+node.clientWidth,
       viewport: innerHeight, width: innerWidth, documentWidth: document.documentElement.scrollWidth };
   });
   assert.deepEqual(state.buttons.map(button => button.key), expected, role + ": permitted tabs in dock order");
-  if (state.width <= 430 && expected.length > 5) {
+  if (expected.length > 5) {
     assert.match(state.overflow, /^(auto|scroll)$/);
-    assert.ok(state.max > 0, "the dock scrolls horizontally on phones");
-    // Measure the initial layout even when another tab has scrolled into the center.
+    assert.ok(state.max > 0, "the dock scrolls horizontally");
     const edge = state.portRight - state.left;
-    if (state.portWidth >= 300) assert.ok(state.buttons[4].right <= edge + 1 &&
-      state.buttons[5].left < edge - 1 && state.buttons[5].right > edge + 1,
-      role + ": five complete tabs and a glimpse of the sixth at " + state.width + "px");
-  } else if (expected.length <= 5 && state.portWidth >= 300) {
-    assert.ok(state.max <= 1, role + ": up to five tabs fit without horizontal scrolling");
+    assert.ok(Math.abs(state.buttons[4].right-edge)<=1 && Math.abs(state.buttons[5].left-edge)<=1,
+      role + ": five whole tabs fit without clipping the sixth");
+  } else {
+    assert.ok(state.max <= 1, "up to five tabs fit without horizontal scrolling");
   }
+  assert.ok(state.radius >= (state.bottom-state.top)/2 && state.portWidth < state.width,
+    "navigation floats inside a rounded capsule");
   assert.equal(state.parent, role === "helper" ? "SECTION" : "BODY", "fixed navigation stays in its shell");
   assert.equal(state.position, "fixed");
-  assert.ok(Math.abs(state.bottom - state.viewport) <= 3, JSON.stringify(state));
+  assert.ok(Math.abs(state.bottom + Math.max(12,state.inset) - state.viewport) <= 1, JSON.stringify(state));
   assert.ok(state.documentWidth <= state.width + 1, "page must not overflow horizontally: " + JSON.stringify(state));
   const appearance = state.buttons[0].appearance;
-  assert.deepEqual([appearance.width,appearance.height,appearance.stroke], [22,22,1.9],
+  assert.deepEqual([appearance.width,appearance.height,appearance.stroke], [23,23,2],
     role + ": consistent navigation glyphs");
-  assert.ok(parseFloat(appearance.size) >= 10 && parseFloat(appearance.size) <= 11,
-    role + ": readable navigation captions");
   for (const [index, button] of state.buttons.entries()) {
-    assert.ok(button.readable, role + ": unclipped label on " + button.key + " at " + state.width + "px");
+    assert.ok(button.readable, role + ": centered icon with accessible name on " + button.key + " at " + state.width + "px");
     assert.deepEqual(button.appearance, appearance, role + ": uniform icon and caption styling");
     assert.ok(button.width >= 44 && button.bottom - button.top >= 44 &&
       Math.abs(button.top - state.buttons[0].top) < 1 &&
@@ -470,7 +470,7 @@ async function assertDock(page, role, view, expected = dockTabs[role]) {
   assert.deepEqual(state.buttons.filter(button => button.background !== "rgba(0, 0, 0, 0)"), active,
     "only the active dock item has selected styling");
   if (view) assert.equal(active[0].key, view === "expenses" ? "finance" : view);
-  assert.ok(active[0].left >= -1 && active[0].right <= state.width + 1, "the selected tab is fully visible");
+  assert.ok(active[0].left >= state.portLeft - 1 && active[0].right <= state.portRight + 1, "the selected tab is fully visible");
   return state;
 }
 
@@ -1224,7 +1224,7 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
     await page.locator("#owSearchToggle").click();
     await checkFieldKeyboard(page.locator("#owSearchInput"));
     const waves = await page.locator("#rdWorkspaceBackdrop svg").boundingBox();
-    assert.ok(Math.abs(waves.y + waves.height - dock.top) < 1, "waves sit just above the restored dock");
+    assert.ok(Math.abs(waves.y + waves.height - dock.viewport) < 1, "waves extend behind the floating dock");
     await page.locator("#owSearchClose").click();
     assertDockInsets(await assertDock(page, role, "orders"), insets);
     const bell = page.locator("#rdScreenHeader #pushBellBtn"), popup = page.locator("#pushPopover");

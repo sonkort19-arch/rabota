@@ -82,6 +82,7 @@ async function assertDocked(page,label){
    position:getComputedStyle(nav).position,
    visible:!!(rect.width&&rect.height)&&getComputedStyle(nav).display!=="none",
    bottom:rect.bottom,
+   safeBottom:parseFloat(getComputedStyle(document.body).getPropertyValue("--rd-safe-bottom"))||0,
    viewport:window.innerHeight,
    scrollY:document.getElementById("appScreen").scrollTop,
    scrollHeight:document.getElementById("appScreen").scrollHeight,
@@ -91,7 +92,7 @@ async function assertDocked(page,label){
  assert.equal(state.parent,"BODY",label+": dock is direct child of body");
  assert.equal(state.position,"fixed",label+": fixed position");
  assert.equal(state.visible,true,label+": dock remains visible");
- assert.ok(Math.abs(state.bottom-state.viewport)<=3,label+": dock touches bottom; "+JSON.stringify(state));
+ assert.ok(Math.abs(state.bottom+Math.max(12,state.safeBottom)-state.viewport)<=1,label+": capsule clears the bottom edge; "+JSON.stringify(state));
 }
 async function assertVisualViewport(page,searchOpen){
  const layoutHeight=await page.evaluate(()=>document.documentElement.clientHeight);
@@ -114,8 +115,8 @@ async function assertVisualViewport(page,searchOpen){
   if(!aligned(header.top,offsetTop)||!aligned(content.top,header.bottom)||
    profile.top<header.top+safeTop||add.bottom>=content.bottom)return false;
   if(searchOpen)return dock.height===0&&aligned(content.bottom,offsetTop+height);
-  return aligned(content.bottom,dock.top)&&aligned(dock.bottom,offsetTop+height)&&
-   aligned(dock.bottom-dockButton.bottom,safeBottom);
+  return aligned(content.bottom,dock.top)&&aligned(dock.bottom+safeBottom,offsetTop+height)&&
+   dockButton.bottom<=dock.bottom;
  },{...keyboard,safeTop,safeBottom,searchOpen},{timeout:3000});
  assert.equal(await page.evaluate(()=>document.documentElement.clientHeight),layoutHeight);
 
@@ -137,7 +138,7 @@ async function assertVisualViewport(page,searchOpen){
  await setVisualViewport(page,null);
  await page.waitForFunction(()=>document.getElementById("rdScreenHeader").getBoundingClientRect().top===0);
  await assertDocked(page,"visual viewport restored after dismissing keyboard");
- assert.equal(await page.locator("#rdMobileNav").evaluate(nav=>getComputedStyle(nav).paddingBottom),
+ assert.equal(await page.locator("#rdMobileNav").evaluate(nav=>getComputedStyle(nav).bottom),
   safeBottom+"px","home indicator clearance returns even if the input is still focused");
  if(searchOpen)assert.equal(await page.evaluate(()=>document.activeElement.id),"owSearchInput");
  await page.evaluate(()=>{
