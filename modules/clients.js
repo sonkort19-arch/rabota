@@ -17,9 +17,13 @@
    const identity=phone&&name?["phone",phone,name]:phone&&address?["phone-address",phone,address]:
      name&&address?["address",name,address]:["order",order.id];
    const key=JSON.stringify(identity);
-   if(!groups.has(key))groups.set(key,{key,items:[],last:""});
+   if(!groups.has(key))groups.set(key,{key,items:[],last:"",hasPhone:Boolean(phone),phones:[],search:[]});
    const group=groups.get(key);
    group.items.push(order);
+   const digits=String(order.phone||"").replace(/\D/g,"");
+   if(phone)group.phones.push(phone);
+   if(digits&&digits!==phone)group.phones.push(digits);
+   group.search.push([name,normalize(order.phone),address].filter(Boolean).join(" "));
    if((order.date||"")>group.last)group.last=order.date;
   }
   for(const group of groups.values()){
@@ -27,10 +31,10 @@
    group.name=clean(group.items.find(order=>clean(order.name))?.name);
    group.phone=clean(group.items.find(order=>clean(order.phone))?.phone);
    group.address=clean(group.items.find(order=>clean(order.address))?.address);
-   group.hasPhone=Boolean(normalizePhone(group.phone));
-   group.phones=[...new Set(group.items.flatMap(order=>
-     [normalizePhone(order.phone),String(order.phone||"").replace(/\D/g,"")].filter(Boolean)))];
-   group.search=[...new Set(group.items.map(order=>normalize([order.name,order.phone,order.address].join(" "))))];
+   if(group.items.length>1){
+    group.phones=[...new Set(group.phones)];
+    group.search=[...new Set(group.search)];
+   }
    group.leads=new Map();
    for(const order of group.items){
     if(order.leadId&&!group.leads.has(order.leadId))group.leads.set(order.leadId,order);
@@ -38,14 +42,26 @@
   }
   return {groups,suggested:[...groups.values()].sort((a,b)=>b.last.localeCompare(a.last)||a.name.localeCompare(b.name,"ru"))};
  }
- function matchClient(group,query,normalizePhone){
+ function clientMatcher(query,normalizePhone){
   const term=normalize(query);
-  if(!term||group.search.some(contact=>contact.includes(term)))return true;
-  if(!/^[+\d\s()-]+$/.test(term))return false;
-  const digits=term.replace(/\D/g,"");
-  if(!digits)return false;
+  if(!term)return null;
+  const containsText=contact=>contact.includes(term);
+  const digits=/^[+\d\s()-]+$/.test(term)?term.replace(/\D/g,""):"";
+  if(!digits)return group=>group.search.some(containsText);
   const phone=normalizePhone(digits);
-  return group.phones.some(number=>number.includes(digits)||phone===number);
+  const containsPhone=number=>number.includes(digits)||phone===number;
+  return group=>group.search.some(containsText)||group.phones.some(containsPhone);
+ }
+ function matchClient(group,query,normalizePhone){
+  return clientMatcher(query,normalizePhone)?.(group)??true;
+ }
+ function filterClients(groups,{local,global,today,...filters},normalizePhone){
+  const localMatch=clientMatcher(local,normalizePhone),globalMatch=clientMatcher(global,normalizePhone);
+  const filtered=filters.quick!=="all"||filters.withPhone||filters.count!=="any";
+  if(!filtered&&!localMatch&&!globalMatch)return groups;
+  const since=today&&recentStart(today);
+  return groups.filter(group=>(!filtered||matchesFilters(group,filters,today,since))&&
+    (!localMatch||localMatch(group))&&(!globalMatch||globalMatch(group)));
  }
  function summarizeConfirmedOrders(orders,customerAmount){
   let cents=0,missing=0,count=0;
@@ -210,8 +226,7 @@
    if(value!=null)line.lastChild.append(" ",textNode("b",value));
    return line;
   }
-  function renderList(values){
-   for(const group of values.slice(page*pageSize,(page+1)*pageSize)){
+  function clientCard(group){
     const card=makeNode("article","rd-client");
     const avatar=makeNode("span","rd-client-avatar");
     avatar.append(uiIcon("clients"));
@@ -230,10 +245,19 @@
     footer.append(detail("bag","Заказов:",group.items.length),
       detail("calendar","Последняя запись:",group.last?dateLong(group.last):"—"));
     card.append(footer);
-    clientsList.append(card);
-   }
+    return card;
+  }
+  function renderList(values){
+   // Only retain the previous page. New order snapshots create new group
+   // objects, so a reused card and its history handler always refer to the same data.
+   const cards=new Map();
+   for(const group of values.slice(page*pageSize,(page+1)*pageSize))
+    cards.set(group,lastRender?.cards?.get(group)??clientCard(group));
+   const nodes=[...cards.values()];
+   if(nodes.length!==clientsList.childElementCount||nodes.some((card,i)=>clientsList.children[i]!==card))
+    clientsList.replaceChildren(...nodes);
    const pages=Math.ceil(values.length/pageSize);
-   if(pages<2)return;
+   if(pages<2)return cards;
    const change=offset=>{
     page+=offset;draw();
     clientsList.scrollIntoView({block:"start"});
@@ -243,6 +267,7 @@
    previous.disabled=page===0;next.disabled=page===pages-1;
    pager.append(previous,textNode("span","Страница "+(page+1)+" из "+pages,"rd-muted"),next);
    pager.hidden=false;
+   return cards;
   }
   function draw(){
    if(isActive())renderClients(true);
@@ -266,34 +291,35 @@
    const filtersState={quick,count:count.value,withPhone:withPhone.checked};
    const today=quick==="recent"?todayMoscow():"";
    const hasExtra=count.value!=="any"||withPhone.checked;
-   if(lastRender?.index===clientIndex&&lastRender.selected===selected&&lastRender.page===page&&
-      lastRender.local===local&&lastRender.global===global&&lastRender.showOrderActions===showOrderActions&&
-      lastRender.showLeadLinks===showLeadLinks&&lastRender.today===today&&
-      lastRender.quick===quick&&lastRender.count===count.value&&lastRender.withPhone===withPhone.checked&&lastRender.loaded===loaded)return;
-   clientsList.replaceChildren();clientHistory.replaceChildren();pager.replaceChildren();pager.hidden=true;
+   const sameFilter=lastRender?.index===clientIndex&&lastRender.local===local&&lastRender.global===global&&
+     lastRender.today===today&&lastRender.quick===quick&&lastRender.count===count.value&&lastRender.withPhone===withPhone.checked;
+   if(sameFilter&&lastRender.selected===selected&&lastRender.page===page&&lastRender.loaded===loaded&&
+      lastRender.showOrderActions===showOrderActions&&lastRender.showLeadLinks===showLeadLinks)return;
+   let values,cards;
+   clientHistory.replaceChildren();pager.replaceChildren();pager.hidden=true;
    clientsList.hidden=clientsToolbar.hidden=Boolean(selected);clientHistory.hidden=!selected;
    for(const [key,choice] of choices)choice.setAttribute("aria-pressed",String(key===quick&&(key!=="all"||!hasExtra)));
    more.classList.toggle("is-filtered",hasExtra);
    summary.textContent="";
-   if(selected)renderHistory(selected,showOrderActions,showLeadLinks);
-   else if(!loaded)clientsList.append(textNode("p","Клиентская база пока недоступна.","rd-empty"));
+   if(selected){
+    clientsList.replaceChildren();
+    renderHistory(selected,showOrderActions,showLeadLinks);
+   }else if(!loaded)clientsList.replaceChildren(textNode("p","Клиентская база пока недоступна.","rd-empty"));
    else{
-    const since=today&&recentStart(today);
-    const values=clientIndex.suggested.filter(group=>matchesFilters(group,filtersState,today,since)&&
-      matchClient(group,local,normalizePhone)&&matchClient(group,global,normalizePhone));
+    values=sameFilter&&lastRender.values||filterClients(clientIndex.suggested,{local,global,today,...filtersState},normalizePhone);
     const applied=[];
     if(today)applied.push("За 30 дней");
     if(count.value!=="any")applied.push(count.selectedOptions[0].textContent);
     if(withPhone.checked)applied.push("Есть телефон");
     if(applied.length)summary.textContent=applied.join(" · ")+" — найдено: "+values.length;
     page=Math.min(page,Math.max(0,Math.ceil(values.length/pageSize)-1));
-    if(!values.length)clientsList.append(textNode("div","Клиенты не найдены","rd-empty"));
-    else renderList(values);
+    if(!values.length)clientsList.replaceChildren(textNode("div","Клиенты не найдены","rd-empty"));
+    else cards=renderList(values);
    }
-   lastRender={index:clientIndex,selected,local,global,page,showOrderActions,showLeadLinks,loaded,today,...filtersState};
+   lastRender={index:clientIndex,selected,local,global,page,showOrderActions,showLeadLinks,loaded,today,values,cards,...filtersState};
   }
   return {draw,preview:renderClients,reset,total:()=>hasLoadedOrders()?getClientIndex().groups.size:null};
  }
  if(root)root.__rdCreateClientsView=createClientsView;
- if(typeof module!=="undefined"&&module.exports)module.exports={buildClientIndex,matchClient,summarizeConfirmedOrders,recentStart,matchesFilters};
+ if(typeof module!=="undefined"&&module.exports)module.exports={buildClientIndex,matchClient,filterClients,summarizeConfirmedOrders,recentStart,matchesFilters};
 })(typeof window!=="undefined"?window:null);
