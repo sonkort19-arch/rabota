@@ -348,6 +348,24 @@
      el("p","fp-hint","Начисление после выполнения и полной оплаты заказа."));
    return details;
  }
+ function balanceHero(amount,owner=false,name){
+   const hero=el("section","fp-balance-hero fp-v3-balance");
+   hero.setAttribute("aria-label","Баланс к выплате за всё время");
+   const headline=div("fp-balance-headline");
+   if(owner)headline.append(el("h2","fp-balance-name",name));
+   headline.append(el(owner?"span":"h2","fp-balance-label","Баланс к выплате"),
+     amount==null?el("span","fp-balance-placeholder"):el("strong","fp-balance-value",displayMoney(amount)));
+   hero.append(headline);
+   return hero;
+ }
+ function loadingPayroll(){
+   const shell=el("section","fp-screen fp-v3-payroll fp-loading");
+   shell.setAttribute("role","status");
+   shell.setAttribute("aria-label","Загружаем зарплату");
+   const period=div("fp-period-header",icon("calendar"),el("span","","Период"),div("fp-period-placeholder"));
+   shell.append(balanceHero(null),period,periodSummary("",""),div("fp-loading-rows"));
+   return shell;
+ }
  function v3Payroll(m,owner,state,redraw,getPayroll,writePayout,reload){
    const wrap=el("section","fp-screen fp-v3-payroll");
    const name=m.employeeName||"Рауль";
@@ -358,13 +376,7 @@
      state.month=value;redraw(".fp-summary-period");
    });
    const periodTotals=payrollPeriod(m,state.month);
-   const hero=el("section","fp-balance-hero fp-v3-balance");
-   hero.setAttribute("aria-label","Баланс к выплате за всё время");
-   const headline=div("fp-balance-headline");
-   if(owner)headline.append(el("h2","fp-balance-name",name));
-   headline.append(el(owner?"span":"h2","fp-balance-label","Баланс к выплате"),
-     el("strong","fp-balance-value",displayMoney(m.due)));
-   hero.append(headline);
+   const hero=balanceHero(m.due,owner,name);
    if(m.overpaid>0){
      const overpayment=el("p","fp-hint fp-travel-overpayment","Переплата "+displayMoney(m.overpaid)+
        ". Учтём в следующих начислениях.");
@@ -485,6 +497,12 @@
      const redraw=focus=>{
        const m=getPayroll();
        const allowed=Boolean(m&&(m.active&&m.employeeId||m.loading||m.error));
+       if(master&&embedded&&!onBack&&m?.loading&&!isReady(m)&&!m.error){
+         state.hidden=true;
+         if(!content.querySelector(".fp-loading"))content.replaceChildren(loadingPayroll());
+         rendered=null;
+         return;
+       }
        const stale=isStale(m);
        const warning=m?.error||m?.refreshError;
        const message=!allowed?(master?"Данные зарплаты для этого мастера не подключены.":
@@ -560,7 +578,10 @@
        remember(key,model);
        return model;
      }catch(error){
-       if(pendingReads.get(key)===request)forget(key);
+       if(pendingReads.get(key)===request){
+         forget(key);
+         if([401,403].includes(error?.status)||error?.code==="42501")window.__rdCancelModuleSwipe?.();
+       }
        throw error;
      }finally{
        clearTimeout(timer);
@@ -568,6 +589,17 @@
      }
    })();
    return request.promise;
+ }
+ // A drag must not start a read, renew the snapshot or expose owner controls.
+ function previewSalary(root,{employeeId,scope,initialModel}){
+   const model=scope!=null&&scope===readScope?lastRead(payrollKey("manager",employeeId)):initialModel;
+   if(!model||model.employeeId!==employeeId||model.actorId!==employeeId||!isReady(model)||isStale(model)){
+     root.replaceChildren(loadingPayroll());
+   }else if(!model.configured){
+     root.replaceChildren(el("p","fp-hint","Условия оплаты ещё не настроены владельцем."));
+   }else{
+     mount(root,{master:true,embedded:true,initialMonth:model.today.slice(0,7),getPayroll:()=>model,reload:null});
+   }
  }
  function mountManager(root,{employeeId,owner=false,load,writePayout,onPayout,getScope=()=>null,employeeRole="manager",initialModel}){
    const status=el("p","fp-status-text","Загружаем зарплату…");status.setAttribute("role","status");
@@ -603,9 +635,13 @@
      if(!valid()||controller)return;
      const c=new AbortController();controller=c;retry.disabled=retry.hidden=true;
      const timer=scope==null?setTimeout(()=>c.abort(),8000):null;
-     if(model?.configured){model={...model,canPay:false,stale:false,refreshError:""};render();}
-     indicator.hidden=false;
-     status.textContent=model?.configured?"Обновляем зарплату…":"Загружаем зарплату…";
+     reportRoot.setAttribute("aria-busy","true");
+     indicator.hidden=!owner||Boolean(model?.configured);
+     if(model?.configured){
+       if(owner||isStale(model))model={...model,canPay:false,stale:false,refreshError:""};
+       render();
+     }else if(!owner)reportRoot.replaceChildren(loadingPayroll());
+     status.textContent=indicator.hidden?"":"Загружаем зарплату…";
      try{
        const result=await (shared?readEmployee(scope,employeeRole,employeeId,load):load(employeeId,c.signal));
        if(!valid()||controller!==c)return;
@@ -622,9 +658,15 @@
          model=null;report=null;reportRoot.replaceChildren();
          if(denied)resetPayoutDialog?.();
          status.textContent=denied?"Нет доступа к зарплате.":"Не удалось загрузить зарплату. Повторите запрос.";
-         retry.hidden=false;
+         indicator.hidden=retry.hidden=false;
        }
-     }finally{clearTimeout(timer);if(controller===c){controller=null;retry.disabled=false;}}
+     }finally{
+       clearTimeout(timer);
+       if(controller===c){
+         controller=null;retry.disabled=false;
+         reportRoot.setAttribute("aria-busy","false");
+       }
+     }
    }
    void refresh();
    return {render:()=>report?.render(),refresh,dispose(){disposed=true;controller?.abort();model=null;report=null;root.replaceChildren();}};
@@ -954,7 +996,7 @@
    start();
    return {render:()=>report?.render(),dispose(){disposed=true;request?.abort();report?.dispose?.();}};
  }
- window.__rdPayrollReport={resetReads,mount,mountStaff,mountManager,mountManagerSettings,mountOwnerOverview};
+ window.__rdPayrollReport={resetReads,previewSalary,mount,mountStaff,mountManager,mountManagerSettings,mountOwnerOverview};
  window.__rdClosePayrollDialog=()=>resetPayoutDialog?.();
  window.__rdResetPayrollUi=()=>{
    resetReads();
@@ -963,5 +1005,5 @@
    $("rdSalaryReport")?.replaceChildren();
  };
  window.__rdOwnerPayrollUpdated?.();
- if(typeof window.dispatchEvent==="function"&&typeof Event==="function")window.dispatchEvent(new Event("rd:helper-payroll-ready"));
+ if(typeof window.dispatchEvent==="function"&&typeof Event==="function")window.dispatchEvent(new Event("rd:payroll-ready"));
 })();

@@ -730,10 +730,15 @@ function build(){
  }
  mobile.rdSwipePreview=key=>{
   if(!ready||app.hidden||activePage===key||!canNavigate(key))return null;
-  const node={home,orders:$("ordersArea"),clients,finance:$("financePanel"),settings}[key];
+  const node={home,orders:$("ordersArea"),clients,finance:$("financePanel"),settings,salary:$("rdManagerSalary")}[key];
   if(key==="settings"&&!settings.querySelector(".settings-menu:not([hidden])"))return null;
   if(!node?.hidden)return null;
   let cleanup;
+  if(key==="salary"){
+   if(currentRole!=="manager"||!currentUser?.id||!window.__rdPayrollReport?.previewSalary)return null;
+   window.__rdPayrollReport.previewSalary(node,{employeeId:currentUser.id,scope:payrollScope()});
+   cleanup=()=>node.replaceChildren();
+  }
   if(key==="home")dashboardView.preview();
   if(key==="clients")clientsView.preview();
   if(key==="finance"){
@@ -811,6 +816,8 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
  const nextClientTab=key==="clients"&&requestedClientTab==="leads"&&canOpen("leads")?"leads":"clients";
  const nextSurface=key==="clients"&&nextClientTab==="leads"?"directory":null;
  if(updateHistory&&nextSurface&&!preserveLeadEditor&&window.__rdLeadsCanSwitch?.(nextSurface)===false)return false;
+ // History and keyboard navigation can arrive before a finger releases the borrowed panel.
+ window.__rdCancelModuleSwipe?.();
  const restricted=currentRole==="manager"&&managerRestrictedSections.has(key);
  window.__rdCloseHeaderMenus?.();
  if(key==="ai"&&!restricted){openAiChat();return true;}
@@ -896,10 +903,7 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
  else if(key==="clients"&&clientTab==="clients")clientsView?.draw();
  else if(currentLeadSurface()){window.__rdLeadsRender?.();window.__rdLeadsSearch?.($("rdLeadSearch")?.value||"");}
  else if(key==="reports")analyticsWorkspace?.activate(new URLSearchParams(window.location.search).get("section"));
- else if(key==="salary"&&currentRole==="manager"){
-   const root=$("rdManagerSalary");
-   if(!managerSalaryReport&&root)managerSalaryReport=mountManagerSalary(root,currentUser.id);
- }
+ else if(key==="salary"&&currentRole==="manager")showManagerSalary();
  else if(!restricted)ownerModules.get(key)?.open(currentUser.id);
  if(!isOrders&&!isCalendar)window.__rdOrdersWorkspace?.refresh();
  restoreVerticalScroll(changed||financeSectionChanged?sectionScroll.get(financeSection||key)||0:0);
@@ -907,6 +911,14 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
  if(dismissedCashbook)$("appTitle").focus({preventScroll:true});
  return true;
 }
+function showManagerSalary(){
+ const root=$("rdManagerSalary");
+ if(managerSalaryReport||!root||root.hidden||app.hidden||activePage!=="salary"||
+    currentRole!=="manager"||!currentUser?.id||!canOpen("salary"))return;
+ managerSalaryReport=mountManagerSalary(root,currentUser.id);
+ if(!managerSalaryReport)root.replaceChildren(makeNode("p","fp-status-text","Загружаем зарплату…"));
+}
+window.addEventListener("rd:payroll-ready",showManagerSalary);
 window.__rdNavigate=navigate;
 window.__rdOpenStaffPayroll=id=>{
  if(currentRole!=="owner"||!window.__rdStaffPayroll?.isEmployeeId(id))return false;

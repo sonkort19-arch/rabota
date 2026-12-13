@@ -93,6 +93,7 @@
     const key = page(next);
     const outgoing = Array.from(screen.children).filter(el => !el.matches("nav") && visible(el));
     let view = dock.rdSwipePreview?.(key);
+    if (key === "salary" && !view) return; // The deferred salary module has not loaded yet.
     if (view?.node.id === "ordersArea") {
       const orders = window.__rdOrdersWorkspace?.preview();
       view = orders ? {...view, ...orders} : null;
@@ -128,12 +129,19 @@
     for (const effect of effects) effect.pause();
     const waves = window.__rdSwipeWaves?.();
     const start = dock.scrollLeft, end = dockOffset(dock, next);
-    g.preview = {view, panel, outgoing, marker, effects, waves, start, end};
+    // The title follows the dominant tab. Route and permissions change only on commit.
+    const title = key === "salary" || page(active) === "salary" ? document.getElementById("appTitle") : null;
+    const heading = title && {title, from:title.textContent, to:next.getAttribute("aria-label") || next.textContent.trim()};
+    g.preview = {view, panel, outgoing, marker, effects, waves, start, end, heading};
   }
 
   function paint(g, progress) {
     g.progress = progress;
-    const {panel, outgoing, effects, waves, start, end} = g.preview;
+    const {panel, outgoing, effects, waves, start, end, heading} = g.preview;
+    if (heading) {
+      const text = progress >= .5 ? heading.to : heading.from;
+      if (heading.title.textContent !== text) heading.title.textContent = text;
+    }
     if (start !== end) g.dock.scrollLeft = start + (end - start) * progress;
     const distance = g.rect.width * g.direction;
     for (const el of outgoing) el.style.translate = -progress * distance + "px";
@@ -144,7 +152,8 @@
 
   function unmount(g, commit = false) {
     if (!g.preview) return;
-    const {view, panel, outgoing, marker, start, end} = g.preview;
+    const {view, panel, outgoing, marker, start, end, heading} = g.preview;
+    if (heading && current(g.active) && heading.title.textContent === heading.to) heading.title.textContent = heading.from;
     if (start !== end) g.dock.scrollLeft = commit ? end : start;
     for (const el of outgoing) el.style.removeProperty("translate");
     if (marker.parentNode) marker.replaceWith(view.node);

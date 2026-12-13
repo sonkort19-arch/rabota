@@ -147,7 +147,7 @@ async function helperPayrollReopen(browser){
     await page.locator("#loginSubmit").click();
     await report.getByText("Заказ №12345",{exact:true}).waitFor();
     await go("salary");
-    await report.locator(".fp-manager-refresh").waitFor({state:"hidden"});
+    await report.locator('.fp-master-payroll[aria-busy="false"]').waitFor();
     await assertPayrollReopen({page,state:payroll,report,endpoint:"rabota_helper_payroll_v1",
       previous:/^1\s*500\s*₽$/,updated:/^1\s*400\s*₽$/,leave:()=>go("orders"),open:()=>go("salary"),
       payouts:payroll.payouts

@@ -176,7 +176,9 @@
        balance=snapshot(model);balanceTimer=setTimeout(clearBalance,maxAge);
        return model;
      }).catch(error=>{
-       if(payrollRead===read&&([401,403].includes(error?.status)||error?.code==="42501"))clearBalance();
+       if(payrollRead===read&&([401,403].includes(error?.status)||error?.code==="42501")){
+         clearBalance();root.__rdCancelModuleSwipe?.();
+       }
        throw error;
      }).finally(()=>{
        clearTimeout(read.timeout);
@@ -246,11 +248,9 @@
      const node=div("rd-helper-content");
      if(key==="settings")node.append(settingsCard(false));
      else if(key==="salary"){
-       const model=recent(balance);
-       if(!model||!root.__rdPayrollReport?.mount)return null;
+       if(!root.__rdPayrollReport?.previewSalary)return null;
        const salary=div("fp-master-payroll");
-       root.__rdPayrollReport.mount(salary,{master:true,embedded:true,initialMonth:model.today.slice(0,7),
-         getPayroll:()=>model,reload:null});
+       root.__rdPayrollReport.previewSalary(salary,{employeeId,initialModel:recent(balance)});
        node.append(salary);
      }else{
        const rows=recent(schedule);
@@ -338,10 +338,10 @@
      finally{clearTimeout(timeout);if(controller===c)controller=null;}
    }
    const late=()=>{if(valid()&&page==="salary"&&!report)void refresh();};
-   root.addEventListener("rd:helper-payroll-ready",late);
+   root.addEventListener("rd:payroll-ready",late);
    setPermissions(hidden);void refresh();
    return {refresh,setPermissions(values){controller?.abort();controller=null;disposeReport();setPermissions(values);void refresh();},
-     dispose(){disposed=true;resetPayroll();schedule=homeNotices=null;controller?.abort();disposeReport();root.removeEventListener("rd:helper-payroll-ready",late);bell.remove();rootNode.replaceChildren();}};
+     dispose(){disposed=true;resetPayroll();schedule=homeNotices=null;controller?.abort();disposeReport();root.removeEventListener("rd:payroll-ready",late);bell.remove();rootNode.replaceChildren();}};
  }
  root.__rdHelperModel={read:readPayroll,normalizeOrders,normalizeControls};
  root.__rdCreateHelperOrderPanel=orderPanel;
