@@ -410,10 +410,12 @@
     ].filter(Boolean);
   }
   function csvFor(rows){
-    const cols=["Заказ","Дата создания","Дата записи","Дата закрытия","Клиент","Мастер","Статус","Цена услуги","Учтённая оплата","Зарплата за услугу","Доля компании","Сведения о сумме оплаты",
+    const withDiagnostics=rows.some(row=>services?.isDiagnostic(row));
+    const cols=["Заказ","Дата создания","Дата записи","Дата закрытия","Клиент","Мастер","Статус",
+      withDiagnostics?"Цена услуги":"Цена промывки","Учтённая оплата",
+      withDiagnostics?"Зарплата за услугу":"Зарплата за промывку","Доля компании","Сведения о сумме оплаты",
       "Дорога","Итого по заказу","Поступило за дорогу","Возвращено за дорогу","Начислено за дорогу","Дорога за счёт компании",
       "Начислено всего","Расходы по заказу","Прибыль по заказу"];
-    const withDiagnostics=rows.some(row=>services?.isDiagnostic(row));
     if(withDiagnostics)cols.push("Услуга","Менеджеру за диагностику");
     const data=rows.map(r=>[r.referenceCode||r.orderNumber||"",getDate(r,"created"),r.date||"",
       getDate(r,"closed"),r.name,r.master,r.status,r.reportPrice==null?"":r.reportPrice,

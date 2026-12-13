@@ -93,6 +93,8 @@ test("owner overview separates employee balances, legacy washes and the monthly 
   assert.equal(masterPayroll(payroll).due,6500);
   assert.equal(masterPayroll(payroll,"secondary").due,2500);
   assert.equal(rows.find(row=>row.id==="old").reportNetProfit,3500);
+  assert.match(csvFor(rows),/Цена услуги/);
+  assert.match(csvFor(rows.filter(row=>row.id==="old")),/Цена промывки/);
   assert.equal(cash.recordedNet,13750);
   assert.equal(cash.companyProfit,4150);
   assert.equal(companySummary(rows,options).netProfit,cash.companyProfit);
