@@ -40,7 +40,7 @@ async function session(browser, {role = "master", active = true, delayModule = "
   hangFirstOrders = false, holdLogout = false, hangFirstAccess = "", loginManually = false,
   mode = "safari", width = 390, safeArea = null, failEssentialBundle = false, jwtSubject = "",
   hiddenModules = [], shownModules = [], editModuleVisibility = false, legacyVisibilitySchema = false,
-  includeForeignOrder = false} = {}) {
+  includeForeignOrder = false, reminders = []} = {}) {
   const androidMode = mode.startsWith("android-");
   const device = androidMode ? (devices["Pixel 7"] || devices["Pixel 5"]) : devices["iPhone 13"];
   const inAppUserAgent = device.userAgent.replace(/\sVersion\/[^\s]+|\sSafari\/[^\s]+/g, "") + " Telegram";
@@ -198,6 +198,7 @@ async function session(browser, {role = "master", active = true, delayModule = "
       data = {id: member.user_id};
     }
     if (endpoint === "rabota_members") data = url.searchParams.has("user_id") ? [member] : [master];
+    if (endpoint === "rabota_reminders") data = {total:reminders.length, pending:reminders};
     if (endpoint === "rabota_orders") {
       firstOrdersRequested.release();
       if (hangFirstOrders) {
@@ -314,16 +315,20 @@ async function ownerFinance(browser) {
 }
 
 async function lateModule(browser) {
-  const s = await session(browser, {delayModule: "/money-workspace.js"});
+  const reminders = [{id:"20000000-0000-4000-8000-000000000001", name:"Анна", phone:"79001112233",
+    time:"11:00", version:"2026-12-13T08:30:00Z"}];
+  const s = await session(browser, {delayModule: "/money-workspace.js", reminders});
   try {
     s.finance.release(); s.notices.release();
     await s.moduleRequested.promise;
     // The core workspace becomes usable while the finance renderer is still downloading.
     await s.page.locator("#appScreen").waitFor();
     await s.page.locator("#orders .master-schedule-card").filter({hasText: "Тестовый выезд"}).waitFor();
+    await s.page.locator("#rdReminders .rd-reminder-row").waitFor({state:"attached"});
     assert.deepEqual(s.accessRequests, ["session", "role"]);
     s.module.release();
     await s.page.waitForLoadState("domcontentloaded");
+    await s.page.locator('#mwMasterNav [data-mw-page="reminders"] .rd-reminder-badge').filter({hasText:/^1$/}).waitFor();
     await s.page.locator('#mwMasterNav [data-mw-page="payments"]').click();
     await s.page.locator('#mwMasterPayments [data-order-id="fixture-paid"][data-payment-type="receipt"]').waitFor();
     assert.equal(await s.page.locator("#mwMasterNav").count(), 1);
@@ -384,6 +389,7 @@ async function accessBoundaries(browser) {
       assert.equal(s.requests.includes("rabota_finance_operations"), false);
       assert.equal(s.requests.includes("rabota_order_notifications"), false);
       assert.equal(s.requests.includes("rabota_orders"), active);
+      if (!active) assert.equal(s.requests.includes("rabota_reminders"), false);
     } finally { await s.close(); }
   }
 }
@@ -792,7 +798,7 @@ async function managerCannotOpenHiddenModules(browser) {
     s.finance.release(); s.notices.release();
     const {page} = s;
     await page.locator("#rdHome").waitFor();
-    await assertShortDock(page, "manager", "home", ["home", "clients", "salary", "settings"]);
+    await assertShortDock(page, "manager", "home", ["home", "clients", "salary", "reminders", "settings"]);
     assert.equal(await page.locator('#rdMobileNav [data-page="orders"]').isVisible(), false);
     assert.equal(await page.locator('#rdSideNav [data-page="orders"]').evaluate(el => el.hidden), true);
     // Consultation was retired in main; ordinary leads remain permission-gated in Clients.
@@ -822,7 +828,7 @@ async function masterModuleVisibilityIsRechecked(browser) {
     s.finance.release(); s.notices.release();
     const {page} = s;
     await page.locator("#mwMasterPayments").waitFor();
-    await assertShortDock(page, "master", "payments", ["payments", "salary", "settings"]);
+    await assertShortDock(page, "master", "payments", ["payments", "salary", "reminders", "settings"]);
     assert.equal(await page.locator('#mwMasterNav [data-mw-page="salary"]').isVisible(),true,"Personal salary does not require the Reports module");
     for(const key of ["orders", "reports"])
       assert.equal(await page.locator(`#mwMasterNav [data-mw-page="${key}"]`).isVisible(), false);
@@ -842,6 +848,8 @@ async function masterModuleVisibilityIsRechecked(browser) {
     });
     await page.locator("#rdNoModules").waitFor();
     assert.equal(await page.locator("#mwMasterSalary").isVisible(),false,"No work modules means no visible salary tab");
+    await page.evaluate(() => window.__rdMasterNavigate("reminders"));
+    assert.equal(await page.locator("#rdReminders").isVisible(), false, "No work modules means reminders stay closed");
     assert.equal(await page.locator("#mwMasterNav").isVisible(), false);
     assert.equal(await page.locator("#mwMasterPayments").isVisible(), false);
     assert.equal(await page.locator("#rdProfileTrigger").isVisible(), true);
@@ -861,7 +869,7 @@ async function managerCanSeeEnabledExtrasWithoutOwnerAccess(browser) {
     await restricted.waitFor();
     assert.equal(await page.locator("#appTitle").innerText(), "Платежи");
     const dock=page.locator("#rdMobileNav");
-    await assertDock(page, "manager", "payments", ["orders", "home", "clients", "salary", "expenses",
+    await assertDock(page, "manager", "payments", ["orders", "home", "clients", "salary", "reminders", "expenses",
       "payments", "reports", "growth", "settings", "ai"]);
     await dock.locator('[data-page="expenses"]').click();
     assert.equal(await page.locator("#appTitle").innerText(), "Расходы");
@@ -888,7 +896,7 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
     const {page} = s;
     const dock = page.locator("#mwMasterNav");
     const restricted = page.locator("#rdRestrictedModule");
-    await assertDock(page, "master", "orders", ["orders", "payments", "reports", "salary", "settings",
+    await assertDock(page, "master", "orders", ["orders", "payments", "reports", "salary", "reminders", "settings",
       "home", "leads", "clients", "ai"]);
     await dock.locator('[data-mw-page="home"]').click();
     const home=page.locator("#rdHome");
