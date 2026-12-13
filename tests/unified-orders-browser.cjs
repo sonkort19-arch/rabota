@@ -385,7 +385,7 @@ async function checkGeometry(s) {
       return { bottom: box.bottom, viewport: innerHeight, position: getComputedStyle(element).position };
     });
     assert.equal(position.position, "fixed", role + ": bottom navigation stays fixed");
-    assert.ok(Math.abs(position.bottom - position.viewport) <= 3, role + ": navigation touches viewport bottom");
+    assert.ok(Math.abs(position.bottom + 12 - position.viewport) <= 1, role + ": navigation floats above viewport bottom");
     const add=page.locator("#newOrderBtn");
     assert.equal(await add.evaluate(node=>node.closest(".list-head")!==null),true,role+": order action belongs to the list header");
     await add.scrollIntoViewIfNeeded();

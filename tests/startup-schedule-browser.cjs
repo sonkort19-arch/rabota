@@ -643,8 +643,8 @@ async function iphoneEntryMode(browser, mode, width) {
       viewport: window.innerHeight,
       touchEnd: Math.max(...Array.from(nav.querySelectorAll("button"), button => button.getBoundingClientRect().bottom)),
     }));
-    assert.ok(Math.abs(dock.end - dock.viewport) <= 1 && dock.touchEnd <= dock.end - safeArea.bottom + 1,
-      "dock attaches to the viewport while touch targets remain above the home indicator");
+    assert.ok(Math.abs(dock.end + Math.max(12,safeArea.bottom) - dock.viewport) <= 1 && dock.touchEnd <= dock.end,
+      "the capsule clears the home indicator");
     await page.locator('#rdMobileNav [data-page="finance"]').click();
     await page.locator('#financePanel [data-finance-section="expenses"]').click();
     await page.locator("#exMain").waitFor();
@@ -776,11 +776,11 @@ async function ownerSavesEmployeeModules(browser) {
 }
 
 async function assertShortDock(page, role, view, expected) {
-  const {buttons, max} = await assertDock(page, role, view, expected);
+  const {buttons, max, portWidth} = await assertDock(page, role, view, expected);
   const widths = buttons.map(button => button.width);
   assert.ok(max <= 1, "short menus do not need horizontal scrolling");
   assert.ok(Math.max(...widths) - Math.min(...widths) <= 1, "short menus share space evenly");
-  assert.ok(buttons.at(-1).right - buttons[0].left >= page.viewportSize().width - 24, "buttons fill the dock");
+  assert.ok(buttons.at(-1).right - buttons[0].left >= portWidth - 1, "buttons fill the capsule");
 }
 
 async function managerCannotOpenHiddenModules(browser) {
