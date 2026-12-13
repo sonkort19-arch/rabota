@@ -219,7 +219,14 @@ async function run(){
       await cabinet.getByRole("button",{name:"Отметить участие",exact:true}).click();
       await cabinet.getByText("Участие отмечено, ожидает подтверждения",{exact:true}).waitFor();
       await cabinet.locator(".rd-helper-nav button[data-page=salary]").click();
-      await cabinet.getByText("Начисления по заказам",{exact:true}).waitFor();
+      await cabinet.getByRole("heading",{name:"История операций",exact:true}).waitFor();
+      const accrual=cabinet.locator(".fp-ledger-row");
+      await accrual.getByText("№12345",{exact:true}).waitFor();
+      assert.match((await accrual.innerText()).replace(/\s/g,""),/\+1500₽/);
+      assert.doesNotMatch(await accrual.innerText(),/Заказ на/);
+      assert.equal(await cabinet.locator(".fp-guarantee,.fp-balance-payout").count(),0);
+      await cabinet.getByRole("button",{name:"Выплаты",exact:true}).click();
+      await cabinet.getByText("Выплат пока нет",{exact:true}).waitFor();
       assert.equal(await cabinet.locator(".fp-balance-value").innerText().then(x=>x.replace(/\s/g,"")),"1500₽");
       assert.equal(await cabinet.locator(".fp-v3-actions").count(),0);
       assert.equal(await cabinet.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
