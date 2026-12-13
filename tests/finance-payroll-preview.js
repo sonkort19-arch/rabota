@@ -42,7 +42,7 @@ const select=(root,cls)=>{
 };
 const defaultPayroll={active:true,ready:true,actorId:"owner",employeeId:"raul",
  earned:6500,paid:2000,due:4500,accruals:[],payouts:[]};
-function fixture({preview=true,activePayroll=defaultPayroll,storage=new Map(),sendPayout}={}){
+function fixture({preview=true,activePayroll=defaultPayroll,storage=new Map(),sendPayout,clock=Date}={}){
  const body=mk("body"),salaryRoot=mk("div");
  const document={body,createElement:t=>mk(t),getElementById:id=>id==="rdSalaryReport"?salaryRoot:null,
   addEventListener(){},removeEventListener(){}};
@@ -54,11 +54,128 @@ function fixture({preview=true,activePayroll=defaultPayroll,storage=new Map(),se
    removeItem:key=>storage.delete(key)
   }};
  window.__rdMoneyUi={payroll:()=>activePayroll,payrollPayout:sendPayout};
- vm.runInNewContext(code,{document,window,Intl,Date,Number,String,Array});
+ vm.runInNewContext(code,{document,window,Intl,Date:clock,Number,String,Array,AbortController,setTimeout,clearTimeout});
  let back=0;
  const payroll=window.__rdPayrollReport.mount(salaryRoot,{onBack:()=>{back++}});
  return {body,salaryRoot,payroll,window,get back(){return back}};
 }
+
+const tick=()=>new Promise(setImmediate);
+function managerFixture(t){
+ let now=Date.parse("2026-12-13T10:00:00Z");
+ const {window,salaryRoot}=fixture({clock:class extends Date{static now(){return now;}}});
+ t.after(()=>window.__rdResetPayrollUi());
+ const requests=[];
+ function load(employeeId,signal){
+   const pending=Promise.withResolvers();
+   requests.push({employeeId,signal,...pending});
+   return pending.promise;
+ }
+ let scope;
+ function open(employeeId="agent1",generation=1){
+   scope="manager:"+employeeId+":"+generation;
+   return window.__rdPayrollReport.mountManager(salaryRoot,{employeeId,getScope:()=>scope,load,owner:false});
+ }
+ async function respond(index,due){
+   await tick();
+   const {employeeId,resolve}=requests[index];
+   resolve({employeeId,actorId:employeeId,managerPayroll:true,configured:true,active:true,ready:true,canPay:false,
+     today:"2026-12-13",earned:due,paid:0,due,payouts:[],
+     accruals:[{reference:"№00087",earned:due,actualPaid:3000,earnedAt:"2026-12-12T10:00:00Z"}]});
+   await tick();
+ }
+ return {open,requests,respond,advance:ms=>{now+=ms;},reset:()=>window.__rdResetPayrollUi(),
+   balance:()=>select(salaryRoot,"fp-balance-value")[0]?.textContent,
+   payoutCount:()=>select(salaryRoot,"fp-balance-payout").length};
+}
+
+test("returning manager sees a recent balance immediately, then a confirmed update, never expired amounts",async t=>{
+ const f=managerFixture(t),first=f.open();
+ await f.respond(0,250);
+ assert.equal(f.balance(),"250 ₽");
+ first.dispose();
+ f.advance(29999);
+ const second=f.open();
+ assert.equal(f.balance(),"250 ₽");
+ assert.equal(f.payoutCount(),0);
+ await f.respond(1,500);
+ assert.equal(f.balance(),"500 ₽");
+ second.dispose();
+ f.advance(30000);
+ f.open();
+ assert.equal(f.balance(),undefined);
+ await f.respond(2,700);
+ assert.equal(f.balance(),"700 ₽");
+ assert.equal(f.payoutCount(),0);
+});
+
+test("manager balances are isolated by account and access generation and cleared on reset",async t=>{
+ const f=managerFixture(t);
+ let view=f.open();
+ await f.respond(0,250);
+ view.dispose();
+ view=f.open("agent2");
+ assert.equal(f.balance(),undefined);
+ await f.respond(1,500);
+ assert.equal(f.balance(),"500 ₽");
+ view.dispose();
+ view=f.open("agent2",2);
+ assert.equal(f.balance(),undefined);
+ await f.respond(2,700);
+ view.dispose();
+ f.reset();
+ f.open("agent2",2);
+ assert.equal(f.balance(),undefined);
+ await f.respond(3,0);
+ assert.equal(f.balance(),"0 ₽");
+});
+
+test("manager re-entry shares the pending read without aborting it",async t=>{
+ const f=managerFixture(t),first=f.open();
+ await tick();
+ first.dispose();
+ f.open();
+ await tick();
+ assert.equal(f.requests.length,1);
+ assert.equal(f.requests[0].signal.aborted,false);
+ await f.respond(0,250);
+ assert.equal(f.balance(),"250 ₽");
+});
+
+test("late manager response cannot restore cached salary after reset",async t=>{
+ const f=managerFixture(t),first=f.open();
+ await tick();
+ first.dispose();
+ f.reset();
+ assert.equal(f.requests[0].signal.aborted,true);
+ const second=f.open();
+ assert.equal(f.balance(),undefined);
+ await f.respond(1,500);
+ await f.respond(0,250);
+ assert.equal(f.balance(),"500 ₽");
+ second.dispose();
+ f.open();
+ assert.equal(f.balance(),"500 ₽");
+ await f.respond(2,700);
+ assert.equal(f.balance(),"700 ₽");
+});
+
+test("a forbidden manager refresh removes the displayed salary and its cached copy",async t=>{
+ const f=managerFixture(t),first=f.open();
+ await f.respond(0,250);
+ first.dispose();
+ const second=f.open();
+ assert.equal(f.balance(),"250 ₽");
+ await tick();
+ f.requests[1].reject(Object.assign(Error("Forbidden"),{status:403}));
+ await tick();
+ assert.equal(f.balance(),undefined);
+ second.dispose();
+ f.open();
+ assert.equal(f.balance(),undefined);
+ await f.respond(2,500);
+ assert.equal(f.balance(),"500 ₽");
+});
 
 test("active payroll shows Raul only and leaves the payout controls out of the master's view",()=>{
  const activePayroll={active:true,ready:true,actorId:"owner",employeeId:"raul",employeeName:"Рауль",today:"2026-11-23",
