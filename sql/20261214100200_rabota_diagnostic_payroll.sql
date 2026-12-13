@@ -400,5 +400,30 @@ BEGIN
 END;
 $snapshot$;
 
+-- A service edit can keep the grand total identical. The existing RPC locks
+-- the order and enforces the actor, receiver, amount and state. Verify the
+-- confirmed split while still holding that lock, rolling back all postings
+-- on a mismatch. Older clients keep the original three-argument signature.
+CREATE FUNCTION public.rabota_record_order_payment(
+  p_order_id uuid, p_amount numeric, p_method text, p_service_type text, p_price numeric
+) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE receipt jsonb;
+BEGIN
+  receipt := public.rabota_record_order_payment(p_order_id,p_amount,p_method);
+  IF NOT EXISTS (
+    SELECT FROM public.rabota_orders
+    WHERE id=p_order_id AND service_type=p_service_type AND price=p_price
+      AND travel_amount=p_amount-p_price
+  ) THEN
+    RAISE EXCEPTION 'Услуга или стоимость дороги изменилась. Откройте заказ заново'
+      USING ERRCODE='23514';
+  END IF;
+  RETURN receipt;
+END
+$$;
+REVOKE ALL ON FUNCTION public.rabota_record_order_payment(uuid,numeric,text,text,numeric)
+  FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.rabota_record_order_payment(uuid,numeric,text,text,numeric) TO authenticated;
+
 NOTIFY pgrst,'reload schema';
 COMMIT;

@@ -78,8 +78,17 @@ BEGIN
       ASSERT EXISTS(SELECT FROM public.rabota_orders WHERE id=oid AND NOT paid
         AND payment_method IS NULL AND payment_amount IS NULL AND paid_at IS NULL);
     ELSE
+      BEGIN
+        PERFORM public.rabota_record_order_payment(oid,r.customer,'cash','flush',r.price);
+        RAISE EXCEPTION 'Stale service accepted';
+      EXCEPTION WHEN check_violation THEN NULL; END;
+      BEGIN
+        PERFORM public.rabota_record_order_payment(oid,r.customer,'cash','diagnostic',r.price+1);
+        RAISE EXCEPTION 'Stale split accepted';
+      EXCEPTION WHEN check_violation THEN NULL; END;
+      ASSERT EXISTS(SELECT FROM public.rabota_orders WHERE id=oid AND NOT paid);
       ASSERT (public.rabota_record_order_payment(oid,r.customer,
-        CASE WHEN r.travel=0 THEN 'card' ELSE 'cash' END)->>'amount')::numeric=r.customer;
+        CASE WHEN r.travel=0 THEN 'card' ELSE 'cash' END,'diagnostic',r.price)->>'amount')::numeric=r.customer;
       BEGIN
         PERFORM public.rabota_record_order_payment(oid,r.customer,'cash');
         RAISE EXCEPTION 'Duplicate payment succeeded';

@@ -161,7 +161,7 @@ async function fixture(browser,{source=root,latency=0,role="owner",width=390,pay
       writes.push({resource,data});
       if(resource==="rabota_record_order_payment"&&role==="manager"){
         assert.equal(request.method(),"POST");
-        assert.deepEqual(data,{p_order_id:managerOrder.id,p_amount:managerOrder.price,p_method:"card"});
+        assert.deepEqual(data,{p_order_id:managerOrder.id,p_amount:managerOrder.price,p_method:"card",p_service_type:"flush",p_price:managerOrder.price});
         state.orders=state.orders.map(order=>order.id===data.p_order_id?{...order,
           paid:true,payment_amount:data.p_amount,payment_method:data.p_method,
           payment_received_by:"company",paid_by:member.user_id,paid_at:stamp}:order);

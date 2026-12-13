@@ -127,7 +127,7 @@ test("concurrent confirms and a stale order view reuse one acknowledged write",a
   await first;
   await model.recordFullPayment(sample,fullPayment,"company");
   assert.deepEqual(calls,[["rpc/rabota_record_order_payment","POST",{
-    p_order_id:sample.id,p_amount:10000,p_method:"card"
+    p_order_id:sample.id,p_amount:10000,p_method:"card",p_service_type:"flush",p_price:10000
   }]]);
 });
 
@@ -154,7 +154,7 @@ test("road receipt uses gross and reconciliation keeps the wash price",async()=>
   await model.recordFullPayment(order,gross,"company");
   await model.recordFullPayment(order,gross,"company");
   assert.deepEqual(calls.map(call=>call[1]),["POST","GET"]);
-  assert.deepEqual(calls[0][2],{p_order_id:sample.id,p_amount:11000,p_method:"card"});
+  assert.deepEqual(calls[0][2],{p_order_id:sample.id,p_amount:11000,p_method:"card",p_service_type:"flush",p_price:10000});
   assert.equal(order.price,10000);
 });
 
@@ -401,4 +401,43 @@ test("legacy import skips paid and repeated records and counts only acknowledged
   assert.deepEqual(calls.map(call=>call[2].legacy_id),["rabota-local-new","rabota-local-uncertain"]);
   assert.equal(records.length,5);
   assert.equal(records[0].paid,true);
+});
+
+test("service switch rechecks the slot and drops wash-only fields without writing server durations",async()=>{
+  const {model,calls}=harness();
+  const base={...sample,radiators:8,radiatorType:"Алюминиевые",floorLoops:3,serviceType:"flush"};
+  const next={...base,serviceType:"diagnostic",price:0,serviceMinutes:30,serviceRevision:4};
+  assert.equal(await model.persistOrder(next,{base,beforeWrite:()=>false}),null);
+  assert.equal(calls.length,0);
+  await model.persistOrder(next,{base,beforeWrite:()=>true});
+  assert.deepEqual(calls[0][2],{service_type:"diagnostic",service_revision:4,
+    price:0,radiator_type:"",radiators:null,floor_loops:null});
+  const saved=model.readOrder({...calls[0][2],service_minutes:30,id:base.id});
+  assert.equal(saved.serviceType,"diagnostic");
+  assert.equal(saved.serviceMinutes,30);
+  assert.equal(model.readOrder({}).serviceType,"flush");
+  assert.throws(()=>model.serializeOrder({...next,price:""}),/стоимость диагностики/);
+});
+
+test("road-only payment recovers exactly once and cannot be reused for a different service split",async()=>{
+  const order={...sample,serviceType:"diagnostic",price:0,travelAmount:1000};
+  const {model,calls}=harness({request:async(_,method)=>{
+    if(method==="POST")throw new Error("Lost response");
+    return [{...receipt,service_type:"diagnostic",price:0,travel_amount:1000,payment_amount:1000}];
+  }});
+  const payment={amount:1000,method:"card"};
+  await model.recordFullPayment(order,payment,"company");
+  await model.recordFullPayment(order,payment,"company");
+  assert.deepEqual(calls.map(c=>c[1]),["POST","GET"]);
+  assert.deepEqual(calls[0][2],{p_order_id:sample.id,p_service_type:"diagnostic",p_price:0,p_amount:1000,p_method:"card"});
+  assert.throws(()=>model.recordFullPayment({...order,price:500,travelAmount:500},payment,"company"),/другими/);
+  assert.throws(()=>model.recordFullPayment({...order,travelAmount:0},{...payment,amount:0},"company"),/полную/);
+});
+
+test("a concurrent switch of service conflicts with price even if the old total is unchanged",async()=>{
+  const base={...sample,price:3000,serviceType:"flush"};
+  const {model}=harness({request:async(_,method)=>method==="PATCH"?[]:
+    [{...model.serializeOrder(base),id:base.id,updated_at:version,service_type:"diagnostic",service_minutes:30,service_revision:1}]});
+  await assert.rejects(model.persistOrder({...base,price:2000},{base}),
+    error=>error.code==="ORDER_EDIT_CONFLICT"&&error.fields.includes("service_type")&&!error.canResolve);
 });
