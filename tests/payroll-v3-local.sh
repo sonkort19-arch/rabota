@@ -329,3 +329,31 @@ if wait "$second_pid"; then
 fi
 grep -Fq 'Мастер не успевает' "$cluster/service-second.log"
 echo 'PASS: concurrent ordinary updates cannot overlap a diagnostic and a flush'
+
+# Two devices submit the same complete payment before either receives a reply.
+diagnostic='e5000000-0000-4000-8000-000000000001'
+db -c "BEGIN; SET LOCAL ROLE authenticated;
+ SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+ INSERT INTO public.rabota_orders(id,order_number,name,master,appointment_date,appointment_time,service_type,price,travel_amount,status)
+ VALUES ('$diagnostic',95001,'Fixture concurrent payment','Рауль',current_date+2001,'11:00','diagnostic',3000,1000,'В работе');
+ COMMIT;" >/dev/null
+payment="BEGIN; SET LOCAL ROLE authenticated; SELECT set_config('request.jwt.claim.sub','$raul',true);
+ SELECT public.rabota_record_order_payment('$diagnostic',4000,'cash');"
+PGAPPNAME=rabota_diagnostic_first db -c "$payment SELECT pg_sleep(1.4); COMMIT;" >"$cluster/diagnostic-first.log" 2>&1 &
+first_pid=$!
+wait_for "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE application_name='rabota_diagnostic_first' AND wait_event='PgSleep')"
+PGAPPNAME=rabota_diagnostic_second db -c "$payment COMMIT;" >"$cluster/diagnostic-second.log" 2>&1 &
+second_pid=$!
+wait_for "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE application_name='rabota_diagnostic_second' AND wait_event_type='Lock')"
+wait "$first_pid" || { cat "$cluster/diagnostic-first.log" >&2; exit 1; }
+if wait "$second_pid"; then
+  echo 'Duplicate diagnostic payment succeeded' >&2
+  exit 1
+fi
+grep -Fq 'Заказ уже оплачен' "$cluster/diagnostic-second.log"
+test "$(db -c "SELECT
+ (SELECT count(*)=1 AND sum(amount)=4000 FROM private.rabota_accounting_receipts_v1(NULL) WHERE order_id='$diagnostic')
+ AND (SELECT count(*)=1 AND sum(delta)=1000 FROM private.rabota_payroll_travel_events WHERE order_id='$diagnostic')
+ AND (SELECT count(*)=1 AND sum(earned_amount)=1500 FROM private.rabota_payroll_earnings_v3 WHERE order_id='$diagnostic')
+ AND (SELECT count(*)=1 AND sum(amount)=250 FROM private.rabota_manager_events WHERE order_id='$diagnostic');")" = t
+echo 'PASS: concurrent diagnostic payments record one receipt, travel allowance, master accrual and commission'
