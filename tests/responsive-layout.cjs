@@ -5,6 +5,7 @@
 const {chromium,webkit,devices}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict');
+const {assertDock}=require('./module-navigation-browser.cjs');
 const root=path.resolve(__dirname,'..');
 const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const long='ОченьДлинноеИмяКлиентаБезПробелов'.repeat(4);
@@ -261,23 +262,15 @@ async function verifyWorkspaceScroll(page,label){
  if(screenshots)await page.screenshot({path:path.join(screenshots,'ai-proposal-320.png')});
  // Test phone input sizes, menu hit targets and form scrolling in mobile Chromium.
  for(const profile of ['iPhone 13','Pixel 7']){
+  let dockStyle;
   for(const role of ['owner','manager','master']){
    const mobile=await setup(browser,devices[profile],role),p=mobile.page;
    await p.goto('https://crm.test/');await p.locator('#appScreen').waitFor({state:'visible'});
    await verifyProfile(p,role);
    const dock=p.locator(role==='master'?'#mwMasterNav':'#rdMobileNav');
-   await dock.waitFor();
-   const layout=await dock.evaluate(nav=>{
-    const left=nav.getBoundingClientRect().left+nav.clientLeft,right=left+nav.clientWidth;
-    const buttons=Array.from(nav.querySelectorAll(':scope > button'),button=>button.getBoundingClientRect())
-     .filter(rect=>rect.width>0);
-    return {
-     scrollable:['auto','scroll'].includes(getComputedStyle(nav).overflowX)&&nav.scrollWidth>nav.clientWidth,
-     full:buttons.filter(rect=>rect.left>=left-1&&rect.right<=right+1).length,
-     partialFifth:buttons[4]?.left<right-1&&buttons[4].right>right+1
-    };
-   });
-   assert.deepEqual(layout,{scrollable:true,full:4,partialFifth:true},profile+' '+role+' scrollable dock');
+   const {buttons}=await assertDock(p,role,'orders');
+   dockStyle??=buttons[0].appearance;
+   assert.deepEqual(buttons[0].appearance,dockStyle,profile+' dock typography and icons match across roles');
    results.push(await scan(p,profile+' '+role+' menu'));
    if(role==='master'){
     await p.locator('.master-schedule-toggle').first().click();results.push(await scan(p,profile+' master schedule'));

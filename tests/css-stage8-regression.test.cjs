@@ -57,6 +57,14 @@ test("app-shell owns the scrollable dock without legacy More sheet styles",()=>{
     assert.doesNotMatch(read(name),/\.rd-mobilebar|\.rd-nav-more|\.rd-more-|#rdMobileMore|#mwMasterMore|--rd-dock-columns/,name);
   }
 });
+test("the shell and chat load one version of the common theme",()=>{
+  const link=/<link rel="stylesheet" href="(\/ui-theme\.css\?v=[^"]+)">/g;
+  const styles=file=>Array.from(read(file).matchAll(link),match=>match[1]);
+  const main=styles("index.html");
+  assert.equal(main.length,1);
+  assert.deepEqual(styles("ai.html"),main);
+  assert.ok(validCssBoundary(read("ui-theme.css")));
+});
 test("master-dense: preserves accepted CSS before the unified workspace",()=>{
   // Accepted main baseline 8710b5e; the unified workspace adds a separate
   // stylesheet and must not change these existing master/finance rules.
