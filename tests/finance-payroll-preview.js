@@ -231,6 +231,38 @@ test("one Moscow-month selector filters both totals and histories without changi
 });
 
 
+test("salary history paginates after month filtering and sorting without limiting totals",()=>{
+ let formatted=0;
+ const accruals=Array.from({length:101},(_,i)=>({
+   reference:"№"+String(i+1).padStart(5,"0"),earned:1.25,
+   earnedAt:new Date(Date.UTC(2026,11,12,10,i)).toISOString(),
+   get actualPaid(){formatted++;return 100;}
+ }));
+ accruals.push({earned:7,earnedAt:"2026-11-30T20:59:59Z",get actualPaid(){throw Error("wrong month");}});
+ const activePayroll={...defaultPayroll,revision:1,today:"2026-12-13",earned:133.25,paid:0,due:133.25,accruals};
+ const f=fixture({activePayroll});
+ const items=cls=>select(f.salaryRoot,cls);
+ const rows=()=>items("fp-ledger-row"),more=()=>items("fp-history-more")[0];
+ assert.equal(rows().length,50);
+ assert.equal(formatted,50);
+ assert.match(rows()[0].textContent,/№00101/);
+ assert.equal(items("fp-person-summary-item")[0].children[1].textContent,"126,25 ₽");
+ assert.equal(items("fp-balance-value")[0].textContent,"133,25 ₽");
+ more().click();
+ assert.equal(rows().length,100);
+ assert.equal(formatted,100);
+ activePayroll.revision++;
+ f.payroll.render();
+ assert.equal(rows().length,100);
+ more().click();
+ assert.equal(more(),undefined);
+ assert.deepEqual(rows().map(row=>row.textContent.slice(0,6)),accruals.slice(0,101).reverse().map(row=>row.reference));
+ items("fp-subtab")[1].click();
+ assert.equal(rows().length,0);
+ items("fp-subtab")[0].click();
+ assert.equal(rows().length,50);
+});
+
 test("compact manager salary preserves the real balance, minimum forecast and fractional amounts",()=>{
  const m={...defaultPayroll,employeeName:"Тестовый менеджер",managerPayroll:true,
   today:"2026-12-12",earned:250,paid:0,due:250,

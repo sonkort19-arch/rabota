@@ -6,10 +6,14 @@
  const el=(tag,cls="",txt)=>{const n=document.createElement(tag);n.className=cls;if(txt!==undefined)n.textContent=String(txt);return n};
  const div=(cls,...children)=>{const n=el("div",cls);n.append(...children);return n};
  const button=(label,cls,fn)=>{const n=el("button",cls,label);n.type="button";n.addEventListener("click",fn);return n};
- const money=n=>new Intl.NumberFormat("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(n)||0)+" ₽";
- const displayMoney=n=>Number.isInteger(Number(n))?new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(Number(n))+" ₽":money(n);
+ const preciseMoney=new Intl.NumberFormat("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});
+ const wholeMoney=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0});
+ const money=n=>preciseMoney.format(Number(n)||0)+" ₽";
+ const displayMoney=n=>Number.isInteger(Number(n))?wholeMoney.format(Number(n))+" ₽":money(n);
+ const dateFormat=timeZone=>new Intl.DateTimeFormat("ru-RU",{timeZone,day:"2-digit",month:"2-digit",year:"numeric"});
+ const calendarDate=dateFormat("UTC"),moscowDate=dateFormat("Europe/Moscow");
  const localDate=s=>{if(!s)return "—";const d=new Date(String(s).length===10?s+"T12:00:00Z":s);
-   return Number.isFinite(d.getTime())?new Intl.DateTimeFormat("ru-RU",{timeZone:String(s).length===10?"UTC":"Europe/Moscow",day:"2-digit",month:"2-digit",year:"numeric"}).format(d):String(s)};
+   return Number.isFinite(d.getTime())?(String(s).length===10?calendarDate:moscowDate).format(d):String(s)};
  const isPreview=()=>/^rabota-(?:git-[a-z0-9-]+-|[a-z0-9]{7,}-)sonkort19-6069s-projects\.vercel\.app$/i.test(String(window.location?.hostname||""));
  const isReady=m=>m?.ready ?? Boolean(m&&!m.loading&&!m.error);
  const isStale=m=>Boolean(m?.stale||m?.refreshError);
@@ -214,12 +218,47 @@
    const time=new Date(String(stamp).length===10?stamp+"T12:00:00Z":stamp);
    return Number.isFinite(+time)?historyMonth.format(time):"";
  }
+ // The period selector, totals and history share each record's Moscow month.
+ const rowMonths=new WeakMap();
+ function rowMonth(row,dateKey){
+   const stamp=row[dateKey],cached=rowMonths.get(row);
+   if(cached&&cached.stamp===stamp)return cached.month;
+   const month=payrollMonth(stamp);
+   rowMonths.set(row,{stamp,month});
+   return month;
+ }
+ const historyPageSize=50,historyPages=new WeakMap();
+ function appendHistory(parent,entries,renderRow,view,filter){
+   // Preserve the expanded list during a background refresh of the same view.
+   const previous=historyPages.get(view);
+   if(previous?.filter!==filter)historyPages.delete(view);
+   const ledger=div("fp-ledger");
+   let shown=0;
+   function appendUntil(limit){
+     const first=shown;
+     while(shown<Math.min(limit,entries.length))ledger.append(renderRow(entries[shown++]));
+     if(first){
+       const next=ledger.children[first];
+       next.tabIndex=-1;
+       next.focus({preventScroll:true});
+     }
+   }
+   appendUntil(historyPages.get(view)?.limit??historyPageSize);
+   parent.append(ledger);
+   if(shown===entries.length)return;
+   const more=button("Показать ещё","fp-link fp-history-more",()=>{
+     appendUntil(shown+historyPageSize);
+     historyPages.set(view,{filter,limit:shown});
+     if(shown===entries.length)more.remove();
+   });
+   parent.append(more);
+ }
  // A period filters the existing ledger, never the canonical amount payable.
  // Refunded orders are already excluded by the server's accrual projection.
  function payrollPeriod(m,period){
    if(period==="all")return {earned:m.earned,paid:m.paid,base:m.baseEarned??m.earned,travel:m.travelEarned??0};
    const sum=(rows,dateKey,amountKey)=>(rows??[]).reduce((total,row)=>
-     payrollMonth(row[dateKey])===period?total+Math.round(row[amountKey]*100):total,0);
+     rowMonth(row,dateKey)===period?total+Math.round(row[amountKey]*100):total,0);
    const base=sum(m.accruals,"earnedAt","earned"),travel=sum(m.travelHistory,"occurredAt","delta");
    return {earned:(base+travel)/100,paid:sum(m.payouts,"occurredAt","amount")/100,base:base/100,travel:travel/100};
  }
@@ -227,9 +266,9 @@
    const months=new Set([current]);
    for(const m of models){
      for(const row of m?.managerMonths??[])months.add(row.month);
-     for(const row of m?.accruals??[])months.add(payrollMonth(row.earnedAt));
+     for(const row of m?.accruals??[])months.add(rowMonth(row,"earnedAt"));
      for(const rows of [m?.travelHistory,m?.refunds,m?.payouts]){
-       for(const row of rows??[])months.add(payrollMonth(row.occurredAt));
+       for(const row of rows??[])months.add(rowMonth(row,"occurredAt"));
      }
    }
    months.delete("");
@@ -361,49 +400,60 @@
    wrap.append(tabs);
    const accruals=state.view==="accruals",refunds=state.view==="refunds";
    const orderTitle=item=>[item.reference,item.reference&&item.title==="Заказ"?"":item.title].filter(Boolean).join(" · ")||"Заказ";
-   const travelOrders=new Set((m.travelHistory??[]).map(item=>item.orderId));
-   const items=accruals?(m.accruals??[]).map(item=>({
-     stamp:item.earnedAt,title:item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Возврат · "+orderTitle(item):orderTitle(item),
-     detail:item.kind==="minimum"?"Автоматическое закрытие месяца":
-       item.kind==="refund"?"Корректировка начисления при возврате":
-       m.helperPayroll?"":(travelOrders.has(item.orderId)?"Промывка на ":"Заказ на ")+displayMoney(item.actualPaid),
-     amount:item.earned
-   })).concat((m.travelHistory??[]).map(item=>({
-     stamp:item.occurredAt,title:"Дорога · "+(item.reference||window.__rdOrderReference?.code(item.orderNumber)||
-       (item.orderNumber==null?"Заказ":"№"+String(item.orderNumber).padStart(5,"0"))),
-     detail:item.delta<0?"Корректировка начисления за дорогу":"Доплата за дорогу",
-     amount:item.delta,travel:true
-   }))):refunds?m.refunds.map(item=>({
-     stamp:item.occurredAt,title:orderTitle(item),
-     detail:"Возвращено клиенту "+displayMoney(item.amount)+(item.earnedAt?" · Начисление от "+localDate(item.earnedAt):""),
-     amount:item.earnedReversed
-   })):(m.payouts??[]).map(item=>{
-     const method=item.method==="cash"?"Наличные":item.method==="card"?"Карта":"";
-     const details=[item.kind==="legacy_on_behalf"?"Учтено по исторической сверке":"",method,
-       owner&&item.held>0?"Из исходной выплаты на сверке "+displayMoney(item.held):""].filter(Boolean);
-     return {stamp:item.occurredAt,title:item.note||"Выплата зарплаты",
-       detail:details.join(" · ")||"Способ не указан",amount:item.amount};
-   });
-   const rows=items.map(item=>({...item,month:payrollMonth(item.stamp)}));
-   const selected=rows.filter(row=>state.month==="all"||row.month===state.month)
-     .sort((a,b)=>String(b.stamp??"").localeCompare(String(a.stamp??"")));
+   const selected=[];
+   function collect(items,dateKey,describe){
+     for(const item of items??[]){
+       if(state.month==="all"||rowMonth(item,dateKey)===state.month)
+         selected.push({stamp:item[dateKey],item,describe});
+     }
+   }
+   if(accruals){
+     const travelOrders=new Set((m.travelHistory??[]).map(item=>item.orderId));
+     collect(m.accruals,"earnedAt",item=>({
+       title:item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Возврат · "+orderTitle(item):orderTitle(item),
+       detail:item.kind==="minimum"?"Автоматическое закрытие месяца":
+         item.kind==="refund"?"Корректировка начисления при возврате":
+         m.helperPayroll?"":(travelOrders.has(item.orderId)?"Промывка на ":"Заказ на ")+displayMoney(item.actualPaid),
+       amount:item.earned
+     }));
+     collect(m.travelHistory,"occurredAt",item=>({
+       title:"Дорога · "+(item.reference||window.__rdOrderReference?.code(item.orderNumber)||
+         (item.orderNumber==null?"Заказ":"№"+String(item.orderNumber).padStart(5,"0"))),
+       detail:item.delta<0?"Корректировка начисления за дорогу":"Доплата за дорогу",
+       amount:item.delta,travel:true
+     }));
+   }else if(refunds){
+     collect(m.refunds,"occurredAt",item=>({
+       title:orderTitle(item),
+       detail:"Возвращено клиенту "+displayMoney(item.amount)+(item.earnedAt?" · Начисление от "+localDate(item.earnedAt):""),
+       amount:item.earnedReversed
+     }));
+   }else{
+     collect(m.payouts,"occurredAt",item=>{
+       const method=item.method==="cash"?"Наличные":item.method==="card"?"Карта":"";
+       const details=[item.kind==="legacy_on_behalf"?"Учтено по исторической сверке":"",method,
+         owner&&item.held>0?"Из исходной выплаты на сверке "+displayMoney(item.held):""].filter(Boolean);
+       return {title:item.note||"Выплата зарплаты",detail:details.join(" · ")||"Способ не указан",amount:item.amount};
+     });
+   }
+   selected.sort((a,b)=>String(b.stamp??"").localeCompare(String(a.stamp??"")));
    if(!selected.length){
+     historyPages.delete(state);
      const empty=el("section","fp-empty-history");
      empty.append(el("strong","",accruals?"Начислений пока нет":refunds?"Возвратов пока нет":"Выплат пока нет"));
      wrap.append(empty);
    }
    else {
-     const ledger=el("div","fp-ledger");
-     for(const row of selected){
+     appendHistory(wrap,selected,({stamp,item,describe})=>{
+       const row=describe(item);
        const positive=accruals&&row.amount>=0;
        const amount=row.amount==null?"—":(Number(row.amount)===0?"":positive?"+":"−")+displayMoney(Math.abs(row.amount));
-       ledger.append(div("fp-ledger-row"+(row.travel?" fp-travel-row":""),
+       return div("fp-ledger-row"+(row.travel?" fp-travel-row":""),
          icon(positive?"tick":accruals||refunds?"history":"wallet"),
          div("fp-ledger-description",el("strong","",row.title),
-           div("fp-ledger-meta",el("span","fp-date",localDate(row.stamp)),el("small","",row.detail?" · "+row.detail:""))),
-         el("strong",positive?"fp-positive":"fp-negative",amount)));
-     }
-     wrap.append(ledger);
+           div("fp-ledger-meta",el("span","fp-date",localDate(stamp)),el("small","",row.detail?" · "+row.detail:""))),
+         el("strong",positive?"fp-positive":"fp-negative",amount));
+     },state,state.view+":"+state.month);
    }
    if(m.managerPayroll||m.helperPayroll){
      const terms=m.helperPayroll?el("details","fp-terms-card"):managerTermsCard(m,state);
@@ -673,18 +723,19 @@
      if(!selected.length)cards.append(el("p","fp-hint","Нет подключённых сотрудников."));
      const history=el("section","fp-owner-history");
      history.append(el("h3","","Общая история выплат"));
-     const entries=verified.flatMap(({member,model})=>(model.payouts??[]).filter(row=>month==="all"||payrollMonth(row.occurredAt)===month)
-       .map(row=>({...row,employee:nameOf(member)}))).sort((a,b)=>String(b.occurredAt).localeCompare(String(a.occurredAt)));
+     const entries=verified.flatMap(({member,model})=>(model.payouts??[]).filter(row=>month==="all"||rowMonth(row,"occurredAt")===month)
+       .map(entry=>({entry,member}))).sort((a,b)=>String(b.entry.occurredAt).localeCompare(String(a.entry.occurredAt)));
      if(entries.length){
-       const ledger=el("div","fp-ledger");
-       for(const entry of entries){
+       appendHistory(history,entries,({entry,member})=>{
          const method=entry.method==="cash"?"Наличные":entry.method==="card"?"Карта":"Способ не указан";
-         ledger.append(div("fp-ledger-row",el("span","fp-date",localDate(entry.occurredAt)),
-           div("fp-ledger-description",el("strong","",entry.employee),el("small","",method+" · "+(entry.note||"Выплата зарплаты"))),
-           el("strong","fp-negative","−"+money(entry.amount))));
-       }
-       history.append(ledger);
-     }else history.append(el("p","fp-hint",complete?"Выплат за выбранный период нет.":"Нет подтверждённых записей за выбранный период."));
+         return div("fp-ledger-row",el("span","fp-date",localDate(entry.occurredAt)),
+           div("fp-ledger-description",el("strong","",nameOf(member)),el("small","",method+" · "+(entry.note||"Выплата зарплаты"))),
+           el("strong","fp-negative","−"+money(entry.amount)));
+       },content,employeeFilter+":"+month);
+     }else{
+       historyPages.delete(content);
+       history.append(el("p","fp-hint",complete?"Выплат за выбранный период нет.":"Нет подтверждённых записей за выбранный период."));
+     }
      if(!complete)history.append(el("p","fp-hint","Показаны только доступные подтверждённые записи."));
      content.replaceChildren(employees,hero,period,summary,cards,history);
    }
