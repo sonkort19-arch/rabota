@@ -240,8 +240,15 @@ async function verifyWorkspaceScroll(page,label){
  results.push(await scan(page,'landscape order-form'));
  await page.locator('#orderOverlay .close').click();
  await page.goto('https://crm.test/ai.html');await page.locator('#layout').waitFor({state:'visible'});
+ // WebKit can start the drawer transition on a later frame after a resize.
+ // Measure the closed mobile drawer or the visible desktop sidebar only once settled.
+ const sidebar=page.locator('#layout aside');
+ async function resizeChat(width,height){
+  await page.setViewportSize({width,height});
+  await sidebar.waitFor({state:width<=760?'hidden':'visible'});
+ }
  for(const width of [320,375,390,600,760,768,800,1024,1440]){
-  await page.setViewportSize({width,height:600});await page.waitForTimeout(250);
+  await resizeChat(width,600);
   await page.locator('#newChat').evaluate(e=>e.click());results.push(await scan(page,'ai-empty'));
   await page.evaluate(()=>document.querySelector('.chat-open').click());await page.locator('.bubble').waitFor();results.push(await scan(page,'ai-chat'));
   if(width<=760){
@@ -250,10 +257,10 @@ async function verifyWorkspaceScroll(page,label){
     document.querySelector('#layout aside').getBoundingClientRect().left>=-1);
    results.push(await scan(page,'ai-menu'));
    await page.locator('#scrim').click({position:{x:width-5,y:100}});
-   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#layout aside')).visibility==='hidden');
+   await sidebar.waitFor({state:'hidden'});
   }
  }
- await page.setViewportSize({width:320,height:360});await page.waitForTimeout(250);
+ await resizeChat(320,360);
  await page.evaluate(()=>setPendingDraft({action:'create',name:'Тестовый клиент',date:'2026-11-01',time:'10:00',master:'Рауль',phone:'79990000001',address:'Тестовый адрес '.repeat(30)}));
  await page.locator('.composer-wrap').evaluate(e=>e.scrollTop=e.scrollHeight);
  const composer=await page.locator('#composer').boundingBox();
