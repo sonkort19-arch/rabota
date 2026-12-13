@@ -81,7 +81,7 @@ async function check(browser,role){
     assert.equal(await clients.count(),18);
     await page.locator("#rdClientSearch").fill("Тестовый заказ 17");
     assert.equal(await clients.count(),1);
-    await clients.getByRole("button",{name:"Вся история клиента"}).click();
+    await clients.getByRole("button",{name:"История клиента"}).click();
     const history = page.locator("#rdClientHistory");
     await history.waitFor();
     assert.equal(await header.locator("#appTitle").innerText(),"Тестовый заказ 17");

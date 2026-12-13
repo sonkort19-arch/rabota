@@ -63,8 +63,10 @@ function deferred() {
 }
 
 async function fixture(browser, source, width, role, {safeArea = null, standalone = false, height = 760, touch = true,
-  hiddenModules = [], shownModules = [], masterName = fixtureMaster.master_name, clientLedger = false, ownerPayroll = false, masterId = fixtureMaster.user_id, consultationRows = null} = {}) {
+  hiddenModules = [], shownModules = [], masterName = fixtureMaster.master_name, clientLedger = false, ownerPayroll = false,
+  masterId = fixtureMaster.user_id, consultationRows = null, allowLeadCreation = false} = {}) {
   const masterFixture={...fixtureMaster,user_id:masterId};
+  const leadRows = [...(consultationRows || leads)];
   const context = await browser.newContext({
     ...(touch ? devices["iPhone 13"] : {}), viewport: { width, height }, screen: { width, height },
     timezoneId: "Europe/Moscow", reducedMotion: "reduce", serviceWorkers: "block",
@@ -204,6 +206,14 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       return route.fulfill({json:{id:receipt.id,amount:receipt.amount,
         due:250-state.managerPayouts.reduce((sum,row)=>sum+row.amount,0),overpaid:0}});
     }
+    if (allowLeadCreation && endpoint === "rabota_leads" && request.method() === "POST") {
+      assert.ok(["owner","manager"].includes(role) && !hiddenModules.includes("leads"));
+      const payload = request.postDataJSON();
+      writes.push({endpoint, method:request.method(), payload});
+      const row = {...payload, id:"fixture-lead-" + (leadRows.length + 1), updated_at:stamp};
+      leadRows.unshift(row);
+      return route.fulfill({status:201, json:[row]});
+    }
     if (request.method() !== "GET") {
       assert.equal(role, "owner", "fixture owner-only mutation");
       const payload = request.postDataJSON();
@@ -249,7 +259,7 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
         json = [{user_id: member.user_id, hidden_modules: hiddenModules, shown_modules: shownModules, revision: 1}];
       if (bucket === "orders") json = orders;
       if (bucket === "growth") json = role === "owner" ? state.tasks : [];
-      if (bucket === "rabota_leads" && role !== "master") json = consultationRows||leads;
+      if (bucket === "rabota_leads" && role !== "master") json = leadRows;
       if (endpoint === "rabota_business_settings_v1" && consultationRows){
         const {defaults}=require("../modules/business-settings.js");
         json=Object.fromEntries(["pricing","schedule","payments","expenses"].map(section=>[section,{revision:1,settings:defaults[section]}]));
@@ -1692,6 +1702,85 @@ async function orderFocus(browser, role, width) {
   } finally { await f.close(); }
 }
 
+async function clientFilters(browser) {
+  const f = await fixture(browser, root, 320, "manager", {height:568, clientLedger:true});
+  const {page} = f;
+  try {
+    await page.goto(origin+"/?view=clients");
+    const toolbar=page.locator("#rdClientToolbar");
+    const cards=page.locator("#rdClientsList .rd-client");
+    const filter=name=>toolbar.getByRole("button",{name,exact:true});
+    const search=toolbar.getByRole("searchbox");
+    await cards.nth(17).waitFor();
+    await filter("С адресом").click();
+    assert.equal(await cards.count(),1);
+    await filter("Недавние").click();
+    assert.equal(await cards.count(),18);
+    await filter("Дополнительные фильтры").click();
+    await toolbar.getByLabel("Есть телефон").check();
+    assert.equal(await cards.count(),2);
+    const count=toolbar.getByLabel("Количество заказов");
+    await count.selectOption("repeat");
+    await page.getByText("Клиенты не найдены",{exact:true}).waitFor();
+    await count.selectOption("one");
+    await count.press("Escape");
+    assert.equal(await count.isVisible(),false);
+    await search.fill("заказ 1");
+    assert.equal(await cards.count(),1);
+    await cards.getByRole("button",{name:"История клиента"}).click();
+    await page.getByRole("button",{name:"Назад к клиентам"}).click();
+    assert.equal(await search.inputValue(),"заказ 1");
+    await search.fill("");
+    assert.equal(await cards.count(),2);
+    await filter("Все").click();
+    assert.equal(await cards.count(),18);
+    await filter("Дополнительные фильтры").click();
+    await count.selectOption("repeat");
+    await filter("Сбросить").click();
+    assert.equal(await cards.count(),18);
+    const layout=await page.locator("#appScreen").evaluate(app=>{
+      app.scrollTop=app.scrollHeight;
+      const last=app.querySelector(".rd-client:last-child").getBoundingClientRect();
+      return {overflow:app.scrollWidth-app.clientWidth,clearance:document.getElementById("rdMobileNav").getBoundingClientRect().top-last.bottom};
+    });
+    assert.ok(layout.overflow<=1 && layout.clearance>=0,JSON.stringify(layout));
+    assert.deepEqual(f.writes,[]);
+  } finally {await f.close()}
+}
+
+async function newClientLead(browser) {
+  for (const role of ["owner", "manager"]) {
+    const f = await fixture(browser, root, 390, role, {allowLeadCreation:true});
+    try {
+      const {page} = f;
+      await page.goto(origin + "/?view=clients");
+      const name = "Тестовый контакт без заказов";
+      const tabs = page.locator("#rdClientTabs");
+      const directory = page.locator("#rdLeadsMount");
+      await page.getByRole("button", {name:"+ Новый клиент", exact:true}).click();
+      await directory.getByPlaceholder("Имя клиента").fill(name);
+      await directory.getByLabel("Номер телефона").fill("8 (900) 000-00-01");
+      await directory.getByRole("button", {name:"Сохранить лид", exact:true}).click();
+      const savedLead = directory.getByText(name, {exact:true});
+      await savedLead.waitFor();
+      assert.equal(await tabs.locator('[data-client-tab="leads"]').getAttribute("aria-pressed"), "true");
+      await tabs.locator('[data-client-tab="clients"]').click();
+      await page.getByRole("searchbox", {name:"Поиск клиентов"}).fill(name);
+      await page.locator("#rdClientsList").getByText("Клиенты не найдены").waitFor();
+      await tabs.locator('[data-client-tab="leads"]').click();
+      await savedLead.waitFor();
+      await page.reload();
+      await savedLead.waitFor();
+      assert.deepEqual(f.writes.map(row => [row.method,row.endpoint]), [["POST","rabota_leads"]]);
+      const {payload} = f.writes[0];
+      assert.equal(payload.name, name);
+      assert.equal(payload.phone_normalized, "79000000001");
+      assert.equal(payload.status, "new");
+      assert.equal(payload.history[0].event, "Лид создан");
+    } finally { await f.close(); }
+  }
+}
+
 async function clientsAndStaff(browser) {
   for (const role of ["owner", "manager"]) {
     const f = await fixture(browser, root, 390, role, {clientLedger:true});
@@ -1716,7 +1805,7 @@ async function clientsAndStaff(browser) {
       const cards = page.locator("#rdClientsList .rd-client");
       await cards.nth(1).waitFor();
       assert.equal(await cards.count(), 2, "Shared numbers keep distinct client names");
-      await cards.filter({hasText:"Тестовый заказ 0"}).getByRole("button", {name:"Вся история клиента"}).click();
+      await cards.filter({hasText:"Тестовый заказ 0"}).getByRole("button", {name:"История клиента"}).click();
       const history = page.getByRole("region", {name:"История заказов клиента"});
       await history.waitFor();
       await history.getByText("Клиентская улица, 9",{exact:true}).first().waitFor();
@@ -1734,7 +1823,7 @@ async function clientsAndStaff(browser) {
       assert.equal(await search.inputValue(), "79001234567");
       await search.fill("Клиентская улица");
       assert.equal(await cards.count(),1,"Address search returns the matching customer");
-      await cards.first().getByRole("button",{name:"Вся история клиента"}).click();
+      await cards.first().getByRole("button",{name:"История клиента"}).click();
       await history.getByRole("button",{name:"Обращение по заказу №00123"}).click();
       const lead=page.locator("#rdLeadsMount").getByPlaceholder("Имя клиента");
       await lead.waitFor();
@@ -1769,7 +1858,8 @@ async function clientsAndStaff(browser) {
     await page.goto(origin+"/");
     await go(page,"clients");
     const client=page.locator("#rdClientsList .rd-client").filter({hasText:"Тестовый заказ 0"});
-    await client.getByRole("button",{name:"Вся история клиента"}).click();
+    assert.equal(await page.getByRole("button",{name:"+ Новый клиент",exact:true}).isVisible(),false);
+    await client.getByRole("button",{name:"История клиента"}).click();
     const history=page.getByRole("region",{name:"История заказов клиента"});
     await history.waitFor();
     assert.equal(await history.getByRole("heading",{name:"Связанные обращения"}).count(),0);
@@ -2128,7 +2218,7 @@ async function ownerPayrollOverview(browser){
     }finally{await f.close();}
   }
 }
-module.exports = { fixture, go, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, assertContinuousSwipe, swipeOn, modalFocus, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview };
+module.exports = { fixture, go, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, assertContinuousSwipe, swipeOn, modalFocus, clientFilters, newClientLead, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,
@@ -2159,10 +2249,12 @@ if (require.main === module) (async () => {
       await safeAreaLayout(browser, 844, role, 390, {top:21, right:44, bottom:21, left:44});
     await desktopScrollLayout(browser);
     console.log("PASS", browserName, "safe areas, standalone portrait and landscape, the shared header, expenses and scrolling");
+    await clientFilters(browser);
+    await newClientLead(browser);
     await clientsAndStaff(browser);
     await assignableStaff(browser);
     await ownerPayrollOverview(browser);
-    console.log("PASS", browserName, "client search, history, staff by role and owner payroll overview");
+    console.log("PASS", browserName, "new client lead, client search, history, staff by role and owner payroll overview");
     await settingsHubLayout(browser);
     console.log("PASS", browserName, "settings hub, role visibility and subpage navigation across mobile and desktop widths");
     await dataFlow(browser);

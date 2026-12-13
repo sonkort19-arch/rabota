@@ -1843,7 +1843,7 @@
   function workspaceIcon(name,cls){
     const box=node("span",cls);
     box.setAttribute("aria-hidden","true");
-    const icon=window.__rdLeadWorkspaceIcon?.(name);if(icon)box.append(icon);
+    const icon=window.__rdWorkspaceIcon?.(name);if(icon)box.append(icon);
     return box;
   }
   function consultationHome(){

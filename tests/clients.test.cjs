@@ -47,3 +47,22 @@ test("confirmed cost uses stored wash and travel, excluding cancellations, estim
   ];
   assert.deepEqual(summarizeConfirmedOrders(orders,orderCustomerTotal),{sum:1050.52,count:2,missing:1});
 });
+
+test("recent visits cover 30 calendar days, including previously booked clients with a future visit",()=>{
+  const {recentStart,matchesFilters}=require("../modules/clients.js");
+  const today="2026-01-05",since=recentStart(today);
+  assert.equal(since,"2025-12-07");
+  const {suggested}=buildClientIndex([
+    order("start",{date:since}), order("future",{date:"2026-02-01"}),
+    order("old",{name:"Олег",date:"2025-12-06",address:" "}),
+    order("upcoming",{name:"Иван",date:"2026-01-06"}),
+    order("today",{name:"Вера",date:today,phone:""}),
+    order("no-date",{name:"Ирина",date:"",phone:"?"}),
+  ],normalizePhone);
+  const names=filters=>suggested.filter(group=>matchesFilters(group,filters,today,since)).map(group=>group.name);
+  assert.deepEqual(names({quick:"recent"}),["Анна Иванова","Вера"]);
+  assert.deepEqual(names({quick:"recent",count:"one",withPhone:true}),[]);
+  assert.deepEqual(names({quick:"address",count:"one",withPhone:true}),["Иван"],"placeholder text is not a contact number");
+  assert.deepEqual(names({quick:"all",count:"repeat"}),["Анна Иванова"]);
+  assert.equal(suggested[0].items.length,2);
+});
