@@ -116,6 +116,28 @@ test("the order form supplies all groups, even with no events, and legacy labels
   assert.equal(group(window.__rdOrderFieldReportModel.build([]),"new").label,"Новый источник");
 });
 
+test("payments from earlier orders precede empty sources without disturbing other ties",()=>{
+  const records=[
+    receipt("delayed",300,{client_source:null,created_at:previous}),
+    receipt("second",150,{client_source:null,created_at:previous}),
+    receipt("regular",100,{client_source:"regular",created_at:previous}),
+    receipt("old",500,{client_source:"instagram",created_at:previous,paid_at:previous}),
+    cancelled("cancel",current,{client_source:"2gis"}),
+    receipt("active",200,{client_source:"vk"}),
+    booked("first","avito"),booked("one","telegram"),booked("two","telegram")
+  ];
+  const active=["telegram","avito","vk","regular",""];
+  const empty=sources.CLIENT_SOURCES.map(s=>s.value).filter(key=>!active.includes(key));
+  for(const owner of [false,true]){
+    const report=model.build(records,{period:"month",today,owner});
+    assert.deepEqual(report.groups.map(g=>g.key),[...active,...empty]);
+    assert.deepEqual(report.groups.slice(0,5).map(g=>g.count),[2,1,1,0,0]);
+    assert.deepEqual(ids(group(report,"").paid),["delayed","second"]);
+    assert.deepEqual(ids(group(report,"2gis").cancelled),["cancel"]);
+    assert.deepEqual(report.totals,{count:4,cancelledCount:1,revenue:750,profit:null});
+  }
+});
+
 function financialFixture(){
   const records=[
     receipt("visit",11000.01,{created_at:"2025-12-21T11:00:00Z"}),

@@ -88,7 +88,10 @@
     }
     totals.revenue/=100;
     if(totals.profit!==null)totals.profit/=100;
-    groups.sort((a,b)=>b.count-a.count);
+    groups.sort((a,b)=>{
+      if(a.count||b.count)return b.count-a.count;
+      return Number(b.paid.length>0)-Number(a.paid.length>0);
+    });
     return {groups,totals,missingCancellationDates,missingPaymentDates};
   }
   const model={PERIODS,build,moscowDay,bounds};
