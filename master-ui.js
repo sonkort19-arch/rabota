@@ -124,6 +124,7 @@ function makeMasterScheduleRow(order,isNext=false) {
       const name=String(order.name||"Без имени");
       const client=make("span","master-schedule-name",name);
       const address=make("span","master-schedule-address",order.address||"Адрес не указан");
+      root?.__rdOrderSource(address,order,toggle);
       const time=make("span","master-schedule-time",order.time||"—:—");
       if(deps.isUnified?.()){
         // The shared grid draws its own chevron and needs no avatar or identity wrappers.

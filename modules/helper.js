@@ -52,6 +52,7 @@
      seen.add(row.id);
      // Keep only the explicit projection; ignore any extra keys from the transport.
      return {id:row.id,number:row.number,date:row.date,time:row.time.slice(0,5),status:row.status,
+       clientSource:typeof row.client_source==="string"?row.client_source:"",
        address:typeof row.address==="string"?row.address:"",master:typeof row.master==="string"?row.master:"",
        radiators:row.radiators,floor_loops:row.floor_loops,radiator_type:row.radiator_type,
        confirmed:row.confirmed,reported:row.reported,paid:row.paid,changed_at:row.changed_at};
@@ -206,7 +207,7 @@
      const card=el("article","rd-helper-card");
      card.append(div("rd-helper-row",el("strong","",formatDate(o.date)+" · "+o.time),el("span","rd-helper-status",o.status)),
        el("h3","","Заказ №"+String(o.number).padStart(5,"0")),
-       el("p","",o.address||"Адрес не указан"),
+       root.__rdOrderSource(el("p","",o.address||"Адрес не указан"),o),
        el("small","rd-helper-muted",o.master?"Мастер: "+o.master:"Мастер назначен"),
        el("p","rd-helper-muted",[
          Number.isInteger(o.radiators)?o.radiators+" радиатор(ов)":"",
