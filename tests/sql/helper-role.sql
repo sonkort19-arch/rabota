@@ -1,6 +1,8 @@
 -- Synthetic order and employee IDs; rollback all test activity.
 \set ON_ERROR_STOP on
+\ir ../../sql/rabota_client_source_20261118.sql
 \ir ../../sql/20261205213000_rabota_helper_role.sql
+\ir ../../sql/20261214160000_rabota_helper_client_source.sql
 BEGIN;
 UPDATE private.rabota_payroll_policy_v3 SET rate=0.50,bonus=1500;
 INSERT INTO auth.users(id,email,email_confirmed_at,raw_user_meta_data)
@@ -10,6 +12,7 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 DO $$ BEGIN
  ASSERT public.rabota_helper_ready_v1();
+ ASSERT NOT has_function_privilege('anon','private.rabota_helper_orders()','EXECUTE');
  ASSERT NOT has_function_privilege('anon','public.rabota_helper_payroll_v1(uuid)','EXECUTE');
  ASSERT NOT has_table_privilege('authenticated','private.rabota_helper_assignments','SELECT');
  ASSERT NOT has_table_privilege('authenticated','private.rabota_helper_notices','SELECT');
@@ -46,9 +49,17 @@ DO $$ BEGIN
  BEGIN PERFORM public.rabota_record_order_payment('a5000000-0000-4000-8000-000000000021',21000,'card'); RAISE EXCEPTION 'Unconfirmed participation paid'; EXCEPTION WHEN check_violation THEN NULL; END;
 END $$;
 SELECT set_config('request.jwt.claim.sub','a5000000-0000-4000-8000-000000000001',true);
-DO $$ BEGIN
+DO $$ DECLARE source text; BEGIN
  ASSERT jsonb_array_length(public.rabota_helper_orders_v1())=1;
  ASSERT (public.rabota_helper_orders_v1()->0->>'number')::int=19501;
+ ASSERT public.rabota_helper_orders_v1()->0->>'client_source'='';
+ FOREACH source IN ARRAY ARRAY['telegram','unknown','arbitrary fixture text','2gis'] LOOP
+  PERFORM set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+  UPDATE public.rabota_orders SET client_source=source WHERE id='a5000000-0000-4000-8000-000000000021';
+  PERFORM set_config('request.jwt.claim.sub','a5000000-0000-4000-8000-000000000001',true);
+  ASSERT public.rabota_helper_orders_v1()->0->>'client_source'=
+    CASE WHEN source IN ('telegram','2gis') THEN source ELSE '' END;
+ END LOOP;
  ASSERT NOT (public.rabota_helper_orders_v1()->0 ? 'price');
  ASSERT public.rabota_helper_report_v1('a5000000-0000-4000-8000-000000000021');
  ASSERT public.rabota_helper_report_v1('a5000000-0000-4000-8000-000000000021');
@@ -97,8 +108,9 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','a5000000-0000-4000-8000-000000000001',true);
 DO $$ BEGIN
  ASSERT NOT EXISTS(SELECT 1 FROM public.rabota_orders);
+ BEGIN PERFORM public.rabota_helper_orders_v1(); RAISE EXCEPTION 'Blocked helper read schedule'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN PERFORM public.rabota_helper_access_v1(); RAISE EXCEPTION 'Blocked helper accessed workspace'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN PERFORM public.rabota_helper_payroll_v1(); RAISE EXCEPTION 'Blocked helper accessed payroll'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 ROLLBACK;
-\echo 'PASS: helper invites, isolated access, participation, bonus split, refund and idempotent payout'
+\echo 'PASS: helper invites, isolated access, assigned order sources, participation, bonus split, refund and idempotent payout'

@@ -93,7 +93,7 @@ async function fixture(browser,device,{signedIn=false,role="manager",outcome="su
       const endpoint=url.pathname.split("/").pop();
       if(endpoint==="rabota_helper_access_v1")return respond({employee_id:user.id,hidden_modules:[]});
       if(endpoint==="rabota_helper_orders_v1")return respond([{id:helperOrderId,number:12345,date:helperDay,time:"12:00:00",
-        status:"В работе",address:"Учебная улица",master:"Рауль",radiators:5,floor_loops:0,
+        status:"В работе",address:"Учебная улица",client_source:"2gis",master:"Рауль",radiators:5,floor_loops:0,
         radiator_type:"Алюминий",confirmed:false,reported:helperReported,paid:false,changed_at:new Date().toISOString()}]);
       if(endpoint==="rabota_helper_payroll_v1"){
         assert.deepEqual(request.postDataJSON(),{p_member:null});
@@ -231,6 +231,8 @@ async function run(){
       assert.deepEqual(await cabinet.locator(".rd-helper-nav button").allTextContents(),["Главная","Заказы","Зарплата","Настройки"]);
       const content=cabinet.locator(".rd-helper-content");
       const dock=cabinet.locator(".rd-helper-nav");
+      const source=content.locator('article img[alt="Источник: 2ГИС"]');
+      await source.waitFor();
       await assertContinuousSwipe(helper.page,dock,"home","orders");
       const start=await dock.boundingBox();
       for(const [delta,key] of [[-120,"orders"],[120,"home"]]){
@@ -239,6 +241,7 @@ async function run(){
         assert.deepEqual(await dock.boundingBox(),start);
       }
       await cabinet.locator(".rd-helper-nav button[data-page=orders]").click();
+      await source.waitFor();
       await cabinet.getByRole("button",{name:"Отметить участие",exact:true}).click();
       await cabinet.getByText("Участие отмечено, ожидает подтверждения",{exact:true}).waitFor();
       await cabinet.locator(".rd-helper-nav button[data-page=salary]").click();

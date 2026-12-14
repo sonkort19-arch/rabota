@@ -363,8 +363,8 @@
     toggle.type="button";
     toggle.setAttribute("aria-haspopup","dialog");
     const total=formatMoney(window.__rdOrderCustomerTotal(order));
-    const identity=cell("identity",text("strong",name,"rd-list-name"),
-      text("small",order.address||"Адрес не указан","rd-list-address"));
+    const address=text("small",order.address||"Адрес не указан","rd-list-address");
+    const identity=cell("identity",text("strong",name,"rd-list-name"),address);
     const time=text("small",order.time||"Время не указано");
     const price=text("strong",total);
     if(!card.children.length){
@@ -393,6 +393,7 @@
     card.__rdOrder=order;
     card.dataset.rdOrderId=id;
     toggle.setAttribute("aria-label","Открыть заказ: "+name+(services.isDiagnostic(order)?", "+services.label(order):""));
+    window.__rdOrderSource(address,order,toggle);
     toggle.addEventListener("click",()=>openDialog(id,toggle));
     card.classList.add("rd-list-row");
     card.replaceChildren(toggle);

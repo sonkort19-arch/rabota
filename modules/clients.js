@@ -213,7 +213,7 @@
       order.paid?(order.status==="Отменён"?"Оплата в истории":"Оплачено"):"Не оплачено";
     card.append(textNode("strong",[order.referenceCode,order.date?dateLong(order.date):"Без даты",order.time].filter(Boolean).join(" · ")),
       textNode("span",[root.__rdOrderServices.label(order),order.status||"Записан",order.master].filter(Boolean).join(" · ")),
-      textNode("span",order.address||"Адрес не указан"),
+      root.__rdOrderSource(textNode("span",order.address||"Адрес не указан"),order),
       textNode("span",(amount===null?"Стоимость не указана":cash(amount))+" · "+payment));
     if(showOrderActions)card.append(button("Открыть заявку",event=>{
      if(canOpenOrder())openOrder(order,event.currentTarget);
