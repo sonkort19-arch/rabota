@@ -64,13 +64,13 @@ function deferred() {
   return { promise, release };
 }
 
-async function fixture(browser, source, width, role, {safeArea = null, standalone = false, height = 760, touch = true,
+async function fixture(browser, source, width, role, {safeArea = null, standalone = false, height = 760, touch = true, device = "iPhone 13",
   hiddenModules = [], shownModules = [], masterName = fixtureMaster.master_name, clientLedger = false, ownerPayroll = false,
   masterId = fixtureMaster.user_id, consultationRows = null, allowLeadCreation = false, repeatVisit = false} = {}) {
   const masterFixture={...fixtureMaster,user_id:masterId};
   const leadRows = [...(consultationRows || leads)];
   const context = await browser.newContext({
-    ...(touch ? devices["iPhone 13"] : {}), viewport: { width, height }, screen: { width, height },
+    ...(touch ? devices[device] : {}), viewport: { width, height }, screen: { width, height },
     timezoneId: "Europe/Moscow", reducedMotion: "reduce", serviceWorkers: "block",
   });
   const state = { expenses: [{ ...expense }], tasks: [{ ...task }], fail: new Set(),

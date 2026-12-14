@@ -65,7 +65,8 @@ for(const example of cases){
       assert.equal(financialSummary(rows).paid,total?1:0);
       assert.equal(companySummary(rows,options).managerPayrollCost,fee);
       assert.equal(companySummary(rows,options).netProfit,net);
-      assert.equal(sources.build([order],options).totals.profit,net);
+      assert.equal(sources.build([{id:order.id,status:order.status,created_at:date,
+        paid_at:total?date:null,amount:total||null}],{...options,owner:true}).totals.profit,net);
       assert.match(csvFor(rows),/Диагностика/);
       assert.equal(filterRows([order],{...options,status:"unpaid"}).length,0);
       if(!total){

@@ -876,7 +876,12 @@ async function managerCanSeeEnabledExtrasWithoutOwnerAccess(browser) {
     for (const [key,label] of extras) {
       await page.evaluate(key => window.__rdNavigate(key), key);
       assert.equal(await page.locator("#appTitle").innerText(), label);
-      assert.equal(await restricted.isVisible(), true);
+      assert.equal(await restricted.isVisible(), key !== "reports");
+      if(key === "reports"){
+        const reports = page.locator("#rdReports");
+        assert.equal(await reports.getByRole("button",{name:/^Откуда узнали/}).isVisible(),true);
+        assert.equal(await reports.locator(".rd-report-item").count(),1);
+      }
     }
     assert.equal(await page.locator("#financePanel").isVisible(), false);
     assert.equal(await page.locator("#rdReports").isVisible(), false);
