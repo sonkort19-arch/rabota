@@ -36,7 +36,7 @@
 .of-report .of-dates input[type="date"] {
   box-sizing:border-box;display:block;width:100%;min-width:0;max-width:100%;
   min-height:var(--rd-touch-target);-webkit-appearance:none;appearance:none;
-  font-size:var(--rd-input-size);padding:3px 6px;margin:3px 0 0;
+  font-size:var(--rd-input-size);padding:10px 6px;margin:3px 0 0;
   border:1px solid var(--rd-line);border-radius:var(--rd-control-radius);
   background:var(--rd-paper);color:var(--rd-ink);
 }
