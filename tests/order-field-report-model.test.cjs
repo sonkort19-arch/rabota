@@ -1,173 +1,206 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {FIELDS,PERIODS,build,sortGroups,profitLeaders,csvFor,moscowDay}=require("../order-field-report-model.js");
-const {bounds,financialSummary,filterRows}=require("../profit-report.js");
+const {readFileSync}=require("node:fs");
+const vm=require("node:vm");
+const model=require("../order-field-report-model.js");
+const profit=require("../profit-report.js");
+const sources=require("../whatsapp-client.js");
 
-test("profit leaders require a positive verified result from an identified source",()=>{
-  const groups=[
-    {key:"",profit:4000},{key:"unknown",profit:3500},
-    {key:"avito",profit:2000},{key:"vk",profit:2000},
-    {key:"2gis",profit:0},{key:"instagram",profit:-200}
-  ];
-  const report={groups,totals:{unverified:0}};
-  assert.deepEqual(profitLeaders(report).map(group=>group.key),["avito","vk"]);
-  assert.deepEqual(profitLeaders({...report,totals:{unverified:1}}),[]);
-  assert.deepEqual(profitLeaders({...report,groups:groups.filter(group=>!["avito","vk"].includes(group.key))}),[]);
-});
+const current="2025-12-31T21:00:00Z",previous="2025-12-31T20:59:59Z";
+const today="2026-01-01";
+const group=(report,key)=>report.groups.find(row=>row.key===key);
+const ids=rows=>rows.map(row=>row.id);
+const booked=(id,client_source="avito",created_at=current)=>({id,client_source,created_at,status:"Записан"});
+const receipt=(id,amount,extra={})=>({...booked(id),status:"Выполнен",amount,paid_at:current,...extra});
+const cancelled=(id,cancelled_at,extra={})=>({...booked(id),status:"Отменён",cancelled_at,...extra});
 
-function order(id,orderNumber,clientSource,extra={}){
-  return {id,orderNumber,clientSource,status:"Выполнен",paid:true,price:10000,paymentAmount:10000,
-    completedAt:"2026-11-22T20:00:00Z",createdAt:"2026-11-01T07:00:00Z",...extra};
-}
-function expense(id,amount,extra={}){
-  return {id,kind:"expense",amount,order_id:null,voided_at:null,...extra};
-}
-function fixture(){
-  return {
-    orders:[
-      order("a",12,"avito",{paymentAmount:11000,travelAmount:1000}),
-      order("b",13," Авито ",{price:4000,paymentAmount:4500,travelAmount:500}),
-      order("c",14,undefined,{paymentAmount:10800,travelAmount:800}),
-      order("d",15," ",{paid:false,paymentAmount:null}),
-      order("held",16,"vk",{paymentAmount:null}),
-      order("booked",17,"website",{status:"Записан",paid:false,paymentAmount:null,completedAt:null})
-    ],
-    options:{period:"month",today:"2026-11-23",payroll:{
-      state:"active",masterId:"raul",orders:[{orderId:"a",actualPaid:10000,companyShare:3500}],
-      holds:[{orderId:"held",payrollOnHold:true}],
-      accounting:{
-        receipts:[
-          {orderId:"a",amount:11000,travelAmount:1000,masterId:"raul"},
-          {orderId:"b",amount:4500,travelAmount:500,masterId:"second-master"},
-          {orderId:"c",amount:10800,travelAmount:800,masterId:"raul"},
-          {orderId:"held",amount:10000,masterId:"raul"}
-        ],
-        refunds:[{orderId:"c",amount:10800,travelAmount:800}]
-      },
-      travelHistory:[
-        {orderId:"a",delta:1200},{orderId:"a",delta:-200},{orderId:"b",delta:350},
-        {orderId:"c",delta:800},{orderId:"booked",delta:900}
-      ]
-    },operations:[
-      expense("fk",300.25,{order_id:"a",note:"[Транспорт] · Заказ №00013"}),
-      expense("canonical",19.6,{note:"[Расходники] материал · Заказ №00012"}),
-      expense("b-expense","100.05",{note:"[Расходники] · Заказ №13"}),
-      expense("b-expense","100.05",{note:"[Расходники] · Заказ №13"}),
-      expense("c-expense",40,{order_id:"c"}),
-      expense("d-expense",18.22,{order_id:"d"}),
-      expense("void",100,{order_id:"a",voided_at:"2026-11-01T00:00:00Z"}),
-      expense("different-kind",500,{kind:"raul_payout",order_id:"a"}),
-      expense("general",1000,{note:"[Реклама] Сумма за месяц"}),
-      expense("general-reference",1000,{note:"[Реклама] Заказ №00012 ещё обсуждается"}),
-      expense("wrong-link",1000,{order_id:"elsewhere",note:"[Расходники] · Заказ №00012"})
-    ]}
-  };
-}
-
-test("grouped financial metrics share the profit report's closing-date rows and cent-safe totals",()=>{
-  const {orders,options}=fixture();
-  const report=build(orders,options);
-  const {groups,totals}=report;
-  const avito=groups.find(row=>row.key==="avito");
-  const missing=groups.find(row=>row.key==="");
-  assert.equal(avito.label,"Авито");
-  assert.deepEqual(avito.rows.map(row=>row.id),["a","b"]);
-  assert.equal(avito.count,2);
-  assert.equal(avito.percent,40);
-  assert.equal(avito.revenue,15500);
-  assert.equal(avito.salary,7850);
-  assert.equal(avito.expenses,419.90);
-  assert.equal(avito.profit,7080.10,"unearned surplus earmarked for travel is not credited to company profit");
-  assert.equal(avito.average,7750);
-  assert.equal(missing.label,"Не указан");
-  assert.equal(missing.revenue,0,"a confirmed refund is excluded from net receipts");
-  assert.equal(missing.salary,800,"travel already earned is kept after refund");
-  assert.equal(missing.expenses,58.22);
-  assert.equal(missing.profit,-858.22);
-  assert.equal(missing.count,2,"the refunded and unpaid closed orders still occur in the filtered order count");
-  const {key,label,rows,percent,...finance}=totals;
-  assert.deepEqual(finance,financialSummary(filterRows(orders,options)));
-  assert.deepEqual(finance,{
-    count:5,revenue:25500,salary:8650,expenses:478.12,profit:6221.88,average:8500,paid:3,unverified:1
-  });
-  assert.equal(percent,100);
-  assert.equal(rows.map(row=>row.id).includes("booked"),false);
-  assert.equal(build(orders,{...options,period:"all"}).totals.profit,5321.88);
-});
-
-test("expense attribution requires an existing linked id or an unambiguous saved order-number suffix",()=>{
-  const orders=[order("first",7,"avito"),order("second",7,"vk"),order("third",8,"unknown")];
-  const operations=[
-    expense("ambiguous",100,{note:"[Расходники] · Заказ №00007"}),
-    expense("canonical",20.20,{note:"[Расходники] · Заказ №00008"}),
-    expense("without-marker",300,{note:"Заказ №00008"}),
-    expense("other-fk",400,{order_id:"missing",note:"[Расходники] · Заказ №00008"}),
-    expense("void",500,{order_id:"third"}),
-    expense("void",500,{order_id:"third",voided_at:"2026-11-04T21:00:00Z"}),
-    expense("linked",10.01,{order_id:"first",note:"[Расходники] · Заказ №00008"})
-  ];
-  const report=build(orders,{operations});
-  assert.equal(report.totals.expenses,30.21);
-  assert.equal(report.groups.find(row=>row.key==="unknown").label,"Неизвестно");
-  assert.equal(report.groups.find(row=>row.key==="vk").expenses,0);
-  assert.equal(report.groups.find(row=>row.key==="avito").expenses,10.01);
-});
-
-test("canonical source names group with codes while distinct legacy labels keep their identity",()=>{
-  const {groups}=build(["avito","Авито"," AVITO ","Авито (другое объявление)","Неизвестно","unknown",""]
-    .map((source,index)=>order(String(index),index+1,source)));
-  assert.deepEqual(groups.map(({key,label,count})=>[key,label,count]),[
-    ["avito","Авито",3],["Авито (другое объявление)","Авито (другое объявление)",1],
-    ["unknown","Неизвестно",2],["","Не указан",1]
+test("periods span full calendar units in Moscow across year, week and leap-month boundaries",()=>{
+  assert.deepEqual(model.PERIODS,[
+    ["week","Неделя"],["month","Месяц"],["year","Год"],["all","Весь период"],["custom","Даты"]
   ]);
+  assert.equal(model.moscowDay(previous),"2025-12-31");
+  assert.equal(model.moscowDay(current),today);
+  for(const date of ["2025-12-29",today,"2026-01-04"])
+    assert.deepEqual(model.bounds("week",date),["2025-12-29","2026-01-04"]);
+  assert.deepEqual(model.bounds("month","2024-02-19"),["2024-02-01","2024-02-29"]);
+  assert.deepEqual(model.bounds("month","2026-12-01"),["2026-12-01","2026-12-31"]);
+  assert.deepEqual(model.bounds("year",today),["2026-01-01","2026-12-31"]);
+  assert.deepEqual(model.bounds("all",today),["",""]);
+  const records=[
+    booked("sunday","vk","2025-12-28T20:59:59Z"),
+    booked("monday","vk","2025-12-28T21:00:00Z"),
+    booked("previous","vk",previous),booked("today","vk"),
+    booked("last","vk","2026-01-04T20:59:59Z"),
+    booked("next","vk","2026-01-04T21:00:00Z"),
+    booked("feb","vk","2026-01-31T21:00:00Z"),
+    booked("dec","vk","2026-12-31T20:59:59Z"),
+    booked("new","vk","2026-12-31T21:00:00Z")
+  ];
+  const rows=period=>ids(group(model.build(records,{period,today,from:"2025-12-28",to:"2025-12-29"}),"vk").received);
+  assert.deepEqual(rows(),["last","today","previous","monday"]);
+  assert.deepEqual(rows("month"),["next","last","today"]);
+  assert.deepEqual(rows("year"),["dec","feb","next","last","today"]);
+  assert.deepEqual(rows("custom"),["monday","sunday"]);
+  assert.equal(rows("all").length,records.length);
 });
 
-test("every date preset uses the existing report's Moscow dates including month and year rollover",()=>{
-  assert.deepEqual(FIELDS,[["clientSource","Откуда узнали"]]);
-  assert.deepEqual(PERIODS.map(([key])=>key),["today","yesterday","week","month","previous","all","custom"]);
-  const today=moscowDay("2025-12-31T21:05:00Z");
-  const orders=[
-    order("today",1,"avito",{completedAt:"2025-12-31T21:00:00Z"}),
-    order("yesterday",2,"avito",{completedAt:"2025-12-31T20:59:59Z"}),
-    order("monday",3,"vk",{completedAt:"2025-12-29T09:00:00Z"}),
-    order("sunday",4,"vk",{completedAt:"2025-12-28T09:00:00Z"}),
-    order("before",5,"website",{completedAt:"2025-11-30T16:00:00Z"}),
-    order("future",6,"website",{completedAt:"2026-01-02T18:00:00Z"})
+test("created, fully paid and cancelled orders use three independent timestamps",()=>{
+  const pastWeek="2025-12-22T12:00:00Z";
+  const records=[
+    receipt("delayed",500.23,{created_at:pastWeek,completed_at:pastWeek}),
+    booked("active"),{...booked("working"),status:"В работе",paid_at:current,amount:200},
+    receipt("partial",null,{paid:true,payment_amount:100,price:200}),
+    receipt("unpaid",0),
+    cancelled("now",current,{created_at:pastWeek,paid_at:current,amount:500}),
+    cancelled("before",pastWeek),
+    cancelled("undated",null,{updated_at:current}),
+    receipt("unknown-time",42,{paid_at:null,completed_at:current,occurred_at:current})
   ];
-  assert.equal(today,"2026-01-01");
-  const cases=[
-    ["today",["today"]],["yesterday",["yesterday"]],["week",["monday","today","yesterday"]],
-    ["month",["today"]],["previous",["monday","sunday","yesterday"]],
-    ["all",["before","future","monday","sunday","today","yesterday"]],["custom",["monday","sunday"]]
+  const report=model.build([...records,records[0],records[5]],{today});
+  const avito=group(report,"avito");
+  assert.deepEqual(ids(avito.received),["active","working","partial","unpaid","unknown-time"]);
+  assert.deepEqual(ids(avito.paid),["delayed"]);
+  assert.deepEqual(ids(avito.cancelled),["now"]);
+  assert.deepEqual(report.totals,{count:5,cancelledCount:1,revenue:500.23,profit:null});
+  assert.equal(report.missingCancellationDates,1);
+  assert.equal(report.missingPaymentDates,1);
+  const old=model.build(records,{period:"custom",from:"2025-12-22",to:"2025-12-22"});
+  assert.deepEqual(ids(group(old,"avito").received),["delayed"]);
+  assert.deepEqual(ids(group(old,"avito").cancelled),["before"]);
+  assert.equal(old.totals.revenue,0);
+  assert.deepEqual(model.build(records,{period:"all"}).totals,
+    {count:6,cancelledCount:2,revenue:500.23,profit:null});
+});
+
+test("payments and cancellations follow the same inclusive Moscow bounds even if created last year",()=>{
+  const days=[
+    "2025-12-28T20:59:59Z","2025-12-28T21:00:00Z",previous,current,
+    "2026-01-04T20:59:59Z","2026-01-04T21:00:00Z","2026-01-31T21:00:00Z","2026-12-31T21:00:00Z"
   ];
-  const options={today,from:"2025-12-28",to:"2025-12-29"};
-  for(const [period,ids] of cases){
-    const input={...options,period};
-    assert.deepEqual(build(orders,input).rows.map(row=>row.id).sort(),ids,period);
-    assert.deepEqual(build(orders,input).rows,filterRows(orders,input));
+  const created_at="2025-08-03T00:00:00Z";
+  const records=days.flatMap((day,i)=>[
+    receipt("p"+i,0.01,{paid_at:day,created_at}),
+    cancelled("c"+i,day,{created_at})
+  ]);
+  for(const [period,indices] of [
+    ["week",[4,3,2,1]],["month",[5,4,3]],["year",[6,5,4,3]],["custom",[3,2]]
+  ]){
+    const report=model.build(records,{today,period,from:"2025-12-31",to:"2026-01-01"});
+    assert.equal(report.totals.count,0);
+    assert.equal(report.totals.revenue,indices.length/100);
+    assert.equal(report.totals.cancelledCount,indices.length);
+    assert.deepEqual(ids(group(report,"avito").paid),indices.map(i=>"p"+i));
+    assert.deepEqual(ids(group(report,"avito").cancelled),indices.map(i=>"c"+i));
   }
-  assert.deepEqual(bounds("previous",today),["2025-12-01","2025-12-31"]);
-  assert.deepEqual(bounds("yesterday",today),["2025-12-31","2025-12-31"]);
-  assert.equal(build(orders,{...options,period:"custom",from:"2025-12-30"}).totals.percent,0);
 });
 
-test("sorting preserves groups and CSV keeps totals first, with safe formulas and signed numeric money",()=>{
-  const orders=[order("a",1,"=2+2"),order("b",2,"vk")];
-  const report=build(orders,{
-    operations:[expense("first",5.21,{order_id:"a"}),expense("second",0.01,{order_id:"b"})]
-  });
-  for(const key of ["count","percent","revenue","salary","expenses","profit","average","label"]){
-    for(const direction of ["asc","desc"]){
-      assert.equal(sortGroups(report.groups,key,direction).length,2);
+test("the order form supplies all groups, even with no events, and legacy labels merge with their codes",()=>{
+  const empty=model.build([],{owner:true});
+  assert.deepEqual(empty.totals,{count:0,cancelledCount:0,revenue:0,profit:0});
+  assert.deepEqual(empty.groups.map(g=>g.key),[...sources.CLIENT_SOURCES.map(s=>s.value),""]);
+  assert.ok(empty.groups.every(g=>!g.count&&!g.paid.length&&!g.cancelled.length&&!g.revenue&&!g.profit));
+  const records=["vk","ВКонтакте"," VK ","Авито","avito","Неизвестно","   ",null,"Старая акция"]
+    .map((source,id)=>booked(String(id),source));
+  records.push(cancelled("missing",current,{client_source:null}));
+  const report=model.build(records,{today});
+  assert.deepEqual(report.groups.slice(0,5).map(g=>[g.label,g.count]),[
+    ["ВКонтакте",3],["Авито",2],["Не указан",2],["Неизвестно",1],["Старая акция",1]
+  ]);
+  assert.deepEqual(ids(group(report,"").cancelled),["missing"]);
+  assert.equal(report.totals.count,9);
+  // Load the browser module with a future form catalogue entry, without editing the report.
+  const window={__rdProfitReportModel:profit,__rdClientWhatsApp:{...sources,
+    CLIENT_SOURCES:[...sources.CLIENT_SOURCES,{value:"new",label:"Новый источник"}]}};
+  vm.runInNewContext(readFileSync(require.resolve("../order-field-report-model.js"),"utf8"),{window});
+  assert.equal(group(window.__rdOrderFieldReportModel.build([]),"new").label,"Новый источник");
+});
+
+function financialFixture(){
+  const records=[
+    receipt("visit",11000.01,{created_at:"2025-12-21T11:00:00Z"}),
+    receipt("other",4500.23,{client_source:"vk"}),
+    receipt("legacy",100,{client_source:""}),
+    cancelled("refund",current,{paid_at:current,amount:500}),
+    booked("unpaid")
+  ];
+  const orders=records.map((r,index)=>({
+    id:r.id,orderNumber:index+10,createdAt:r.created_at,status:r.status,clientSource:r.client_source,
+    paid:!!r.amount,price:r.amount,paymentAmount:r.amount,paidAt:r.paid_at
+  }));
+  Object.assign(orders[0],{price:10000.01,travelAmount:1000});
+  Object.assign(orders[1],{price:4000.23,travelAmount:500});
+  orders[2].paymentAmount=null;
+  const payroll={
+    state:"active",masterId:"master",orders:[{orderId:"visit",actualPaid:10000.01,companyShare:3500.01}],
+    travelHistory:[{orderId:"visit",delta:1200},{orderId:"visit",delta:-100},{orderId:"refund",delta:300}],
+    accounting:{
+      receipts:[
+        {orderId:"visit",amount:11000.01,travelAmount:1000,masterId:"master"},
+        {orderId:"other",amount:4500.23,travelAmount:500,masterId:"second"},
+        {orderId:"legacy",amount:100,masterId:"second"},
+        {orderId:"refund",amount:500,masterId:"second"}
+      ],
+      refunds:[{orderId:"refund",amount:500}]
     }
+  };
+  const expense=(id,amount,extra={})=>({id,kind:"expense",amount,...extra});
+  const operations=[
+    expense("direct",300.25,{order_id:"visit",note:"[Транспорт] · Заказ №00011"}),
+    expense("canonical",19.6,{note:"[Расходники] материал · Заказ №00010"}),
+    expense("duplicate",100.05,{note:"[Расходники] · Заказ №11"}),
+    expense("duplicate",100.05,{note:"[Расходники] · Заказ №11"}),
+    expense("void",100,{order_id:"visit",voided_at:current}),
+    expense("loss",102.01,{order_id:"legacy"}),
+    expense("refund",40,{order_id:"refund"}),
+    expense("unpaid",18.22,{order_id:"unpaid"}),
+    expense("general",1000,{note:"[Реклама] Сумма за месяц"})
+  ];
+  return {records,options:{owner:true,today,orders,payroll,operations}};
+}
+
+test("owner profit reuses verified order projections, reconciles cents and ignores cancelled, unpaid and common expenses",()=>{
+  const {records,options}=financialFixture();
+  const before=JSON.stringify({records,options});
+  const report=model.build([...records,records[0]],options);
+  const avito=group(report,"avito");
+  assert.equal(avito.count,1);
+  assert.equal(avito.profit,3080.16);
+  assert.equal(group(report,"vk").profit,3900.18);
+  assert.equal(group(report,"").profit,-2.01);
+  const paid=profit.filterRows(options.orders,options).filter(r=>["visit","other","legacy"].includes(r.id));
+  const {revenue,profit:net}=profit.financialSummary(paid);
+  assert.deepEqual(report.totals,{count:3,cancelledCount:1,revenue,profit:net});
+  assert.equal(revenue,15600.24);
+  assert.equal(net,6978.33);
+  for(const key of ["count","revenue","profit"])
+    assert.equal(report.groups.reduce((sum,row)=>sum+Math.round(row[key]*100),0)/100,report.totals[key]);
+  assert.equal(JSON.stringify({records,options}),before);
+});
+
+test("owner never sees a fabricated profit when snapshots differ or charges await review",()=>{
+  const {records,options}=financialFixture();
+  for(const extra of [
+    {orders:[]},
+    {orders:options.orders.map(row=>row.id==="visit"?{...row,price:50}:row)},
+    {payroll:{...options.payroll,holds:[{orderId:"visit",payrollOnHold:true}]}},
+    {payroll:null}
+  ]){
+    const report=model.build(records,{...options,...extra});
+    assert.equal(report.totals.profit,null);
+    assert.equal(group(report,"avito").profit,null);
+    assert.equal(report.totals.revenue,15600.24);
   }
-  const sorted=sortGroups(report.groups,"profit","asc");
-  assert.deepEqual(sorted.map(group=>group.key),["=2+2","vk"]);
-  assert.deepEqual(sortGroups(report.groups,"expenses","asc").map(group=>group.key),["vk","=2+2"]);
-  const [head,total,formula,safe]=csvFor(report,sorted).split("\r\n");
-  assert.match(head,/^\uFEFF"Источник клиента";.*"Средний чек"$/);
-  assert.equal(total,'"Итого";2;100;0;0;5.22;-5.22;0');
-  assert.equal(formula,`"'=2+2";1;50;0;0;5.21;-5.21;0`);
-  assert.equal(safe,'"ВКонтакте";1;50;0;0;0.01;-0.01;0');
+});
+
+test("staff projections do not inspect financial data and see only the server-scoped records",()=>{
+  const {records,options}=financialFixture();
+  const orders=new Proxy([],{get(){throw Error("unexpected access to the owner's ledger");}});
+  for(const scoped of [[records[0]],[records[1],records[3]]]){
+    const report=model.build(scoped,{...options,owner:false,orders});
+    assert.equal(report.totals.profit,null);
+    assert.equal(report.totals.revenue,scoped[0].amount);
+    assert.ok(report.groups.every(g=>g.profit===null));
+    assert.deepEqual(report.groups.flatMap(g=>ids(g.paid)),[scoped[0].id]);
+  }
 });

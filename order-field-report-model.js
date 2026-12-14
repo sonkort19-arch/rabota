@@ -4,75 +4,94 @@
     (typeof module==="object"&&module.exports?require("./profit-report.js"):null);
   const sources=root?.__rdClientWhatsApp??
     (typeof module==="object"&&module.exports?require("./whatsapp-client.js"):null);
-  const defaultSourceLabel=sources?.sourceLabel??(()=>null);
-  const legacySources=new Map((sources?.CLIENT_SOURCES??[]).map(({value,label})=>
-    [label.toLocaleLowerCase("ru-RU"),value]));
   const PERIODS=[
-    ["today","Сегодня"],["yesterday","Вчера"],["week","Текущая неделя"],["month","Текущий месяц"],
-    ["previous","Прошлый месяц"],["all","За всё время"],["custom","Произвольный период"]
+    ["week","Неделя"],["month","Месяц"],["year","Год"],["all","Весь период"],["custom","Даты"]
   ];
-  const COLUMNS=[
-    ["label","Источник клиента"],["count","Количество заказов"],["percent","Процент от общего количества"],
-    ["revenue","Выручка"],["salary","Начисленная зарплата"],["expenses","Дополнительные расходы"],
-    ["profit","Прибыль по заказам"],["average","Средний чек"]
-  ];
-  const collator=new Intl.Collator("ru-RU",{numeric:true});
-  const grouping=new Map([["clientSource",{
-    label:"Откуда узнали",
-    read(row,sourceLabel){
-      const value=String(row.clientSource??"").trim();
-      if(!value)return {key:"",label:"Не указан"};
-      const normalized=value.toLocaleLowerCase("ru-RU");
-      const code=legacySources.get(normalized)??normalized;
-      const known=sourceLabel(code);
-      return {key:known?code:value,label:known||value};
-    }
-  }]]);
-  const FIELDS=[...grouping].map(([key,field])=>[key,field.label]);
+  const {moscowDay}=profit;
+  const cents=amount=>Math.round(amount*100);
+  const latestFirst=field=>(a,b)=>Date.parse(b[field])-Date.parse(a[field]);
 
-  function build(orders,{field="clientSource",sourceLabel=defaultSourceLabel,...options}={}){
-    const definition=grouping.get(field);
-    if(!definition)throw Error("Поле для отчёта недоступно.");
-    const rows=profit.filterRows(orders,options);
-    const buckets=new Map();
-    for(const row of rows){
-      const {key,label}=definition.read(row,sourceLabel);
-      if(!buckets.has(key))buckets.set(key,{key,label,rows:[]});
-      buckets.get(key).rows.push(row);
+  function bounds(period="week",today=moscowDay(new Date()),from,to){
+    if(period==="year")return [today.slice(0,4)+"-01-01",today.slice(0,4)+"-12-31"];
+    const interval=profit.bounds(period,today,from,to);
+    if(period!=="week"&&period!=="month")return interval;
+    // The financial report ends today. Sources use the whole calendar period.
+    const end=new Date(interval[0]+"T00:00:00Z");
+    if(period==="week")end.setUTCDate(end.getUTCDate()+6);
+    else end.setUTCMonth(end.getUTCMonth()+1,0);
+    return [interval[0],end.toISOString().slice(0,10)];
+  }
+
+  function build(records,{period="week",today,from,to,owner=false,orders=[],payroll,operations,masterId}={}){
+    const [start,end]=bounds(period,today,from,to);
+    const showProfit=owner===true;
+    const inPeriod=day=>day&&(period==="all"||(day>=start&&day<=end));
+    const groupsByKey=new Map(),sourceCodes=new Map(),seen=new Set();
+    function addSource(key,label){
+      const group={key,label,received:[],paid:[],cancelled:[]};
+      groupsByKey.set(key,group);
+      return group;
     }
-    const groups=[...buckets.values()].map(group=>({
-      ...group,...profit.financialSummary(group.rows),
-      percent:Math.round(group.rows.length*10000/rows.length)/100
-    }));
-    const totals={
-      key:null,label:"Итого",rows,...profit.financialSummary(rows),percent:rows.length?100:0
-    };
-    return {rows,groups,totals};
+    for(const {value,label} of sources.CLIENT_SOURCES){
+      addSource(value,label);
+      sourceCodes.set(value.toLocaleLowerCase("ru-RU"),value);
+      sourceCodes.set(label.toLocaleLowerCase("ru-RU"),value);
+    }
+    addSource("","Не указан");
+    let missingCancellationDates=0,missingPaymentDates=0;
+    for(const record of records){
+      if(seen.has(record.id))continue;
+      seen.add(record.id);
+      const raw=String(record.client_source??"").trim();
+      const key=sourceCodes.get(raw.toLocaleLowerCase("ru-RU"))??raw;
+      const group=groupsByKey.get(key)??addSource(key,key);
+      if(record.status==="Отменён"){
+        const day=moscowDay(record.cancelled_at);
+        if(!day)missingCancellationDates++;
+        else if(inPeriod(day))group.cancelled.push(record);
+        continue;
+      }
+      if(inPeriod(moscowDay(record.created_at)))group.received.push(record);
+      // The scoped RPC supplies an amount only for a verified full receipt.
+      if(record.status!=="Выполнен"||!(record.amount>0))continue;
+      const day=moscowDay(record.paid_at);
+      if(!day)missingPaymentDates++;
+      else if(inPeriod(day))group.paid.push(record);
+    }
+
+    // Keep the entire finance snapshot when resolving expenses by order number.
+    // A missing or inconsistent projection must never appear as zero profit.
+    const financialRows=showProfit?new Map(profit.filterRows(orders,{period:"all",payroll,operations,masterId})
+      .map(row=>[row.id,row])):null;
+    const groups=[...groupsByKey.values()];
+    const totals={count:0,cancelledCount:0,revenue:0,profit:showProfit?0:null};
+    for(const group of groups){
+      group.received.sort(latestFirst("created_at"));
+      group.paid.sort(latestFirst("paid_at"));
+      group.cancelled.sort(latestFirst("cancelled_at"));
+      group.count=group.received.length;
+      let revenue=0,net=showProfit?0:null;
+      for(const record of group.paid){
+        revenue+=cents(record.amount);
+        if(net===null)continue;
+        const row=financialRows.get(record.id);
+        const value=row?.status==="Выполнен"&&row.paid&&!row.reportPaymentMismatch&&
+          cents(row.reportReceived)===cents(record.amount)?profit.orderProfit(row):null;
+        net=value===null?null:net+cents(value);
+      }
+      group.revenue=revenue/100;
+      group.profit=net===null?null:net/100;
+      totals.count+=group.count;
+      totals.cancelledCount+=group.cancelled.length;
+      totals.revenue+=revenue;
+      totals.profit=totals.profit===null||net===null?null:totals.profit+net;
+    }
+    totals.revenue/=100;
+    if(totals.profit!==null)totals.profit/=100;
+    groups.sort((a,b)=>b.count-a.count);
+    return {groups,totals,missingCancellationDates,missingPaymentDates};
   }
-  function sortGroups(groups,key="count",direction="desc"){
-    const column=COLUMNS.some(([value])=>value===key)?key:"count";
-    const sign=direction==="asc"?1:-1;
-    return [...groups].sort((a,b)=>{
-      const primary=column==="label"?collator.compare(a.label,b.label):a[column]-b[column];
-      return sign*primary||collator.compare(a.label,b.label);
-    });
-  }
-  function isKnownSource(group){
-    return Boolean(group.key)&&group.key!=="unknown";
-  }
-  function profitLeaders({groups,totals}){
-    if(totals.unverified)return [];
-    const profitable=groups.filter(group=>isKnownSource(group)&&group.profit>0);
-    const top=profitable.reduce((best,group)=>Math.max(best,group.profit),0);
-    return profitable.filter(group=>group.profit===top);
-  }
-  function csvFor(report,groups=report.groups){
-    const header=COLUMNS.map(([,label])=>label);
-    const data=[report.totals,...groups].map(group=>COLUMNS.map(([key])=>group[key]));
-    return "\uFEFF"+[header,...data].map(row=>row.map(profit.quoteCsv).join(";")).join("\r\n");
-  }
-  const model={FIELDS,PERIODS,COLUMNS,build,sortGroups,isKnownSource,profitLeaders,csvFor,
-    moscowDay:profit.moscowDay,bounds:profit.bounds};
+  const model={PERIODS,build,moscowDay,bounds};
   if(root)root.__rdOrderFieldReportModel=model;
   if(typeof module==="object"&&module.exports)module.exports=model;
 })(typeof window!=="undefined"?window:null);
