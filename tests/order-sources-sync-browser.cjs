@@ -58,10 +58,11 @@ async function check(browser, role) {
     await poll(1);
     assert.equal(await page.evaluate(() => window.__rdOrdersRevision), revision);
     assert.equal(await count.textContent(), "0", "the previous week's order is no longer in scope");
-    assert.match(await panel.locator(".of-caption").innerText(), /14.*20/);
+    assert.equal(await panel.locator(".of-caption").innerText(), "14–20 декабря 2026");
     assert.equal(reportReads, 1, "the calendar change needs no new source data");
 
     if (role === "master") {
+      await panel.locator(".of-period").click();
       await panel.locator('[data-period="all"]').click();
       await panel.locator('.of-row[data-source="avito"]').click();
       await panel.locator('.of-order[data-id="fixture-sync"]').waitFor();
@@ -88,6 +89,11 @@ async function check(browser, role) {
       assert.equal(await count.textContent(), "0");
     }
 
+    // Revoking access must also dismiss any open date selector.
+    await panel.locator(".of-period").click();
+    await panel.locator('[data-period="custom"]').click();
+    await panel.locator(".of-calendar[open]").waitFor();
+
     // Let a valid response arrive only after access has been removed.
     hold = true;
     order.updated_at = "2026-12-13T21:03:00Z";
@@ -107,6 +113,7 @@ async function check(browser, role) {
       await poll(5);
     }
     assert.equal(await panel.count(), 0);
+    assert.equal(await page.locator(".of-calendar[open]").count(), 0);
     const late = page.waitForResponse(reportUrl);
     release();
     await (await late).finished();

@@ -143,9 +143,82 @@ async function setup(browser,width,role,{fail=false,large=false,finance={}}={}){
 }
 const source=(panel,key)=>panel.locator('.of-row[data-source="'+key+'"]');
 const period=(panel,key)=>panel.locator('[data-period="'+key+'"]');
+const day=(panel,date)=>panel.locator('[data-day="'+date+'"]');
+const caption=panel=>panel.locator(".of-caption").innerText();
+async function choose(panel,key){
+  const trigger=panel.locator(".of-period");
+  await trigger.click();
+  await period(panel,key).click();
+  assert.equal(await trigger.getAttribute("aria-expanded"),"false");
+  assert.equal(await panel.locator(".of-switch").isVisible(),false);
+  if(key!=="custom")assert.equal(await period(panel,key).getAttribute("aria-pressed"),"true");
+}
+async function selectDates(panel,from,to){
+  await choose(panel,"custom");
+  await day(panel,from).click();
+  await day(panel,to).click();
+  assert.equal(await panel.locator(".of-calendar").isVisible(),false);
+  assert.equal(await period(panel,"custom").getAttribute("aria-pressed"),"true");
+}
+async function checkPicker(page,panel){
+  const trigger=panel.locator(".of-period"),menu=panel.locator(".of-switch");
+  assert.equal(await menu.isVisible(),false);
+  assert.equal(await trigger.locator("strong").innerText(),"Неделя");
+  assert.equal(await caption(panel),"1–7 июня 2026");
+  const before=await panel.locator(".of-summary").boundingBox();
+  await trigger.press("Enter");
+  assert.deepEqual(await menu.locator("button").allTextContents(),["Неделя","Месяц","Год","Весь период","Даты"]);
+  assert.deepEqual(await panel.locator(".of-summary").boundingBox(),before);
+  const items=await menu.locator("button").evaluateAll(buttons=>buttons.map(el=>{
+    const icon=el.querySelector("svg"),box=el.getBoundingClientRect();
+    return {check:getComputedStyle(icon).visibility,
+      color:getComputedStyle(icon).color,background:getComputedStyle(el).backgroundColor,
+      fits:box.height>=44&&box.x>=0&&box.right<=innerWidth&&box.bottom<=innerHeight};
+  }));
+  assert.ok(items.every(item=>item.fits));
+  assert.equal(items[0].check,"visible");
+  assert.equal(items[0].color,"rgb(96, 46, 225)");
+  assert.ok(items.slice(1).every(item=>item.check==="hidden"&&item.background!==items[0].background));
+  await fit(page);
+  await page.keyboard.press("ArrowDown");
+  assert.ok(await period(panel,"month").evaluate(el=>el===document.activeElement));
+  await page.keyboard.press("Escape");
+  assert.ok(await trigger.evaluate(el=>el===document.activeElement));
+  await trigger.click();
+  await page.mouse.click(2,2);
+  assert.equal(await menu.isVisible(),false);
+  assert.equal(await caption(panel),"1–7 июня 2026");
+}
+async function rotatedPicker(browser){
+  const {page,panel,close}=await setup(browser,320,"owner");
+  try{
+    await panel.locator(".of-summary").waitFor();
+    const trigger=panel.locator(".of-period"),calendar=panel.locator(".of-calendar");
+    await trigger.tap();
+    await page.setViewportSize({width:640,height:320});
+    await period(panel,"custom").tap();
+    await panel.getByRole("button",{name:"Предыдущий месяц"}).tap();
+    await day(panel,"2026-05-31").tap();
+    await page.keyboard.press("ArrowRight");
+    assert.ok(await day(panel,"2026-06-01").evaluate(el=>el===document.activeElement));
+    await page.keyboard.press("Enter");
+    assert.equal(await caption(panel),"31 мая – 1 июня 2026");
+    await trigger.tap();
+    const selected=panel.locator('.of-switch [aria-pressed="true"]');
+    assert.equal(await selected.innerText(),"Даты");
+    assert.equal(await selected.locator("svg").isVisible(),true);
+    await selected.tap();
+    await day(panel,"2026-05-25").tap();
+    await page.keyboard.press("Escape");
+    await calendar.waitFor({state:"hidden"});
+    assert.equal(await caption(panel),"31 мая – 1 июня 2026");
+    await fit(page);
+    console.log("PASS landscape, touch, month boundary, keyboard and dismissed range");
+  }finally{await close();}
+}
 async function fit(page){
   assert.deepEqual(await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(
-    ".of-report,.of-row,.of-order,.of-switch,.of-summary,.of-dates,.of-cancel,.of-omissions,.of-head,.of-review,.of-reason"
+    ".of-report,.of-row,.of-order,.of-period,.of-switch,.of-summary,.of-calendar,.of-days,.of-cancel,.of-omissions,.of-head,.of-review,.of-reason"
   )].filter(el=>el.offsetWidth&&el.scrollWidth>el.clientWidth+1).map(el=>el.className)),[]);
 }
 async function checkSticky(page,panel){
@@ -169,6 +242,7 @@ async function workflow(browser,width,role){
     }
     await panel.locator(".of-summary").waitFor();
     assert.equal(await period(panel,"week").getAttribute("aria-pressed"),"true");
+    await checkPicker(page,panel);
     const metrics=async()=>(await panel.locator(".of-summary dd").allTextContents()).map(number);
     const owner=role==="owner";
     assert.deepEqual(await metrics(),owner?[3,24001,12285.48]:role==="manager"?[1,11000.25]:[2,16001]);
@@ -198,21 +272,27 @@ async function workflow(browser,width,role){
       assert.equal(await warning.locator("p").isVisible(),false);
     }
     const back=page.locator("#rdScreenBack");
-    for(const key of ["month","year","all","custom"]){
-      await period(panel,key).click();
-      assert.equal(await period(panel,key).getAttribute("aria-pressed"),"true");
+    for(const [key,text] of [["month","1–30 июня 2026"],["year","1 января – 31 декабря 2026"],
+      ["all","Без ограничения по датам"]]){
+      await choose(panel,key);
+      assert.equal(await caption(panel),text);
       if(owner&&key==="month")assert.deepEqual(await metrics(),[3,24001,12285.48]);
       if(owner&&["all","year"].includes(key))assert.deepEqual(await metrics(),[7,29000.19,17284.67]);
       await fit(page);
     }
-    const dates=panel.locator("input[type=date]");
-    const left=await dates.first().boundingBox(),right=await dates.last().boundingBox();
-    const bounds=await panel.boundingBox();
-    assert.ok(left.x>=bounds.x-1&&right.x+right.width<=bounds.x+bounds.width+1);
-    assert.ok(right.x-left.x-left.width>=7&&left.height>=44&&right.height>=44);
-    await dates.first().fill("2026-06-03");await dates.last().fill("2026-06-02");
-    await panel.getByText(/Выберите обе даты/).waitFor();
-    await dates.first().fill("2026-06-02");
+    await choose(panel,"custom");
+    await fit(page);
+    const calendar=panel.locator(".of-calendar");
+    const box=await calendar.boundingBox();
+    assert.ok(box.x>=0&&box.x+box.width<=width&&box.y>=0&&box.y+box.height<=page.viewportSize().height);
+    const previous=await metrics();
+    await day(panel,"2026-06-03").click();
+    await day(panel,"2026-06-02").click(); // An earlier date restarts the range.
+    assert.deepEqual(await metrics(),previous);
+    assert.ok(await calendar.isVisible());
+    await day(panel,"2026-06-02").click();
+    assert.equal(await calendar.isVisible(),false);
+    assert.equal(await caption(panel),"2 июня 2026");
     assert.equal(await rows.first().getAttribute("data-source"),"avito");
     assert.equal(await rows.first().locator(".of-count").innerText(),"0");
     assert.equal(await panel.locator(".of-row:not(.of-empty)").count(),1);
@@ -222,8 +302,8 @@ async function workflow(browser,width,role){
     await panel.getByRole("button",{name:/^Поступившие/}).click();
     await panel.getByText("Нет заказов за выбранный период.").waitFor();
     await back.click();
-    assert.equal(await dates.first().inputValue(),"2026-06-02");
-    await dates.first().fill("2026-06-01");
+    assert.equal(await caption(panel),"2 июня 2026");
+    await selectDates(panel,"2026-06-01","2026-06-02");
     await source(panel,"avito").locator(".of-logo").click();
     assert.equal(await panel.locator(".of-order").count(),1);
     const openCard=async()=>{
@@ -233,8 +313,7 @@ async function workflow(browser,width,role){
       await page.keyboard.press("Escape");
       await card.waitFor({state:"hidden"});
       await panel.locator(".of-order").first().waitFor();
-      assert.equal(await dates.first().inputValue(),"2026-06-01");
-      assert.equal(await dates.last().inputValue(),"2026-06-02");
+      assert.equal(await caption(panel),"1–2 июня 2026");
     };
     await openCard();
     await panel.getByRole("button",{name:/^Оплаченные/}).click();
@@ -298,21 +377,18 @@ async function reviewWorkflow(browser,width){
     assert.equal(await order.count(),2);
     await link.click();
     assert.equal(await order.count(),1);
-    await period(panel,"custom").click();
-    const dates=panel.locator(".of-dates input");
-    await dates.last().fill("2026-06-01");
+    await selectDates(panel,"2026-06-01","2026-06-01");
     assert.equal(await order.count(),0);
     await panel.getByText(/нет заказов на сверке/).waitFor();
-    await dates.last().fill("2026-06-02");
-    await dates.first().fill("2026-06-02");
+    await selectDates(panel,"2026-06-02","2026-06-02");
     assert.equal(await order.count(),1);
     await back.click();
     assert.equal(await panel.locator(".of-tabs button").last().getAttribute("aria-pressed"),"true");
     await back.click();
-    assert.equal(await dates.first().inputValue(),"2026-06-02");
+    assert.equal(await caption(panel),"2 июня 2026");
     assert.equal(await panel.locator('[data-metric="profit"] dd').innerText(),"—");
     assert.match(await link.innerText(),/Прибыль уточняется/);
-    await period(panel,"week").click();
+    await choose(panel,"week");
     if(width===390){
       const path=endpoint("rabota_finance_operations");
       const unavailable=route=>route.fulfill({status:503,json:{message:"test offline"}});
@@ -341,6 +417,7 @@ async function main(){
   const engine=process.env.TEST_BROWSER||"chromium";
   const browser=await (engine==="webkit"?webkit:chromium).launch({executablePath:process.env.TEST_BROWSER_PATH});
   try{
+    await rotatedPicker(browser);
     for(const width of [390,320,360,1280])await reviewWorkflow(browser,width);
     for(const width of [390,320,360,430,1280])
       for(const role of ["owner","manager","master"])await workflow(browser,width,role);
