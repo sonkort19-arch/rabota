@@ -258,7 +258,7 @@ function navButton(key,mobile){const btn=makeNode("button","rd-nav-btn");btn.typ
 const optionalManagerButtons=[];
 function appendNavButton(nav,key){
  const button=navButton(key,nav.id==="rdMobileNav");
- if(currentRole==="manager"&&managerRestrictedSections.has(key)){
+ if(currentRole==="manager"&&(key==="reports"||managerRestrictedSections.has(key))){
   // Keep the menu position when an optional module is removed and restored.
   const marker=document.createComment(key);
   nav.append(marker);
