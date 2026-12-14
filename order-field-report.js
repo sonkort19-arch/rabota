@@ -5,6 +5,7 @@
   const money=new Intl.NumberFormat("ru-RU",{style:"currency",currency:"RUB",minimumFractionDigits:0});
   const amount=value=>value==null?"—":money.format(value);
   const date=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+  const plural=new Intl.PluralRules("ru-RU");
   const node=(tag,cls="",text)=>{
     const el=document.createElement(tag);
     if(cls)el.className=cls;
@@ -24,6 +25,8 @@
     panel.classList.toggle("of-owner",owner);
     const periods=node("div","pr-tabs of-switch"),dates=node("div","of-dates");
     const caption=node("p","of-caption"),body=node("div","of-content");
+    const omissions=node("details","of-omissions");
+    const listPositions=[];
     periods.setAttribute("role","group");
     periods.setAttribute("aria-label","Период отчёта");
     function calendar(label){
@@ -48,6 +51,7 @@
     function reset(){
       generation++;panel.hidden=true;period="week";from.value=to.value="";
       selected=null;cancelled=false;tab="received";limit=50;
+      listPositions.length=0;omissions.open=false;omissions.replaceChildren();
       failed=false;records=report=lastRender=null;body.replaceChildren();
     }
     function open(){
@@ -76,15 +80,24 @@
       if(panel.hidden)return;
       reset();onViewChange();
     }
-    function changeView(key,isCancelled){
-      selected=key;cancelled=isCancelled;limit=50;tab="received";
+    function showView(scroll){
+      limit=50;
       render(true);onViewChange();
-      root.__rdViewportScroll?.restore(0);
+      root.__rdViewportScroll?.restore(scroll);
+    }
+    function drillDown(item){
+      listPositions.push(root.__rdViewportScroll?.position()??0);
+      selected=item?.key??null;
+      tab=item&&!cancelled&&!item.count&&item.paid.length?"paid":"received";
+      if(!item)cancelled=true;
+      showView(0);
     }
     function back(){
       if(selected===null&&!cancelled){close();return;}
       const previous=selected;
-      changeView(null,previous!==null&&cancelled);
+      selected=null;
+      if(previous===null)cancelled=false;
+      showView(listPositions.pop()??0);
       const target=previous===null?body.querySelector(".of-cancel"):
         [...body.querySelectorAll(".of-row")].find(el=>el.dataset.source===previous);
       target?.focus({preventScroll:true});
@@ -103,6 +116,19 @@
       box.setAttribute("role","status");
       if(retry)box.append(button("secondary","Повторить",load));
       body.append(box);
+    }
+    function missingDates(){
+      const entries=[];
+      function add(count,forms){
+        if(count)entries.push(count+"\u00a0"+forms[plural.select(count)]);
+      }
+      if(!cancelled)add(report.missingPaymentDates,{one:"оплата",few:"оплаты",many:"оплат"});
+      add(report.missingCancellationDates,{one:"отмена",few:"отмены",many:"отмен"});
+      if(!entries.length)return;
+      const toggle=node("summary");
+      toggle.append(node("span","","Без даты за всё время"),node("strong","",entries.join(" · ")));
+      omissions.replaceChildren(toggle,node("p","","Эти события не учтены в отчёте даже за всё время. Дата создания заказа не заменяет дату оплаты или отмены."));
+      body.append(omissions);
     }
     function render(force=false){
       if(panel.hidden)return;
@@ -138,11 +164,8 @@
           if(!ready)notice(status?.refreshError||status?.stale?"Не удалось обновить прибыль.":"Загружаем финансы…",true);
           else notice("Прибыль по части заказов требует сверки. Неполные суммы отмечены прочерком.");
         }
-        if(report.missingPaymentDates)notice("За всю историю без даты оплаты — "+report.missingPaymentDates+
-          ". Эти оплаты не учтены.");
       }
-      if(report.missingCancellationDates)notice("За всю историю без даты отмены — "+report.missingCancellationDates+
-        ". Эти отмены не учтены.");
+      missingDates();
       const list=node("div","of-list");
       const header=node("div","of-grid of-head");
       header.append(node("span","","Канал"),node("span","",cancelled?"Отмены":"Заказы"));
@@ -154,7 +177,7 @@
       list.append(header);
       const groups=cancelled?[...report.groups].sort((a,b)=>b.cancelled.length-a.cancelled.length):report.groups;
       for(const item of groups){
-        const row=button("of-grid of-row","",()=>changeView(item.key,cancelled));
+        const row=button("of-grid of-row","",()=>drillDown(item));
         row.dataset.source=item.key;row.title=item.label;
         const logo=node("span","of-logo");
         root.__rdOrderSource(logo,{clientSource:item.key});
@@ -164,6 +187,7 @@
         }
         logo.setAttribute("aria-hidden","true");
         const count=cancelled?item.cancelled.length:item.count;
+        row.classList.toggle("of-empty",!count&&(cancelled||!item.paid.length));
         let name=item.label+", "+(cancelled?"отмены":"заказы")+" "+count;
         row.append(logo,node("span","of-count",count));
         if(!cancelled){
@@ -179,7 +203,7 @@
       }
       body.append(list);
       if(!cancelled){
-        const link=button("of-cancel","",()=>changeView(null,true));
+        const link=button("of-cancel","",()=>drillDown());
         const icon=node("span","","×");icon.setAttribute("aria-hidden","true");
         link.append(icon,node("span","","Отменённые заказы"),node("strong","",report.totals.cancelledCount));
         body.append(link);

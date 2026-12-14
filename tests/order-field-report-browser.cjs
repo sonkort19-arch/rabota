@@ -94,7 +94,7 @@ const fixtures=[...orders,historical,old,emptyCancel];
 const number=text=>Number(text.replace(/[\s₽]/g,"").replace(",","."));
 async function setup(browser,width,role,{fail=false,large=false}={}){
   const f=await fixture(browser,root,width,role,{
-    height:820,touch:width<800,device:width===360?"Pixel 7":"iPhone 13",standalone:width<800,
+    height:width===320?640:width===1280?720:820,touch:width<800,device:width===360?"Pixel 7":"iPhone 13",standalone:width<800,
     shownModules:role==="manager"?["reports"]:[],
     safeArea:{top:47,right:0,bottom:34,left:0}
   });
@@ -102,6 +102,7 @@ async function setup(browser,width,role,{fail=false,large=false}={}){
   page.setDefaultTimeout(25000);
   await page.clock.setFixedTime(frozen);
   const company=fixtures.slice();
+  if(large)company.push({...missing,id:"undated",order_number:12363,created_at:activated,paid_at:null});
   if(large)for(let i=0;i<1200;i++)company.push({...booked,id:"extra-"+i,order_number:25000+i,
     client_source:"avito",created_at:monday});
   const visible=company.filter(o=>role==="owner"||(role==="manager"?
@@ -144,8 +145,18 @@ const source=(panel,key)=>panel.locator('.of-row[data-source="'+key+'"]');
 const period=(panel,key)=>panel.locator('[data-period="'+key+'"]');
 async function fit(page){
   assert.deepEqual(await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(
-    ".of-report,.of-row,.of-order,.of-switch,.of-summary,.of-dates,.of-cancel"
+    ".of-report,.of-row,.of-order,.of-switch,.of-summary,.of-dates,.of-cancel,.of-omissions,.of-head"
   )].filter(el=>el.offsetWidth&&el.scrollWidth>el.clientWidth+1).map(el=>el.className)),[]);
+}
+async function checkSticky(page,panel){
+  const screen=page.locator("#appScreen");
+  await screen.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  const top=(await screen.boundingBox()).y;
+  const head=await panel.locator(".of-head").boundingBox();
+  const first=await panel.locator(".of-row").first().boundingBox();
+  assert.ok(first.y<top+head.height,`the first source must scroll under the labels (${first.y}, top ${top})`);
+  assert.ok(Math.abs(head.y-top)<2,`column labels at ${head.y} should stay below the header at ${top}`);
+  return screen.evaluate(el=>el.scrollTop);
 }
 async function workflow(browser,width,role){
   const retry=width===320;
@@ -174,7 +185,17 @@ async function workflow(browser,width,role){
     assert.equal(await source(panel,"vk").locator(".of-count").innerText(),"0");
     assert.equal(await source(panel,"").getAttribute("title"),"Не указан");
     assert.equal(await source(panel,"avito").locator("img").evaluate(img=>img.naturalWidth>0),true);
-    if(owner)assert.match(await panel.innerText(),/без даты отмены — 1/);
+    const warning=panel.locator(".of-omissions");
+    if(role==="manager")assert.equal(await warning.count(),0);
+    else{
+      assert.match(await warning.innerText(),/Без даты за всё время\s*1\s+отмена/);
+      assert.equal(await warning.locator("p").isVisible(),false);
+      await warning.locator("summary").click();
+      assert.match(await warning.innerText(),/не учтены в отчёте/);
+      await fit(page);
+      await warning.locator("summary").press("Enter");
+      assert.equal(await warning.locator("p").isVisible(),false);
+    }
     const back=page.locator("#rdScreenBack");
     for(const key of ["month","year","all","custom"]){
       await period(panel,key).click();
@@ -184,8 +205,23 @@ async function workflow(browser,width,role){
       await fit(page);
     }
     const dates=panel.locator("input[type=date]");
+    const left=await dates.first().boundingBox(),right=await dates.last().boundingBox();
+    const bounds=await panel.boundingBox();
+    assert.ok(left.x>=bounds.x-1&&right.x+right.width<=bounds.x+bounds.width+1);
+    assert.ok(right.x-left.x-left.width>=7&&left.height>=44&&right.height>=44);
     await dates.first().fill("2026-06-03");await dates.last().fill("2026-06-02");
     await panel.getByText(/Выберите обе даты/).waitFor();
+    await dates.first().fill("2026-06-02");
+    assert.equal(await rows.first().getAttribute("data-source"),"avito");
+    assert.equal(await rows.first().locator(".of-count").innerText(),"0");
+    assert.equal(await panel.locator(".of-row:not(.of-empty)").count(),1);
+    await rows.first().click();
+    assert.match(await panel.locator('.of-tabs [aria-pressed="true"]').innerText(),/Оплаченные/);
+    assert.equal(await panel.locator(".of-order").first().getAttribute("data-id"),avitoToday.id);
+    await panel.getByRole("button",{name:/^Поступившие/}).click();
+    await panel.getByText("Нет заказов за выбранный период.").waitFor();
+    await back.click();
+    assert.equal(await dates.first().inputValue(),"2026-06-02");
     await dates.first().fill("2026-06-01");
     await source(panel,"avito").locator(".of-logo").click();
     assert.equal(await panel.locator(".of-order").count(),1);
@@ -206,9 +242,15 @@ async function workflow(browser,width,role){
     assert.equal(await panel.locator(".of-tabs button").last().getAttribute("aria-pressed"),"true");
     await back.click();
     assert.equal(await panel.locator(".of-cancel strong").innerText(),owner?"2":"1");
+    const scrolled=await checkSticky(page,panel);
+    await rows.last().click();
+    await back.click();
+    assert.ok(Math.abs(await page.locator("#appScreen").evaluate(el=>el.scrollTop)-scrolled)<2);
     await panel.locator(".of-cancel").click();
     assert.equal(await source(panel,"").locator(".of-count").innerText(),owner?"1":"0");
     assert.doesNotMatch(await panel.innerText(),/₽/);
+    await checkSticky(page,panel);
+    await page.locator("#appScreen").evaluate(el=>{el.scrollTop=0;});
     await source(panel,"vk").click();
     assert.equal(await panel.locator(".of-order").count(),1);
     assert.equal(await panel.locator(".of-tabs").count(),0);
@@ -226,11 +268,13 @@ async function main(){
       for(const role of ["owner","manager","master"])await workflow(browser,width,role);
     const {panel,close}=await setup(browser,390,"owner",{large:true});
     try{
+      await panel.locator(".of-omissions summary").waitFor();
+      assert.match(await panel.locator(".of-omissions").innerText(),/1\s+оплата · 1\s+отмена/);
       await source(panel,"avito").click();
       assert.equal(await panel.locator(".of-order").count(),50);
       await panel.getByText("Показать ещё").click();
       assert.equal(await panel.locator(".of-order").count(),100);
-      console.log("PASS",engine,"1211 orders and pagination");
+      console.log("PASS",engine,"1212 orders and pagination");
     }finally{await close();}
   }finally{await browser.close();}
 }
