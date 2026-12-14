@@ -357,3 +357,8 @@ test "$(db -c "SELECT
  AND (SELECT count(*)=1 AND sum(earned_amount)=1500 FROM private.rabota_payroll_earnings_v3 WHERE order_id='$diagnostic')
  AND (SELECT count(*)=1 AND sum(amount)=250 FROM private.rabota_manager_events WHERE order_id='$diagnostic');")" = t
 echo 'PASS: concurrent diagnostic payments record one receipt, travel allowance, master accrual and commission'
+
+db -f tests/sql/order-sources.sql
+if [[ -n "${RABOTA_ORDER_SOURCES_HTTP_TEST:-}" ]]; then
+  PGHOST="$cluster" PGPORT=5432 PGUSER=postgres PGDATABASE=postgres bash "$RABOTA_ORDER_SOURCES_HTTP_TEST"
+fi
