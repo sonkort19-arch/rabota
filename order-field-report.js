@@ -17,44 +17,180 @@
     el.type="button";el.addEventListener("click",click);
     return el;
   }
+  const fullDay=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+  const monthTitle=new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric",timeZone:"UTC"});
+  function interval(start,end){
+    if(!start)return "Без ограничения по датам";
+    const first=new Date(start),last=new Date(end);
+    if(start===end)return fullDay.format(first).replace(/\s*г\.$/,"");
+    if(!fullDay.formatRange)return fullDay.format(first)+" – "+fullDay.format(last);
+    const dash=start.slice(0,7)===end.slice(0,7)?"–":" – ";
+    return fullDay.formatRange(first,last).replace(/\s*г\./g,"").replace(/\s*–\s*/,dash);
+  }
+
+  function rangeCalendar(onSelect){
+    const {addDays,parseDate,localDate,formatDate}=root.__rdCalendarUtils;
+    const dialog=node("dialog","of-calendar");
+    dialog.setAttribute("aria-label","Даты отчёта");
+    const content=node("div","of-calendar-content"),heading=node("div","of-calendar-heading");
+    const prompt=node("strong"),month=node("strong"),days=node("div","of-days");
+    prompt.setAttribute("aria-live","polite");
+    month.setAttribute("aria-live","polite");
+    function control(icon,label,click){
+      const el=button("","",click);
+      el.setAttribute("aria-label",label);el.append(root.__rdWorkspaceIcon(icon));
+      return el;
+    }
+    heading.append(prompt,control("close","Закрыть календарь",()=>dialog.close()));
+    const nav=node("div","of-calendar-nav");
+    nav.append(control("chevron","Предыдущий месяц",()=>moveMonth(-1)),month,
+      control("chevron","Следующий месяц",()=>moveMonth(1)));
+    const weekdays=node("div","of-weekdays");
+    for(const day of ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"])weekdays.append(node("span","",day));
+    content.append(heading,nav,weekdays,days);dialog.append(content);
+    dialog.addEventListener("click",event=>{if(event.target===dialog)dialog.close();});
+
+    // Keep an incomplete range local. Dismissal leaves the active report intact.
+    let start,first,previous;
+    function open(from,to){
+      start="";
+      previous=[from,to];
+      const focus=from||model.moscowDay(new Date());
+      draw(focus);
+      dialog.showModal();
+      days.querySelector('[tabindex="0"]').focus();
+    }
+    function choose(day){
+      if(!start||day<start){
+        start=day;
+        draw(day);
+        days.querySelector('[tabindex="0"]').focus();
+        return;
+      }
+      dialog.close();
+      onSelect(start,day);
+    }
+    function moveMonth(offset){
+      const target=parseDate(first);
+      target.setMonth(target.getMonth()+offset);
+      draw(localDate(target));
+    }
+    function draw(focus){
+      first=focus.slice(0,7)+"-01";
+      month.textContent=monthTitle.format(new Date(first));
+      prompt.textContent=start?"С "+formatDate(start)+" — выберите конец":"Выберите начало периода";
+      days.replaceChildren();
+      const today=model.moscowDay(new Date());
+      for(let day=first;day.slice(0,7)===first.slice(0,7);day=addDays(day,1)){
+        const el=button("",String(Number(day.slice(-2))),()=>choose(day));
+        el.dataset.day=day;
+        el.tabIndex=day===focus?0:-1;
+        el.setAttribute("aria-label",fullDay.format(new Date(day)));
+        el.setAttribute("aria-pressed",String(start?day===start:previous.includes(day)));
+        if(!start&&day>previous[0]&&day<previous[1])el.classList.add("of-in-range");
+        if(day===today)el.setAttribute("aria-current","date");
+        if(day===first)el.style.gridColumnStart=(parseDate(day).getDay()+6)%7+1;
+        days.append(el);
+      }
+    }
+    days.addEventListener("keydown",event=>{
+      const offset={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[event.key];
+      if(!offset)return;
+      event.preventDefault();
+      draw(addDays(event.target.dataset.day,offset));
+      days.querySelector('[tabindex="0"]').focus();
+    });
+    return {dialog,open};
+  }
+
+  function periodPicker(onChange){
+    const picker=node("div","of-picker"),menu=node("dialog","of-switch");
+    const name=node("strong"),caption=node("span","of-caption"),copy=node("span","of-period-copy");
+    const trigger=button("of-period","",expand);
+    trigger.setAttribute("aria-haspopup","dialog");
+    copy.append(name,caption);
+    trigger.append(root.__rdWorkspaceIcon("calendar"),copy,root.__rdWorkspaceIcon("chevron"));
+    menu.setAttribute("aria-label","Период отчёта");
+    let period,from,to;
+    const calendar=rangeCalendar((start,end)=>{
+      from=start;to=end;period="custom";
+      onChange();
+    });
+    picker.append(trigger,menu,calendar.dialog);
+
+    // Stay anchored to the control, except on short screens where the dock overlaps the list.
+    function position(){
+      const box=trigger.getBoundingClientRect();
+      menu.style.setProperty("--of-left",box.left+"px");
+      menu.style.setProperty("--of-top",box.bottom+4+"px");
+      menu.style.setProperty("--of-width",box.width+"px");
+    }
+    function expand(){
+      trigger.focus({preventScroll:true});
+      trigger.setAttribute("aria-expanded","true");
+      position();
+      menu.showModal();
+      root.addEventListener("resize",position);
+      menu.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+    }
+    function collapse(){
+      menu.close();
+      trigger.setAttribute("aria-expanded","false");
+      root.removeEventListener("resize",position);
+    }
+    menu.addEventListener("click",event=>{if(event.target===menu)collapse();});
+    menu.addEventListener("cancel",collapse);
+    menu.addEventListener("keydown",event=>{
+      if(event.key!=="ArrowUp"&&event.key!=="ArrowDown")return;
+      event.preventDefault();
+      const index=[...menu.children].indexOf(event.target),n=menu.childElementCount;
+      menu.children[(index+n+(event.key==="ArrowUp"?-1:1))%n].focus();
+    });
+    for(const [key,text] of model.PERIODS){
+      const entry=button("",text,()=>{
+        collapse();
+        if(key==="custom")calendar.open(from,to);
+        else{period=key;onChange();}
+      });
+      entry.dataset.period=key;
+      entry.append(root.__rdWorkspaceIcon("tick"));
+      menu.append(entry);
+    }
+    function update(today){
+      for(const entry of menu.children){
+        const selected=entry.dataset.period===period;
+        entry.setAttribute("aria-pressed",String(selected));
+        if(selected)name.textContent=entry.textContent;
+      }
+      caption.textContent=interval(...model.bounds(period,today,from,to));
+      return {period,today,from,to};
+    }
+    function reset(){
+      collapse();
+      calendar.dialog.close();
+      period="week";from=to="";
+    }
+    return {picker,update,reset};
+  }
+
   function mount(panel,{owner,getCards,getOrders,getPayroll,getOperations,getRaulMasterId,getFinanceStatus,
     onRetry,onViewChange,onOpenOrder}){
-    let period,selected,cancelled,reviewing,tab,limit,records,revision,failed,report,lastRender;
+    let selected,cancelled,reviewing,tab,limit,records,revision,failed,report,lastRender;
     let generation=0;
     panel.classList.add("of-report");
     panel.classList.toggle("of-owner",owner);
-    const periods=node("div","pr-tabs of-switch"),dates=node("div","of-dates");
-    const caption=node("p","of-caption"),body=node("div","of-content");
+    const filter=periodPicker(()=>{limit=50;render(true);});
+    const body=node("div","of-content");
     const omissions=node("details","of-omissions");
     const listPositions=[];
-    periods.setAttribute("role","group");
-    periods.setAttribute("aria-label","Период отчёта");
-    function calendar(label){
-      const field=node("label","",label),input=node("input");
-      input.type="date";
-      input.addEventListener("change",()=>{limit=50;render(true);});
-      field.append(input);dates.append(field);
-      return input;
-    }
-    const from=calendar("С"),to=calendar("По");
-    for(const [key,text] of model.PERIODS){
-      const entry=button("",text,()=>{
-        if(key==="custom"&&!from.value&&!to.value){
-          [from.value,to.value]=period==="all"?model.bounds("week"):model.bounds(period);
-        }
-        period=key;limit=50;render(true);
-      });
-      entry.dataset.period=key;
-      periods.append(entry);
-    }
-    panel.replaceChildren(periods,dates,caption,body);
+    panel.replaceChildren(filter.picker,body);
     function syncReport(){
       // The Moscow date can change even when no order has been edited.
       if(panel.offsetWidth)render();
     }
     function reset(){
       root.removeEventListener("rd:orders-synced",syncReport);
-      generation++;panel.hidden=true;period="week";from.value=to.value="";
+      generation++;panel.hidden=true;filter.reset();
       selected=null;cancelled=false;reviewing=false;tab="received";limit=50;
       listPositions.length=0;omissions.open=false;omissions.replaceChildren();
       failed=false;records=report=lastRender=null;body.replaceChildren();
@@ -169,19 +305,7 @@
       if(!force&&lastRender&&state.every((value,i)=>value===lastRender[i]))return;
       lastRender=state;
       body.replaceChildren();
-      for(const entry of periods.children)
-        entry.setAttribute("aria-pressed",String(entry.dataset.period===period));
-      dates.hidden=period!=="custom";
-      caption.hidden=period==="custom"||period==="all";
-      const range={period,today,from:from.value,to:to.value};
-      if(period==="custom"&&(!from.value||!to.value||from.value>to.value)){
-        notice("Выберите обе даты. Дата начала должна быть не позже даты окончания.");return;
-      }
-      if(!caption.hidden){
-        const [start,end]=model.bounds(period,today);
-        caption.textContent=date.formatRange?date.formatRange(new Date(start),new Date(end)):
-          date.format(new Date(start))+" – "+date.format(new Date(end));
-      }
+      const range=filter.update(today);
       if(failed){notice("Не удалось получить отчёт. Проверьте подключение и доступ.",true);return;}
       if(!records){notice("Загружаем заказы…");return;}
       const payroll=owner&&status?.ready&&!status.stale&&!status.refreshError&&!status.error?getPayroll():null;
