@@ -18,6 +18,7 @@
       "test/heating-diagnostics": false,
       "test/analytics-order-sources": false,
       "test/analytics-sources-polish": false,
+      "test/analytics-profit-review": false,
       "main": true
     }
   }
