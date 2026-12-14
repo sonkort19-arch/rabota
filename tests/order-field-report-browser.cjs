@@ -92,7 +92,7 @@ const old={...refunded,id:"earlier",order_number:12361,cancelled_at:stampFor("20
 const emptyCancel={...refunded,assigned_user_id:other,id:"unspecified",order_number:12362,client_source:null};
 const fixtures=[...orders,historical,old,emptyCancel];
 const number=text=>Number(text.replace(/[\s₽]/g,"").replace(",","."));
-async function setup(browser,width,role,{fail=false,large=false}={}){
+async function setup(browser,width,role,{fail=false,large=false,finance={}}={}){
   const f=await fixture(browser,root,width,role,{
     height:width===320?640:width===1280?720:820,touch:width<800,device:width===360?"Pixel 7":"iPhone 13",standalone:width<800,
     shownModules:role==="manager"?["reports"]:[],
@@ -122,7 +122,7 @@ async function setup(browser,width,role,{fail=false,large=false}={}){
   });
   if(role==="owner"){
     await mock("rabota_finance_operations",()=>expenses);
-    await mock("rpc/rabota_payroll_snapshot_v3",()=>payroll);
+    await mock("rpc/rabota_payroll_snapshot_v3",()=>finance.snapshot??payroll);
   }
   await mock("rpc/rabota_order_sources_v1",params=>{
     assert.equal(params.size,0);
@@ -145,7 +145,7 @@ const source=(panel,key)=>panel.locator('.of-row[data-source="'+key+'"]');
 const period=(panel,key)=>panel.locator('[data-period="'+key+'"]');
 async function fit(page){
   assert.deepEqual(await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(
-    ".of-report,.of-row,.of-order,.of-switch,.of-summary,.of-dates,.of-cancel,.of-omissions,.of-head"
+    ".of-report,.of-row,.of-order,.of-switch,.of-summary,.of-dates,.of-cancel,.of-omissions,.of-head,.of-review,.of-reason"
   )].filter(el=>el.offsetWidth&&el.scrollWidth>el.clientWidth+1).map(el=>el.className)),[]);
 }
 async function checkSticky(page,panel){
@@ -174,6 +174,7 @@ async function workflow(browser,width,role){
     assert.deepEqual(await metrics(),owner?[3,24001,12285.48]:role==="manager"?[1,11000.25]:[2,16001]);
     if(!owner){
       assert.doesNotMatch(await panel.innerText(),/прибыль/i);
+      assert.equal(await panel.locator(".of-review,.of-pending,.of-reason").count(),0);
       assert.equal(await page.locator("#rdReports .rd-finance-review-entry").count(),0);
       assert.equal(reads.includes("rabota_finance_operations"),false);
     }
@@ -260,10 +261,87 @@ async function workflow(browser,width,role){
     console.log("PASS",role,width,"periods, totals, scope, lists, standard cards, return, layout");
   }finally{await close();}
 }
+async function reviewWorkflow(browser,width){
+  const reason="Нужно проверить выплату по заказу.";
+  const finance={snapshot:{...payroll,
+    orders:payroll.orders.slice(1),earned:5800.38,balance:4801.38,due:4801.38,
+    holds:[{order_id:avitoToday.id,reason,payroll_on_hold:true,cash_on_hold:false,
+      earned_amount:6500.13,credited_amount:0,linked_recorded_amount:0}]}};
+  const {page,panel,close}=await setup(browser,width,"owner",{finance});
+  try{
+    const link=panel.locator(".of-review");
+    const back=page.locator("#rdScreenBack");
+    const metrics=async()=>(await panel.locator(".of-summary dd").allTextContents()).map(number);
+    await link.waitFor();
+    assert.deepEqual(await metrics(),[3,24001,8920.36]);
+    assert.match(await link.innerText(),/1 заказ на сверке/);
+    assert.equal(await panel.locator(".of-pending").count(),1);
+    assert.match(await source(panel,"avito").getAttribute("aria-label"),/1\s+000,37\s*₽, 1 на сверке/);
+    await fit(page);
+    await link.press("Enter");
+    assert.equal(await page.locator("#appTitle").innerText(),"Заказы на сверке");
+    const order=panel.locator(".of-order");
+    assert.equal(await order.count(),1);
+    assert.equal(await order.getAttribute("data-id"),avitoToday.id);
+    assert.equal(await order.locator(".of-reason").innerText(),reason);
+    assert.match(await order.innerText(),/Авито/);
+    await fit(page);
+    await order.click();
+    await page.locator(".rd-order-dialog").waitFor();
+    await page.keyboard.press("Escape");
+    await order.waitFor();
+    assert.equal(await order.getAttribute("data-id"),avitoToday.id);
+    await back.click();
+    assert.ok(await link.evaluate(el=>el===document.activeElement));
+    await source(panel,"avito").click();
+    await panel.getByRole("button",{name:/^Оплаченные/}).click();
+    assert.equal(await order.count(),2);
+    await link.click();
+    assert.equal(await order.count(),1);
+    await period(panel,"custom").click();
+    const dates=panel.locator(".of-dates input");
+    await dates.last().fill("2026-06-01");
+    assert.equal(await order.count(),0);
+    await panel.getByText(/нет заказов на сверке/).waitFor();
+    await dates.last().fill("2026-06-02");
+    await dates.first().fill("2026-06-02");
+    assert.equal(await order.count(),1);
+    await back.click();
+    assert.equal(await panel.locator(".of-tabs button").last().getAttribute("aria-pressed"),"true");
+    await back.click();
+    assert.equal(await dates.first().inputValue(),"2026-06-02");
+    assert.equal(await panel.locator('[data-metric="profit"] dd').innerText(),"—");
+    assert.match(await link.innerText(),/Прибыль уточняется/);
+    await period(panel,"week").click();
+    if(width===390){
+      const path=endpoint("rabota_finance_operations");
+      const unavailable=route=>route.fulfill({status:503,json:{message:"test offline"}});
+      await page.route(path,unavailable);
+      await page.evaluate(()=>window.__rdMoneyUi.refreshFinance());
+      await panel.getByText(/Не удалось обновить прибыль/).waitFor();
+      assert.equal(await link.count(),0);
+      assert.equal(await panel.locator('[data-metric="profit"] dd').innerText(),"—");
+      await page.unroute(path,unavailable);
+      await panel.getByText("Повторить").click();
+      await link.waitFor();
+    }
+    await link.click();
+    finance.snapshot=payroll;
+    // Let the normal 30s payroll cache expire before requesting a fresh projection.
+    await page.clock.setFixedTime(new Date(frozen.getTime()+31000));
+    await page.evaluate(()=>window.__rdMoneyUi.refreshFinance());
+    await panel.getByText(/нет заказов на сверке/).waitFor();
+    await back.click();
+    assert.equal(await link.count(),0);
+    assert.deepEqual(await metrics(),[3,24001,12285.48]);
+    console.log("PASS review",width,"partial profit, order card, dates, source, reconciliation");
+  }finally{await close();}
+}
 async function main(){
   const engine=process.env.TEST_BROWSER||"chromium";
   const browser=await (engine==="webkit"?webkit:chromium).launch({executablePath:process.env.TEST_BROWSER_PATH});
   try{
+    for(const width of [390,320,360,1280])await reviewWorkflow(browser,width);
     for(const width of [390,320,360,430,1280])
       for(const role of ["owner","manager","master"])await workflow(browser,width,role);
     const {panel,close}=await setup(browser,390,"owner",{large:true});
