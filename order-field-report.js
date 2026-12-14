@@ -19,7 +19,7 @@
   }
   function mount(panel,{owner,getCards,getOrders,getPayroll,getOperations,getRaulMasterId,getFinanceStatus,
     onRetry,onViewChange,onOpenOrder}){
-    let period,selected,cancelled,tab,limit,records,revision,failed,report,lastRender;
+    let period,selected,cancelled,reviewing,tab,limit,records,revision,failed,report,lastRender;
     let generation=0;
     panel.classList.add("of-report");
     panel.classList.toggle("of-owner",owner);
@@ -48,15 +48,21 @@
       periods.append(entry);
     }
     panel.replaceChildren(periods,dates,caption,body);
+    function syncReport(){
+      // The Moscow date can change even when no order has been edited.
+      if(panel.offsetWidth)render();
+    }
     function reset(){
+      root.removeEventListener("rd:orders-synced",syncReport);
       generation++;panel.hidden=true;period="week";from.value=to.value="";
-      selected=null;cancelled=false;tab="received";limit=50;
+      selected=null;cancelled=false;reviewing=false;tab="received";limit=50;
       listPositions.length=0;omissions.open=false;omissions.replaceChildren();
       failed=false;records=report=lastRender=null;body.replaceChildren();
     }
     function open(){
       if(!panel.hidden){render();return;}
       panel.hidden=false;
+      root.addEventListener("rd:orders-synced",syncReport);
       load();
       onViewChange();
     }
@@ -93,22 +99,29 @@
       showView(0);
     }
     function back(){
-      if(selected===null&&!cancelled){close();return;}
+      if(selected===null&&!cancelled&&!reviewing){close();return;}
       const previous=selected;
-      selected=null;
-      if(previous===null)cancelled=false;
+      const fromReview=reviewing;
+      if(fromReview)reviewing=false;
+      else{
+        selected=null;
+        if(previous===null)cancelled=false;
+      }
       showView(listPositions.pop()??0);
-      const target=previous===null?body.querySelector(".of-cancel"):
+      const target=fromReview?body.querySelector(".of-review")??body.querySelector('.of-tabs [aria-pressed="true"]'):
+        previous===null?body.querySelector(".of-cancel"):
         [...body.querySelectorAll(".of-row")].find(el=>el.dataset.source===previous);
       target?.focus({preventScroll:true});
       target?.scrollIntoView({block:"nearest"});
     }
     const group=()=>report?.groups.find(item=>item.key===selected);
     function title(){
+      if(reviewing)return "Заказы на сверке";
       if(selected!==null)return group()?.label||"Источник";
       return cancelled?"Отменённые заказы":"Откуда узнали";
     }
     function backLabel(){
+      if(reviewing)return selected===null?"Назад к отчёту":"Назад к заказам источника";
       return selected!==null?"Назад к источникам":cancelled?"Назад к отчёту":"Назад к отчётам";
     }
     function notice(text,retry=false){
@@ -130,12 +143,29 @@
       omissions.replaceChildren(toggle,node("p","","Эти события не учтены в отчёте даже за всё время. Дата создания заказа не заменяет дату оплаты или отмены."));
       body.append(omissions);
     }
+    function reviewLink(item){
+      const count=item.review.length;
+      const word={one:"заказ",few:"заказа",many:"заказов"}[plural.select(count)];
+      const link=button("of-review","",()=>{
+        listPositions.push(root.__rdViewportScroll?.position()??0);
+        reviewing=true;
+        showView(0);
+      });
+      const paid=item===report?report.groups.reduce((n,g)=>n+g.paid.length,0):item.paid.length;
+      const arrow=node("span","","›");arrow.setAttribute("aria-hidden","true");
+      const basis=paid===count?"Прибыль уточняется":
+        "Прибыль по "+(paid-count)+" из "+paid+(plural.select(paid)==="one"?" оплаты":" оплат");
+      link.append(node("span","",basis),
+        node("strong","",count+" "+word+" на сверке"),arrow);
+      return link;
+    }
     function render(force=false){
       if(panel.hidden)return;
       if(revision!==root.__rdOrdersRevision){load();return;}
       const status=owner?getFinanceStatus():null;
       const today=model.moscowDay(new Date());
-      const state=[today,status?.revision,status?.ready,status?.stale,Boolean(status?.refreshError)];
+      const state=[today,status?.revision,status?.ready,status?.stale,Boolean(status?.refreshError||status?.error),
+        Boolean(!status?.ready&&(status?.loading||status?.refreshing))];
       if(!force&&lastRender&&state.every((value,i)=>value===lastRender[i]))return;
       lastRender=state;
       body.replaceChildren();
@@ -149,21 +179,24 @@
       }
       if(!caption.hidden){
         const [start,end]=model.bounds(period,today);
-        caption.textContent=date.formatRange(new Date(start),new Date(end));
+        caption.textContent=date.formatRange?date.formatRange(new Date(start),new Date(end)):
+          date.format(new Date(start))+" – "+date.format(new Date(end));
       }
       if(failed){notice("Не удалось получить отчёт. Проверьте подключение и доступ.",true);return;}
       if(!records){notice("Загружаем заказы…");return;}
-      const ready=owner&&status?.ready&&!status.stale&&!status.refreshError;
+      const payroll=owner&&status?.ready&&!status.stale&&!status.refreshError&&!status.error?getPayroll():null;
+      const ready=Array.isArray(payroll?.accounting?.receipts);
       report=model.build(records,{...range,owner,...(ready?{
-        orders:getOrders(),payroll:getPayroll(),operations:getOperations(),masterId:getRaulMasterId()
+        orders:getOrders(),payroll,operations:getOperations(),masterId:getRaulMasterId()
       }:{})});
+      if(reviewing){
+        if(!ready){financeNotice(status);return;}
+        orderList(selected===null?report:group());return;
+      }
       if(selected!==null){orderList(group());return;}
       if(!cancelled){
         summary(report.totals);
-        if(owner&&report.totals.profit===null){
-          if(!ready)notice(status?.refreshError||status?.stale?"Не удалось обновить прибыль.":"Загружаем финансы…",true);
-          else notice("Прибыль по части заказов требует сверки. Неполные суммы отмечены прочерком.");
-        }
+        if(owner&&!ready&&report.totals.profit===null)financeNotice(status);
       }
       missingDates();
       const list=node("div","of-list");
@@ -194,8 +227,14 @@
           row.append(node("span","",amount(item.revenue)));
           name+=", выручка "+amount(item.revenue);
           if(owner){
-            row.append(node("span",item.profit<0?"of-loss":"",amount(item.profit)));
+            const cell=node("span",item.profit<0?"of-loss":"",amount(item.profit));
+            row.append(cell);
             name+=", чистая прибыль "+amount(item.profit);
+            if(item.review?.length){
+              const label=item.review.length+" на сверке";
+              cell.append(node("small","of-pending",label));
+              name+=", "+label;
+            }
           }
         }
         row.setAttribute("aria-label",name);
@@ -209,6 +248,10 @@
         body.append(link);
       }
     }
+    function financeNotice(status){
+      if(status?.loading||status?.refreshing)notice("Загружаем финансы…");
+      else notice("Не удалось обновить прибыль.",true);
+    }
     function summary(values){
       const totals=node("dl","of-summary");
       totals.setAttribute("aria-label","Итоги за период");
@@ -220,11 +263,17 @@
           key==="count"?values.count:amount(values[key])));
         totals.append(cell);
       }
-      body.append(totals);
+      if(owner&&report.review?.length){
+        const overview=node("div","of-overview");
+        overview.append(totals,reviewLink(report));body.append(overview);
+      }else body.append(totals);
     }
     function orderList(item){
       if(!item){notice("Источник больше не доступен.");return;}
-      if(!cancelled){
+      if(reviewing){
+        if(!item.review.length){notice("За выбранный период нет заказов на сверке.");return;}
+        body.append(node("p","of-review-note","Оплаты включены в выручку. Прибыль по этим заказам пока не учтена."));
+      }else if(!cancelled){
         const tabs=node("div","pr-tabs of-tabs");
         for(const [key,label] of [["received","Поступившие"],["paid","Оплаченные"]]){
           const entry=button("",label+" · "+item[key].length,()=>{
@@ -235,9 +284,10 @@
           entry.setAttribute("aria-pressed",String(tab===key));tabs.append(entry);
         }
         body.append(tabs);
+        if(owner&&item.review?.length)body.append(reviewLink(item));
       }else body.append(node("h2","of-subtitle","Отменённые заказы"));
       const cards=new Map(getCards().map(order=>[order.id,order]));
-      const rows=item[cancelled?"cancelled":tab];
+      const rows=item[reviewing?"review":cancelled?"cancelled":tab];
       if(!rows.length){notice("Нет заказов за выбранный период.");return;}
       const list=node("div","of-list");
       for(const row of rows.slice(0,limit)){
@@ -249,9 +299,12 @@
         openOrder.dataset.id=row.id;
         openOrder.disabled=!card;
         const name=card?[card.referenceCode,card.name].filter(Boolean).join(" ")||"Заказ":"Карточка недоступна";
-        const stamp=cancelled?row.cancelled_at:tab==="paid"?row.paid_at:row.created_at;
-        openOrder.append(node("strong","",name),node("span","",date.format(new Date(model.moscowDay(stamp)))),
-          node("span","",!cancelled&&tab==="paid"?amount(row.amount):row.status));
+        const paid=reviewing||(!cancelled&&tab==="paid");
+        const stamp=cancelled?row.cancelled_at:paid?row.paid_at:row.created_at;
+        const day=date.format(new Date(model.moscowDay(stamp)));
+        openOrder.append(node("strong","",name),node("span","",reviewing?row.label+" · "+day:day),
+          node("span","",paid?amount(row.amount):row.status));
+        if(reviewing)openOrder.append(node("small","of-reason",row.reason));
         list.append(openOrder);
       }
       body.append(list);

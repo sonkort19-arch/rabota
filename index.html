@@ -474,7 +474,7 @@
   <!-- Reports inherit the final light CRM palette, including on dark-mode iPhones. -->
   <link rel="stylesheet" href="/profit-report.css?v=20261213-details">
   <link rel="stylesheet" href="/finance-analytics.css?v=20261213-cash">
-  <link rel="stylesheet" href="/order-field-report.css?v=20261214-sources-polish">
+  <link rel="stylesheet" href="/order-field-report.css?v=20261214-sources-review">
   <link rel="stylesheet" href="/contextual-search.css?v=20261213-type">
   <link rel="stylesheet" href="/settings-hub.css?v=20261213-details">
   <link rel="stylesheet" href="/staff.css?v=20261213-details">
@@ -1475,8 +1475,11 @@
         }
         updateImportButton();
       }
-      return sync.runRead(background,isCurrent=>signal?read(isCurrent,signal):
-        sharedServices.withRequestDeadline(deadline=>read(isCurrent,deadline),6000,"Расписание пока не загрузилось."));
+      return sync.runRead(background,async isCurrent=>{
+        if(signal)await read(isCurrent,signal);
+        else await sharedServices.withRequestDeadline(deadline=>read(isCurrent,deadline),6000,"Расписание пока не загрузилось.");
+        if(isCurrent())window.dispatchEvent(new Event("rd:orders-synced"));
+      });
     }
     async function reloadOrders({background=false}={}) {
       const generation=accessGeneration;
@@ -3847,8 +3850,8 @@
   <script src="/modules/system-settings.js?v=20261204" defer></script>
   <script src="/settings-hub.js?v=20261214-services" defer></script>
   <script src="/profit-report.js?v=20261214-services" defer></script>
-  <script src="/order-field-report-model.js?v=20261214-sources-polish" defer></script>
-  <script src="/order-field-report.js?v=20261214-sources-polish" defer></script>
+  <script src="/order-field-report-model.js?v=20261214-sources-review" defer></script>
+  <script src="/order-field-report.js?v=20261214-sources-review" defer></script>
   <script src="/modules/order-analytics.js?v=20261204-order-analytics" defer></script>
   <script src="/modules/analytics-workspace.js?v=20261214-order-sources" defer></script>
   <script src="/modules/finance-workspace.js?v=20261213-salary" defer></script>

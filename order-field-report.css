@@ -8,7 +8,7 @@
 }
 .of-report[hidden],.of-report [hidden] {display:none!important}
 .of-report :is(button,input,summary):focus-visible {outline:2px solid var(--rd-brand);outline-offset:-2px}
-.of-report :is(.of-row,.of-order,.of-cancel) {
+.of-report :is(.of-row,.of-order,.of-cancel,.of-review) {
   min-height:var(--rd-touch-target);
   min-width:0;
   margin:0;
@@ -22,7 +22,7 @@
   font-weight:550;
   cursor:pointer;
 }
-.of-report :is(.of-summary,.of-list,.of-cancel) {
+.of-report :is(.of-summary,.of-list,.of-cancel,.of-overview,.of-review) {
   border:1px solid var(--rd-line);
   border-radius:var(--rd-card-radius);
   background:var(--rd-paper);
@@ -52,6 +52,19 @@
   margin:5px 0 0;font-weight:750;line-height:1.25;font-size:clamp(14px,4vw,20px);
   overflow-wrap:anywhere;
 }
+.of-report .of-overview :is(.of-summary,.of-review) {border:0;border-radius:0}
+.of-report .of-review {
+  display:flex;align-items:center;width:100%;text-align:left;
+  padding:5px 10px;gap:6px;color:var(--rd-brand);background:var(--rd-soft);
+  font-size:var(--rd-note-size);line-height:1.35;
+}
+.of-report .of-overview .of-review {border-top:1px solid var(--rd-line)}
+.of-review span:first-child {color:var(--rd-secondary);font-weight:500}
+.of-review strong {margin-left:auto;text-align:right;font-weight:650}
+.of-review span:last-child {font-size:20px;line-height:1}
+.of-pending {display:block;font-size:11px;line-height:1.25;color:var(--rd-secondary);font-weight:500}
+.of-review-note {margin:0;color:var(--rd-secondary);line-height:1.4}
+.of-reason {grid-column:1/-1;color:var(--rd-secondary);font-size:var(--rd-text-size);font-weight:400;line-height:1.4}
 .of-report .of-grid {
   display:grid;width:100%;grid-template-columns:46px minmax(0,.7fr) minmax(0,1.4fr);
   gap:4px;align-items:center;text-align:right;padding:0 clamp(7px,2.4vw,18px);
@@ -115,7 +128,7 @@
   .of-owner .of-grid {grid-template-columns:39px minmax(0,.68fr) repeat(2,minmax(0,1fr));gap:2px;padding:0 5px}
   .of-owner .of-row {font-size:12px}
   body.rd #appScreen .of-report .pr-tabs.of-switch > button {padding-inline:0;font-size:11px}
-  .of-head,.of-summary dt,.of-omissions {font-size:11px}
+  .of-head,.of-summary dt,.of-omissions,.of-report .of-review {font-size:11px}
   .of-omissions summary {gap:6px;padding-inline:1px}
   .of-report .of-dates input[type="date"] {padding-inline:3px}
 }
