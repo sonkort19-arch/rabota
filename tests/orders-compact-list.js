@@ -6,6 +6,8 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const {orderServices,orderCustomerTotal,travelAmount,travelOutcomeLabel,payableAmount,payableOrderTotal}=require("../order-model.js");
+const sources=require("../whatsapp-client.js");
+const sourceScript=fs.readFileSync(path.join(__dirname,"../modules/order-source.js"),"utf8");
 const script=fs.readFileSync(path.join(__dirname,"../orders-list.js"),"utf8");
 class Element {
  constructor(tag="div"){
@@ -22,6 +24,7 @@ class Element {
  }
  set textContent(value){this._text=String(value);this.children=[]}
  get textContent(){return this._text+this.children.map(child=>child.textContent).join("")}
+ prepend(item){this.insertBefore(item,this.firstChild)}
  append(...items){items.forEach(item=>this.appendChild(item))}
  appendChild(item){if(item.parentNode)item.parentNode.children=item.parentNode.children.filter(x=>x!==item);
   this.children.push(item);item.parentNode=this;return item}
@@ -70,6 +73,8 @@ function fixture(role,{lazy=false,fields={}}={}){
   full.append(actions,controls);
   return full;
  }
+ window.__rdClientWhatsApp=sources;
+ vm.runInNewContext(sourceScript,{document,window});
  vm.runInNewContext(script,{document,window,makeCard,currentRole:role,Intl,Date,Number,String,Array,Event});
  const card=el("article","order-card"),actions=el("div","actions");
  const edit=el("button","action edit","Изменить"),payment=el("button","payment","Оплатить");
@@ -84,6 +89,28 @@ function fixture(role,{lazy=false,fields={}}={}){
  return {root,body,card,edit,payment,window,get cardsBuilt(){return cardsBuilt},get legacy(){return legacy},
   get refreshed(){return refreshed},get edits(){return edits},get pays(){return pays}};
 }
+test("source icons use local artwork and leave unknown and historic empty values alone",()=>{
+ const images=new Set();
+ for(const {value,label} of sources.CLIENT_SOURCES){
+  if(value==="unknown")continue;
+  const {card}=fixture("manager",{lazy:true,fields:{clientSource:value}});
+  const address=card.querySelector(".rd-list-address");
+  const img=address.querySelector(".rd-source-icon");
+  assert.equal(img.tagName,"IMG");
+  assert.match(img.src,/^data:image\/(png|svg\+xml)[;,]/);
+  assert.equal(img.alt,"Источник: "+label);
+  assert.equal(address.textContent,"Тестовый адрес");
+  assert.ok(card.querySelector(".rd-list-toggle").getAttribute("aria-label").endsWith(img.alt));
+  images.add(img.src);
+ }
+ assert.equal(images.size,12);
+ for(const clientSource of [undefined,null,"","unknown","old-value","__proto__","constructor"]){
+  const {card}=fixture("owner",{fields:{clientSource}});
+  const address=card.querySelector(".rd-list-address");
+  assert.equal(address.children.length,0);
+  assert.equal(address.className,"rd-list-address");
+ }
+});
 for(const role of ["owner","manager"]){
  test(role+" — shared list creates and wires actions only on first open",()=>{
   const f=fixture(role,{lazy:true});

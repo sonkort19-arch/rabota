@@ -722,6 +722,60 @@ async function checkSavedOrderAfterReconnect(browser) {
   }
 }
 
+async function checkOrderSources(browser,role,kind) {
+  const sources=require("../whatsapp-client.js").CLIENT_SOURCES.filter(s=>s.value!=="unknown");
+  const rows=[...sources,{value:"unknown"},{value:""},{value:"legacy"}].map(({value},i)=>
+    order(i+1,i?"Источник "+i:"Клиент Сегодня",TODAY,String(8+i).padStart(2,"0")+":00:00",
+      ["Записан","В работе","Выполнен","Отменён"][i%4],{client_source:value,address:i?"А".repeat(240):"ул. Лесная, 1"}));
+  const fixture={rows,edited:{...rows[0]},edits:[],device:devices[kind==="webkit"?"iPhone 13":"Pixel 7"]};
+  const s=await session(browser,role,fixture.device.viewport.width,fixture);
+  const {page}=s;
+  try {
+    async function check(expected) {
+      const actual=await cards(page).evaluateAll(async elements=>Promise.all(elements.map(async card=>{
+        const address=card.querySelector(".rd-list-address,.master-schedule-address");
+        const img=address.querySelector(".rd-source-icon");
+        if(!img)return [card.dataset.rdOrderId||card.dataset.orderId,null];
+        await img.decode();
+        const rect=img.getBoundingClientRect(),box=address.getBoundingClientRect();
+        const height=card.getBoundingClientRect().height;
+        const valid=getComputedStyle(address,"::before").content==="none"&&getComputedStyle(img).pointerEvents==="none"&&
+          rect.width===16&&rect.height===16&&rect.x>=box.x&&rect.right<=box.x+parseFloat(getComputedStyle(address).paddingLeft)&&
+          address.scrollWidth<=address.clientWidth+1&&img.naturalWidth>0;
+        address.classList.remove("rd-source-address");img.hidden=true;
+        const unchanged=height===card.getBoundingClientRect().height;
+        address.classList.add("rd-source-address");img.hidden=false;
+        return [card.dataset.rdOrderId||card.dataset.orderId,valid&&unchanged?img.alt:"layout error"];
+      })));
+      assert.deepEqual(Object.fromEntries(actual),Object.fromEntries(expected.map(row=>{
+        const label=sources.find(s=>s.value===row.client_source)?.label;
+        return [row.id,label?"Источник: "+label:null];
+      })));
+    }
+    await page.locator(".ow-cancelled-toggle").click();
+    await check(rows);
+    await chooseMode(page,"all");
+    await check(rows);
+    await page.locator('[data-tab="history"]').evaluate(button=>button.click());
+    await check(rows.filter(row=>row.status==="Выполнен"));
+    if(role==="manager"){
+      await resetFilters(page);
+      const card=cards(page).filter({hasText:rows[0].name});
+      await card.locator("button").click();
+      await page.locator(".rd-order-dialog .action.edit").click();
+      await page.locator("#clientSource").selectOption("telegram");
+      await page.locator('#orderForm button[type="submit"]').click();
+      await page.locator("#orderOverlay").waitFor({state:"hidden"});
+      assert.deepEqual(fixture.edits.map(e=>e.changes),[{client_source:"telegram"}]);
+      await card.locator('img[alt="Источник: Telegram"]').waitFor();
+    }else if(role==="owner"){
+      await page.locator('#rdMobileNav [data-page="clients"]').click();
+      await page.locator(".rd-client").filter({hasText:rows[0].name}).locator(".rd-client-open").click();
+      await page.locator('#rdClientHistory .rd-history-row img[alt="Источник: Авито"]').waitFor();
+    }
+  }finally{await s.close();}
+}
+
 async function checkStaleOrderEdit(browser) {
   const original=ORDERS[4];
   const fixture={edited:{...original},edits:[]};
@@ -1331,6 +1385,8 @@ async function checkLargeOrderList(browser,kind){
     const roles = process.env.RABOTA_TEST_ROLES?.split(",") || ["owner", "manager", "master"];
     const widths = process.env.RABOTA_TEST_WIDTHS?.split(",").map(Number) || [320, 375, 390, 430, 1024];
     for (const role of roles) {
+      await checkOrderSources(browser,role,kind);
+      console.log("PASS",kind,role,"order sources, long addresses and history");
       for (const width of widths) {
         const s = await session(browser, role, width);
         try {
