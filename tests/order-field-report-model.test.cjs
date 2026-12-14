@@ -200,19 +200,73 @@ test("owner profit reuses verified order projections, reconciles cents and ignor
   assert.equal(JSON.stringify({records,options}),before);
 });
 
-test("owner never sees a fabricated profit when snapshots differ or charges await review",()=>{
+test("owner can see a verified subtotal without adding disputed margins or dropping their revenue",()=>{
   const {records,options}=financialFixture();
   for(const extra of [
-    {orders:[]},
+    {orders:options.orders.slice(1)},
+    {orders:options.orders.map(row=>row.id==="visit"?{...row,paidAt:previous}:row)},
     {orders:options.orders.map(row=>row.id==="visit"?{...row,price:50}:row)},
-    {payroll:{...options.payroll,holds:[{orderId:"visit",payrollOnHold:true}]}},
-    {payroll:null}
+    {payroll:{...options.payroll,holds:[{orderId:"visit",payrollOnHold:true,reason:"Проверьте начисление"}]}}
   ]){
-    const report=model.build(records,{...options,...extra});
-    assert.equal(report.totals.profit,null);
+    const report=model.build([...records,records[0]],{...options,...extra});
+    assert.equal(report.totals.profit,3898.17);
     assert.equal(group(report,"avito").profit,null);
+    assert.equal(group(report,"").profit,-2.01);
+    assert.deepEqual(ids(report.review),["visit"]);
+    assert.deepEqual(ids(group(report,"avito").review),["visit"]);
+    assert.equal(report.review[0].label,"Авито");
+    assert.ok(report.review[0].reason);
     assert.equal(report.totals.revenue,15600.24);
   }
+});
+
+test("mixed source keeps profit after a held payment, with date-scoped review and no duplication",()=>{
+  const {records,options}=financialFixture();
+  records[1].client_source="avito";
+  records[0].paid_at=options.orders[0].paidAt="2026-01-02T09:00:00Z";
+  options.payroll.holds=[
+    {orderId:"visit",payrollOnHold:true,reason:"Возможный дубль"},
+    {orderId:"other",cashOnHold:true,reason:"Проверка кассы"},
+    {orderId:"legacy",payrollOnHold:true,reason:"Проверка начисления"},
+    {orderId:"refund",payrollOnHold:true},
+    {orderId:"unpaid",payrollOnHold:true}
+  ];
+  const report=model.build([...records,records[0]],options);
+  assert.deepEqual(ids(report.review),["visit","legacy"]);
+  assert.equal(report.review[0].reason,"Возможный дубль");
+  assert.equal(report.review[1].label,"Не указан");
+  assert.equal(report.totals.profit,3900.18);
+  assert.equal(group(report,"avito").profit,3900.18);
+  assert.equal(group(report,"avito").revenue,15500.24);
+  assert.equal(group(report,"avito").paid.length,2);
+  assert.deepEqual(ids(group(report,"").review),["legacy"]);
+  const single=model.build(records,{...options,period:"custom",from:today,to:today});
+  assert.deepEqual(ids(single.review),["legacy"]);
+  assert.equal(single.totals.profit,3900.18);
+  const held=model.build(records,{...options,period:"custom",from:"2026-01-02",to:"2026-01-02"});
+  assert.deepEqual(ids(held.review),["visit"]);
+  assert.equal(held.totals.profit,null);
+  assert.equal(held.totals.revenue,11000.01);
+  const reload=model.build(records,{...options,payroll:{...options.payroll,holds:[]}});
+  assert.deepEqual(reload.review,[]);
+  assert.equal(reload.totals.profit,6978.33);
+});
+
+test("zero and negative verified margins are distinct from a missing financial snapshot",()=>{
+  const {records,options}=financialFixture();
+  options.payroll.holds=[{orderId:"visit",payrollOnHold:true},{orderId:"other",payrollOnHold:true}];
+  for(const [cost,expected] of [[102.01,-2.01],[100,0]]){
+    options.operations.find(op=>op.id==="loss").amount=cost;
+    const report=model.build(records,options);
+    assert.equal(report.totals.profit,expected);
+    assert.equal(group(report,"").profit,expected);
+    assert.equal(report.review.length,2);
+  }
+  const loading=model.build(records,{...options,payroll:null});
+  assert.equal(loading.totals.profit,null);
+  assert.equal(loading.totals.revenue,15600.24);
+  assert.ok(!("review" in loading));
+  assert.equal(model.build([],options).totals.profit,0);
 });
 
 test("staff projections do not inspect financial data and see only the server-scoped records",()=>{
@@ -223,6 +277,7 @@ test("staff projections do not inspect financial data and see only the server-sc
     assert.equal(report.totals.profit,null);
     assert.equal(report.totals.revenue,scoped[0].amount);
     assert.ok(report.groups.every(g=>g.profit===null));
+    assert.ok(!("review" in report)&&report.groups.every(g=>!("review" in g)));
     assert.deepEqual(report.groups.flatMap(g=>ids(g.paid)),[scoped[0].id]);
   }
 });

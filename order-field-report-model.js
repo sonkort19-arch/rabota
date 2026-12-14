@@ -11,6 +11,13 @@
   const cents=amount=>Math.round(amount*100);
   const latestFirst=field=>(a,b)=>Date.parse(b[field])-Date.parse(a[field]);
 
+  function confirmedProfit(row,record){
+    if(!row||row.status!=="Выполнен"||!row.paid||row.reportPaymentMismatch||
+      cents(row.reportReceived)!==cents(record.amount)||
+      (row.paidAt&&moscowDay(row.paidAt)!==moscowDay(record.paid_at)))return null;
+    return profit.orderProfit(row);
+  }
+
   function bounds(period="week",today=moscowDay(new Date()),from,to){
     if(period==="year")return [today.slice(0,4)+"-01-01",today.slice(0,4)+"-12-31"];
     const interval=profit.bounds(period,today,from,to);
@@ -61,38 +68,53 @@
 
     // Keep the entire finance snapshot when resolving expenses by order number.
     // A missing or inconsistent projection must never appear as zero profit.
-    const financialRows=showProfit?new Map(profit.filterRows(orders,{period:"all",payroll,operations,masterId})
+    const financialRows=showProfit&&payroll?new Map(profit.filterRows(orders,{period:"all",payroll,operations,masterId})
       .map(row=>[row.id,row])):null;
     const groups=[...groupsByKey.values()];
-    const totals={count:0,cancelledCount:0,revenue:0,profit:showProfit?0:null};
+    const totals={count:0,cancelledCount:0,revenue:0,profit:null};
+    const review=[];
+    let totalNet=0,confirmed=0;
     for(const group of groups){
       group.received.sort(latestFirst("created_at"));
       group.paid.sort(latestFirst("paid_at"));
       group.cancelled.sort(latestFirst("cancelled_at"));
       group.count=group.received.length;
-      let revenue=0,net=showProfit?0:null;
+      let revenue=0,net=0,verified=0;
+      if(financialRows)group.review=[];
       for(const record of group.paid){
         revenue+=cents(record.amount);
-        if(net===null)continue;
+        if(!financialRows)continue;
         const row=financialRows.get(record.id);
-        const value=row?.status==="Выполнен"&&row.paid&&!row.reportPaymentMismatch&&
-          cents(row.reportReceived)===cents(record.amount)?profit.orderProfit(row):null;
-        net=value===null?null:net+cents(value);
+        const value=confirmedProfit(row,record);
+        if(value===null){
+          const reason=(row?.reportPayrollOnHold&&row.reportHoldReason.trim())||
+            (row&&profit.reconciliationReasons(row).join(" · "))||
+            "Данные заказа и оплаты не совпадают. Обновите отчёт.";
+          const entry={...record,label:group.label,reason};
+          group.review.push(entry);
+          review.push(entry);
+          continue;
+        }
+        net+=cents(value);
+        verified++;
       }
       group.revenue=revenue/100;
-      group.profit=net===null?null:net/100;
+      // Zero confirmed margin differs from a period where every payment needs review.
+      group.profit=showProfit&&(!group.paid.length||verified>0)?net/100:null;
       totals.count+=group.count;
       totals.cancelledCount+=group.cancelled.length;
       totals.revenue+=revenue;
-      totals.profit=totals.profit===null||net===null?null:totals.profit+net;
+      totalNet+=net;
+      confirmed+=verified;
     }
+    if(showProfit&&(!totals.revenue||confirmed>0))totals.profit=totalNet/100;
     totals.revenue/=100;
-    if(totals.profit!==null)totals.profit/=100;
     groups.sort((a,b)=>{
       if(a.count||b.count)return b.count-a.count;
       return Number(b.paid.length>0)-Number(a.paid.length>0);
     });
-    return {groups,totals,missingCancellationDates,missingPaymentDates};
+    return {groups,totals,missingCancellationDates,missingPaymentDates,
+      ...(financialRows?{review:review.sort(latestFirst("paid_at"))}:{})};
   }
   const model={PERIODS,build,moscowDay,bounds};
   if(root)root.__rdOrderFieldReportModel=model;
