@@ -10,7 +10,7 @@ const makeNode=(tag,className,text)=>{const n=document.createElement(tag);if(cla
 const sections=["home","leads","orders","expenses","calendar","clients","reminders","finance","reports","growth","settings","ai"];
 const managerSections=sections.map(key=>key==="finance"?"payments":key).concat("salary");
 const titles={home:"Главная",leads:"Лиды",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",reminders:"Напоминания",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-помощник",salary:"Зарплата"};
-const managerRestrictedSections=new Set(["expenses","payments","reports","growth","ai"]);
+const managerRestrictedSections=new Set(["expenses","payments","growth","ai"]);
 const moduleRoots={expenses:"exMain",growth:"gwMain"};
 const ownerModules=new Map();
 function pageKey(key){
@@ -24,6 +24,7 @@ function canOpen(key){
  // Personal payroll needs no company finance permission, but respect a fully disabled account menu.
  if(key==="salary")return managerSections.some(section=>section!=="salary"&&section!=="leads"&&canOpen(section));
  const allowed=window.__rdCanShowModule?.(key);
+ if(key==="reports")return allowed===true&&canOpen("orders");
  return managerRestrictedSections.has(key)?allowed===true:allowed!==false;
 }
 // Retired consultation: the leads permission remains for Clients → Leads only.
@@ -586,11 +587,11 @@ function build(){
   if(filterDialog.open&&window.innerWidth>790)closeMobileOrderFilters();
  });
  const reports=sectionView("rdReports",titles.reports);
- if(currentRole==="owner"){
+ if(currentRole==="owner"||currentRole==="manager"){
    const reportsRoot=makeNode("div","rd-reports-root");
    reports.append(reportsRoot);
    analyticsWorkspace=window.__rdCreateAnalyticsWorkspace(reportsRoot,{
-     makeNode,icon:uiIcon,
+     makeNode,icon:uiIcon,owner:currentRole==="owner",
      financialData:{getOrders:()=>window.__rdOwnerReportOrders?.()??[],
        getOperations:()=>window.__rdOwnerReportOperations?.()??[],
        getRaulMasterId:()=>window.__rdReportMasterId?.(),
@@ -599,7 +600,7 @@ function build(){
      orderData:{getOrders,getReady:()=>ordersLoaded,getCustomerAmount:customerAmount,normalizePhone,
        getStale:()=>!navigator.onLine||($("syncStatus").classList.contains("sync-error")&&
          $("syncStatus").classList.contains("sync-connection"))},
-     isActive:()=>currentRole==="owner"&&activePage==="reports"&&!app.hidden,
+     isActive:()=>canOpen("reports")&&activePage==="reports"&&!app.hidden,
      setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),getHeaderBack:()=>$("rdScreenBack"),
      scrollToTop:()=>restoreVerticalScroll(0),
      getCompanyStatus:()=>currentRole==="owner"?window.__rdMoneyUi?.cashbookSnapshot?.():null,
@@ -1321,6 +1322,7 @@ window.__rdAccess=({visibilityChanged=false}={})=>{
  if(!ready)build();
  else if(currentRole==="manager"){
   syncManagerNav();
+  if(visibilityChanged&&!canOpen("reports"))analyticsWorkspace?.reset();
   if(visibilityChanged&&!canOpen("salary"))window.__rdPayrollReport?.resetReads?.();
   if(!visibilityChanged)navigate(locationPage(),false);
   else if(activePage===null||!canNavigate(activePage)){

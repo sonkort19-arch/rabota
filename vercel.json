@@ -16,6 +16,7 @@
       "codex/staff-management": false,
       "test/booking-availability": false,
       "test/heating-diagnostics": false,
+      "test/analytics-order-sources": false,
       "main": true
     }
   }

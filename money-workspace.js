@@ -31,7 +31,7 @@
     if(key==="salary")return [...masterModuleLabels.keys()].some(section=>section!=="salary"&&canShowMasterModule(section));
     return window.__rdCanShowModule?.(key)??defaultMasterModules.has(key);
   }
-  let page="day",step="menu",masterReady=false,masterProfitReport=null,masterPayrollReport=null;
+  let page="day",step="menu",masterReady=false,masterProfitReport=null,masterPayrollReport=null,masterSources=null;
   let masterHomeView,masterClientsView,masterSettingsHub,masterSalaryReport;
   let masterOrderSource,masterOrderUser,masterOrders=[];
   let orderQuery="",orderStatus="all",paymentMethod="all",navigationUser=null;
@@ -284,11 +284,15 @@
   function syncMasterNavigation(initial=false){
     const nav=$("mwMasterNav");
     const visible=[...masterModuleLabels.keys()].filter(canShowMasterModule);
+    if(masterSources&&(!visible.includes("reports")||!visible.includes("orders"))){
+      masterSources.reset();masterSources=null;step="menu";
+    }
     for(const item of nav.querySelectorAll("[data-mw-page]"))item.hidden=!visible.includes(item.dataset.mwPage);
     nav.hidden=visible.length===0;
     if(!initial&&visible.includes(masterModuleForPage(page))){
       updateNav();
       if(page==="home")drawMasterHome();
+      if(page==="reports")renderMaster();
       if(page==="clients")drawMasterClients();
       if(page==="settings")masterSettingsHub?.activate();
       return;
@@ -522,6 +526,18 @@
     const root=$("mwMasterReports");if(!root||root.hidden&&!preview)return;
     const m=moneyContext();
     if(!m||m.role!=="master")return;
+    if(step==="sources"&&!canShowMasterModule("orders"))step="menu";
+    if(step==="sources"&&masterSources){
+      masterSources.render();
+      updateSourcesHeader();
+      return;
+    }
+    function updateSourcesHeader(){
+      if(page!=="reports"||!masterSources)return;
+      if(!masterSources.isOpen()){closeMasterReport();return;}
+      window.__rdSetScreenHeader?.(masterSources.title(),masterSources.back,masterSources.backLabel());
+    }
+    masterSources?.reset();masterSources=null;
     const isRaul=String(m.masterName||"").trim().toLocaleLowerCase("ru")==="рауль";
     if(step==="orderProfit"&&!isRaul)step="menu";
     if(step==="orderProfit"&&masterProfitReport?.container?.isConnected){
@@ -538,7 +554,24 @@
     masterProfitReport=null;
     masterPayrollReport=null;
     root.replaceChildren();
+    if(step==="sources"){
+      const container=el("section");
+      root.append(container);
+      masterSources=window.__rdCreateOrderFieldReport(container,{
+        owner:false,getCards:getAssignedOrders,onOpenOrder:id=>window.__rdOpenMasterOrder(id),
+        onViewChange:updateSourcesHeader
+      });
+      masterSources.open();
+      return;
+    }
     if(step==="menu"){
+      if(canShowMasterModule("orders")){
+        const sources=btn("","mw-entry",()=>showMasterReport("sources"));
+        sources.dataset.report="sources";
+        sources.append(navIcon("reports"),box("mw-entry-copy",el("strong","","Откуда узнали")),
+          el("span","mw-chevron","›"));
+        root.append(sources);
+      }
       const entry=btn("","mw-entry",()=>showMasterReport("detail"));
       entry.dataset.report="detail";
       entry.append(el("span","mw-entry-icon","▤"),box("mw-entry-copy",
@@ -973,6 +1006,7 @@
     window.__rdCloseCashbookDialog();
     ownerView?.panel.replaceChildren();ownerView=null;
     for(const id of ["mwMasterReports","mwMasterPayments","mwMasterSalary"])$(id)?.replaceChildren();
+    masterSources?.reset();masterSources=null;
     masterSalaryReport=null;
     masterHomeView?.reset();masterClientsView?.reset();
     masterOrderSource=null;masterOrderUser=null;masterOrders=[];

@@ -1,12 +1,12 @@
 "use strict";
 ((root)=>{
   function mount(panel,{
-    makeNode,icon,financialData,orderData,isActive,setHeader,getHeaderBack,scrollToTop,
+    makeNode,icon,owner,financialData,orderData,isActive,setHeader,getHeaderBack,scrollToTop,
     getCompanyStatus,onLoadCompany,refreshFinance,refreshProfit,openOrder,updateReportLocation
   }){
     const reportTitle="Аналитика и отчёты";
-    let marketing,orders,menu;
-    const profit=root.__rdCreateProfitReport(panel,{
+    let marketing,orders,profit;
+    if(owner)profit=root.__rdCreateProfitReport(panel,{
       ...financialData,embedded:true,getCompanyStatus,onLoadCompany,onRetry:refreshProfit,
       onViewChange:updateHeader,
       onOpenChange(open){
@@ -15,33 +15,39 @@
         updateHeader();
       }
     });
-    menu=panel.querySelector(".pr-menu");
+    const menu=owner?panel.querySelector(".pr-menu"):makeNode("div","pr-menu");
+    if(!owner)panel.append(menu);
     menu.querySelector(".pr-description")?.remove();
-    const profitEntry=menu.querySelector(".pr-report-link");
-    const reviewEntry=makeNode("button","pr-report-link rd-finance-review-entry");
     const marketingEntry=makeNode("button","pr-report-link rd-order-field-report-entry");
-    const ordersEntry=makeNode("button","pr-report-link rd-order-analytics-entry");
-    const marketingPanel=makeNode("section"),ordersPanel=makeNode("section");
-    marketingPanel.id="rdOrderFieldReport";marketingPanel.hidden=true;
-    ordersPanel.id="rdOrderAnalytics";ordersPanel.hidden=true;
-    panel.append(marketingPanel,ordersPanel);
+    marketingEntry.type="button";
+    const marketingPanel=makeNode("section");
+    marketingPanel.id="rdOrderFieldReport";
+    panel.append(marketingPanel);
     marketing=root.__rdCreateOrderFieldReport(marketingPanel,{
-      ...financialData,onRetry:refreshFinance,onOpenOrder:openOrder,
+      ...financialData,owner,getCards:orderData.getOrders,onRetry:refreshFinance,onOpenOrder:openOrder,
       onViewChange:()=>viewChanged("marketing",marketing.isOpen(),marketingEntry)
     });
-    orders=root.__rdCreateOrderAnalytics(ordersPanel,{
-      ...orderData,onOpenOrder:openOrder,
-      onViewChange:open=>viewChanged("orders",open,ordersEntry)
-    });
-    marketingEntry.type=ordersEntry.type=reviewEntry.type="button";
     marketingEntry.addEventListener("click",()=>marketing.open());
-    ordersEntry.addEventListener("click",()=>orders.open());
-    reviewEntry.addEventListener("click",()=>profit.openReview());
-    addGroup("Финансовая аналитика",[
-      ["Прибыль по заказам","wallet",profitEntry],["Финансовая сверка","check",reviewEntry]
-    ]);
-    addGroup("Аналитика заказов",[["Динамика заказов","orders",ordersEntry]]);
-    addGroup("Маркетинговая аналитика",[["Источники заказов","chart",marketingEntry]]);
+    if(owner){
+      const profitEntry=menu.querySelector(".pr-report-link");
+      const reviewEntry=makeNode("button","pr-report-link rd-finance-review-entry");
+      const ordersEntry=makeNode("button","pr-report-link rd-order-analytics-entry");
+      ordersEntry.type=reviewEntry.type="button";
+      const ordersPanel=makeNode("section");
+      ordersPanel.id="rdOrderAnalytics";ordersPanel.hidden=true;
+      panel.append(ordersPanel);
+      orders=root.__rdCreateOrderAnalytics(ordersPanel,{
+        ...orderData,onOpenOrder:openOrder,
+        onViewChange:open=>viewChanged("orders",open,ordersEntry)
+      });
+      ordersEntry.addEventListener("click",()=>orders.open());
+      reviewEntry.addEventListener("click",()=>profit.openReview());
+      addGroup("Финансовая аналитика",[
+        ["Прибыль по заказам","wallet",profitEntry],["Финансовая сверка","check",reviewEntry]
+      ]);
+      addGroup("Аналитика заказов",[["Динамика заказов","orders",ordersEntry]]);
+    }
+    addGroup("Маркетинговая аналитика",[["Откуда узнали","chart",marketingEntry]]);
 
     function addGroup(title,entries){
       const section=makeNode("section","rd-report-section");
@@ -66,32 +72,34 @@
     }
     function updateHeader(){
       if(!isActive())return;
-      if(profit.isOpen())setHeader(profit.title(),profit.back,profit.backLabel());
+      if(profit?.isOpen())setHeader(profit.title(),profit.back,profit.backLabel());
       else if(marketing?.isOpen())setHeader(marketing.title(),marketing.back,
-        marketing.isDrilldown()?"Назад к источникам":"Назад к отчётам");
+        marketing.backLabel());
       else if(orders?.isOpen())setHeader("Аналитика заказов",orders.back,"Назад к отчётам");
       else setHeader(reportTitle);
     }
     function render(){
       if(!isActive())return;
-      profit.render();marketing.render();orders.render();
+      if(owner){profit.render();orders.render();}
+      marketing.render();
     }
     function activate(section){
-      if(section&&["finance","marketing","orders"].includes(section)){
-        if(section!=="finance")profit.close();
+      if(section==="marketing"||(owner&&["finance","orders"].includes(section))){
+        if(owner&&section!=="finance")profit.close();
         if(section!=="marketing")marketing.close();
-        if(section!=="orders"&&orders.isOpen())orders.back();
+        if(owner&&section!=="orders"&&orders.isOpen())orders.back();
         if(section==="finance")profit.open();
         if(section==="marketing")marketing.open();
         if(section==="orders")orders.open();
       }
       updateHeader();render();
-      if(profit.isOpen()){refreshFinance();profit.refreshCompany();}
+      if(profit?.isOpen()){refreshFinance();profit.refreshCompany();}
     }
     function reset(){
-      profit.reset();marketing.reset();orders.reset();menu.hidden=false;
+      if(owner){profit.reset();orders.reset();}
+      marketing.reset();menu.hidden=false;
     }
-    return {activate,render,reset,profitOpen:()=>profit.isOpen()};
+    return {activate,render,reset,profitOpen:()=>owner&&profit.isOpen()};
   }
   root.__rdCreateAnalyticsWorkspace=mount;
 })(window);

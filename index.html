@@ -474,7 +474,7 @@
   <!-- Reports inherit the final light CRM palette, including on dark-mode iPhones. -->
   <link rel="stylesheet" href="/profit-report.css?v=20261213-details">
   <link rel="stylesheet" href="/finance-analytics.css?v=20261213-cash">
-  <link rel="stylesheet" href="/order-field-report.css?v=20261213-details">
+  <link rel="stylesheet" href="/order-field-report.css?v=20261214-order-sources">
   <link rel="stylesheet" href="/contextual-search.css?v=20261213-type">
   <link rel="stylesheet" href="/settings-hub.css?v=20261213-details">
   <link rel="stylesheet" href="/staff.css?v=20261213-details">
@@ -831,19 +831,6 @@
               <label for="clientSource">Откуда узнали о нас</label>
               <select id="clientSource" name="clientSource">
                 <option value="">Выберите источник</option>
-                <option value="avito">Авито</option>
-                <option value="instagram">Instagram</option>
-                <option value="2gis">2ГИС</option>
-                <option value="yandex">Яндекс Карты</option>
-                <option value="google">Google Карты</option>
-                <option value="vk">ВКонтакте</option>
-                <option value="telegram">Telegram</option>
-                <option value="website">Сайт</option>
-                <option value="recommendation">По рекомендации</option>
-                <option value="walk_in">Мимо проходил</option>
-                <option value="regular">Постоянный клиент</option>
-                <option value="other">Другое</option>
-                <option value="unknown">Неизвестно</option>
               </select>
             </div>
           </div>
@@ -2874,6 +2861,18 @@
       return status;
     }
     window.__rdFinanceStatus=financeStatus;
+    window.__rdReadOrderSources=async()=>{
+      const generation=accessGeneration,actor=currentUser?.id,role=currentRole;
+      if(!actor||!["owner","manager","master"].includes(role)||!canShowModule("reports")||!canShowModule("orders"))
+        throw Error("Нет доступа к отчёту.");
+      const result=await sharedServices.withRequestDeadline(
+        signal=>dbRequest("rpc/rabota_order_sources_v1","GET",undefined,{signal}),
+        12000,"Не удалось загрузить источники.");
+      if(generation!==accessGeneration||actor!==currentUser?.id||role!==currentRole||
+         result?.user_id!==actor||result?.role!==role||!Array.isArray(result.orders))
+        throw Error("Не удалось проверить доступ к отчёту.");
+      return result.orders;
+    };
     window.__rdOwnerReportOrders=()=>currentRole==="owner"?financeOrders:[];
     window.__rdOwnerReportOperations=()=>currentRole==="owner"?financeOperations:[];
     window.__rdReportMasterId=()=>currentRole==="owner"?financeMasterId:
@@ -3841,23 +3840,23 @@
   <script src="/quick-slots.js?v=20261211-booking" defer></script>
   <script src="/whatsapp-order.js?v=20261214-services" defer></script>
   <script src="/whatsapp-client.js?v=20261214-services" defer></script>
-  <script src="/modules/order-source.js?v=20261214-sources" defer></script>
+  <script src="/modules/order-source.js?v=20261214-order-sources" defer></script>
   <script src="/whatsapp-settings.js?v=20261204-crm" defer></script>
   <script src="/modules/business-settings-view.js?v=20261214-services" defer></script>
   <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
   <script src="/modules/system-settings.js?v=20261204" defer></script>
   <script src="/settings-hub.js?v=20261214-services" defer></script>
   <script src="/profit-report.js?v=20261214-services" defer></script>
-  <script src="/order-field-report-model.js?v=20261126-sources" defer></script>
-  <script src="/order-field-report.js?v=20261214-services" defer></script>
+  <script src="/order-field-report-model.js?v=20261214-order-sources" defer></script>
+  <script src="/order-field-report.js?v=20261214-order-sources" defer></script>
   <script src="/modules/order-analytics.js?v=20261204-order-analytics" defer></script>
-  <script src="/modules/analytics-workspace.js?v=20261204-analytics-workspace" defer></script>
+  <script src="/modules/analytics-workspace.js?v=20261214-order-sources" defer></script>
   <script src="/modules/finance-workspace.js?v=20261213-salary" defer></script>
   <script src="/expenses.js?v=20261212-mobile-input" defer></script>
   <script src="/growth.js?v=20261204-crm" defer></script>
   <script src="/modules/clients.js?v=20261214-sources" defer></script>
   <script src="/modules/dashboard.js?v=20261213-pager" defer></script>
-  <script src="/redesign.js?v=20261214-services" defer></script>
+  <script src="/redesign.js?v=20261214-order-sources" defer></script>
   <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
   <script src="/orders-list.js?v=20261214-sources" defer></script>
   <script src="/owner-parity.js?v=20261214-services" defer></script>
@@ -3867,6 +3866,6 @@
   <script src="/modules/module-swipe.js?v=20261213-salary-swipe" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261214-services" defer></script>
-  <script src="/money-workspace.js?v=20261213-reminders" defer></script>
+  <script src="/money-workspace.js?v=20261214-order-sources" defer></script>
 </body>
 </html>

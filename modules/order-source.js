@@ -2,6 +2,11 @@
    the versioned shell so a cached PWA needs no separate image requests. */
 "use strict";
 (function(root){
+  // The form and the report share the same source catalogue.
+  const select=root.document?.getElementById("clientSource");
+  if(select)for(const {value,label} of root.__rdClientWhatsApp.CLIENT_SOURCES)
+    select.add(new Option(label,value));
+
   const svg=markup=>"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(markup);
   const line=(color,shapes)=>svg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'+
     color+'" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'+shapes+'</svg>');
