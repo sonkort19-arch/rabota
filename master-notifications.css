@@ -242,3 +242,35 @@ body.rd #masterPushPanel.push-compact {
 #masterPushPanel .push-review-order:focus-visible{
   outline:2px solid #5679dd;outline-offset:-3px;
 }
+
+/* Independent opt-in beside the staff filter, including at the narrowest width. */
+#rdProspects .prospect-push-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 6px;
+  font-size: var(--rd-note-size);
+  color: var(--rd-secondary);
+  white-space: normal;
+}
+#rdProspects .prospect-push-button svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+#rdProspects .prospect-push-button.is-enabled { color: #155f45; background: #e7f7ed; }
+#rdProspects .prospect-push-message {
+  margin-top: 5px;
+  color: var(--rd-secondary);
+  font-size: var(--rd-note-size);
+  overflow-wrap: anywhere;
+}

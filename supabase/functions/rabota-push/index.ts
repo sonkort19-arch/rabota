@@ -16,7 +16,7 @@ Deno.serve(createPushHandler({
       subscription,
       JSON.stringify(payload),
       {
-        TTL: 86400,
+        TTL: payload.tag.startsWith("rabota-prospect-") ? 300 : 86400,
         urgency: "high",
         vapidDetails: { subject, publicKey, privateKey },
       },

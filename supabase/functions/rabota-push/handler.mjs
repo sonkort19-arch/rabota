@@ -13,6 +13,7 @@ const TEST_NOTICE = {
   url: "/",
 };
 const encoder = new TextEncoder();
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function subscriptionAllowed(row) {
   if (
@@ -184,7 +185,7 @@ export function createPushHandler({
       : "inactive_recipient";
   }
 
-  async function deliverOne(row, userId, notice, privateKey, signal) {
+  async function deliverOne(row, userId, notice, privateKey, signal, expire) {
     if (!subscriptionAllowed(row)) return "unsupported_endpoint";
     if (signal.aborted) return "delivery_budget";
     try {
@@ -197,7 +198,9 @@ export function createPushHandler({
       if (status >= 200 && status < 300) return "sent";
       if (status === 404 || status === 410) {
         // Compare the subscription revision before disabling an endpoint that may have been registered again.
-        if (row.updated_at) {
+        if (expire) {
+          await expire().catch(() => reportFailure("subscription_cleanup"));
+        } else if (row.updated_at) {
           await database(
             "rabota_push_subscriptions",
             {
@@ -276,6 +279,42 @@ export function createPushHandler({
     }
   }
 
+  async function prospectDelivery(id, key, signal) {
+    const invoke = (p_action, params = {}) =>
+      database("rpc/rabota_prospect_delivery", null, signal, {
+        p_job: id, p_action, ...params,
+      });
+    const job = await invoke("claim");
+    if (!job) return { ok: true, skipped: "not_pending" };
+    if (!UUID.test(job.prospect_id) || !Array.isArray(job.devices)) {
+      throw new Error("claim_response");
+    }
+    const notice = {
+      title: "Работа",
+      body: "Пора связаться с клиентом. Откройте карточку в CRM.",
+      tag: "rabota-prospect-" + job.prospect_id,
+      url: "/#prospect=" + job.prospect_id,
+    };
+    const results = [];
+    for (let offset = 0; offset < job.devices.length; offset += 4) {
+      const batch = job.devices.slice(offset, offset + 4);
+      results.push(...await Promise.all(batch.map(async row => {
+        const device = { p_device: row.revision };
+        // A reschedule, revocation, sign-out or new device registration
+        // invalidates the previously claimed address.
+        if (await invoke("verify", device) !== true) return "inactive";
+        return deliverOne(row, null, notice, key, signal, () => invoke("expire", device));
+      })));
+    }
+    const sent = results.filter(result => result === "sent").length;
+    const outcome = sent ? "sent"
+      : results.includes("delivery_uncertain") ? "delivery_uncertain"
+      : results.every(result => result === "expired_subscription" || result === "inactive")
+      ? "expired_subscription" : "push_rejected";
+    await invoke("finish", { p_result: outcome, p_sent: sent });
+    return { ok: sent > 0, delivered: sent > 0, sent };
+  }
+
   return async function handler(request) {
     const origin = request.headers.get("origin");
     const headers = {
@@ -338,12 +377,13 @@ export function createPushHandler({
         });
       }
 
+      const prospect = body?.action === "prospect";
       const eventId = body?.event_id;
-      if (
+      if (prospect ? (typeof body.job_id !== "string" || !UUID.test(body.job_id)) : (
         (typeof eventId !== "number" && typeof eventId !== "string") ||
         !/^\d+$/.test(String(eventId)) ||
         !Number.isSafeInteger(Number(eventId)) || Number(eventId) < 1
-      ) {
+      )) {
         return reply({ ok: false, error: "invalid_event" }, 400);
       }
       const hook = request.headers.get("x-rabota-hook");
@@ -354,6 +394,7 @@ export function createPushHandler({
       if (!sameSecret(hook, webhook_secret)) {
         return reply({ ok: false, error: "unauthorized" }, 401);
       }
+      if (prospect) return reply(await prospectDelivery(body.job_id, private_key, signal));
       const rows = await database(
         "rabota_order_notifications",
         {

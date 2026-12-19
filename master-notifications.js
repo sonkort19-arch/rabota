@@ -231,7 +231,7 @@
     const base64=(encoded+"=".repeat((4-encoded.length%4)%4)).replace(/-/g,"+").replace(/_/g,"/");
     return Uint8Array.from(atob(base64),x=>x.charCodeAt(0));
   }
-  async function enablePush(version,account){
+  async function subscribeDevice(stillCurrent){
     if(!window.isSecureContext||!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))
       throw new Error("Для уведомлений нужен поддерживаемый браузер и установленное приложение.");
     const isIOS=/iPad|iPhone|iPod/i.test(navigator.userAgent);
@@ -240,13 +240,18 @@
     // Permission prompt is deliberately the first async operation after a user's switch action.
     const permission=await Notification.requestPermission();
     if(permission!=="granted")throw new Error("Разрешите уведомления в настройках телефона.");
-    if(!ownsAccess(version,account))return;
+    if(!stillCurrent())return;
     const reg=window.__rdPwa?await window.__rdPwa.ready():
       await navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"}).then(()=>navigator.serviceWorker.ready);
     let sub=await reg.pushManager.getSubscription();
-    if(!ownsAccess(version,account))return;
+    if(!stillCurrent())return;
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vapidBytes(PUSH_PUBLIC_KEY)});
-    if(!ownsAccess(version,account))return;
+    if(stillCurrent())return sub;
+  }
+  window.__rdPushDevice={getSubscription,subscribeDevice};
+  async function enablePush(version,account){
+    const sub=await subscribeDevice(()=>ownsAccess(version,account));
+    if(!sub||!ownsAccess(version,account))return;
     await dbRequest("rpc/rabota_register_push_subscription","POST",{p_subscription:sub.toJSON()});
   }
   async function disablePush(version=accessVersion,account=masterId()){
@@ -254,6 +259,10 @@
     const sub=await getSubscription();
     if(!sub||!ownsAccess(version,account))return;
     await dbRequest("rabota_push_subscriptions?endpoint=eq."+encodeURIComponent(sub.endpoint),"DELETE");
+    if(!ownsAccess(version,account))return;
+    // One PushManager subscription per origin. Keep the other channel alive
+    // even when we cannot confirm its state during a connection interruption.
+    if(await window.__rdProspectPush?.enabled(sub.endpoint).catch(()=>true))return;
     if(!ownsAccess(version,account))return;
     if(!await sub.unsubscribe())throw new Error("Не удалось отключить уведомления в браузере.");
   }
