@@ -9,8 +9,8 @@ async function assertUiTheme(page, role, view) {
     home: [["#rdHome .rd-home-control-copy strong", 15, 750], ["#rdHome .rd-home-control-copy span", 12]],
     orders: [["#listTitle", 16, 750], [master ? "#orders .master-schedule-name" : "#orders .rd-list-name", 15, 750]],
     clients: [["#rdClientsList .rd-client > strong", 15, 750], ["#rdClientSearch", 16]],
+    prospects: [["#rdProspects .pc-search input", 16], ["#rdProspects .pc-tools select", 16]],
     history: [["#rdClientHistory > h2", 16, 750], [".rd-history-row strong", 15, 750], [".rd-history-row span", 12], [".rd-history-row button", 14, 750]],
-    leadEditor: [[".la-editor .la-field", 14, 650], [".la-editor .la-input", 16]],
     orderDetails: [["#rdOrderDialogTitle", 18, 750], [".rd-order-subtitle", 12]],
     orderForm: [["#formTitle", 18, 750], ["#clientName", 16]],
     reschedule: [["#rdRescheduleTitle", 18, 750], [".rd-reschedule-customer", 15, 750]],
@@ -32,14 +32,15 @@ async function assertUiTheme(page, role, view) {
   };
   if (!master) samples.orders.push(["#newOrderBtn", 14]);
   const tabs = {
-    orders: "#owViewSwitch", clients: "#rdClientTabs", growth: ".gw-tabs",
+    orders: "#owViewSwitch", prospects: ".pc-tabs", growth: ".gw-tabs",
     finance: ".rf-navigation", expenses: ".rf-navigation", profit: ".pr-tabs",
     salary: master ? null : "#rdManagerSalary .fp-subtabs",
   }[view];
   if (tabs) await page.locator(tabs + ":visible").first().waitFor();
 
   const targets = {
-    clients: "#rdClientAdd, #rdClientToolbar .rd-client-filter, #rdClientsList .rd-client-open",
+    clients: "#rdClientToolbar .rd-client-filter, #rdClientsList .rd-client-open",
+    prospects: "#rdProspects .pc-add, #rdProspects .pc-tools select, #rdProspects .pc-search input",
     history: ".rd-history-row button",
     orderForm: "#closeOrderBtn",
     expenseForm: "#exClose, #exSave",

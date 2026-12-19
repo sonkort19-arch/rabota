@@ -17,8 +17,9 @@ test("client projection unifies formatted contacts without merging different peo
   const [anna,ivan]=suggested;
   assert.deepEqual(anna.items.map(item=>item.id),["newer","older"]);
   assert.equal(anna.address,"Новая улица, 14");
-  assert.deepEqual([...anna.leads.keys()],["lead-1"]);
-  assert.deepEqual([...ivan.leads.keys()],["lead-2"]);
+  assert.equal(anna.leads,undefined);
+  assert.deepEqual(anna.items.map(row=>row.leadId),["lead-1","lead-1"]);
+  assert.deepEqual(ivan.items.map(row=>row.leadId),["lead-2"]);
   assert.equal(matchClient(anna,"  Анна    иванова ",normalizePhone),true);
   assert.equal(matchClient(anna,"8 900 000 00 01",normalizePhone),true);
   assert.equal(matchClient(anna,"000-00",normalizePhone),true);

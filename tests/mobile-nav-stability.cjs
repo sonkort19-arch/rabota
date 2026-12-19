@@ -222,9 +222,9 @@ async function runOne(browser,label,device){
   }
   assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"]').count(),0,label+": consultation absent from navigation");
   await goSection(page,"clients");
-  await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
-  assert.equal(await page.locator("#rdClients #rdLeads #rdLeadSearch").isVisible(),true,label+": leads retain their own search inside Clients");
-  await assertDocked(page,label+" leads within Clients");
+  assert.equal(await page.locator("#rdClients #rdClientSearch").isVisible(),true,label+": directory keeps client search");
+  assert.equal(await page.locator("#rdClientTabs,#rdLeadSearch").count(),0);
+  await assertDocked(page,label+" clients");
   await page.locator('#rdMobileNav [data-page="orders"]').click();
   await page.locator("#owSearchToggle").click();
   assert.equal(await page.locator("#owSearchInput").isVisible(),true,label+": orders search remains");

@@ -140,6 +140,13 @@ async function session(browser, {role = "master", active = true, delayModule = "
     if (!url.hostname.endsWith(".supabase.co")) return route.abort();
     const endpoint = url.pathname.split("/").pop();
     requests.push(endpoint);
+    if (endpoint === "rabota_prospect_read") {
+      if(request.method()==="GET")return route.fulfill({json:{count:0}});
+      const action=request.postDataJSON().p_query.action;
+      if(action==="lookup")return route.fulfill({json:{item:null}});
+      assert.equal(action,"list");
+      return route.fulfill({json:{items:[],staff:[],count:0,pending:null,more:false}});
+    }
     if (endpoint === "rabota_staff_list") return route.fulfill({ status:404,json:{code:"PGRST202"} });
     const grant=url.searchParams.get("grant_type");
     const accessStage=endpoint==="user"?"session":
@@ -739,6 +746,7 @@ async function ownerSavesEmployeeModules(browser) {
     const editor = s.page.locator('#teamMemberDetail .team-visibility');
     await employee.click();
     const reports = editor.getByRole("checkbox", {name: "Отчёты", exact: true});
+    const prospects = editor.getByRole("checkbox", {name: "Потенциальные клиенты", exact: true});
     const payments = editor.getByRole("checkbox", {name: "Платежи", exact: true});
     const expenses = editor.getByRole("checkbox", {name: "Расходы", exact: true});
     const growth = editor.getByRole("checkbox", {name: "Развитие MOBA", exact: true});
@@ -750,6 +758,8 @@ async function ownerSavesEmployeeModules(browser) {
     assert.equal(await payments.isChecked(), true);
     assert.equal(await expenses.isChecked(), false);
     assert.equal(await growth.isChecked(), false);
+    assert.equal(await prospects.isChecked(),false,"prospects start disabled for masters");
+    await prospects.check();
     await reports.uncheck();
     await expenses.check();
     await save.click();
@@ -759,9 +769,9 @@ async function ownerSavesEmployeeModules(browser) {
     await saved.waitFor();
     assert.deepEqual(s.visibilityWrites, [
       {method:"POST",userId:"fixture-raul",revision:null,
-        body:{user_id:"fixture-raul",hidden_modules:["reports"],shown_modules:["expenses"]},prefer:"return=representation"},
+        body:{user_id:"fixture-raul",hidden_modules:["reports"],shown_modules:["prospects","expenses"]},prefer:"return=representation"},
       {method:"PATCH",userId:"fixture-raul",revision:"eq.1",
-        body:{hidden_modules:["payments","reports"],shown_modules:["expenses"]},prefer:"return=representation"},
+        body:{hidden_modules:["payments","reports"],shown_modules:["prospects","expenses"]},prefer:"return=representation"},
     ]);
     await s.page.reload({waitUntil:"commit"});
     await editor.waitFor();
@@ -769,6 +779,7 @@ async function ownerSavesEmployeeModules(browser) {
     assert.equal(await reports.isChecked(), false);
     assert.equal(await payments.isChecked(), false);
     assert.equal(await expenses.isChecked(), true);
+    assert.equal(await prospects.isChecked(),true,"an explicit prospect grant survives reload");
     s.setModuleVisibility({userId:"fixture-raul",hidden:["settings"],shown:["growth"]});
     await reports.check();
     await save.click();
@@ -777,6 +788,7 @@ async function ownerSavesEmployeeModules(browser) {
     assert.equal(await payments.isChecked(), true);
     assert.equal(await expenses.isChecked(), false);
     assert.equal(await growth.isChecked(), true);
+    assert.equal(await prospects.isChecked(),false,"conflict restores the revoked prospect grant");
     assert.equal(await editor.getByRole("checkbox", {name: "Настройки", exact: true}).isChecked(), false);
   } finally { await s.close(); }
 }
@@ -790,7 +802,7 @@ async function assertShortDock(page, role, view, expected) {
 }
 
 async function managerCannotOpenHiddenModules(browser) {
-  const s = await session(browser, {role: "manager", view: "calendar", hiddenModules: ["orders", "leads"],
+  const s = await session(browser, {role: "manager", view: "calendar", hiddenModules: ["orders", "leads", "prospects"],
     legacyVisibilitySchema: true});
   try {
     // The scenario checks access after startup, not delayed finance/notification loading.
@@ -801,7 +813,10 @@ async function managerCannotOpenHiddenModules(browser) {
     await assertShortDock(page, "manager", "home", ["home", "clients", "salary", "reminders", "settings"]);
     assert.equal(await page.locator('#rdMobileNav [data-page="orders"]').isVisible(), false);
     assert.equal(await page.locator('#rdSideNav [data-page="orders"]').evaluate(el => el.hidden), true);
-    // Consultation was retired in main; ordinary leads remain permission-gated in Clients.
+    assert.equal(await page.evaluate(()=>window.__rdNavigate("prospects")),false);
+    assert.equal(await page.locator("#rdProspects").isVisible(),false);
+    assert.equal(s.requests.includes("rabota_prospect_read"),false);
+    // An old permission entry cannot bring the archived interface back.
     assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"]').count(),0);
     assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
     await page.evaluate(() => {
@@ -814,8 +829,8 @@ async function managerCannotOpenHiddenModules(browser) {
     await page.locator('#rdMobileNav [data-page="clients"]').click();
     await page.locator("#rdClients").waitFor();
     assert.equal(await page.locator("#rdClientTabs").isVisible(),false);
-    assert.equal(await page.evaluate(()=>window.__rdLeadDirectoryAvailable()),false);
-    assert.equal(await page.evaluate(()=>window.__rdGoToLeadDirectory()),false);
+    assert.equal(await page.evaluate(()=>typeof window.__rdLeadDirectoryAvailable),"undefined");
+    assert.equal(await page.evaluate(()=>typeof window.__rdGoToLeadDirectory),"undefined");
     assert.equal(await page.locator("#rdLeads").isVisible(),false);
     await page.waitForLoadState("networkidle");
     assert.equal(s.requests.includes("rabota_leads"),false);
@@ -869,7 +884,7 @@ async function managerCanSeeEnabledExtrasWithoutOwnerAccess(browser) {
     await restricted.waitFor();
     assert.equal(await page.locator("#appTitle").innerText(), "Платежи");
     const dock=page.locator("#rdMobileNav");
-    await assertDock(page, "manager", "payments", ["orders", "home", "clients", "salary", "reminders", "expenses",
+    await assertDock(page, "manager", "payments", ["orders", "home", "clients", "prospects", "salary", "reminders", "expenses",
       "payments", "reports", "growth", "settings", "ai"]);
     await dock.locator('[data-page="expenses"]').click();
     assert.equal(await page.locator("#appTitle").innerText(), "Расходы");
@@ -894,15 +909,15 @@ async function managerCanSeeEnabledExtrasWithoutOwnerAccess(browser) {
 }
 
 async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
-  const s = await session(browser, {role: "master", shownModules: ["home", "clients", "leads", "ai"],
+  const s = await session(browser, {role: "master", shownModules: ["home", "clients", "leads", "ai", "prospects"],
     includeForeignOrder: true});
   try {
     s.finance.release(); s.notices.release();
     const {page} = s;
     const dock = page.locator("#mwMasterNav");
     const restricted = page.locator("#rdRestrictedModule");
-    await assertDock(page, "master", "orders", ["orders", "payments", "reports", "salary", "reminders", "settings",
-      "home", "leads", "clients", "ai"]);
+    await assertDock(page, "master", "orders", ["orders", "prospects", "payments", "reports", "salary", "reminders", "settings",
+      "home", "clients", "ai"]);
     await dock.locator('[data-mw-page="home"]').click();
     const home=page.locator("#rdHome");
     await home.waitFor();
@@ -924,11 +939,13 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
     await history.waitFor();
     assert.equal(await history.getByRole("heading",{name:"Связанные обращения"}).count(),0);
     await page.getByRole("button",{name:"Назад к клиентам"}).click();
-    for (const [key,label] of [["leads","Лиды"],["ai","ИИ-чат"]]) {
-      await dock.locator(`[data-mw-page="${key}"]`).click();
-      await restricted.waitFor();
-      assert.equal(await page.locator("#appTitle").innerText(), label);
-    }
+    assert.equal(await dock.locator('[data-mw-page="leads"]').count(),0);
+    await dock.locator('[data-mw-page="prospects"]').click();
+    await page.getByRole("button",{name:"Перезвонить",exact:true}).waitFor();
+    assert.equal(await restricted.isVisible(),false);
+    await dock.locator('[data-mw-page="ai"]').click();
+    await restricted.waitFor();
+    assert.equal(await page.locator("#appTitle").innerText(),"ИИ-чат");
     await page.evaluate(() => window.__rdMasterNavigate("expenses"));
     assert.equal(await page.locator("#appTitle").innerText(), "ИИ-чат", "unselected extras are denied");
     assert.equal(s.requests.includes("rabota_leads"), false);

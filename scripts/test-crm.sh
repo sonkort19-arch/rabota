@@ -20,7 +20,7 @@ case "${1:-}" in
     suites=(startup-schedule-browser.cjs responsive-layout.cjs mobile-nav-stability.cjs
       module-navigation-browser.cjs reminders-browser.cjs business-settings-browser.cjs master-dense-layout.cjs unified-orders-browser.cjs
       order-reschedule-browser.cjs diagnostic-order-browser.cjs order-field-report-browser.cjs order-sources-sync-browser.cjs
-      travel-surcharge-browser.cjs
+      travel-surcharge-browser.cjs prospects-browser.cjs prospect-orders-browser.cjs prospect-report-browser.cjs prospect-push-browser.cjs prospects-mobile.cjs
       finance-stability-browser.cjs master-payments-browser.cjs profit-report-browser.cjs
       ai-stability-browser.cjs pwa-shell-browser.cjs staff-invite-browser.cjs staff-management-browser.cjs)
     if [[ "$TEST_BROWSER" == chromium ]]; then
@@ -42,6 +42,7 @@ case "${1:-}" in
     bash tests/payroll-v3-local.sh
     bash tests/module-permissions-local.sh
     bash tests/staff-lifecycle-local.sh
+    bash tests/prospects-local.sh
     ;;
   *)
     echo 'Usage: bash scripts/test-crm.sh unit|browser|postgres' >&2

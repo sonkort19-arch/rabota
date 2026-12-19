@@ -64,3 +64,16 @@ test("Owner and master provide the WhatsApp editor with their settings navigatio
  assert.match(index,/whatsapp-settings\.js\?v=[\w-]+/);
  assert.match(index,/whatsapp-settings\.css\?v=[\w-]+/);
 });
+test("Potential client drafts use the order phone rules and omit a missing name",()=>{
+ store.clear();
+ const named=wa.prospectLink({name:"Анна",phone:"8 (900) 000-00-01"});
+ assert.equal(new URL(named).pathname,"/79000000001");
+ assert.equal(new URL(named).searchParams.get("text"),
+  "Добрый день, Анна! Вы ранее интересовались промывкой системы отопления в МоБаТеК. Подскажите, пожалуйста, актуальна ли ещё для вас эта услуга?");
+ assert.equal(wa.prospectText({}),wa.prospectText({name:"Анна"}).replace(", Анна",""));
+ const settings=wa.saveSettings({...wa.defaults(),prospect:"{Имя}, добрый день! Удобно обсудить?"});
+ assert.equal(wa.prospectText({name:""}),"добрый день! Удобно обсудить?");
+ assert.equal(wa.prospectText({name:"Ася"}),"Ася, добрый день! Удобно обсудить?");
+ assert.throws(()=>wa.saveSettings({...settings,prospect:"{мастер}"}),/Неизвестное/);
+ assert.throws(()=>wa.prospectLink({phone:"123"}),/номер/);
+});
