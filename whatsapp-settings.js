@@ -83,7 +83,7 @@
     const editor=create("section","wa-settings-editor");
     editor.setAttribute("aria-label","Шаблоны сообщений WhatsApp");
     editor.append(create("p","wa-settings-intro",
-      "Шаблоны подставляются в черновики при создании и завершении заказа. Отправка вручную в WhatsApp."));
+      "Шаблоны подставляются в черновики сообщений клиентам. Отправка вручную в WhatsApp."));
     const tokenNames={имя:"Имя",дата:"Дата",время:"Время",мастер:"Мастер",адрес:"Адрес",ссылка:"Ссылка на отзыв"};
     const sample={name:"Александр",phone:"+7 900 000-00-00",date:"2026-11-20",time:"12:00",master:"Рауль",address:"Владикавказ"};
     const forms={},linkFields={};
@@ -120,6 +120,8 @@
     createTemplate("review","После завершения заказа",
       "Благодарность и просьба оставить отзыв.",
       ["имя","ссылка"]);
+    createTemplate("prospect","Потенциальные клиенты",
+      "Напомнить об услуге. Если имя неизвестно, обращение к клиенту опускается.",["имя"]);
     const reviewSettings=create("section","wa-template-card wa-review-section");
     const linksHeading=create("h3","wa-review-links-heading","Ссылки на отзывы по источникам");
     const linksNote=create("p","wa-settings-hint",
@@ -168,11 +170,13 @@
     const master=masterMessages&&root.__rdWhatsApp?mountMasterTemplates(editor,id):null;
     let savedValues=null;
     function values(){return {
-      booking:forms.booking.field.value,review:forms.review.field.value,reviewUrl:urlField.value,
+      booking:forms.booking.field.value,review:forms.review.field.value,
+      prospect:forms.prospect.field.value,reviewUrl:urlField.value,
       reviewUrls:Object.fromEntries(Object.entries(linkFields).map(([key,field])=>[key,field.value]))
     };}
     function setValues(config){
       forms.booking.field.value=config.booking;forms.review.field.value=config.review;
+      forms.prospect.field.value=config.prospect;
       urlField.value=config.reviewUrl||"";
       for(const [key,field] of Object.entries(linkFields))
         field.value=config.reviewUrls?.[key]||"";
@@ -180,6 +184,8 @@
     }
     function refreshPreview(){
       const draft=values();
+      try{forms.prospect.preview.textContent=wa().prospectText(sample,draft.prospect);}
+      catch(_){forms.prospect.preview.textContent="Проверьте текст сообщения.";}
       try{forms.booking.preview.textContent=wa().renderTemplate(draft.booking,sample);}
       catch(_){forms.booking.preview.textContent="Проверьте дату и текст сообщения.";}
       try{
@@ -189,7 +195,13 @@
         );
       }catch(_){forms.review.preview.textContent="Проверьте текст или ссылку.";}
     }
-    function hasDraft(){return savedValues&&JSON.stringify(values())!==JSON.stringify(savedValues);}
+    function hasDraft(){
+      if(!savedValues)return false;
+      const draft=values();
+      return Object.keys(forms).some(key=>draft[key]!==savedValues[key])||
+        draft.reviewUrl!==savedValues.reviewUrl||
+        wa().REVIEW_SOURCE_KEYS.some(key=>draft.reviewUrls[key]!==savedValues.reviewUrls[key]);
+    }
     function open(){
       master?.open();
       if(hasDraft())return;
@@ -225,7 +237,7 @@
       try{
         const draft=values(),stored=wa().getSettings();
         const standard=wa().saveSettings({
-          ...stored,booking:wa().DEFAULT_TEMPLATES.booking,review:wa().DEFAULT_TEMPLATES.review
+          ...stored,prospect:wa().DEFAULT_TEMPLATES.prospect,booking:wa().DEFAULT_TEMPLATES.booking,review:wa().DEFAULT_TEMPLATES.review
         });
         savedValues=standard;
         setValues({...standard,reviewUrl:draft.reviewUrl,reviewUrls:draft.reviewUrls});

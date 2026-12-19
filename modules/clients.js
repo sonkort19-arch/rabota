@@ -35,10 +35,6 @@
     group.phones=[...new Set(group.phones)];
     group.search=[...new Set(group.search)];
    }
-   group.leads=new Map();
-   for(const order of group.items){
-    if(order.leadId&&!group.leads.has(order.leadId))group.leads.set(order.leadId,order);
-   }
   }
   return {groups,suggested:[...groups.values()].sort((a,b)=>b.last.localeCompare(a.last)||a.name.localeCompare(b.name,"ru"))};
  }
@@ -91,7 +87,7 @@
  }
 
  function createClientsView({section,title,makeNode,uiIcon,todayMoscow,getOrders,hasLoadedOrders,isActive,getSearch,normalizePhone,
-   canOpenOrder,openOrder,canOpenLead,openLead,setHeader,focusHeaderBack,verticalScrollPosition,restoreVerticalScroll,
+   canOpenOrder,openOrder,setHeader,focusHeaderBack,verticalScrollPosition,restoreVerticalScroll,
    customerAmount,dateLong,cash}){
   const textNode=(tag,content,className="")=>makeNode(tag,className,content);
   const button=(label,action,className="secondary")=>{
@@ -178,7 +174,7 @@
    restoreVerticalScroll(clientListScroll);
    clientsList.focus({preventScroll:true});
   }
-  function renderHistory(client,showOrderActions,showLeadLinks){
+  function renderHistory(client,showOrderActions){
    clientHistory.setAttribute("aria-label","История заказов клиента");
    clientHistory.append(textNode("p",client.phone||"Телефон не указан","rd-muted"),
      textNode("p",client.address||"Адрес не указан","rd-muted"));
@@ -186,25 +182,6 @@
    const total=summary.count&&summary.missing===summary.count?"сумма не указана":cash(summary.sum);
    clientHistory.append(textNode("p","Выполненные и оплаченные заказы · "+total,"rd-client-total"));
    if(summary.missing)clientHistory.append(textNode("p","Стоимость указана в "+(summary.count-summary.missing)+" из "+summary.count+" заказов.","rd-muted"));
-   if(showLeadLinks&&client.leads.size){
-    const leads=makeNode("section","rd-client-leads");
-    const notice=makeNode("p","rd-muted");notice.setAttribute("role","status");
-    leads.append(textNode("h2","Связанные обращения"));
-    for(const [leadId,order] of client.leads){
-     const reference=order.referenceCode||[order.date&&dateLong(order.date),order.time].filter(Boolean).join(" · ");
-     leads.append(button(reference?"Обращение по заказу "+reference:"Открыть обращение",async event=>{
-      const target=event.currentTarget;
-      if(target.disabled||!canOpenLead())return;
-      target.disabled=true;notice.textContent="";
-      try{
-       if(!await openLead(leadId))notice.textContent="Обращение недоступно.";
-      }catch(error){
-       notice.textContent="Не удалось открыть обращение. Повторите попытку.";
-      }finally{target.disabled=false;}
-     }));
-    }
-    leads.append(notice);clientHistory.append(leads);
-   }
    clientHistory.append(textNode("h2","История заказов · "+client.items.length));
    for(const order of client.items){
     const card=makeNode("article","rd-history-row");
@@ -287,7 +264,7 @@
     if(selected)setHeader(selected.name||"Карточка клиента",closeClientHistory,"Назад к клиентам");
     else setHeader(title);
    }
-   const local=clientsInput.value,global=active?getSearch():"",showOrderActions=canOpenOrder(),showLeadLinks=canOpenLead();
+   const local=clientsInput.value,global=active?getSearch():"",showOrderActions=canOpenOrder();
    const loaded=hasLoadedOrders();
    const filtersState={quick,count:count.value,withPhone:withPhone.checked};
    const today=quick==="recent"?todayMoscow():"";
@@ -295,7 +272,7 @@
    const sameFilter=lastRender?.index===clientIndex&&lastRender.local===local&&lastRender.global===global&&
      lastRender.today===today&&lastRender.quick===quick&&lastRender.count===count.value&&lastRender.withPhone===withPhone.checked;
    if(sameFilter&&lastRender.selected===selected&&lastRender.page===page&&lastRender.loaded===loaded&&
-      lastRender.showOrderActions===showOrderActions&&lastRender.showLeadLinks===showLeadLinks)return;
+      lastRender.showOrderActions===showOrderActions)return;
    let values,cards;
    clientHistory.replaceChildren();pager.replaceChildren();pager.hidden=true;
    clientsList.hidden=clientsToolbar.hidden=Boolean(selected);clientHistory.hidden=!selected;
@@ -304,7 +281,7 @@
    summary.textContent="";
    if(selected){
     clientsList.replaceChildren();
-    renderHistory(selected,showOrderActions,showLeadLinks);
+    renderHistory(selected,showOrderActions);
    }else if(!loaded)clientsList.replaceChildren(textNode("p","Клиентская база пока недоступна.","rd-empty"));
    else{
     values=sameFilter&&lastRender.values||filterClients(clientIndex.suggested,{local,global,today,...filtersState},normalizePhone);
@@ -312,14 +289,17 @@
     if(today)applied.push("За 30 дней");
     if(count.value!=="any")applied.push(count.selectedOptions[0].textContent);
     if(withPhone.checked)applied.push("Есть телефон");
-    if(applied.length)summary.textContent=applied.join(" · ")+" — найдено: "+values.length;
+    if(local||global||applied.length)summary.append([...applied,"Найдено "+values.length].join(" · ")+" · ");
+    const total=textNode("span","("+clientIndex.groups.size+")");
+    total.id="rdClientCount";
+    summary.append("Все клиенты ",total);
     page=Math.min(page,Math.max(0,Math.ceil(values.length/pageSize)-1));
     if(!values.length)clientsList.replaceChildren(textNode("div","Клиенты не найдены","rd-empty"));
     else cards=renderList(values);
    }
-   lastRender={index:clientIndex,selected,local,global,page,showOrderActions,showLeadLinks,loaded,today,values,cards,...filtersState};
+   lastRender={index:clientIndex,selected,local,global,page,showOrderActions,loaded,today,values,cards,...filtersState};
   }
-  return {draw,preview:renderClients,reset,total:()=>hasLoadedOrders()?getClientIndex().groups.size:null};
+  return {draw,preview:renderClients,reset};
  }
  if(root)root.__rdCreateClientsView=createClientsView;
  if(typeof module!=="undefined"&&module.exports)module.exports={buildClientIndex,matchClient,filterClients,summarizeConfirmedOrders,recentStart,matchesFilters};

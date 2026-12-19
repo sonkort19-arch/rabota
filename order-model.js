@@ -245,6 +245,16 @@ function orderHasFinancialHistory(order){
         if(attempt)attempt.intent=intent;
         if(await lookup())return confirmed();
       }
+      let prospect;
+      if(attempt&&deps.prospectOrders){
+        try{
+          prospect=await deps.prospectOrders.prepare(data,attempt,id);
+          sameAccount();
+        }catch(error){
+          if(!intent.reused)await finishWriteIntent(writeIntents,intent);
+          throw error;
+        }
+      }
       if(beforeWrite&&!beforeWrite(id)){
         if(!intent.reused)await finishWriteIntent(writeIntents,intent);
         return null;
@@ -253,7 +263,8 @@ function orderHasFinancialHistory(order){
       let error;
       try {
         sameAccount();
-        const rows=await dbRequest("rabota_orders","POST",{...data,id});
+        const rows=prospect?await deps.prospectOrders.insert({...data,id},prospect):
+          await dbRequest("rabota_orders","POST",{...data,id});
         sameAccount();
         if(validReceipt(rows)&&rows[0].created_by===actor)return confirmed();
       }catch(cause){sameAccount();error=cause;}

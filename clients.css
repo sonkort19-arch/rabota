@@ -1,4 +1,4 @@
-/* One directory for all roles. The shell owns the tab track and safe areas. */
+/* One directory for all roles. The shell owns safe areas. */
 body.rd #rdClients {
   container-type:inline-size;
   --client-purple:#4027bf;
@@ -8,25 +8,11 @@ body.rd #rdClients {
   --client-inset:2px;
   min-width:0;
 }
-body.rd #rdClients :is(.rd-client-actions,#rdClientToolbar) {
+body.rd #rdClients #rdClientToolbar {
   column-gap:var(--rd-gap);
   margin-inline:var(--client-inset);
 }
-body.rd #rdClients .rd-client-actions {display:flex}
-body.rd #rdClientTabs {
-  flex:1;
-  min-width:0;
-  display:grid;
-  grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);
-}
-body.rd #appScreen #rdClients #rdClientTabs::before {inset:3px 0}
-body.rd #appScreen #rdClients #rdClientTabs > button[aria-pressed=true]::before {inset:7px 1px}
-body.rd #rdClients .rd-client-count {font-weight:500;overflow-wrap:anywhere}
-body.rd #rdClients :is(.rd-client-actions,#rdClientAdd,#rdClientNotice)[hidden],
-body.rd #rdClientContent[hidden],body.rd #rdLeads[hidden],body.rd #rdClientToolbar [hidden] {display:none!important}
-body.rd #rdClients:has(#rdClientContent:not([hidden]) #rdClientHistory:not([hidden]),#rdLeads:not([hidden]) .la-editor) #rdClientAdd {display:none}
-body.rd #rdClients #rdLeads {padding:0;margin:5px 0 0;max-width:none;min-width:0}
-body.rd #rdClientContent {min-width:0}
+body.rd #rdClientToolbar [hidden] {display:none!important}
 body.rd #rdClientToolbar {
   display:grid;
   grid-template-columns:minmax(0,1fr) var(--rd-touch-target);
@@ -34,7 +20,6 @@ body.rd #rdClientToolbar {
 }
 body.rd #rdClientToolbar :is(.rd-client-extra,.rd-client-summary) {grid-column:1/-1}
 body.rd #rdClientToolbar .rd-svgicon,body.rd .rd-client .rd-svgicon {width:14px;height:14px}
-body.rd #rdClients .rd-client-new,
 body.rd #rdClients .rd-client-filter,
 body.rd #rdClients .rd-client-open {
   position:relative;
@@ -58,7 +43,7 @@ body.rd #rdClients .rd-client-open {
   cursor:pointer;
 }
 /* Compact visual surfaces inside larger touch targets. */
-body.rd #rdClients :is(.rd-client-new,.rd-client-filter,.rd-client-open)::before {
+body.rd #rdClients :is(.rd-client-filter,.rd-client-open)::before {
   content:"";
   position:absolute;
   z-index:-1;
@@ -67,20 +52,6 @@ body.rd #rdClients :is(.rd-client-new,.rd-client-filter,.rd-client-open)::before
   background:var(--rd-paper);
   box-shadow:var(--rd-card-shadow),0 0 0 1px #e6e6f4;
 }
-body.rd #rdClients .rd-client-new {
-  flex:none;
-  align-self:center;
-  width:var(--rd-touch-target);
-  height:var(--rd-touch-target);
-  color:#fff;
-}
-body.rd #rdClients .rd-client-new::before {
-  inset:2px;
-  border-radius:var(--rd-control-radius);
-  background:var(--rd-accent);
-  box-shadow:var(--rd-card-shadow);
-}
-body.rd #rdClients .rd-client-new svg {width:22px;height:22px}
 body.rd #rdClientToolbar .rd-client-search {
   position:relative;
   display:flex;
@@ -137,7 +108,7 @@ body.rd #rdClients .rd-client-more:is(.is-filtered,[aria-expanded=true])::before
 }
 body.rd #rdClients .rd-client-more::before {inset:5px 1px;border-radius:var(--rd-control-radius)}
 body.rd #rdClients .rd-client-more svg {width:20px;height:20px}
-body.rd #rdClients :is(.rd-client-filter,.rd-client-open,.rd-client-new):hover::before {filter:brightness(.97)}
+body.rd #rdClients :is(.rd-client-filter,.rd-client-open):hover::before {filter:brightness(.97)}
 body.rd #rdClients .rd-client-extra {
   display:flex;
   align-items:center;
@@ -245,7 +216,7 @@ body.rd #rdClients .rd-client footer b {font-weight:var(--rd-title-weight)}
   body.rd #rdClients {margin-inline:calc(12px - var(--rd-workspace-gutter))}
 }
 @container (max-width:335px) {
-  body.rd #rdClients :is(.rd-client-actions,#rdClientToolbar) {column-gap:6px}
+  body.rd #rdClients #rdClientToolbar {column-gap:6px}
   body.rd #rdClients .rd-client-filters {gap:4px}
   body.rd #rdClients .rd-client-filter {gap:3px}
   body.rd #rdClients .rd-client {grid-template-columns:30px minmax(0,1fr) auto;column-gap:7px;padding-inline:9px}
@@ -260,9 +231,8 @@ body.rd #rdClients .rd-client footer b {font-weight:var(--rd-title-weight)}
   body.rd #rdClients .rd-client footer .rd-client-detail + .rd-client-detail {border:0;padding:0}
 }
 @media (min-width:600px) {
-  body.rd #rdClients .rd-client-actions {margin-bottom:6px}
   body.rd #rdClientToolbar {row-gap:6px;margin-bottom:8px}
-  body.rd #rdClients :is(.rd-client-new,.rd-client-more)::before {inset:0}
+  body.rd #rdClients .rd-client-more::before {inset:0}
   body.rd #rdClientSearch {min-height:44px}
   body.rd #rdClients .rd-client {padding:14px;row-gap:3px}
   body.rd #rdClients .rd-client-list {gap:12px}
@@ -276,9 +246,6 @@ body.rd .rd-client-history h2{margin:var(--rd-gap) 0 8px;font-size:var(--rd-titl
 body.rd .rd-client-history>p{margin:0 0 8px;overflow-wrap:anywhere}
 body.rd .rd-client-history .rd-muted{font-size:var(--rd-note-size);color:var(--rd-secondary);line-height:1.5}
 body.rd .rd-client-total{font-size:var(--rd-text-size);font-weight:var(--rd-title-weight);line-height:1.4}
-body.rd .rd-client-leads{margin:var(--rd-card-pad) 0}
-body.rd .rd-client-leads button{margin:0 6px 6px 0}
-body.rd .rd-client-leads p:empty{margin:0}
 body.rd .rd-client-pages{align-items:center;justify-content:center;flex-wrap:wrap;margin-top:var(--rd-card-pad)}
 body.rd .rd-history-row{display:flex;flex-direction:column;align-items:flex-start;gap:4px;border-top:1px solid var(--rd-line);padding:var(--rd-card-pad) 0;overflow-wrap:anywhere}
 body.rd .rd-history-row:last-child{padding-bottom:0}

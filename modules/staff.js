@@ -128,12 +128,12 @@
     function checkboxGroup(target,role,record={}){
       target.replaceChildren(make("legend","","Доступные модули"));
       const options=moduleVisibility?.optionsFor(role)||[];
-      const editable=options.filter(option=>option.defaultVisible||record.shown_modules?.includes(option.key));
+      const editable=options.filter(option=>option.defaultVisible||option.key==="prospects"||record.shown_modules?.includes(option.key));
       const inputs=editable.map(({key,label,defaultVisible})=>{
         const row=make("label","staff-toggle");
         const input=make("input");input.type="checkbox";
-        input.checked=defaultVisible?!record.hidden_modules?.includes(key):record.shown_modules.includes(key);
-        row.append(make("span","",key==="leads"?"Лиды":label),input);target.append(row);
+        input.checked=defaultVisible?!record.hidden_modules?.includes(key):Boolean(record.shown_modules?.includes(key));
+        row.append(make("span","",label),input);target.append(row);
         return {key,defaultVisible,input};
       });
       return ()=>({
@@ -146,7 +146,7 @@
       const title=make("h2","team-visibility-title","Видимость модулей");
       const fields=make("fieldset","team-visibility-fields");
       fields.append(make("legend","","Показывать сотруднику"),
-        make("p","muted","Роль ограничивает доступ к данным. Выключение продаж закрывает доступ к лидам, а выключение заказов блокирует их создание и изменение."));
+        make("p","muted","Роль ограничивает доступ к данным. Доступ к потенциальным клиентам не меняет права на заказы."));
       const checkboxes=options.map(({key,label,defaultVisible})=>{
         const row=make("label","team-visibility-option");
         const checkbox=make("input");
@@ -682,7 +682,7 @@
       const {form,fields,message}=formSection(target);
       const toggles=make("fieldset","staff-toggles");fields.append(toggles);
       const overrides=checkboxGroup(toggles,member.role,member);
-      fields.append(make("p","muted","Выключение продаж закрывает доступ к лидам. Выключение заказов ограничивает работу с ними. Переключатели действуют в пределах роли."));
+      if(member.role!=="helper")fields.append(make("p","muted","Права на заказы действуют отдельно. При отключении модуля «Потенциальные клиенты» его уведомления также отключаются."));
       const submit=submitButton(form,"Сохранить права");
       const update=updateView(entry,member,"permissions",submit,fields,message);
       form.addEventListener("submit",event=>{event.preventDefault();void update(overrides());});

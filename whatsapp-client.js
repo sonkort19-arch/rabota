@@ -20,6 +20,7 @@
     review:"Здравствуйте, {имя}!\n\nСпасибо, что выбрали MOBA! Работа по промывке системы отопления завершена.\n\nБудем благодарны, если вы оставите отзыв о нашей работе ответным сообщением.\n\nС уважением, команда MOBA."
   });
   const DEFAULT_TEMPLATES=Object.freeze({
+    prospect:"Добрый день, {имя}! Вы ранее интересовались промывкой системы отопления в МоБаТеК. Подскажите, пожалуйста, актуальна ли ещё для вас эта услуга?",
     booking:"Здравствуйте, {имя}!\n\nВы записаны на промывку системы отопления MOBA.\n\nДата: {дата}\nВремя: {время} (МСК)\nМастер: {мастер}\n\nЕсли понадобится перенести запись, напишите нам в этот чат.",
     review:"Здравствуйте, {имя}!\n\nСпасибо, что выбрали MOBA! Работа по промывке системы отопления завершена.\n\nБудем благодарны за честный отзыв о нашей работе — это помогает другим клиентам сделать выбор.\n\nС уважением, команда MOBA."
   });
@@ -55,12 +56,12 @@
       throw new Error("Укажите правильное время.");
     return time;
   }
-  function validateTemplate(value,label){
+  function validateTemplate(value,label,tokens=TOKENS){
     const text=String(value??"").trim();
     if(!text)throw new Error("Заполните шаблон «"+label+"».");
     if(text.length>2500)throw new Error("Максимум 2500 символов для шаблона «"+label+"».");
     for(const match of text.matchAll(/\{([^{}]+)\}/g)){
-      if(!TOKENS.includes(match[1].trim().toLowerCase()))
+      if(!tokens.includes(match[1].trim().toLowerCase()))
         throw new Error("Неизвестное поле {"+match[1]+"} в шаблоне «"+label+"».");
     }
     return text;
@@ -80,6 +81,7 @@
     return {
       booking:validateTemplate(data.booking,"После записи"),
       review:validateTemplate(data.review,"После завершения"),
+      prospect:validateTemplate(data.prospect??DEFAULT_TEMPLATES.prospect,"Потенциальные клиенты",["имя"]),
       reviewUrl:validateReviewUrl(data.reviewUrl||""),
       reviewUrls:Object.fromEntries(REVIEW_SOURCE_KEYS.map(key=>[
         key,validateReviewUrl(data.reviewUrls?.[key]||"")
@@ -95,8 +97,8 @@
       if(parsed.review===LEGACY_TEMPLATES.review)parsed.review=DEFAULT_TEMPLATES.review;
       // A single stale or malformed URL should not discard all other saved links
       // or reset the owner's personal message templates.
-      const safeTemplate=(value,label,fallback)=>{
-        try{return validateTemplate(value,label);}catch(_){return fallback;}
+      const safeTemplate=(value,label,fallback,tokens)=>{
+        try{return validateTemplate(value,label,tokens);}catch(_){return fallback;}
       };
       const safeUrl=value=>{
         try{return validateReviewUrl(value||"");}catch(_){return "";}
@@ -104,6 +106,7 @@
       return {
         booking:safeTemplate(parsed.booking,"После записи",DEFAULT_TEMPLATES.booking),
         review:safeTemplate(parsed.review,"После завершения",DEFAULT_TEMPLATES.review),
+        prospect:safeTemplate(parsed.prospect,"Потенциальные клиенты",DEFAULT_TEMPLATES.prospect,["имя"]),
         reviewUrl:safeUrl(parsed.reviewUrl),
         reviewUrls:Object.fromEntries(REVIEW_SOURCE_KEYS.map(key=>[
           key,safeUrl(parsed.reviewUrls?.[key])
@@ -191,6 +194,19 @@
     if(!clean(text))throw new Error("Нельзя открыть пустое сообщение.");
     return "https://wa.me/"+normalized+"?text="+encodeURIComponent(String(text));
   }
+  function prospectText(row,template=getSettings().prospect){
+    const text=validateTemplate(template,"Потенциальные клиенты",["имя"]);
+    const name=clean(row?.name);
+    if(name)return text.replace(/\{\s*имя\s*\}/gi,()=>name);
+    // Drop the salutation separator with an omitted name, not the greeting.
+    return text.replace(/^[ \t]*\{\s*имя\s*\}[ \t]*[,!:.]?[ \t]*/gim,"")
+      .replace(/,?[ \t]*\{\s*имя\s*\}/gi,"").trim();
+  }
+  function prospectLink(row){
+    const number=normalizeOrderPhone(row.phone);
+    if(!number)throw new Error("Проверьте номер клиента.");
+    return draftURL(number,prospectText(row));
+  }
   function reminderLink(order){
     const {name,phone,time}=order;
     const number=normalizeOrderPhone(phone);
@@ -207,5 +223,5 @@
   function rescheduleLink(order){return link(order.phone,rescheduleText(order));}
   return {normalizePhone,prettyDate,prettyTime,DEFAULT_TEMPLATES,TOKENS,CLIENT_SOURCES,REVIEW_SOURCE_KEYS,
     sourceLabel,validSource,defaults,getSettings,saveSettings,validateSettings,renderTemplate,
-    sourceReviewUrl,bookingText,reviewText,rescheduleText,link,reminderLink,bookingLink,reviewLink,rescheduleLink};
+    sourceReviewUrl,bookingText,reviewText,rescheduleText,link,prospectText,prospectLink,reminderLink,bookingLink,reviewLink,rescheduleLink};
 });

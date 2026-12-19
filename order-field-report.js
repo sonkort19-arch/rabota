@@ -103,7 +103,7 @@
     return {dialog,open};
   }
 
-  function periodPicker(onChange){
+  function periodPicker(onChange,{periods=model.PERIODS,bounds=model.bounds}={}){
     const picker=node("div","of-picker"),menu=node("dialog","of-switch");
     const name=node("strong"),caption=node("span","of-caption"),copy=node("span","of-period-copy");
     const trigger=button("of-period","",expand);
@@ -146,7 +146,7 @@
       const index=[...menu.children].indexOf(event.target),n=menu.childElementCount;
       menu.children[(index+n+(event.key==="ArrowUp"?-1:1))%n].focus();
     });
-    for(const [key,text] of model.PERIODS){
+    for(const [key,text] of periods){
       const entry=button("",text,()=>{
         collapse();
         if(key==="custom")calendar.open(from,to);
@@ -162,7 +162,7 @@
         entry.setAttribute("aria-pressed",String(selected));
         if(selected)name.textContent=entry.textContent;
       }
-      caption.textContent=interval(...model.bounds(period,today,from,to));
+      caption.textContent=interval(...bounds(period,today,from,to));
       return {period,today,from,to};
     }
     function reset(){
@@ -441,5 +441,6 @@
     reset();
     return {open,close,reset,render,back,title,backLabel,isOpen:()=>!panel.hidden};
   }
+  root.__rdReportPeriodPicker=periodPicker;
   root.__rdCreateOrderFieldReport=mount;
 })(window);

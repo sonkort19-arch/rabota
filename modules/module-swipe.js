@@ -4,7 +4,7 @@
 (() => {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const fields = "input,textarea,select,[contenteditable],[role=slider]";
-  const blockers = 'dialog[open],[role=dialog],#rdScreenBack,#owFilters,.la-editor,.gw-editor,.fp-manager-form';
+  const blockers = 'dialog[open],[role=dialog],#rdScreenBack,#owFilters,.gw-editor,.fp-manager-form';
   const visible = node => node.getClientRects().length > 0;
   const current = button => button.getAttribute("aria-current") === "page";
   const page = button => button.dataset.page || button.dataset.mwPage;

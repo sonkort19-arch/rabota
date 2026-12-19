@@ -18,9 +18,10 @@
   const masterModules=[["orders","Заказы","orders"],["payments","Платежи","payments"],
     ["reports","Отчёты","reports"],["salary","Зарплата","salary"],
     ["reminders","Напоминания","reminders"],["settings","Настройки","settings"]];
-  const extraModules=[["home","Главная","home"],["leads","Лиды","leads"],["clients","Клиенты","clients"],
+  const extraModules=[["home","Главная","home"],["clients","Клиенты","clients"],
     ["expenses","Расходы","expenses"],["growth","Развитие MOBA","growth"],["ai","ИИ-чат","ai"]];
-  const masterNavigation=[...masterModules,...extraModules];
+  const masterNavigation=[masterModules[0],["prospects","Потенциальные клиенты","prospects"],
+    ...masterModules.slice(1),...extraModules];
   const masterModuleLabels=new Map(masterNavigation);
   const defaultMasterModules=new Set(masterModules.map(([key])=>key));
   const normalizeMasterPage=page=>page==="calendar"?"day":page==="finance"?"payments":page;
@@ -48,7 +49,7 @@
     ["В работе","В работе"],["Выполнен","Выполнены"],["Отменён","Отменены"]];
   function navIcon(name){
     const span=el("span","mw-icon");
-    if(name==="reminders")return append(span,window.__rdWorkspaceIcon(name));
+    if(name==="reminders"||name==="prospects")return append(span,window.__rdWorkspaceIcon(name));
     const shapes={
       day:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/>',
       orders:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',
@@ -56,7 +57,6 @@
       reports:'<path d="M4 20V11M10 20V4M16 20v-9M22 20V7M2 21h21"/>',
       salary:'<rect x="3" y="6" width="18" height="15" rx="3"/><path d="M4 9V6a3 3 0 0 1 3-3h11M16 13h6v5h-6a2.5 2.5 0 0 1 0-5Z"/>',
       home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
-      leads:'<path d="M5 5h14v14H5zM8 9h8M8 13h5"/><circle cx="19" cy="18" r="3"/>',
       clients:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
       expenses:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M7 9h10M7 13h8M7 16h6"/>',
       growth:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
@@ -137,8 +137,8 @@
     for(const [key,label,icon] of masterNavigation){
       const item=btn("","mw-nav-btn",()=>switchPage(destination(key)));
       item.dataset.mwPage=key;
-      if(key==="growth")item.setAttribute("aria-label",label);
-      item.append(navIcon(icon),el("span","",key==="growth"?"Развитие":label));nav.append(item);
+      if(key==="growth"||key==="prospects")item.setAttribute("aria-label",label);
+      item.append(navIcon(icon),el("span","",key==="growth"?"Развитие":key==="prospects"?"Потенциальные":label));nav.append(item);
     }
     // Prepare only the hidden section from the current account's local snapshot.
     // Navigation, header updates and refreshes stay in showMasterPage.
@@ -149,8 +149,9 @@
       if(member?.role!=="master"||!navigationUser||member.actorId!==navigationUser)return null;
       if(key==="home")drawMasterHome({preview:true});
       if(key==="clients")drawMasterClients({preview:true});
-      const node={orders,payments,reports,salary,settings,reminders:$("rdReminders"),home:$("rdHome"),clients:$("rdClients")}[key];
+      const node={orders,payments,reports,salary,settings,prospects:$("rdProspects"),reminders:$("rdReminders"),home:$("rdHome"),clients:$("rdClients")}[key];
       if(!node?.hidden)return null;
+      if(key==="prospects")window.__rdProspects.preview();
       if(key==="payments")renderMasterPayments({preview:true});
       if(key==="salary")renderMasterSalary(salary);
       if(key==="reports"){
@@ -265,7 +266,6 @@
         hasLoadedOrders:()=>ordersLoaded,
         isActive:()=>page==="clients",getSearch:()=>"",normalizePhone,canOpenOrder:showOrders,
         openOrder:order=>window.__rdOrdersWorkspace?.show({orderId:order.id}),
-        canOpenLead:()=>false,
         setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
         focusHeaderBack:()=>$("rdScreenBack")?.focus({preventScroll:true}),
         verticalScrollPosition:()=>window.__rdViewportScroll.position(),
@@ -324,10 +324,11 @@
     window.__rdModuleWaves?.(key);
     const noModules=$("rdNoModules"),restricted=$("rdRestrictedModule"),home=$("rdHome"),clients=$("rdClients");
     if(noModules)noModules.hidden=which!==null;
-    if(restricted)restricted.hidden=!key||defaultMasterModules.has(key)||key==="home"||key==="clients";
+    if(restricted)restricted.hidden=!key||defaultMasterModules.has(key)||key==="home"||key==="clients"||key==="prospects";
     if(home)home.hidden=key!=="home";
     if(clients)clients.hidden=key!=="clients";
     window.__rdReminders.show(key==="reminders");
+    window.__rdProspects.show(key==="prospects");
     if(which!=="reports")window.__rdSetScreenHeader?.(masterModuleLabels.get(key)||"Работа");
     reports.hidden=which!=="reports";payments.hidden=which!=="payments";
     const salary=$("mwMasterSalary");if(salary)salary.hidden=which!=="salary";

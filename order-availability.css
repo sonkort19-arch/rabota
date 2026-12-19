@@ -293,10 +293,8 @@
 }
 
 /* Native horizontal date browsing; seven tiles visible, same booking colours. */
-#orderForm .oa-week-month,
-#laConsultationCalendar .oa-week-month{font-size:var(--rd-text-size);font-weight:var(--rd-title-weight);color:var(--rd-ink);margin:7px 2px 0}
-#orderForm .oa-week-strip,
-#laConsultationCalendar .oa-week-strip{
+#orderForm .oa-week-month{font-size:var(--rd-text-size);font-weight:var(--rd-title-weight);color:var(--rd-ink);margin:7px 2px 0}
+#orderForm .oa-week-strip{
   --oa-week-gap:5px;
   display:flex;
   gap:var(--oa-week-gap);
@@ -315,15 +313,12 @@
   overflow-anchor:none;
   touch-action:auto;
 }
-#orderForm .oa-week-strip::-webkit-scrollbar,
-#laConsultationCalendar .oa-week-strip::-webkit-scrollbar{display:none}
-#orderForm .oa-week-strip>.oa-week-day,
-#laConsultationCalendar .oa-week-strip>.oa-week-day{
+#orderForm .oa-week-strip::-webkit-scrollbar{display:none}
+#orderForm .oa-week-strip>.oa-week-day{
   flex:0 0 calc((100% - 6 * var(--oa-week-gap))/7);
   scroll-snap-align:start;
 }
-#orderForm .oa-week-day,
-#laConsultationCalendar .oa-week-day{
+#orderForm .oa-week-day{
   display:flex;
   box-sizing:border-box;
   min-width:0;
@@ -340,30 +335,21 @@
   cursor:pointer;
   -webkit-tap-highlight-color:transparent;
 }
-#orderForm .oa-week-name,
-#laConsultationCalendar .oa-week-name{font-size:11px;line-height:1.1;font-weight:500;color:inherit}
-#orderForm .oa-week-number,
-#laConsultationCalendar .oa-week-number{font-size:var(--rd-item-size);line-height:1.1;font-weight:700;color:inherit;font-variant-numeric:tabular-nums}
+#orderForm .oa-week-name{font-size:11px;line-height:1.1;font-weight:500;color:inherit}
+#orderForm .oa-week-number{font-size:var(--rd-item-size);line-height:1.1;font-weight:700;color:inherit;font-variant-numeric:tabular-nums}
 /* The shared date palette is defined in master-calendar-load.css. */
-#orderForm .oa-week-day:is(.oa-week-free,.oa-week-light,.oa-week-full,.oa-week-completed),
-#laConsultationCalendar .oa-week-day:is(.oa-week-free,.oa-week-light,.oa-week-full,.oa-week-completed){
+#orderForm .oa-week-day:is(.oa-week-free,.oa-week-light,.oa-week-full,.oa-week-completed){
   background:var(--rd-day-fill,#eff2f8);border-color:var(--rd-day-edge,transparent);color:var(--rd-day-ink,#546780);
 }
-#orderForm :is(.oa-day.oa-completed,.oa-week-day.oa-week-completed)[data-available="true"],
-#laConsultationCalendar .oa-week-day.oa-week-completed[data-available="true"]{position:relative}
-#orderForm :is(.oa-day.oa-completed,.oa-week-day.oa-week-completed)[data-available="true"]::after,
-#laConsultationCalendar .oa-week-day.oa-week-completed[data-available="true"]::after{
+#orderForm :is(.oa-day.oa-completed,.oa-week-day.oa-week-completed)[data-available="true"]{position:relative}
+#orderForm :is(.oa-day.oa-completed,.oa-week-day.oa-week-completed)[data-available="true"]::after{
   content:"";position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:#16834e;
 }
-#orderForm .oa-week-day.is-selected,
-#laConsultationCalendar .oa-week-day.is-selected{box-shadow:inset 0 0 0 2px #fff,0 0 0 2px #294ed6}
-#orderForm .oa-week-day:focus-visible,
-#laConsultationCalendar .oa-week-day:focus-visible{outline:3px solid #1d3ca6;outline-offset:2px}
+#orderForm .oa-week-day.is-selected{box-shadow:inset 0 0 0 2px #fff,0 0 0 2px #294ed6}
+#orderForm .oa-week-day:focus-visible{outline:3px solid #1d3ca6;outline-offset:2px}
 @media(max-width:370px){
-  #orderForm .oa-week-strip,
-  #laConsultationCalendar .oa-week-strip{--oa-week-gap:4px}
-  #orderForm .oa-week-day,
-  #laConsultationCalendar .oa-week-day{min-height:var(--rd-touch-target);border-radius:9px}
+  #orderForm .oa-week-strip{--oa-week-gap:4px}
+  #orderForm .oa-week-day{min-height:var(--rd-touch-target);border-radius:9px}
 }
 
 /* The always-visible date strip replaces the old month arrows on touch devices.
