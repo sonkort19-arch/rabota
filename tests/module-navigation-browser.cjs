@@ -987,11 +987,21 @@ function shellReader(dock, {from,to}) {
   };
   return () => {
     const title = document.getElementById("appTitle"), style = getComputedStyle(title);
+    const [x,y,,height] = box(title);
+    let heading = [x,y,style.paddingLeft,style.fontSize,style.fontWeight,style.color];
+    if (to === "prospects") {
+      // The long title uses a smaller type scale. Its vertical centre and left edge stay anchored.
+      const active = title.textContent.trim() === "Потенциальные клиенты";
+      const size = active ? Math.min(22,Math.max(17,innerWidth*.05)) : Math.min(28,Math.max(23,innerWidth*.069));
+      const fits = title.scrollWidth <= title.clientWidth + 1 && title.scrollHeight <= title.clientHeight + 1;
+      if (!fits || Math.abs(parseFloat(style.fontSize)-size) > .05)
+        throw new Error("Clipped or incorrectly sized title " + title.textContent + " at " + style.fontSize);
+      heading = [x,Math.round((y+height/2)*10)/10,style.paddingLeft,style.fontWeight,style.color];
+    }
     const fixed = {
       body:surface(document.body), backdrop:surface(document.getElementById("rdWorkspaceBackdrop")),
       header:surface(document.getElementById("rdScreenHeader")), dock:surface(dock),
-      // The title text (and hence its width) changes. Its anchor and typography must not.
-      title:[...box(title).slice(0,2),style.paddingLeft,style.fontSize,style.fontWeight,style.color],
+      title:heading,
       actions:[...document.querySelectorAll("#pushBellBtn,.rd-helper-bell,#rdProfileTrigger")]
         .filter(node => node.getClientRects().length).map(node => [...surface(node),getComputedStyle(node).color]),
       tabs:{},

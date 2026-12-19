@@ -567,6 +567,9 @@ async function checkRaulPortal(browserType,name,shouldHaveProfit){
       // The portal also uses the shared reminder icon supplied by redesign.js.
       window.__rdWorkspaceIcon=()=>document.createElementNS("http://www.w3.org/2000/svg","svg");
       window.__rdReminders={show:()=>{}};
+      window.__rdProspects={show:active=>{
+        if(active)throw new Error("Prospects must be closed in the isolated profit report");
+      }};
       window.currentTab="calendar";
       window.__rdViewportScroll={position:()=>scrollY,restore:y=>scrollTo(0,y)};
       window.__rdSetActiveNavItem=(nav,active)=>{
