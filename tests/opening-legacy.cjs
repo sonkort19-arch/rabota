@@ -46,6 +46,18 @@ test("master opening, customer retention and reallocation settle payroll without
   assert.throws(()=>normalizePayrollSnapshot({...hidden,opening_paid:456.35}),/удержания/);
 });
 
+test("manager with a restricted till sees totals but no hidden payment method",()=>{
+  const data={...manager(),restricted:true,payouts:[]};
+  const own=normalizeManager(data);
+  assert.equal(own.paid,8112.95);
+  assert.equal(own.due,5121.56);
+  assert.deepEqual(own.payouts,[]);
+  assert.throws(()=>normalizeManagerPayroll(data,"planner","owner",true),/не сходится/);
+  assert.throws(()=>normalizeManager({...data,restricted:false}),/не сходится/);
+  assert.throws(()=>normalizeManager({...data,opening_paid:data.paid+0.01}),/не сходится/);
+  assert.throws(()=>normalizeManager({...data,due:data.due+0.01}),/не сходится/);
+});
+
 test("fixed first month and opening payment remain separate from manager payouts",()=>{
   const payroll=normalizeManager(manager());
   assert.equal(payroll.accruals.length,1);

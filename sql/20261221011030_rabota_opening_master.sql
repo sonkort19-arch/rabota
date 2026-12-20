@@ -28,14 +28,14 @@ CREATE OR REPLACE FUNCTION private.rabota_opening_paid(p_member uuid) RETURNS bi
 LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $$
 DECLARE credit bigint;
 BEGIN
-  SELECT b.settled-CASE WHEN b.role='master' THEN coalesce((
+  SELECT b.settled-coalesce((
     SELECT sum((e.facts->>'held')::bigint-(e.facts->>'payroll_reallocated')::bigint)
       FROM private.rabota_payroll_baseline_orders x
       JOIN private.rabota_order_money_events e ON e.order_id=x.order_id
       WHERE x.baseline_id=b.id AND x.disputed AND e.wallet AND e.action='pay'
         AND e.at_time<=b.cutoff AND e.params->>'source'='cutover' AND e.facts->>'receiver'='master'
-  ),0)::bigint ELSE 0 END INTO credit
-  FROM private.rabota_payroll_baseline b WHERE b.member_id=p_member;
+  ),0)::bigint INTO credit
+  FROM private.rabota_payroll_baseline b WHERE b.member_id=p_member AND b.role='master';
   IF credit<0 THEN
     RAISE EXCEPTION 'Проверьте входящий расчёт и удержанные начисления мастера' USING ERRCODE='23514';
   END IF;

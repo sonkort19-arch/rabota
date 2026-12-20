@@ -164,6 +164,22 @@ BEGIN
  s:=public.rabota_manager_payroll_v1(manager);
  ASSERT s @> '{"earned":10045.57,"paid":10045.57,"opening_paid":3410.25,"due":0,"payouts":[{"amount":6635.32,"method":"card"}]}';
  ASSERT jsonb_array_length(s->'payouts')=1;
+
+ -- Only the employee's history is filtered. Totals and the opening
+ -- credit remain authoritative even when a later card payout is hidden.
+ s:=public.rabota_access_v1(manager);
+ PERFORM public.rabota_set_access_v1(manager,(s->>'revision')::int,
+   s->'overrides'||'{"salary.cashboxes":["cash"]}'::jsonb,gen_random_uuid());
+ PERFORM pg_temp.login(3);
+ s:=public.rabota_manager_payroll_v1();
+ ASSERT s @> '{"restricted":true,"paid":10045.57,"opening_paid":3410.25,"due":0}';
+ ASSERT s->'payouts'='[]'::jsonb;
+ ASSERT public.rabota_payment_staff_v1() @> '{"restricted":true,"paid":1004557,"due":0}';
+ PERFORM pg_temp.login(1);
+ s:=public.rabota_manager_payroll_v1(manager);
+ ASSERT s @> '{"restricted":false,"paid":10045.57,"opening_paid":3410.25,"due":0,
+   "payouts":[{"amount":6635.32,"method":"card"}]}';
+ ASSERT jsonb_array_length(s->'payouts')=1;
 END $$;
 RESET ROLE;
 

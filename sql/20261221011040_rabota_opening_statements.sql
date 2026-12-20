@@ -20,10 +20,12 @@ BEGIN
     'FROM private.rabota_manager_payable_postings p WHERE p.member_id=subject');
   ddl:=replace(ddl,$a$SELECT NULL,p.ts,'payout',$a$,
     $b$SELECT NULL,b.settled_on::timestamp AT TIME ZONE 'Europe/Moscow','opening',
-      private.rabota_opening_paid(subject),NULL,NULL
+      pay.amount,NULL,NULL
     FROM private.rabota_payroll_baseline b
-    WHERE b.member_id=subject AND b.role=member_role AND private.rabota_opening_paid(subject)>0
-      AND (is_owner OR (member_role='manager' AND subject=viewer))
+    CROSS JOIN LATERAL (SELECT CASE WHEN b.role='manager' THEN b.settled
+      ELSE private.rabota_opening_paid(subject) END AS amount) pay
+    WHERE b.member_id=subject AND pay.amount>0
+      AND (is_owner OR (b.role='manager' AND member_role='manager' AND subject=viewer))
     UNION ALL
     SELECT NULL,p.ts,'payout',$b$);
   ddl:=replace(ddl,$a$'kind',e.kind,'amount',e.amount,$a$,

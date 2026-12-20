@@ -1,4 +1,4 @@
-/* Opening payroll release. Static application shell and Web Push. Account data always uses the network. */
+/* Opening payroll and scoped statements. Static application shell and Web Push. Account data always uses the network. */
 "use strict";
 const origin=self.location.origin;
 const shellUrl=origin+"/";

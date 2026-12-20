@@ -41,6 +41,6 @@ REVOKE ALL ON private.rabota_payroll_baseline, private.rabota_payroll_baseline_o
 
 CREATE FUNCTION private.rabota_opening_paid(p_member uuid) RETURNS bigint
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path=''
-RETURN coalesce((SELECT settled FROM private.rabota_payroll_baseline WHERE member_id=p_member),0);
+RETURN coalesce((SELECT settled FROM private.rabota_payroll_baseline WHERE member_id=p_member AND role='master'),0);
 REVOKE ALL ON FUNCTION private.rabota_opening_paid(uuid) FROM PUBLIC,anon,authenticated,service_role;
 COMMIT;

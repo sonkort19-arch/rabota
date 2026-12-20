@@ -83,6 +83,11 @@ BEGIN
   ASSERT NOT EXISTS(SELECT FROM public.rabota_finance_operations);
   ASSERT NOT EXISTS(SELECT FROM private.rabota_payment_actions);
   ASSERT private.rabota_payment_salary_due()=455569;
+  -- When a manager later starts doing field work, the owner sees both
+  -- accounts but only the manager balance can use this credit.
+  ASSERT private.rabota_opening_paid(employee)=0;
+  ASSERT (SELECT paid=0 FROM private.rabota_payroll_totals_v3(employee,cut));
+  ASSERT private.rabota_payroll_member_v3(employee,cut,false) @> '{"opening_paid":0,"opening_day":null}';
   statement:=public.rabota_payment_staff_v1(employee);
   ASSERT statement @> '{"earned":967890,"paid":512321,"due":455569,"months":[{"fixed":967890}],"history":[{"kind":"opening","amount":512321},{"kind":"fixed","amount":967890}]}';
   ASSERT jsonb_array_length(statement->'history')=2;

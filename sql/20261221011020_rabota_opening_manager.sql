@@ -107,7 +107,10 @@ BEGIN
     $b$SELECT * INTO opening FROM private.rabota_payroll_baseline WHERE member_id=v_member AND role='manager';
   SELECT * INTO t FROM private.rabota_manager_totals(v_member);$b$);
   ddl:=replace(ddl,$a$'paid',t.paid,$a$,
-    $b$'paid',t.paid,'opening_paid',coalesce(opening.settled,0)::numeric/100,'opening_day',opening.settled_on,$b$);
+    $b$'paid',t.paid,'opening_paid',coalesce(opening.settled,0)::numeric/100,'opening_day',opening.settled_on,
+    'restricted',v_actor=v_member AND v_role='manager' AND NOT (
+      private.rabota_finance_allowed('salary.enabled',v_member,'cash') AND
+      private.rabota_finance_allowed('salary.enabled',v_member,'card')),$b$);
   ddl:=replace(ddl,'private.rabota_manager_postings event','private.rabota_manager_payable_postings event');
   ddl:=replace(ddl,$a$order_id::text||':'||kind AS id$a$,
     $b$coalesce(order_id::text||':'||kind,'fixed:'||opening.id) AS id$b$);

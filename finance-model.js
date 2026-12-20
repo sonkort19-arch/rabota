@@ -522,8 +522,10 @@
       throw Error("Не сходится фиксированная оплата менеджера.");
     const earned=exactMoney(data.earned),paid=exactMoney(data.paid),due=exactMoney(data.due),overpaid=exactMoney(data.overpaid);
     const credited=payouts.reduce((sum,row)=>sum+Math.round(row.amount*100),Math.round((credit.opening?.amount??0)*100));
+    const restricted=!owner&&actorId===expectedId&&data.restricted===true;
     if(earned===null||paid===null||due===null||overpaid===null||earned!==roundMoney(sumBy(accruals,row=>row.earned))||
-       !Number.isSafeInteger(credited)||Math.round(paid*100)!==credited||due!==Math.max(0,roundMoney(earned-paid))||
+       !Number.isSafeInteger(credited)||(restricted?Math.round(paid*100)<credited:Math.round(paid*100)!==credited)||
+       due!==Math.max(0,roundMoney(earned-paid))||
        overpaid!==Math.max(0,roundMoney(paid-earned)))throw Error("Баланс зарплаты менеджера не сходится.");
     return {...base,...credit,active:true,ready:true,canPay:owner,earned,paid,due,overpaid,accruals,payouts,
       managerTerms:{...t},managerMonths,today:data.today};
