@@ -121,6 +121,7 @@ export function createPushHandler({
       },
     );
     if (!response.ok) throw new Error("database_request");
+    if (response.status === 204) return null;
     return response.json();
   }
 
@@ -315,6 +316,35 @@ export function createPushHandler({
     return { ok: sent > 0, delivered: sent > 0, sent };
   }
 
+  async function walletDelivery(id, key, signal) {
+    // The RPC claims one notice and checks current membership, permissions,
+    // pending decisions and device ownership before returning subscriptions.
+    const jobs = await database("rpc/rabota_wallet_push_jobs_v1", null, signal, {
+      p_id: id, p_limit: 1,
+    });
+    if (!Array.isArray(jobs)) throw new Error("claim_response");
+    if (jobs.length === 0) return { ok: true, skipped: "not_pending" };
+    const [job] = jobs;
+    if (job.id !== id || !Array.isArray(job.subscriptions)) throw new Error("claim_response");
+    const notice = {
+      title: "Работа",
+      body: "Есть обновление. Откройте приложение.",
+      tag: "rabota-wallet-" + id,
+      url: "/?view=wallet&wallet_event=" + id,
+    };
+    let sent = 0;
+    for (let offset = 0; offset < job.subscriptions.length && !signal.aborted; offset += 4) {
+      const results = await Promise.all(job.subscriptions.slice(offset, offset + 4)
+        .map(subscription => deliverOne({ endpoint: subscription?.endpoint, subscription },
+          job.recipient, notice, key, signal)));
+      sent += results.filter(result => result === "sent").length;
+    }
+    await database("rpc/rabota_wallet_push_done_v1", null, signal, {
+      p_id: id, p_ok: sent > 0,
+    });
+    return { ok: sent > 0, delivered: sent > 0, sent };
+  }
+
   return async function handler(request) {
     const origin = request.headers.get("origin");
     const headers = {
@@ -377,9 +407,10 @@ export function createPushHandler({
         });
       }
 
+      const wallet = body?.action === "wallet";
       const prospect = body?.action === "prospect";
       const eventId = body?.event_id;
-      if (prospect ? (typeof body.job_id !== "string" || !UUID.test(body.job_id)) : (
+      if (prospect || wallet ? (typeof body.job_id !== "string" || !UUID.test(body.job_id)) : (
         (typeof eventId !== "number" && typeof eventId !== "string") ||
         !/^\d+$/.test(String(eventId)) ||
         !Number.isSafeInteger(Number(eventId)) || Number(eventId) < 1
@@ -394,6 +425,7 @@ export function createPushHandler({
       if (!sameSecret(hook, webhook_secret)) {
         return reply({ ok: false, error: "unauthorized" }, 401);
       }
+      if (wallet) return reply(await walletDelivery(body.job_id, private_key, signal));
       if (prospect) return reply(await prospectDelivery(body.job_id, private_key, signal));
       const rows = await database(
         "rabota_order_notifications",
