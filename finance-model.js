@@ -130,15 +130,114 @@
       throw Error("Сервер вернул несогласованный итог начислений за дорогу.");
     return {travelHistory,travelEarned,baseEarned:roundMoney(earned-travelEarned),balance,overpaid};
   }
+  // Associate a payment with one existing accounting receipt. Separate amounts
+  // kept from the customer from payouts that moved money out of a company till.
+  function attachSettlements(snapshot,payroll){
+    if(snapshot.held!==undefined){
+      payroll.held=monetaryValue(snapshot.held);
+      payroll.reallocated=monetaryValue(snapshot.payroll_reallocated??0);
+      if(payroll.held===null||payroll.held<0||payroll.reallocated===null||payroll.reallocated<0)
+        throw Error("Не удалось проверить удержанные начисления.");
+    }
+    const rows=snapshot.wallet_payments,totals=snapshot.wallet_totals;
+    if(rows===undefined&&totals===undefined)return;
+    const invalid=()=>{throw Error("Сверьте получателя, возврат и разбивку оплаты по кассам.");};
+    const cents=n=>Number.isSafeInteger(n)&&n>=0;
+    if(!Array.isArray(rows))invalid();
+    const account=payroll.accounting;
+    const index=items=>new Map((items??[]).map(item=>[item.orderId,item]));
+    const receipts=index(account?.receipts),refunds=index(account?.refunds);
+    const wages=index([...(payroll.orders??[]),...(payroll.refunds??[])]);
+    const used=new Set();
+    for(const entry of rows){
+      const {order_id:id,cash,card,receiver,held}=entry;
+      if(!id||used.has(id)||!cents(cash)||!cents(card)||!["company","master"].includes(receiver))invalid();
+      if(payroll.state==="active"?!cents(held):held!==undefined)invalid();
+      used.add(id);
+      const wage=wages.get(id);
+      if(wage)wage.held=held/100;
+      const receipt=receipts.get(id);
+      if(!receipt){
+        if(totals)invalid();
+        continue; // An employee can have payroll without an order history.
+      }
+      if(cash+card!==Math.round(receipt.amount*100)||
+         receipt.method!==(cash===0?"card":card===0?"cash":"mixed"))invalid();
+      Object.assign(receipt,{cash:cash/100,card:card/100,receiver,wallet:entry.wallet===true});
+      const refund=refunds.get(id);
+      if(!totals||!refund){
+        if(totals&&entry.refunded)invalid();
+        continue;
+      }
+      const {refunded,refund_cash,refund_card,refund_master,refund_company,refunded_by}=entry;
+      if(![refund_cash,refund_card,refund_master,refund_company].every(cents)||
+         refunded!==cash+card||refund_cash+refund_card!==refunded||refund_master+refund_company!==refunded||
+         !["company","master"].includes(refunded_by))invalid();
+      const split={refundedBy:refunded_by,master:refund_master/100,company:refund_company/100};
+      if(wage)Object.assign(wage,split);
+      Object.assign(refund,split,{cash:refund_cash/100,card:refund_card/100});
+      if(entry.wallet){
+        if(!cents(entry.master)||!cents(entry.travel))invalid();
+        // A taken trip remains a separate uncovered cost in the profit model.
+        refund.marginAdjustment=(refund_master-entry.master-entry.travel)/100;
+      }
+    }
+    if(totals){
+      if(!Number.isSafeInteger(totals.cash)||!Number.isSafeInteger(totals.card)||!Array.isArray(totals.expenses))invalid();
+      account.settlement={cash:totals.cash,card:totals.card,expenses:totals.expenses};
+    }
+  }
+
+  function physicalCash(account,refunds,expenses,manual){
+    if(!account.settlement)return {};
+    const {settlement,receipts,payouts}=account;
+    const start=Date.parse("2026-12-20T00:00:00+03:00");
+    const balances={cash:settlement.cash,card:settlement.card,unknown:0};
+    const linked=new Set(settlement.expenses.map(e=>e.operation_id).filter(Boolean));
+    const post=(key,amount)=>{balances[key==="cash"||key==="card"?key:"unknown"]+=Math.round(amount*100);};
+    function move(row,sign){
+      if(row.cash!==undefined){post("cash",sign*row.cash);post("card",sign*row.card);}
+      else post(row.method,sign*row.amount);
+    }
+    // Historical book receipts remain in recordedNet. No assumption about an
+    // opening cash/card split, or who held a disputed legacy receipt.
+    const disputed=new Set();
+    for(const row of receipts){
+      if(!(Date.parse(row.paidAt)>=start)||row.receiver==="master")continue;
+      if(!row.receiver){disputed.add(row.orderId);continue;}
+      move(row,1);
+    }
+    for(const row of refunds)
+      if(Date.parse(row.occurredAt)>=start&&row.refundedBy!=="master"&&!disputed.has(row.orderId))move(row,-1);
+    for(const row of payouts)
+      if(Date.parse(row.occurredAt)>=start)move(row,-1);
+    for(const row of expenses)
+      if(!row.voidedAt&&!linked.has(row.id)&&Date.parse(row.occurredAt)>=start)move(row,-1);
+    for(const row of manual){
+      if(!(Date.parse(row.occurredAt)>=start))continue;
+      if(row.kind!=="income")post(row.from,-row.amount);
+      if(row.kind!=="expense")post(row.to,row.amount);
+    }
+    return {companyMovement:{cash:balances.cash/100,card:balances.card/100,unknown:balances.unknown/100,unconfirmed:disputed.size}};
+  }
   function normalizePayrollSnapshot(snapshot){
     const {version,state}=snapshot??{};
     if(version!==3||!["active","inactive","not_applicable"].includes(state))
       throw Error("Неизвестный формат расчётов зарплаты.");
     const accounting=normalizeAccounting(snapshot);
-    if(state!=="active")return {version,state,...accounting};
+    if(state!=="active"){
+      const projection={version,state,...accounting};
+      if(snapshot.wallet_payments!==undefined){
+        if(!projection.accounting||snapshot.wallet_totals!==undefined||snapshot.held!==undefined)
+          throw Error("Сервер вернул неверную проекцию поступлений.");
+        attachSettlements(snapshot,projection);
+      }
+      return projection;
+    }
     const receipts=accounting.accounting?.receipts;
     const byOrder=receipts&&new Map(receipts.map(row=>[row.orderId,row]));
     const payroll={...normalizeMaster(snapshot,byOrder),...accounting};
+    attachSettlements(snapshot,payroll);
     if(snapshot.additional_masters===undefined)return payroll;
     if(!Array.isArray(snapshot.additional_masters)||!accounting.accounting?.payouts)
       throw Error("Сервер вернул неполные данные мастеров.");
@@ -161,11 +260,52 @@
     if(!employeeId||employeeId===payroll?.masterId)return payroll;
     return payroll?.additionalMasters?.find(item=>item.masterId===employeeId)??null;
   }
+  // Only the extended snapshot carries these events. A correction can post
+  // a negative amount in a later month. Never merge it into the original day.
+  function settlementEvents(snapshot,orderIds,refundedIds,payouts){
+    if(snapshot.held_events===undefined&&snapshot.payroll_reallocations===undefined)return {};
+    const invalid=()=>{throw Error("Не сходятся удержания и выплаты сотрудника. Нужна сверка.");};
+    function cents(value){
+      const amount=monetaryValue(value);
+      if(amount===null||Number(value)!==amount)invalid();
+      return Math.round(amount*100);
+    }
+    function history(rows,expected){
+      if(!Array.isArray(rows)||expected<0)invalid();
+      const ids=new Set();
+      let total=0;
+      const events=rows.map(row=>{
+        const {id,order_id:orderId,master_id:masterId,occurred_at:occurredAt}=row??{};
+        const delta=cents(row?.amount);
+        if(!delta||typeof id!=="string"||!id||ids.has(id)||masterId!==snapshot.master_id||
+           (!orderIds.has(orderId)&&!refundedIds.has(orderId))||
+           typeof occurredAt!=="string"||!Number.isFinite(Date.parse(occurredAt)))invalid();
+        ids.add(id);
+        total+=delta;
+        if(!Number.isSafeInteger(total))invalid();
+        return {id,orderId,occurredAt,amount:delta/100};
+      });
+      if(total!==expected)invalid();
+      return events;
+    }
+    const held=cents(snapshot.held),reallocated=cents(snapshot.payroll_reallocated);
+    const issued=payouts.reduce((sum,row)=>sum+cents(row.amount),0);
+    if(!Number.isSafeInteger(issued)||issued+held-reallocated!==cents(snapshot.paid))invalid();
+    return {held:held/100,reallocated:reallocated/100,
+      heldEvents:history(snapshot.held_events,held),
+      payrollReallocations:history(snapshot.payroll_reallocations,reallocated)};
+  }
   function normalizeMaster(snapshot,receiptsByOrder){
-    const {version,state,master_id:masterId,activated_at:activatedAt}=snapshot??{};
+    const {version,state,master_id:masterId,activated_at:activatedAt,payroll_projection:scope}=snapshot??{};
     if(version!==3||state!=="active"||typeof masterId!=="string"||!masterId||typeof activatedAt!=="string"||!activatedAt||
        !Array.isArray(snapshot.orders)||!Array.isArray(snapshot.payouts))
       throw Error("Сервер вернул неполный расчёт зарплаты.");
+    // Staff statements include the employee's accruals. Only a separate
+    // receipt grant includes customer amounts. Keep owner validation strict.
+    const personal=scope!==undefined,hideReceipts=scope==="salary_only";
+    if(personal&&(!["salary_only","salary_receipts"].includes(scope)||hideReceipts===Boolean(receiptsByOrder)||
+       ["wallet_totals","accounting_payouts","additional_masters","manager_payroll_costs"].some(k=>Object.hasOwn(snapshot,k))))
+      throw Error("Сервер вернул неверную область расчёта зарплаты.");
     const earned=monetaryValue(snapshot.earned),paid=monetaryValue(snapshot.paid),due=monetaryValue(snapshot.due);
     if(earned===null||paid===null||due===null||earned<0||paid<0)
       throw Error("Сервер вернул неверную сумму зарплаты.");
@@ -177,7 +317,9 @@
       const actualPaid=monetaryValue(row?.paid_amount);
       const companyShare=monetaryValue(row?.company_share);
       if(typeof orderId!=="string"||!orderId||orderIds.has(orderId)||
-         orderEarned===null||orderEarned<0||actualPaid===null||actualPaid<0||companyShare===null)
+         orderEarned===null||orderEarned<0||
+         (hideReceipts?Object.hasOwn(row,"paid_amount"):actualPaid===null||actualPaid<0)||
+         (personal?Object.hasOwn(row,"company_share"):companyShare===null))
         throw Error("Сервер вернул неверное начисление по заказу.");
       orderIds.add(orderId);
       return {orderId,earned:orderEarned,actualPaid,companyShare,earnedAt:earnedAt??null,ruleVersion:ruleVersion??null,
@@ -207,7 +349,7 @@
       const amount=monetaryValue(row?.amount);
       const earnedReversed=monetaryValue(row?.earned_reversed);
       if(typeof orderId!=="string"||!orderId||refundedIds.has(orderId)||orderIds.has(orderId)||
-         amount===null||amount<=0||typeof occurredAt!=="string"||!occurredAt||
+         (hideReceipts?Object.hasOwn(row,"amount"):amount===null||amount<=0)||typeof occurredAt!=="string"||!occurredAt||
          (row?.earned_reversed!==undefined&&(earnedReversed===null||earnedReversed<0))||
          (earnedAt!=null&&typeof earnedAt!=="string"))
         throw Error("Сервер вернул неверную запись возврата.");
@@ -226,6 +368,7 @@
          typeof payrollOnHold!=="boolean"||typeof cashOnHold!=="boolean"||!(payrollOnHold||cashOnHold)||
          typeof reason!=="string"||!reason.trim()||
          (payrollOnHold&&(orderIds.has(orderId)||[heldEarned,credited,linkedRecorded].some(n=>n===null||n<0)||credited>heldEarned))||
+         (hideReceipts&&(cashOnHold||Object.hasOwn(row,"payment_amount")))||
          (cashOnHold&&(paymentAmount===null||paymentAmount<=0)))
         throw Error("Сервер вернул неверную запись на сверке.");
       heldIds.add(orderId);
@@ -243,6 +386,7 @@
       }
     }
     return {version,state,masterId,activatedAt,earned,paid,due,orders,payouts,refunds,holds,...travel,
+      ...settlementEvents(snapshot,orderIds,refundedIds,payouts),
       ...(snapshot.master_name?{masterName:snapshot.master_name}:{})};
   }
   async function readPayrollSnapshot(dbRequest){
@@ -372,8 +516,14 @@
     const refundedOrders=new Set(refunds.map(row=>row.orderId));
     const receiptByMethod={cash:0,card:0,unknown:0},refundByMethod={cash:0,card:0,unknown:0};
     const method=row=>row.method==="cash"||row.method==="card"?row.method:"unknown";
-    for(const row of receipts)receiptByMethod[method(row)]=roundMoney(receiptByMethod[method(row)]+row.amount);
-    for(const row of refunds)refundByMethod[method(row)]=roundMoney(refundByMethod[method(row)]+row.amount);
+    function addSplit(target,row){
+      if(row.cash!==undefined){
+        target.cash=roundMoney(target.cash+row.cash);
+        target.card=roundMoney(target.card+row.card);
+      }else target[method(row)]=roundMoney(target[method(row)]+row.amount);
+    }
+    for(const row of receipts)addSplit(receiptByMethod,row);
+    for(const row of refunds)addSplit(refundByMethod,row);
     const netReceiptByMethod={
       cash:roundMoney(receiptByMethod.cash-refundByMethod.cash),
       card:roundMoney(receiptByMethod.card-refundByMethod.card),
@@ -422,12 +572,15 @@
     const netTravelReceiptTotal=roundMoney(travelReceiptTotal-travelRefundTotal);
     const travelAccrual=ledger.travelEarned??0;
     const uncoveredTravel=Math.max(0,roundMoney(travelAccrual-netTravelReceiptTotal));
+    const refundAdjustment=roundMoney(sumBy(refunds,row=>row.marginAdjustment===undefined?0:
+      row.marginAdjustment+sumBy(ledger.travelHistory??[],e=>e.orderId===row.orderId?e.delta:0)));
     return {
+      ...physicalCash(account,refunds,expenses,manual),
       receipts,refunds,payouts,expenses,manualEntries:manual,orderShares,
       receiptTotal,refundTotal,netReceiptTotal,receiptByMethod,netReceiptByMethod,payoutTotal,expenseTotal,
       manualIncome,manualExpense,recordedNet:roundMoney(netReceiptTotal+manualIncome-payoutTotal-expenseTotal-manualExpense),
       travelReceiptTotal,travelRefundTotal,netTravelReceiptTotal,travelAccrual,uncoveredTravel,
-      companyShare,companyProfit:roundMoney(companyShare-expenseTotal-manualExpense-uncoveredTravel-managerPayrollCost),
+      companyShare,companyProfit:roundMoney(companyShare+refundAdjustment-expenseTotal-manualExpense-uncoveredTravel-managerPayrollCost),
       ...(account.managerCosts?{managerPayrollCost}:{}),
       unverifiedMarginCount
     };

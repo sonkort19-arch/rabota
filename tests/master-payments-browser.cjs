@@ -20,7 +20,10 @@ const orders = [
   appointment_date: "2026-11-21", appointment_time: "11:00:00",
   address: "Тестовый адрес " + index
 }));
-const receipts = orders.map(order => ({
+const mixed={...orders[0],id:"split",order_number:55,name:"Учебная оплата",price:13000,
+  payment_amount:13000,payment_method:"mixed",paid_at:"2026-12-20T08:30:00Z",completed_at:"2026-12-20T08:30:00Z"};
+const history=[mixed,...orders];
+const receipts = history.map(order => ({
   order_id: order.id, master_id: order.assigned_user_id, amount: order.payment_amount,
   payment_method: order.payment_method, paid_at: order.paid_at, occurred_at: order.completed_at
 }));
@@ -64,11 +67,12 @@ async function check(browser, browserName, width) {
     let json = [];
     if (resource === "user") json = {id: member.user_id};
     if (resource === "rabota_members") json = [member];
-    if (resource === "rabota_orders") json = [...orders, ...excludedOrders];
+    if (resource === "rabota_orders") json = [...history, ...excludedOrders];
     if (resource === "rabota_payroll_snapshot_v3") json = {
       version: 3, state: "active", activated_at: "2026-11-22T00:00:00Z", master_id: member.user_id,
       earned: 0, paid: 0, due: 0, orders: [], payouts: [], accounting_version: 1,
-      accounting_receipts: receipts
+      accounting_receipts: receipts,
+      wallet_payments:[{order_id:mixed.id,cash:500001,card:799999,held:0,receiver:"company"}]
     };
     if (resource === "rabota_cash_collections") json = [{
       order_id: orders[0].id, master_user_id: member.user_id,
@@ -85,7 +89,7 @@ async function check(browser, browserName, width) {
     const summary = payments.locator("summary").filter({hasText: "Оплачено клиентами"});
     await summary.waitFor();
     const readText = async () => (await payments.innerText()).replace(/[\u00a0\u202f]/g, " ");
-    assert.match(await readText(), /35 600,50? ₽/);
+    assert.match(await readText(), /48 600,50? ₽/);
     assert.doesNotMatch(await readText(), /Неоплаченный заказ|Отменённый заказ|Другой мастер|Оплата до завершения|Частичная оплата|7 500 ₽|1 250,50? ₽|550 ₽/);
     assert.equal(await payments.getByText(/23 ноября/).count(), 1);
     assert.equal(await payments.getByText(/22 ноября/).count(), 1);
@@ -98,11 +102,16 @@ async function check(browser, browserName, width) {
     assert.ok(Math.abs(workspace.y - headerBox.y - headerBox.height) <= 1, "payments start below the shared header");
     await summary.click();
     assert.match(await readText(), /Способ не указан\s+1 100,50? ₽/);
+    assert.match(await readText(), /Наличные\s+32 500,01 ₽/);
+    assert.match(await readText(), /Карта\s+14 999,99 ₽/);
     await summary.click();
     const filter = payments.getByRole("combobox", {name: "Способ оплаты заказов"});
     const rows = payments.locator('.mw-payment-row[data-payment-type="receipt"]');
-    assert.equal(await rows.count(), orders.length);
-    assert.deepEqual(await rows.evaluateAll(items => items.map(item => item.dataset.orderId)), orders.map(order => order.id));
+    assert.equal(await rows.count(), history.length);
+    assert.deepEqual(await rows.evaluateAll(items => items.map(item => item.dataset.orderId)), history.map(order => order.id));
+    await filter.selectOption("mixed");
+    assert.equal(await rows.count(), 1);
+    assert.match(await readText(), /Наличные 5 000,01 ₽ · карта 7 999,99 ₽/);
     await filter.selectOption("cash");
     assert.equal(await rows.count(), 3);
     await filter.selectOption("card");
@@ -121,7 +130,7 @@ async function check(browser, browserName, width) {
     assert.equal(await filter.inputValue(), "unknown");
     assert.equal(await rows.count(), 1);
     await filter.selectOption("all");
-    assert.equal(await rows.count(), orders.length);
+    assert.equal(await rows.count(), history.length);
     const geometry = await payments.evaluate(el => {
       const r = el.getBoundingClientRect();
       return {width: el.clientWidth, scrollWidth: el.scrollWidth,

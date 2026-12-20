@@ -4,7 +4,7 @@
 (()=>{
   let control=null;
   const allowed=()=>Boolean(currentUser?.id&&["owner","manager","master"].includes(currentRole)&&
-    window.__rdCanShowModule?.("prospects"));
+    window.__rdCanShowModule?.("prospects")&&window.__rdCan?.("settings.notifications",true)!==false);
   const supported=()=>window.isSecureContext&&navigator.serviceWorker&&window.PushManager&&
     window.Notification&&window.__rdPushDevice;
   const current=view=>control===view&&view.actor===currentUser?.id&&allowed();

@@ -186,3 +186,44 @@
 .settings-hub .staff-card-modern .staff-save,.settings-hub .staff-card-modern .staff-cancel-edit {width:100%}
 .settings-hub .staff-card-modern .staff-audit {border:0;padding:0;min-width:0}
 .settings-hub .staff-card-modern .staff-audit ul {margin:0}
+
+/* Персональные права в существующей карточке сотрудника. */
+.settings-hub .staff-rights {display:grid;min-width:0;gap:var(--rd-gap)}
+.settings-hub .staff-rights :is(fieldset,section,div,span,strong,legend,button) {
+  min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal;
+}
+.settings-hub .staff-rights .staff-form-fields {
+  gap:0;background:var(--rd-paper);border:1px solid var(--rd-line);
+  border-radius:var(--rd-card-radius);padding:0 12px;
+}
+.settings-hub .staff-rights-group + .staff-rights-group {border-top:1px solid var(--rd-line)}
+.settings-hub .staff-rights-header {display:flex;align-items:center;gap:10px}
+.settings-hub .staff-rights-header .staff-toggle {
+  border:0;padding:0;flex:none;justify-content:center;min-width:var(--rd-touch-target);
+}
+.settings-hub #teamPanel .staff-rights-expand {
+  flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-height:54px;padding:8px 0;border:0;background:none;color:var(--rd-ink);
+  text-align:left;box-shadow:none;
+}
+.settings-hub .staff-rights-expand strong {font-size:var(--rd-item-size);font-weight:var(--rd-title-weight)}
+.settings-hub .staff-rights-expand small,.settings-hub .staff-rights-required {display:block}
+.settings-hub .staff-rights-expand[aria-expanded=true] .settings-chevron {transform:rotate(90deg)}
+.settings-hub .staff-rights-content {display:grid;gap:10px;padding:6px 0 14px}
+.settings-hub .staff-rights-content legend {font-weight:var(--rd-title-weight);color:var(--rd-secondary)}
+.settings-hub .staff-rights .staff-toggles {gap:0}
+.settings-hub .staff-rights .staff-toggles:disabled {color:var(--rd-secondary)}
+.settings-hub .staff-rights .staff-toggles > p {padding:0 0 8px 30px}
+.settings-hub .staff-rights .staff-right {
+  display:flex;gap:10px;align-items:center;line-height:1.35;
+  min-height:var(--rd-touch-target);font-size:var(--rd-text-size);cursor:pointer;
+}
+.settings-hub #teamPanel .staff-right input[type=checkbox] {
+  flex:none;appearance:auto;width:20px;min-width:20px;height:20px;min-height:20px;
+  margin:0;padding:0;accent-color:var(--rd-brand);
+}
+.settings-hub .staff-rights-required {color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.4;padding-bottom:5px}
+.settings-hub .staff-rights-sets {display:flex;gap:6px;flex-wrap:wrap}
+.settings-hub .staff-rights-sets button {flex:1 1 124px;padding:8px;font-size:var(--rd-text-size)}
+.settings-hub .staff-rights :is(summary,.staff-rights-summary > div > div) {padding:10px 0;border-bottom:1px solid var(--rd-line)}
+.settings-hub .staff-rights summary {min-height:var(--rd-touch-target);cursor:pointer;color:var(--rd-brand)}

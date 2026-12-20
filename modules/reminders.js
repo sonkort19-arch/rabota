@@ -34,7 +34,7 @@
         wa.setAttribute("aria-label","WhatsApp — "+order.name);
         wa.append(icon("whatsapp"));
         wa.addEventListener("click",()=>{
-          if(!wa.isConnected||root.hidden||!canRead())return;
+          if(!wa.isConnected||root.hidden||!canRead()||global.__rdCan?.("reminders.process",true)===false)return;
           if(readDay!==today()){void refresh();return;}
           let url;
           try{url=draft(order);}
@@ -46,7 +46,8 @@
           void handle(order);
           window.open(url,"_blank","noopener,noreferrer");
         });
-        row.append(make("span","",order.name),wa);
+        row.append(make("span","",order.name));
+        if(global.__rdCan?.("reminders.process",true)!==false)row.append(wa);
         list.append(row);
       }
       if(pending.length)root.replaceChildren(count,list);

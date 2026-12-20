@@ -77,3 +77,39 @@
 @media(prefers-reduced-motion:reduce){
   .rd-pay-dialog{scroll-behavior:auto}
 }
+
+/* Суммы в копейках, несколько способов оплаты и редактирование объёма. */
+.rd-pay-adjust:empty{display:none}
+.rd-pay-dialog .rd-pay-method:has(input[value="mixed"]){grid-column:1/-1}
+.rd-pay-dialog .rd-pay-method{min-height:var(--rd-touch-target)}
+.rd-pay-dialog .rd-pay-method:has(input:checked){color:var(--rd-brand);background:var(--rd-soft)}
+.rd-pay-footer{background:var(--rd-paper);border-color:var(--rd-line)}
+.rd-pay-fields{display:grid;gap:10px;margin-top:12px;min-width:0}
+.rd-pay-fields label,.rd-pay-fields output,.rd-pay-change{
+  min-width:0;color:var(--rd-ink);font-weight:600;font-size:var(--rd-text-size);line-height:1.4
+}
+.rd-pay-fields input,.rd-pay-fields select{
+  display:block;box-sizing:border-box;font:inherit;font-weight:400;font-size:16px;min-width:0;width:100%;
+  margin-top:4px;padding:8px 10px;min-height:var(--rd-touch-target);color:var(--rd-ink);
+  background:var(--rd-paper);border:1px solid var(--rd-line);border-radius:var(--rd-control-radius)
+}
+.rd-pay-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.rd-pay-change{background:transparent;color:var(--rd-brand);border:0;min-height:var(--rd-touch-target);padding:0 3px}
+.rd-pay-dialog [type="submit"]:focus-visible,.rd-pay-dialog :is(input,select,button):focus-visible{
+  outline:var(--rd-focus-ring);outline-offset:2px
+}
+.rd-pay-dialog .rd-pay-unpaid:disabled{opacity:.55}
+.rd-pay-dialog {scroll-padding-block:20px 165px}
+.rd-pay-dialog :is(input,select){scroll-margin-block:8px}
+.rd-pay-dialog .rd-pay-adjust{color:var(--rd-secondary)}
+.rd-pay-dialog .rd-pay-footer{margin-top:12px}
+@media (max-height:520px){.rd-pay-dialog .rd-pay-footer{position:static}.rd-pay-dialog{scroll-padding-bottom:12px}}
+#rdPayCorrectionPrice{display:grid;min-width:0;gap:10px}
+.rd-paid-actions{display:grid;min-width:0;gap:8px;margin:12px 0}
+.rd-paid-actions:empty{display:none}
+.rd-paid-actions .secondary{width:100%;line-height:1.35;min-height:var(--rd-touch-target)}
+.rd-paid-actions small{color:var(--rd-secondary);font-size:var(--rd-note-size);line-height:1.45}
+#rdPayMixed{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+#rdPayCard{padding:10px 0 10px 4px;line-height:1.35;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+
+.rd-pay-fields label{margin:0}

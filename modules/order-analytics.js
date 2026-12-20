@@ -95,6 +95,7 @@
     const period=createFilter("Период",periods,"month");
     const basis=createFilter("Группировка по дате",dateBases,"appointment");
     const controls=el("div","ra-controls");
+    const can=key=>root.__rdCan?.("reports."+key,true)!==false;
     const exportButton=el("button","secondary","Скачать CSV");exportButton.type="button";
     controls.append(period.label,basis.label,exportButton);
     const status=el("p","pr-empty");status.setAttribute("role","status");
@@ -114,7 +115,8 @@
       if(orders!==source)latest=[...orders].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).slice(0,5);
       source=orders;renderedKey=key;
       report=ready?build(orders,{period:period.select.value,basis:basis.select.value,today}):null;
-      exportButton.disabled=!report?.totals.total||stale;
+      exportButton.hidden=!can("export");
+      exportButton.disabled=exportButton.hidden||!report?.totals.total||stale;
       const notice=!ready?"Данные появятся после загрузки заказов.":
         stale?"Показаны последние загруженные заказы.":
         report.undated&&report.period!=="all"?
@@ -135,10 +137,12 @@
         el("dd","",formatMoney.format(monthStats.paid)));
       customers.append(el("dt","","Клиенты с выездом в этом месяце"),
         el("dd","",formatNumber.format(monthStats.customers)));
-      summary.append(paid,customers);
+      if(can("amounts"))summary.append(paid);
+      summary.append(customers);
+      recent.hidden=!can("details");
       recent.append(el("h2","","Последние заказы"));
       if(!latest.length)recent.append(el("p","pr-empty","Заказов пока нет."));
-      for(const order of latest){
+      for(const order of can("details")?latest:[]){
         const button=el("button","ra-order");button.type="button";
         button.dataset.orderId=String(order.id);
         button.append(el("strong","",order.name||"Клиент"),
@@ -174,7 +178,7 @@
     basis.select.addEventListener("change",render);
     exportButton.addEventListener("click",()=>{
       if(getStale()){render();return;}
-      if(exportButton.disabled||!report)return;
+      if(!can("export")||exportButton.disabled||!report)return;
       const url=URL.createObjectURL(new Blob([csvFor(report)],{type:"text/csv;charset=utf-8"}));
       const link=el("a");link.href=url;link.download="rabota-orders-"+dates.moscowDay(new Date())+".csv";
       doc.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);

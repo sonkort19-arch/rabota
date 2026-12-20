@@ -243,7 +243,7 @@ test("Raul report adapter is assigned-user scoped and guarded by role",()=>{
   const code=match[1];
   assert.match(code,/currentRole\s*!==\s*"master"/);
   assert.match(code,/currentUser\?\.id/);
-  assert.match(code,/toLocaleLowerCase\("ru"\)\s*!==\s*"рауль"/);
+  assert.match(code,/!window\.__rdCan\("reports\.profit",/);
   assert.match(code,/\.filter\(o\s*=>\s*o\.assignedUserId\s*===\s*id\)/);
   assert.doesNotMatch(code,/dbRequest\(|rpc\//,"Read-only reporting cannot write to the database");
 });

@@ -116,12 +116,14 @@
   }
   function createStore({request,getRole,onChange=()=>{}}){
     let snapshot={},generation=0,pending=null;
-    const publicOffer=section=>section==="diagnostic"&&getRole()!=="owner";
+    const allowed=(section,action)=>getRole()==="owner"||Boolean(root?.__rdCan?.("business."+section)&&
+      (!action||root.__rdCan("business."+action)));
+    const publicOffer=section=>section==="diagnostic"&&!allowed(section);
     function parseEntry(section,row){
       const data=row?.settings;
       const values=section==="schedule"?normalizeSchedule(data):
         publicOffer(section)?{price:data?.price,durationMinutes:data?.durationMinutes}:data;
-      if(!Number.isSafeInteger(row?.revision)||row.revision<1||!validate(section,values,getRole()))
+      if(!Number.isSafeInteger(row?.revision)||row.revision<1||!validate(section,values,allowed(section)?"owner":getRole()))
         throw Error("Сервер вернул недопустимые настройки.");
       if(section==="schedule")for(const tariff of values.travelTariffs)Object.freeze(tariff);
       for(const value of Object.values(values))if(Array.isArray(value))Object.freeze(value);
@@ -159,7 +161,7 @@
       return work;
     }
     async function history(section,before=null){
-      if(getRole()!=="owner")throw Error("История настроек доступна владельцу.");
+      if(!allowed(section,"history"))throw Error("История настроек доступна владельцу и сотрудникам с правом просмотра истории.");
       const scope=generation;
       const data=await request("rpc/rabota_business_settings_history_v1","POST",{
         p_section:section,p_before_revision:before
@@ -169,7 +171,7 @@
       return data.map(row=>({...row,...parseEntry(section,row)}));
     }
     async function save(section,{revision,values,restoreRevision=null,requestId}){
-      if(getRole()!=="owner")throw Error("Изменять настройки может только владелец.");
+      if(!allowed(section,restoreRevision?"restore":"edit"))throw Error("Настройки изменяют владелец и уполномоченные сотрудники.");
       const scope=generation;
       const row=await request("rpc/rabota_business_settings_save_v1","POST",{
         p_section:section,p_revision:revision,p_settings:values,p_request_id:requestId,

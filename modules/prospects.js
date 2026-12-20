@@ -37,6 +37,7 @@
   function createProspects({root,make,request,withDeadline,canRead,today,icon,draft,actor,isOwner,toast,changed,push}){
     const intents=global.__rdCreateWriteIntents("prospects");
     let epoch=0,view=null,reading=null,interval=null,searchTimer=null,checkTimer=null;
+    const can=(action,fallback=true)=>global.__rdCan?.("prospects."+action,fallback)??fallback;
     let panel=null,lock=null,waiting=null,writing=false,detail=null,seenCancel=null;
     let tab="due",offset=0;
     const valid=scope=>scope===epoch&&canRead();
@@ -133,7 +134,7 @@
       const tools=make("div","pc-push");
       toolbar.append(staff,tools);
       const top=make("div","pc-top");
-      top.append(field,add);
+      top.append(field);if(can("create"))top.append(add);
       const list=make("div","pc-list");
       const error=make("div","pc-notice");
       error.setAttribute("role","status");
@@ -193,7 +194,7 @@
           const msg=view.search.value||staff.value?"Клиенты не найдены":
             {due:"На сегодня звонков нет",upcoming:"Предстоящих звонков нет",all:"Пока нет потенциальных клиентов"}[tab];
           const empty=make("div","pc-empty",msg);
-          if(!view.search.value&&!staff.value)empty.append(button("Добавить клиента",()=>edit("create"),"","plus"));
+          if(can("create")&&!view.search.value&&!staff.value)empty.append(button("Добавить клиента",()=>edit("create"),"","plus"));
           rows.push(empty);
         }
         list.replaceChildren(...rows);
@@ -297,7 +298,7 @@
           (row.overdue?"Просрочено · ":"")+shortDate(row.next_date,row.next_time,true));
         when.prepend(icon("clock"));
         main.append(when);
-        article.append(contacts(row));
+        if(can("process"))article.append(contacts(row));
       }
       if(row.comment)main.append(make("span","pc-comment",row.comment));
       const meta=make("span","pc-meta");
@@ -450,7 +451,7 @@
         content.replaceChildren(title);
         if(row.status==="active"){
           const date=make("strong",row.overdue?"pc-late":"",shortDate(row.next_date,row.next_time,true));
-          title.append(date,contacts(row));
+          title.append(date);if(can("process"))title.append(contacts(row));
           if(row.locked_by)content.append(lockLabel(row));
         }
         content.append(make("div","pc-note",status(row)+(row.attempts?" · Недозвонов "+row.attempts:"")));
@@ -458,15 +459,15 @@
         if(row.status==="active"&&!row.locked_by){
           const actions=make("div","pc-actions");
           if(global.__rdProspectOrders.canCreate())actions.append(orderButton(row));
-          actions.append(button("Изменить",()=>edit("edit",row),"","pencil"),
-            button("Результат звонка",()=>outcome(row)),
+          if(can("edit"))actions.append(button("Изменить",()=>edit("edit",row),"","pencil"));
+          if(can("process"))actions.append(button("Результат звонка",()=>outcome(row)),
             button("Клиент связался сам",()=>edit("incoming",row),"pc-wide","phoneIncoming"));
           content.append(actions);
-        }else if(["unreachable","declined"].includes(row.status)){
+        }else if(can("create")&&["unreachable","declined"].includes(row.status)){
           content.append(button("Новое обращение",()=>edit("repeat",row),"pc-primary","plus"));
         }else if(row.status==="cancelled")cancelActions(content,row);
-        history(content,rows);
-        if(isOwner()&&!row.locked_by)content.append(button("Удалить в архив",()=>{
+        if(can("history"))history(content,rows);
+        if(can("archive",isOwner())&&!row.locked_by)content.append(button("Удалить в архив",()=>{
           const confirm=sheet("Убрать карточку в архив?");
           confirm.editor=true;
           confirm.content.append(make("p","","История и связи с заказами сохранятся."),
@@ -480,11 +481,12 @@
       }
     }
     function cancelActions(container,row){
+      if(!can("process"))return;
       container.append(button("Вернуть в потенциальные клиенты",()=>edit("resume",row),"pc-primary"),
         button("Завершить обращение",()=>edit("decline",row)));
     }
     function cancelled(row){
-      if(!row||!canRead()||panel||writing)return;
+      if(!can("process")||!row||!canRead()||panel||writing)return;
       seenCancel=row.id;
       const current=sheet("Заказ отменён");
       current.editor=true;
@@ -510,7 +512,7 @@
       if(valid(scope))void load();
     }
     async function contact(row,channel){
-      if(writing||lock||row.locked_by)return;
+      if(!can("process")||writing||lock||row.locked_by)return;
       const whatsapp=channel==="whatsapp";
       let url;
       try{url=whatsapp?draft(row):"tel:+"+row.phone;}
@@ -680,6 +682,7 @@
       return ()=>({next_date:day.value,next_time:time.value||null});
     }
     function edit(action,row){
+      if(!can(action==="edit"?"edit":["create","repeat"].includes(action)?"create":"process"))return;
       const title={create:"Новый клиент",edit:"Изменить карточку",repeat:"Новое обращение",
         resume:"Вернуть в работу",decline:"Причина отказа",whatsapp:"Ожидаем ответа",
         incoming:"Клиент связался сам",reschedule:"Перезвонить позже",missed:"Не дозвонился"};

@@ -32,6 +32,20 @@ function createAiReadClient(authorization, signal) {
     return members.some(member => member?.user_id === user.id) ? "owner" : "forbidden";
   }
 
+  async function verifyEmployee() {
+    // The access RPC checks the actual auth session and profile. Ignore all
+    // role and permission values in the request from the browser.
+    const response = await readRest("rpc/rabota_access_v1");
+    if (response.status === 401) return "expired";
+    if (response.status === 403 || response.status === 404) return "forbidden";
+    if (!response.ok) throw new Error("Employee access unavailable");
+    const result = await response.json();
+    if (!result?.user_id || !Number.isInteger(result.revision) ||
+        !["manager","master","helper"].includes(result.role) ||
+        result.rights?.["ai.enabled"] !== true || result.rights["ai.chat"] !== true) return "forbidden";
+    return {userId:result.user_id, revision:result.revision, rights:result.rights};
+  }
+
   function readRest(path) {
     return read("/rest/v1/" + path, 12000);
   }
@@ -66,7 +80,7 @@ function createAiReadClient(authorization, signal) {
     throw new AiSnapshotLimitError();
   }
 
-  return { verifyOwner, readRest, readRows, readSettings };
+  return { verifyOwner, verifyEmployee, readRest, readRows, readSettings };
 }
 
 class AiSnapshotLimitError extends Error {}

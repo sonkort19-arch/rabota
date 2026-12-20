@@ -341,7 +341,7 @@ body.rd :is(#mwMasterNav,#rdMobileNav) > button[aria-current="page"]:is([data-pa
 body.rd > :is(#newOrderBtn,#newExpenseBtn) {display:none}
 
 html.rd-app-open:has(#ordersArea:not([hidden])) body.rd > #newOrderBtn:not([hidden]),
-html.rd-app-open:has(#exMain:not([hidden])) body.rd[data-rd-role="owner"] > #newExpenseBtn:not([hidden]) {
+html.rd-app-open:has(#exMain:not([hidden])) body.rd > #newExpenseBtn:not([hidden]) {
   position:fixed;
   right:max(calc(var(--rd-safe-right) + var(--rd-screen-gutter)), calc((100vw - var(--rd-content-left) - var(--rd-content-max)) / 2 + var(--rd-screen-gutter)));
   bottom:calc(var(--rd-bottom-edge) + var(--rd-fab-gap));
@@ -530,7 +530,7 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
   }
 
   body.rd > #rdSideNav {display:none}
-  body.rd:is([data-rd-role="owner"],[data-rd-role="manager"]) > #rdMobileNav {display:grid}
+  body.rd:is([data-rd-role="owner"],[data-rd-role="manager"],[data-rd-role="helper"]) > #rdMobileNav {display:grid}
   body.rd[data-rd-role="master"] > #mwMasterNav {max-width:none}
   body.rd #appScreen {scrollbar-width:none}
   body.rd #appScreen::-webkit-scrollbar {display:none}

@@ -129,7 +129,7 @@ test("Raul main list passes Moscow clock to the schedule comparator",()=>{
   const masterEnd=html.indexOf('} else {',masterStart);
   assert.ok(allStart>=0&&masterStart>allStart&&masterEnd>masterStart,"master all-orders branch exists");
   const masterBlock=html.slice(masterStart,masterEnd);
-  assert.match(masterBlock,/shown=sourceOrders\.filter\(o=>o\.assignedUserId===currentUser\?\.id\);/);
+  assert.match(masterBlock,/shown=window\.__rdRights\.ready\(\)\?sourceOrders\.slice\(\):sourceOrders\.filter\(o=>o\.assignedUserId===currentUser\?\.id\);/);
   assert.match(masterBlock,/const now=masterClock\(\);/);
   assert.match(masterBlock,/shown\.sort\(\(a,b\)=>masterScheduleSort\(a,b,now\.date,now\.minutes\)\);/);
 });

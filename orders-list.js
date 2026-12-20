@@ -120,7 +120,7 @@
         return text("span","Оплата требует сверки","rd-order-payment-state is-unpaid");
     }
     return text("span",order.paid?
-      ("Оплачено"+(order.paymentMethod==="cash"?" · наличные":order.paymentMethod==="card"?" · карта":"")):
+      ("Оплачено"+(order.paymentMethod==="cash"?" · наличные":order.paymentMethod==="card"?" · карта":order.paymentMethod==="mixed"?" · наличные + карта":"")):
       "Ждём оплату",
       "rd-order-payment-state "+(order.paid?"is-paid":"is-unpaid"));
   }
@@ -188,6 +188,7 @@
     ];
     attrs.filter(Boolean).forEach(item=>entries.append(item));
     inside.append(entries);
+    window.__rdMountPaidActions?.(order,inside);
     const actions=text("div","","rd-order-actions");
     if(payload?.actions){
       payload.actions.classList.add("rd-order-actions-list");
@@ -239,7 +240,7 @@
       ctaLabel="Принять оплату";
       existingButton=statusControls?.querySelector("button.payment");
     }
-    if(ctaLabel&&!select?.disabled){
+    if(ctaLabel&&!select?.disabled&&(newStatus?!select?.querySelector('option[value="'+newStatus+'"]')?.disabled:existingButton)){
       const cta=text("button",ctaLabel,"rd-order-primary");
       cta.type="button";
       cta.addEventListener("click",()=>{

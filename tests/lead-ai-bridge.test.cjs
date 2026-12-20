@@ -29,7 +29,7 @@ test("retiring the old bridge preserves the order editor and owner chat",()=>{
   const html=read("index.html");
   assert.doesNotMatch(html,/lead-ai-bridge|__rdLeadContext|__rdLeadOpenOrder|leadAIBridge|__rdConsultation/);
   assert.match(html,/id="aiChatLink".*href="\/ai\.html"/);
-  assert.match(html,/getElementById\("aiChatLink"\)\.hidden=currentRole!=="owner"/);
+  assert.match(html,/getElementById\("aiChatLink"\)\.hidden=!window\.__rdCan\("ai\.enabled",currentRole==="owner"\)/);
   assert.equal((html.match(/id="orderForm"/g)||[]).length,1);
   assert.match(html,/window\.__rdQuickSlotFill=/);
   assert.doesNotThrow(()=>new Function(html.split("<script>\n").at(-1).split("</script>")[0]));

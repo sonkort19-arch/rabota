@@ -216,7 +216,7 @@
      focusHeaderBack();
     },"rd-client-open");
     history.prepend(uiIcon("history"));history.append(uiIcon("chevron"));
-    card.append(avatar,textNode("strong",group.name||"Без имени"),history,
+    card.append(avatar,textNode("strong",group.name||"Без имени"),...(root?.__rdCan?.("clients.history",true)===false?[]:[history]),
       detail("phone",group.phone||"Телефон не указан"));
     if(group.address)card.append(detail("pin",group.address));
     const footer=makeNode("footer");
@@ -259,7 +259,7 @@
    return clientIndex;
   }
   function renderClients(active=false){
-   const selected=getClientIndex().groups.get(selectedClientKey);
+   const selected=getClientIndex().groups.get(root?.__rdCan?.("clients.history",true)===false?null:selectedClientKey);
    if(active){
     if(selected)setHeader(selected.name||"Карточка клиента",closeClientHistory,"Назад к клиентам");
     else setHeader(title);
