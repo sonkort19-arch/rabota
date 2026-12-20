@@ -482,6 +482,9 @@
   <link rel="stylesheet" href="/reminders.css?v=20261220-prospects">
   <link rel="stylesheet" href="/wallet.css?v=20261220-workspace">
   <link rel="stylesheet" href="/prospects.css?v=20261220-prospects">
+  <link rel="stylesheet" href="/order-portraits.css?v=20261220-portraits">
+  <link rel="stylesheet" href="/profile-photo.css?v=20261220-portraits">
+  <link rel="stylesheet" href="/portrait-editor.css?v=20261220-portraits">
   <link rel="stylesheet" href="/expenses.css?v=20261213-details">
   <link rel="stylesheet" href="/growth.css?v=20261213-details">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261220-workspace">
@@ -978,7 +981,7 @@
   <script src="/calendar-load.js?v=20261211-travel-tariffs"></script>
   <script src="/calendar-model.js?v=20261220-prospects"></script>
   <script src="/finance-model.js?v=20261220-settlements"></script>
-  <script src="/master-ui.js?v=20261220-workspace"></script>
+  <script src="/master-ui.js?v=20261220-portraits"></script>
   <script src="/app-services.js?v=20261213-reminders"></script>
   <script src="/modules/reminders.js?v=20261220-settlements"></script>
   <script src="/modules/prospect-navigation.js?v=20261220-prospects"></script>
@@ -986,8 +989,10 @@
   <script src="/modules/prospects.js?v=20261220-settlements"></script>
   <script src="/order-reschedule.js?v=20261220-workspace"></script>
   <script src="/order-master-actions.js?v=20261220-workspace"></script>
-  <script src="/modules/access.js?v=20261220-workspace"></script>
-  <script src="/modules/staff.js?v=20261220-settlements"></script>
+  <script src="/modules/access.js?v=20261220-portraits"></script>
+  <script src="/modules/staff.js?v=20261220-portraits"></script>
+  <script src="/modules/portrait-editor.js?v=20261220-portraits"></script>
+  <script src="/modules/portraits.js?v=20261220-portraits"></script>
   <script>
 
     "use strict";
@@ -1240,6 +1245,7 @@
       window.__rdCancelModuleSwipe?.();
       accessGeneration++;
       window.__rdRights.reset();
+      window.__rdPortraits?.reset();
       window.__rdWallet.reset();
       window.__rdPayrollReport?.resetReads?.();
       helperWorkspace?.dispose();helperWorkspace=null;
@@ -3525,6 +3531,8 @@
         (member.role==="owner"?"Владелец":member.role==="manager"?"Менеджер":member.role==="helper"?"Помощник":"Мастер");
       document.getElementById("rdProfileName").textContent=profileName;
       document.getElementById("rdProfileInitial").textContent=profileName.charAt(0).toLocaleUpperCase("ru-RU");
+      window.__rdPortraits?.start(access,(path,method,payload)=>sharedServices.withRequestDeadline(
+        signal=>dbRequest(path,method,payload,{signal}),20000,"Сервер не ответил. Проверьте фото и повторите попытку."));
       const visibilityChanged=hiddenModules.join()!==hiddenEmployeeModules.join();
       if(visibilityChanged)window.__rdCancelModuleSwipe?.();
       hiddenEmployeeModules=hiddenModules;
@@ -3958,7 +3966,7 @@
       profileMenu.hidden=false;
       profileTrigger.setAttribute("aria-expanded","true");
       if(event.detail===0)
-        document.getElementById("logoutBtn").focus({preventScroll:true});
+        profileMenu.querySelector("button")?.focus({preventScroll:true});
     });
     document.addEventListener("pointerdown",event=>{
       if(!profileMenu.hidden&&!profileRoot.contains(event.target))closeProfileMenu();
@@ -4041,7 +4049,7 @@
   <script src="/whatsapp-client.js?v=20261220-prospects" defer></script>
   <script src="/modules/order-source.js?v=20261214-order-sources" defer></script>
   <script src="/whatsapp-settings.js?v=20261220-prospects" defer></script>
-  <script src="/modules/business-settings-view.js?v=20261220-settlements" defer></script>
+  <script src="/modules/business-settings-view.js?v=20261220-portraits" defer></script>
   <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
   <script src="/modules/system-settings.js?v=20261220-settlements" defer></script>
   <script src="/settings-hub.js?v=20261214-services" defer></script>
@@ -4054,15 +4062,15 @@
   <script src="/modules/finance-workspace.js?v=20261220-settlements" defer></script>
   <script src="/expenses.js?v=20261220-settlements" defer></script>
   <script src="/growth.js?v=20261220-settlements" defer></script>
-  <script src="/modules/clients.js?v=20261220-settlements" defer></script>
+  <script src="/modules/clients.js?v=20261220-portraits" defer></script>
   <script src="/modules/dashboard.js?v=20261220-prospects" defer></script>
   <script src="/redesign.js?v=20261220-workspace" defer></script>
   <script src="/master-notifications.js?v=20261220-workspace" defer></script>
   <script src="/modules/prospect-push.js?v=20261220-settlements" defer></script>
-  <script src="/orders-list.js?v=20261220-workspace" defer></script>
+  <script src="/orders-list.js?v=20261220-portraits" defer></script>
   <script src="/owner-parity.js?v=20261214-services" defer></script>
   <script src="/orders-workspace.js?v=20261220-workspace" defer></script>
-  <script src="/modules/helper.js?v=20261220-settlements" defer></script>
+  <script src="/modules/helper.js?v=20261220-portraits" defer></script>
   <script src="/modules/module-swipe.js?v=20261220-prospects" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261220-settlements" defer></script>

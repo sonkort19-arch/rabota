@@ -29,7 +29,8 @@
     role:"Должность изменена",role_changed:"Должность изменена",permissions:"Видимость изменена",
     permissions_changed:"Видимость изменена",block:"Доступ заблокирован",blocked:"Доступ заблокирован",
     restore:"Доступ восстановлен",restored:"Доступ восстановлен",archive:"Сотрудник архивирован",archived:"Сотрудник архивирован",
-    profile:"Личные данные изменены",profile_changed:"Личные данные изменены"};
+    profile:"Личные данные изменены",profile_changed:"Личные данные изменены",
+    portrait_saved:"Фото профиля и заказов обновлено",portrait_removed:"Фото профиля и заказов удалено"};
   const timestamp=new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short",timeZone:"Europe/Moscow"});
   const dateOnly=new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeZone:"Europe/Moscow"});
   function when(value,formatter=timestamp){
@@ -890,6 +891,10 @@
       if(!sectionName(key)){
         const overview=make("section","staff-overview");
         identity(overview,member,{compact:true});
+        if(member.user_id&&member.status==="active"){
+          const portrait=browser?.__rdPortraits?.button(member.user_id,nameOf(member));
+          if(portrait)overview.append(portrait);
+        }
         panel.append(overview,status);
         const navigation=make("nav","staff-card-menu settings-group-rows");
         navigation.setAttribute("aria-label","Разделы карточки сотрудника");

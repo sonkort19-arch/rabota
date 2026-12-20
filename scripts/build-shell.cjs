@@ -64,7 +64,7 @@ function build(output) {
   if (!core || !workspace || styles!==3 || (html.match(/<script src="/g)||[]).length!==5) throw Error("Unexpected shell structure");
   // This branch's Vercel Preview may be used only with intercepted QA traffic.
   // Never send a real credential, change or Push registration to the shared project.
-  if(process.env.VERCEL_ENV==="preview"&&["codex/settlements-access","codex/raul-workspace"].includes(process.env.VERCEL_GIT_COMMIT_REF)){
+  if(process.env.VERCEL_ENV==="preview"&&["codex/settlements-access","codex/raul-workspace","codex/order-portraits"].includes(process.env.VERCEL_GIT_COMMIT_REF)){
     const isolate=source=>source.replaceAll("https://yedzfmibceboncrytbqz.supabase.co","https://rabota-qa.invalid")
       .replace(/sb_publishable_[a-zA-Z0-9_-]+/g,"synthetic-preview-only");
     html=isolate(html);

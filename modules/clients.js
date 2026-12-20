@@ -195,6 +195,7 @@
     if(showOrderActions)card.append(button("Открыть заявку",event=>{
      if(canOpenOrder())openOrder(order,event.currentTarget);
     }));
+    root.__rdPortraits?.card(card,order.id);
     clientHistory.append(card);
    }
   }

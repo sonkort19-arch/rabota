@@ -401,6 +401,7 @@
     toggle.addEventListener("click",()=>openDialog(id,toggle));
     card.classList.add("rd-list-row");
     card.replaceChildren(toggle);
+    window.__rdPortraits?.card(card,order.id);
   };
   // Owner dashboard deep link: open the same compact dialog as tapping a list row.
   window.__rdOpenOrderDetail=(orderId,onDismiss)=>{
