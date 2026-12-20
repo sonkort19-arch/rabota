@@ -326,7 +326,14 @@ export function createPushHandler({
     if (jobs.length === 0) return { ok: true, skipped: "not_pending" };
     const [job] = jobs;
     if (job.id !== id || !Array.isArray(job.subscriptions)) throw new Error("claim_response");
-    const notice = {
+    // A work event never carries an order number, amount, client name,
+    // free-form text or address on a locked device.
+    const notice = job.work ? {
+      title: "Работа",
+      body: job.work === "departure" ? "Скоро выезд. Проверьте расписание." : "Есть изменения по заказу. Откройте приложение.",
+      tag: "rabota-work-" + id,
+      url: "/?work_event=" + id,
+    } : {
       title: "Работа",
       body: "Есть обновление. Откройте приложение.",
       tag: "rabota-wallet-" + id,
@@ -455,7 +462,7 @@ export function createPushHandler({
           title: "Работа",
           body: "Вам назначена новая заявка. Откройте приложение.",
           tag: "rabota-order-" + event.order_id,
-          url: "/",
+          url: "/?assignment=" + claimedId,
         },
         private_key,
         signal,

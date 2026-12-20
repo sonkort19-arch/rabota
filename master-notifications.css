@@ -274,3 +274,25 @@ body.rd #masterPushPanel.push-compact {
   font-size: var(--rd-note-size);
   overflow-wrap: anywhere;
 }
+
+/* The work inbox shares the bell with the existing master assignments. */
+#masterPushPanel .push-work-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  max-height: min(45dvh, 360px);
+  overscroll-behavior: contain;
+  padding-inline: var(--rd-card-pad);
+  border-bottom: 1px solid var(--rd-line);
+  overflow-wrap: anywhere;
+}
+#masterPushPanel .push-work-list[hidden] { display: none; }
+#masterPushPanel .push-work-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rd-gap);
+}
+#masterPushPanel .push-work-actions button {
+  flex: 1 1 auto;
+  font-size: var(--rd-note-size);
+}

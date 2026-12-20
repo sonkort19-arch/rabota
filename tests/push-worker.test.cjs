@@ -119,7 +119,7 @@ test("concurrent webhook calls claim once and only send neutral lock-screen cont
   assert.ok(payloads.some(payload => payload.delivered === true));
   assert.deepEqual(f.sends.map(call => call.notice), [{
     title: "Работа", body: "Вам назначена новая заявка. Откройте приложение.",
-    tag: "rabota-order-test-order", url: "/",
+    tag: "rabota-order-test-order", url: "/?assignment=123",
   }]);
   assert.equal(f.event.sent_at, timestamp);
   assert.equal(f.event.delivery_error, null);

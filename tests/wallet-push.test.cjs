@@ -35,3 +35,31 @@ test("only the signed wallet hook can claim a notice, once and without sensitive
     tag:"rabota-wallet-"+id,url:"/?view=wallet&wallet_event="+id}]);
   assert.deepEqual(results,[{p_id:id,p_ok:true}]);
 });
+test("work notices share the signed queue and contain no customer or financial fields",async()=>{
+  const {createPushHandler}=await import("../supabase/functions/rabota-push/handler.mjs");
+  const notices=[];
+  let work;
+  const handler=createPushHandler({
+    databaseUrl:"https://fixture.invalid",serviceRoleKey:"synthetic",
+    requestFetch:async(url,params)=>{
+      if(url.endsWith("/rpc/rabota_internal_push_secrets"))
+        return Response.json({webhook_secret:"hook",private_key:"synthetic-only"});
+      const data=JSON.parse(params.body);
+      assert.equal(data.p_id,id);
+      if(url.endsWith("/rpc/rabota_wallet_push_jobs_v1"))
+        return Response.json([{id,recipient:"fixture",work,amount:12345,reason:"QA",
+          subscriptions:[{endpoint:"https://web.push.apple.com/synthetic"}]}]);
+      assert.equal(url,"https://fixture.invalid/rest/v1/rpc/rabota_wallet_push_done_v1");
+      return new Response(null,{status:204});
+    },
+    send:async(_subscription,notice)=>{notices.push(notice);return 201;}
+  });
+  for(work of ["departure","change","cancel","move","correction"]){
+    const res=await handler(new Request("https://fixture.invalid/",{method:"POST",
+      headers:{"x-rabota-hook":"hook"},body:JSON.stringify({action:"wallet",job_id:id})}));
+    assert.equal(res.status,200);
+    assert.deepEqual(notices.at(-1),{title:"Работа",
+      body:work==="departure"?"Скоро выезд. Проверьте расписание.":"Есть изменения по заказу. Откройте приложение.",
+      tag:"rabota-work-"+id,url:"/?work_event="+id});
+  }
+});

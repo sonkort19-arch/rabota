@@ -8,7 +8,12 @@
   const close=document.getElementById("closePushPopover");
   const masterContent=document.getElementById("pushMasterContent");
   const roleMessage=document.getElementById("pushRoleMessage");
+  const inbox=make("div","push-work-list");
+  inbox.hidden=true;
+  roleMessage.after?.(inbox);
+  const legacyMessage=roleMessage.textContent;
   const toggle=document.getElementById("pushToggle");
+  const phoneHint=masterContent.querySelector?.(".push-setting-label span");
   const counter=document.getElementById("pushUnreadCount");
   const list=document.getElementById("recentNotificationList");
   const reviewList=document.getElementById("masterStatusReviewList");
@@ -21,6 +26,10 @@
   const marking=new Set();
   const masterId=()=>currentRole==="master"&&window.__rdCan?.("settings.notifications",true)!==false?currentUser?.id||null:null;
   const ownsAccess=(version,account)=>version===accessVersion&&account===masterId()&&Boolean(account);
+  let workRows=null,workRequest=null,workRevision=0;
+  const workAccount=()=>window.__rdRights?.hasWorkInbox?.()&&window.__rdCan("orders.full")&&
+    (currentRole==="owner"||currentRole==="manager"||masterId()&&window.__rdIsWalletMaster?.())
+      ?currentUser?.id:null;
 
   function feedback(message,error=false){
     status.textContent=message||"";
@@ -35,7 +44,13 @@
   function updateRole(){
     const master=Boolean(masterId());
     masterContent.hidden=!master;
-    roleMessage.hidden=master;
+    roleMessage.hidden=master||!inbox.hidden;
+    roleMessage.textContent=workRows?"Новых уведомлений нет":legacyMessage;
+    if(phoneHint){
+      phoneHint.textContent=master&&window.__rdIsWalletMaster?.()&&window.__rdCan("wallet.enabled")
+        ?"О заказах, выездах и кассе":"О новых заказах";
+      toggle.setAttribute("aria-label","Уведомления на телефон. "+phoneHint.textContent);
+    }
   }
   function pop(open,restoreFocus=false){
     const show=typeof open==="boolean"?open:popup.hidden;
@@ -46,7 +61,7 @@
     popup.hidden=!show;
     bell.setAttribute("aria-expanded",String(show));
     if(restoreFocus)bell.focus({preventScroll:true});
-    if(show)return loadUnread().catch(()=>{});
+    if(show)return refreshNotices().catch(()=>{});
   }
   bell.addEventListener("click",event=>{
     const opening=popup.hidden;
@@ -113,11 +128,106 @@
     if(reviews.length>30)reviewList.append(make("div","push-empty","Показаны первые 30 заказов."));
   }
   function updateBadge(){
-    const total=unread?.length||0;
+    const total=(unread?.length||0)+(workRows?.length||0);
     counter.textContent=total?(total>99?"99+":String(total)):"";
     counter.hidden=total===0;
     bell.setAttribute("aria-label","Открыть уведомления"+(total?". Непрочитанных: "+total:""));
   }
+  // The link contains only the event ID. Open an order exclusively from
+  // this account's live inbox after CRM access and order loading succeeded.
+  function followLink(param,rows){
+    if(!window.location||!window.history||document.getElementById("appScreen")?.hidden)return;
+    const url=new URL(window.location.href),event=url.searchParams.get(param);
+    if(!event)return;
+    url.searchParams.delete(param);
+    window.history.replaceState(window.history.state,"",url);
+    const record=rows.find(item=>String(item.id)===event);
+    if(record?.order_id&&window.__rdCan("orders.full"))
+      window.__rdOrdersWorkspace?.show({orderId:record.order_id});
+  }
+  function workTitle(row){
+    if(row.event==="transfer"){
+      if(row.status==="pending")return "Вам передают деньги";
+      return row.status==="confirmed"?"Компания приняла деньги":"Передача отклонена";
+    }
+    if(row.event==="expense")return row.status==="confirmed"?"Расход подтверждён":"Расход отклонён";
+    return ({void:"Расход отменён",move:"Визит перенесён",cancel:"Заказ отменён",
+      change:"Заказ изменён",correction:"Расчёт по заказу исправлен",
+      departure:"Скоро выезд"})[row.event]||"Уведомление";
+  }
+  function renderWork(){
+    inbox.replaceChildren();
+    inbox.hidden=!workRows?.length;
+    updateRole();updateBadge();
+    if(inbox.hidden)return;
+    const account=workAccount(),version=accessVersion;
+    const valid=()=>account&&account===workAccount()&&version===accessVersion;
+    for(const entry of workRows){
+      const card=make("div","push-notice");
+      const ref=entry.order_number?" · №"+String(entry.order_number).padStart(5,"0"):"";
+      card.append(make("strong","",workTitle(entry)+ref));
+      if(entry.visit_date)card.append(make("span","",
+        [formatDate(entry.visit_date),entry.visit_time?.slice(0,5)].filter(Boolean).join(" · ")));
+      if(entry.reason)card.append(make("span","",entry.reason));
+      const actions=make("div","push-work-actions");
+      const open=make("button","secondary",entry.order_id?"Открыть заказ":"Открыть кассу");
+      open.type="button";
+      open.addEventListener("click",()=>{
+        if(!valid()||!workRows?.includes(entry))return;
+        if(entry.order_id){
+          pop(false);
+          window.__rdOrdersWorkspace?.show({orderId:entry.order_id});
+        }else if(window.__rdCan("wallet.enabled")&&window.__rdIsWalletMaster?.()){
+          pop(false);
+          const url=new URL(window.location.href);
+          url.searchParams.set("view","wallet");url.searchParams.set("wallet_event",entry.id);
+          window.history.replaceState(window.history.state,"",url);
+          window.__rdMasterNavigate?.("wallet");
+          void window.__rdWallet?.refresh();
+        }
+      });
+      const read=make("button","secondary","Прочитано");
+      read.type="button";
+      read.addEventListener("click",async()=>{
+        if(!valid()||read.disabled||!workRows?.includes(entry))return;
+        read.disabled=true;
+        await loadWork(entry.id);
+        if(valid())read.disabled=false;
+      });
+      actions.append(open,read);card.append(actions);inbox.append(card);
+    }
+  }
+  async function loadWork(read=null){
+    const account=workAccount(),version=accessVersion;
+    if(!account)return;
+    if(!read&&workRequest)return workRequest;
+    // Let an earlier mark finish first. A late response cannot show another
+    // read event again. The expired account must never acknowledge a new one.
+    while(workRequest&&version===accessVersion&&account===workAccount())await workRequest;
+    if(version!==accessVersion||account!==workAccount()||read&&!workRows?.some(row=>row.id===read))return;
+    const revision=++workRevision;
+    const valid=()=>revision===workRevision&&version===accessVersion&&account===workAccount();
+    workRequest=sharedServices.withRequestDeadline(signal=>
+      read?dbRequest("rpc/rabota_raul_inbox_read_v1","POST",{p_read:read},{signal}):
+        dbRequest("rpc/rabota_raul_inbox_v1","GET",undefined,{signal}),
+      9000,"Не удалось обновить уведомления.").then(result=>{
+        if(!valid())return;
+        if(result?.user_id!==account||!Array.isArray(result.notices))throw Error("Некорректный список уведомлений.");
+        if(JSON.stringify(workRows)!==JSON.stringify(result.notices)){
+          workRows=result.notices;
+          renderWork();
+        }
+        followLink("work_event",workRows);
+      }).catch(()=>{
+        if(!valid())return;
+        workRows=null;
+        renderWork();
+        inbox.hidden=false;updateRole();
+        inbox.append(make("div","push-empty","Не удалось загрузить уведомления. Откройте их ещё раз."));
+      }).finally(()=>{if(valid())workRequest=null;});
+    return workRequest;
+  }
+  function refreshNotices(){return Promise.all([loadUnread(),loadWork()]);}
   function renderUnread(){
     const account=masterId(),version=accessVersion;
     list.replaceChildren();
@@ -158,7 +268,17 @@
           }
         }
       });
-      row.append(read);
+      if(record.order_id){
+        const open=make("button","secondary","Открыть заказ");
+        open.type="button";
+        open.addEventListener("click",()=>{
+          if(!ownsAccess(version,account)||!unread?.includes(record))return;
+          pop(false);
+          window.__rdOrdersWorkspace?.show({orderId:record.order_id});
+        });
+        const actions=make("div","push-work-actions");
+        actions.append(open,read);row.append(actions);
+      }else row.append(read);
       list.append(row);
     }
     if(unread.length>30)list.append(make("div","push-empty","Показаны первые 30. Отметьте просмотренные для остальных."));
@@ -172,13 +292,14 @@
     request.promise=(async()=>{
       const records=new Map();
       for(let offset=0;offset<100000;offset+=500){
-        const rows=await dbRequest("rabota_order_notifications?select=id,client_name,visit_date,visit_time,created_at&read_at=is.null&order=created_at.desc,id.desc&limit=500&offset="+offset,"GET");
+        const rows=await dbRequest("rabota_order_notifications?select=id,order_id,client_name,visit_date,visit_time,created_at&read_at=is.null&order=created_at.desc,id.desc&limit=500&offset="+offset,"GET");
         if(!ownsAccess(access,account)||version!==unreadVersion)return;
         if(!Array.isArray(rows))throw new Error("Не удалось загрузить новые заявки.");
         for(const row of rows)records.set(row.id,row);
         if(rows.length<500)break;
       }
       const next=[...records.values()];
+      followLink("assignment",next);
       if(!unread||JSON.stringify(unread)!==JSON.stringify(next)){
         unread=next;
         updateBadge();
@@ -305,13 +426,17 @@
   });
   function reset(){
     accessVersion++;unreadVersion++;
+    workRevision++;workRequest=null;workRows=null;inbox.replaceChildren();inbox.hidden=true;
     unmountSettings();
     unread=null;unreadRequest=null;unreadError="";reviewKey=null;initializedUser=null;
     busy=false;marking.clear();state(false);toggle.disabled=true;test.disabled=false;
     reviewList.replaceChildren();reviewList.hidden=true;
     feedback("");pop(false);updateRole();updateBadge();renderUnread();
   }
-  window.__rdRefreshMasterNotices=loadUnread;
+  window.__rdRefreshMasterNotices=refreshNotices;
+  window.addEventListener?.("rd:orders-synced",()=>{
+    if(currentRole!=="master"&&!document.getElementById("appScreen")?.hidden)void loadWork();
+  });
   window.__rdClosePushPopover=()=>pop(false);
   window.__rdMasterNotificationSettings={mount:mountSettings,unmount:unmountSettings};
   window.__rdDisableMasterPush=disablePush;
@@ -325,6 +450,7 @@
   window.__rdInitMasterPush=()=>{
     const account=masterId();
     updateRole();
+    void loadWork();
     if(!account||initializedUser===account)return;
     initializedUser=account;
     syncToggle();
