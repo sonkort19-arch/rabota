@@ -75,6 +75,7 @@ const iconPaths={
  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
  check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
  alert:'<path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5m0 3v.01"/>',
+ salary:'<circle cx="12" cy="12" r="9.5"/><path d="M10 17V7h3.25a2.75 2.75 0 0 1 0 5.5H8M8 15h5"/>',
  wallet:'<rect x="3" y="6" width="18" height="15" rx="3"/><path d="M4 9V6a3 3 0 0 1 3-3h11M16 13h6v5h-6a2.5 2.5 0 0 1 0-5Z"/>',
  chart:'<path d="M3 20V4M3 20h18M7 16l4-5 4 3 5-8"/>',
  plus:'<path d="M12 4v16M4 12h16"/>',
@@ -253,7 +254,7 @@ function stats(node,items){
 }
 const shortTitles={wallet:"Касса",prospects:"Потенциальные",reports:"Отчёты",growth:"Развитие",ai:"ИИ-чат"};
 function navButton(key,mobile){const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
- const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key==="payments"?"finance":key==="salary"?"wallet":key));
+ const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key==="payments"?"finance":key));
  const title=mobile?shortTitles[key]||titles[key]:titles[key];
  const caption=boxText("span",title);
  if(title!==titles[key])btn.setAttribute("aria-label",titles[key]);

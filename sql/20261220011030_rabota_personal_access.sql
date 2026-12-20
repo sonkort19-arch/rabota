@@ -278,18 +278,24 @@ RETURN private.rabota_can_for(auth.uid(),p_key);
 
 -- Staff and cashbox filters are intersections. Null grants only the subject's
 -- existing personal scope. A new delegated posting requires explicit boxes.
-CREATE FUNCTION private.rabota_finance_allowed(p_key text,p_staff uuid,p_box text) RETURNS boolean
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=''
+-- In row filters a scalar subquery obtains this context once per statement.
+-- Only this session can supply the context for reads and RPC authorization.
+-- The pure predicate has no privileges, table reads, state or side effects.
+CREATE FUNCTION private.rabota_finance_context() RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
+RETURN private.rabota_my_rights() || jsonb_build_object('actor',auth.uid(),'owner',private.rabota_my_role()='owner');
+
+CREATE FUNCTION private.rabota_in_ledger(rights jsonb,p_key text,p_staff uuid,p_box text) RETURNS boolean
+LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path=''
 AS $$
 DECLARE
-  actor uuid:=auth.uid();
-  rights jsonb:=private.rabota_my_rights();
+  actor uuid:=(rights->>'actor')::uuid;
   section text:=split_part(p_key,'.',1);
   staff jsonb:=rights->(section||'.staff');
   boxes jsonb:=rights->(section||'.cashboxes');
 BEGIN
   IF rights->p_key IS DISTINCT FROM 'true'::jsonb THEN RETURN false; END IF;
-  IF private.rabota_my_role()='owner' THEN RETURN true; END IF;
+  IF rights->'owner'='true'::jsonb THEN RETURN true; END IF;
   IF section NOT IN ('payments','expenses','salary','refunds','reports') THEN RETURN false; END IF;
   RETURN coalesce(
     (CASE WHEN staff='null'::jsonb THEN p_staff=actor ELSE staff?p_staff::text END)
@@ -298,6 +304,14 @@ BEGIN
       ELSE boxes?p_box END))
   ,false);
 END $$;
+
+CREATE FUNCTION private.rabota_finance_allowed(p_key text,p_staff uuid,p_box text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
+RETURN private.rabota_in_ledger(private.rabota_finance_context(),p_key,p_staff,p_box);
+REVOKE ALL ON FUNCTION private.rabota_finance_context(),private.rabota_in_ledger(jsonb,text,uuid,text)
+  FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION private.rabota_finance_context(),private.rabota_in_ledger(jsonb,text,uuid,text)
+  TO authenticated;
 
 CREATE FUNCTION private.rabota_order_allowed(p_key text,p_order_id uuid)
 RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=''
@@ -533,11 +547,13 @@ END $$;
 
 SELECT pg_temp.rabota_guard('private.rabota_manager_snapshot(uuid)',
   $old$v_actor IS NULL OR v_role IS NULL OR NOT(v_role='owner' OR (v_role='manager' AND v_member=v_actor))$old$,
-  $new$NOT private.rabota_finance_allowed('salary.enabled',v_member,NULL)$new$);
+  $new$NOT private.rabota_finance_allowed('salary.enabled',v_member,NULL)
+    OR (v_member IS DISTINCT FROM auth.uid() AND private.rabota_access_actor()<>'owner')$new$);
 SELECT pg_temp.rabota_guard('private.rabota_helper_payroll(uuid)',
   $old$private.rabota_my_role() IS DISTINCT FROM 'owner' AND
   NOT (coalesce(private.rabota_helper_actor()=v_member,false) AND private.rabota_helper_can_use('salary'))$old$,
-  $new$NOT private.rabota_finance_allowed('salary.enabled',v_member,NULL)$new$);
+  $new$NOT private.rabota_finance_allowed('salary.enabled',v_member,NULL)
+    OR (v_member IS DISTINCT FROM auth.uid() AND private.rabota_access_actor()<>'owner')$new$);
 
 
 -- Authorization checks that precede writes share the profile lock with
@@ -737,6 +753,9 @@ CREATE POLICY rabota_personal_notification_scope ON public.rabota_order_notifica
 
 
 -- Existing helper endpoints, including direct calls from old clients.
+CREATE OR REPLACE FUNCTION private.rabota_helper_ready() RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
+RETURN private.rabota_can('orders.full');
 CREATE OR REPLACE FUNCTION private.rabota_helper_can_use(p_module text) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
 RETURN private.rabota_helper_actor() IS NOT NULL AND p_module IN ('home','orders','salary','settings')
@@ -786,26 +805,33 @@ SELECT pg_temp.rabota_guard('public.rabota_payroll_payout_v3(numeric,text,text,u
 SELECT pg_temp.rabota_guard('private.rabota_manager_payout(uuid,numeric,text,text,uuid)',
   $old$IF v_actor IS NULL OR private.rabota_my_role() IS DISTINCT FROM 'owner' THEN$old$,
   $new$IF private.rabota_staff_order_or_push_actor() IS NULL OR p_member=v_actor
-      OR NOT private.rabota_finance_allowed('salary.payout',p_member,p_method) THEN$new$);
+      OR NOT private.rabota_finance_allowed('salary.payout',p_member,p_method)
+      OR (private.rabota_access_actor()<>'owner' AND NOT EXISTS (
+        SELECT FROM public.rabota_members m WHERE m.user_id=p_member AND m.active
+         AND m.role='manager' AND m.archived_at IS NULL AND m.blocked_at IS NULL FOR SHARE)) THEN$new$);
 SELECT pg_temp.rabota_guard('private.rabota_helper_payout(uuid,numeric,text,text,uuid)',
   $old$IF private.rabota_my_role() IS DISTINCT FROM 'owner' THEN$old$,
   $new$IF private.rabota_staff_order_or_push_actor() IS NULL OR p_member=auth.uid()
-      OR NOT private.rabota_finance_allowed('salary.payout',p_member,p_method) THEN$new$);
+      OR NOT private.rabota_finance_allowed('salary.payout',p_member,p_method)
+      OR (private.rabota_access_actor()<>'owner' AND NOT EXISTS (
+        SELECT FROM public.rabota_members m WHERE m.user_id=p_member AND m.active
+         AND m.role='helper' AND m.archived_at IS NULL AND m.blocked_at IS NULL FOR SHARE)) THEN$new$);
 SELECT pg_temp.rabota_guard('private.rabota_staff_payroll_view(uuid,boolean)',
   $old$IF auth.uid() IS NULL OR (SELECT private.rabota_my_role()) IS DISTINCT FROM 'owner' THEN$old$,
-  $new$IF NOT private.rabota_finance_allowed('salary.enabled',p_member_id,NULL) THEN$new$);
+  $new$IF NOT private.rabota_finance_allowed('salary.enabled',p_member_id,NULL)
+       OR (p_member_id IS DISTINCT FROM auth.uid() AND private.rabota_access_actor()<>'owner') THEN$new$);
 SELECT pg_temp.rabota_guard('private.rabota_staff_payroll_view(uuid,boolean)',
   $old$WHERE f.master_user_id = p_member_id AND f.kind IN$old$,
-  $new$WHERE f.master_user_id = p_member_id AND private.rabota_finance_allowed('salary.enabled',p_member_id,f.payment_method)
+  $new$WHERE f.master_user_id = p_member_id AND private.rabota_in_ledger((SELECT private.rabota_finance_context()),'salary.enabled',p_member_id,f.payment_method)
       AND f.kind IN$new$);
 SELECT pg_temp.rabota_guard('private.rabota_manager_snapshot(uuid)',
   $old$WHERE master_user_id=v_member AND kind='manager_payout' AND voided_at IS NULL$old$,
   $new$WHERE master_user_id=v_member AND kind='manager_payout' AND voided_at IS NULL
-      AND private.rabota_finance_allowed('salary.enabled',v_member,payment_method)$new$);
+      AND private.rabota_in_ledger((SELECT private.rabota_finance_context()),'salary.enabled',v_member,payment_method)$new$);
 SELECT pg_temp.rabota_guard('private.rabota_helper_payroll(uuid)',
   $old$WHERE f.kind='helper_payout' AND f.master_user_id=v_member AND f.voided_at IS NULL$old$,
   $new$WHERE f.kind='helper_payout' AND f.master_user_id=v_member AND f.voided_at IS NULL
-       AND private.rabota_finance_allowed('salary.enabled',v_member,f.payment_method)$new$);
+       AND private.rabota_in_ledger((SELECT private.rabota_finance_context()),'salary.enabled',v_member,f.payment_method)$new$);
 -- Obsolete paths are replaced by request-id aware v3 payout and expense entry points.
 REVOKE EXECUTE ON FUNCTION public.rabota_finance_record(text,numeric,uuid,text),
   public.rabota_salary_payout_v2(text,numeric,text,text,uuid,uuid) FROM PUBLIC,anon,authenticated;
@@ -835,26 +861,26 @@ SELECT pg_temp.rabota_guard('public.rabota_finance_void(uuid)',
 
 ALTER POLICY rabota_finance_read ON public.rabota_finance_operations
  USING ((SELECT private.rabota_my_role())='owner' OR (kind='expense' AND
-  private.rabota_finance_allowed('expenses.enabled',created_by,payment_method))
+  private.rabota_in_ledger((SELECT private.rabota_finance_context()),'expenses.enabled',created_by,payment_method))
   OR (kind IN ('raul_payout','timur_payout','manager_payout','helper_payout') AND
-  private.rabota_finance_allowed('salary.enabled',master_user_id,payment_method)));
+  private.rabota_in_ledger((SELECT private.rabota_finance_context()),'salary.enabled',master_user_id,payment_method)));
 ALTER POLICY rabota_staff_session_scope ON public.rabota_finance_operations
  USING ((SELECT private.rabota_my_role())='owner' OR (kind='expense' AND
-  private.rabota_finance_allowed('expenses.enabled',created_by,payment_method))
+  private.rabota_in_ledger((SELECT private.rabota_finance_context()),'expenses.enabled',created_by,payment_method))
   OR (kind IN ('raul_payout','timur_payout','manager_payout','helper_payout') AND
-  private.rabota_finance_allowed('salary.enabled',master_user_id,payment_method))) WITH CHECK(false);
+  private.rabota_in_ledger((SELECT private.rabota_finance_context()),'salary.enabled',master_user_id,payment_method))) WITH CHECK(false);
 
 ALTER POLICY rabota_staff_session_scope ON public.rabota_cashbook_entries
  USING ((SELECT private.rabota_my_role())='owner' OR
-   (kind='income' AND private.rabota_finance_allowed('payments.income',created_by,to_account)) OR
-   (kind='expense' AND private.rabota_finance_allowed('expenses.enabled',created_by,from_account))) WITH CHECK(false);
+   (kind='income' AND private.rabota_in_ledger((SELECT private.rabota_finance_context()),'payments.income',created_by,to_account)) OR
+   (kind='expense' AND private.rabota_in_ledger((SELECT private.rabota_finance_context()),'expenses.enabled',created_by,from_account))) WITH CHECK(false);
 ALTER POLICY rabota_cashbook_owner_read_v1 ON public.rabota_cashbook_entries
  USING ((SELECT private.rabota_can('payments.income')) OR (SELECT private.rabota_can('expenses.enabled')));
 
 CREATE POLICY rabota_personal_collections ON public.rabota_cash_collections AS RESTRICTIVE
- FOR SELECT TO authenticated USING (private.rabota_finance_allowed('payments.transfer',master_user_id,'cash'));
+ FOR SELECT TO authenticated USING (private.rabota_in_ledger((SELECT private.rabota_finance_context()),'payments.transfer',master_user_id,'cash'));
 CREATE POLICY rabota_personal_transfers ON public.rabota_cash_transfer_events AS RESTRICTIVE
- FOR SELECT TO authenticated USING (private.rabota_finance_allowed('payments.transfer',master_user_id,'cash'));
+ FOR SELECT TO authenticated USING (private.rabota_in_ledger((SELECT private.rabota_finance_context()),'payments.transfer',master_user_id,'cash'));
 
 -- Delegation projection never calls the owner snapshot or passes its fields to
 -- the device. Query the existing accounting functions, with filters before JSON.
@@ -862,7 +888,7 @@ CREATE FUNCTION private.rabota_finance_access_v1() RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=''
 AS $$
 DECLARE
-  rights jsonb:=private.rabota_my_rights();
+  rights jsonb:=private.rabota_finance_context();
   actor uuid:=auth.uid();
   result jsonb;
   employee record;
@@ -880,16 +906,19 @@ BEGIN
   END IF;
   FOR employee IN SELECT user_id,role,coalesce(nullif(full_name,''),nullif(master_name,''),'Сотрудник') AS name
        FROM public.rabota_members m WHERE m.active AND m.role<>'owner'
-       AND private.rabota_finance_allowed('salary.enabled',m.user_id,NULL) LOOP
+       AND private.rabota_in_ledger(rights,'salary.enabled',m.user_id,NULL) LOOP
     ledger:=CASE employee.role
-      WHEN 'manager' THEN private.rabota_manager_snapshot(employee.user_id)
-      WHEN 'helper' THEN private.rabota_helper_payroll(employee.user_id)
-      WHEN 'master' THEN (SELECT private.rabota_payroll_member_v3(employee.user_id,p.activated_at,false)
-        FROM private.rabota_payroll_policy_v3 p WHERE p.master_user_id=employee.user_id OR EXISTS(
+      WHEN 'manager' THEN (SELECT to_jsonb(t) FROM private.rabota_manager_totals(employee.user_id) t
+        WHERE EXISTS(SELECT FROM private.rabota_manager_rules WHERE member_id=employee.user_id))
+      WHEN 'helper' THEN (SELECT to_jsonb(t) FROM private.rabota_helper_totals(employee.user_id) t)
+      WHEN 'master' THEN (SELECT to_jsonb(t) FROM private.rabota_payroll_policy_v3 p
+        CROSS JOIN LATERAL private.rabota_payroll_totals_v3(employee.user_id,p.activated_at) t
+        WHERE p.master_user_id=employee.user_id OR EXISTS(
            SELECT FROM private.rabota_additional_payroll_masters() WHERE master_id=employee.user_id)) END;
     IF ledger?'earned' THEN
       salaries:=salaries||jsonb_build_object('employee_id',employee.user_id,'employee_name',employee.name,
-        'role',employee.role,'earned',ledger->'earned','paid',ledger->'paid','due',ledger->'due');
+        'role',employee.role,'earned',ledger->'earned','paid',ledger->'paid',
+        'due',greatest((ledger->>'earned')::numeric-(ledger->>'paid')::numeric,0));
     END IF;
   END LOOP;
   SELECT jsonb_build_object(
@@ -898,30 +927,30 @@ BEGIN
         coalesce(nullif(full_name,''),nullif(master_name,''),'Сотрудник')) ORDER BY full_name)
       FROM public.rabota_members m WHERE active AND EXISTS(SELECT FROM
         unnest(ARRAY['salary.enabled','payments.enabled','expenses.enabled','refunds.enabled']) k
-        WHERE private.rabota_finance_allowed(k,m.user_id,NULL))),'[]'),
+        WHERE private.rabota_in_ledger(rights,k,m.user_id,NULL))),'[]'),
     'receipts',CASE WHEN rights->'payments.income'='true'::jsonb THEN coalesce((
       SELECT jsonb_agg(to_jsonb(r) ORDER BY r.paid_at DESC NULLS LAST,r.order_id)
       FROM private.rabota_accounting_receipts_v1(NULL::uuid) r
       WHERE CASE WHEN r.payment_method IN ('cash','card') THEN
-        private.rabota_finance_allowed('payments.income',r.master_id,r.payment_method)
-        ELSE private.rabota_finance_allowed('payments.income',r.master_id,'cash')
-         AND private.rabota_finance_allowed('payments.income',r.master_id,'card') END),'[]') ELSE '[]' END,
+        private.rabota_in_ledger(rights,'payments.income',r.master_id,r.payment_method)
+        ELSE private.rabota_in_ledger(rights,'payments.income',r.master_id,'cash')
+         AND private.rabota_in_ledger(rights,'payments.income',r.master_id,'card') END),'[]') ELSE '[]' END,
     'refunds',CASE WHEN rights->'refunds.enabled'='true'::jsonb THEN coalesce((
       SELECT jsonb_agg(jsonb_build_object('order_id',f.order_id,'amount',f.amount,'refunded_at',f.refunded_at)
           ORDER BY f.refunded_at DESC) FROM private.rabota_payroll_refunds_v3 f JOIN public.rabota_orders o ON o.id=f.order_id
-      WHERE private.rabota_finance_allowed('refunds.enabled',o.assigned_user_id,'cash')
-        AND private.rabota_finance_allowed('refunds.enabled',o.assigned_user_id,'card')),'[]') ELSE '[]' END,
+      WHERE (o.payment_method='card' OR private.rabota_in_ledger(rights,'refunds.enabled',o.assigned_user_id,'cash'))
+        AND (o.payment_method='cash' OR private.rabota_in_ledger(rights,'refunds.enabled',o.assigned_user_id,'card'))),'[]') ELSE '[]' END,
     'cashbook',coalesce((SELECT jsonb_agg(jsonb_build_object('id',b.id,'kind',b.kind,'amount',b.amount,
         'from_account',b.from_account,'to_account',b.to_account,'note',b.note,'created_at',b.created_at)
         ORDER BY b.created_at DESC,b.id) FROM public.rabota_cashbook_entries b
-      WHERE (kind='income' AND private.rabota_finance_allowed('payments.income',created_by,to_account))
-         OR (kind='expense' AND private.rabota_finance_allowed('expenses.enabled',created_by,from_account))
-         OR (kind='transfer' AND private.rabota_finance_allowed('payments.transfer',created_by,from_account)
-                            AND private.rabota_finance_allowed('payments.transfer',created_by,to_account))),'[]'),
+      WHERE (kind='income' AND private.rabota_in_ledger(rights,'payments.income',created_by,to_account))
+         OR (kind='expense' AND private.rabota_in_ledger(rights,'expenses.enabled',created_by,from_account))
+         OR (kind='transfer' AND private.rabota_in_ledger(rights,'payments.transfer',created_by,from_account)
+                            AND private.rabota_in_ledger(rights,'payments.transfer',created_by,to_account))),'[]'),
     'expenses',coalesce((SELECT jsonb_agg(jsonb_build_object('id',f.id,'amount',f.amount,'note',f.note,
         'created_at',f.created_at,'created_by',f.created_by) ORDER BY f.created_at DESC,f.id)
       FROM public.rabota_finance_operations f WHERE f.kind='expense' AND f.voided_at IS NULL
-       AND private.rabota_finance_allowed('expenses.enabled',f.created_by,f.payment_method)),'[]')
+       AND private.rabota_in_ledger(rights,'expenses.enabled',f.created_by,f.payment_method)),'[]')
   ) INTO result;
   -- Read the existing payroll projection, payment decomposition and expense
   -- rows under one snapshot. Output follows profit-report.js reportRow and
@@ -1085,6 +1114,11 @@ WHERE p.archived_at IS NULL AND (SELECT private.rabota_can('prospects.enabled'))
       WHEN 'assigned' THEN i.created_by=(SELECT auth.uid()) WHEN 'all' THEN true ELSE false END;
 REVOKE ALL ON private.rabota_prospect_cards FROM PUBLIC,anon,authenticated,service_role;
 
+SELECT pg_temp.rabota_guard('private.rabota_prospect_read(jsonb)',
+  $old$WHERE private.rabota_prospect_access(m.user_id)$old$,
+  $new$WHERE private.rabota_prospect_access(m.user_id) AND (
+     (SELECT private.rabota_my_rights()->>'prospects.scope')='all' OR m.user_id=auth.uid()
+     OR m.user_id IN (SELECT created_by FROM private.rabota_prospect_cards))$new$);
 SELECT pg_temp.rabota_guard('private.rabota_prospect_read(jsonb)',
   $old$WHERE i.is_current AND i.status='active'$old$,
   $new$WHERE i.is_current AND i.status='active'

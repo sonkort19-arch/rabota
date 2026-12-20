@@ -211,8 +211,6 @@ BEGIN
  ASSERT NOT EXISTS(SELECT FROM public.rabota_orders);
 END $$;
 
-
-
 SAVEPOINT extra_actions;
 DO $$
 DECLARE
@@ -273,6 +271,21 @@ BEGIN
    '{"service":1000000,"travel":0,"total":1000000,"cash":400000,"card":600000,"receiver":"master","radiators":5,"loops":null,"discount":0}');
  snapshot:=public.rabota_finance_access_v1();
  ASSERT snapshot->'profit'='[{"net_profit":3250,"pending":false}]'::jsonb,snapshot->'profit';
+ BEGIN
+   PERFORM pg_temp.grant_to(4,'{"salary.enabled":true,"salary.payout":true,"salary.cashboxes":["card"],
+     "salary.staff":["00000000-0000-4000-8000-000000000003"]}');
+   snapshot:=public.rabota_finance_access_v1();
+   ASSERT jsonb_array_length(snapshot->'salaries')=1 AND snapshot#>>'{salaries,0,employee_name}'='QA 3';
+   ASSERT (snapshot#>>'{salaries,0,due}')::numeric=250;
+   PERFORM pg_temp.denied('SELECT public.rabota_manager_payroll_v1(pg_temp.employee(3))');
+   PERFORM pg_temp.denied('SELECT public.rabota_staff_payroll_v1(pg_temp.employee(3),true)');
+   PERFORM pg_temp.denied($q$SELECT public.rabota_manager_payroll_payout_v1(pg_temp.employee(3),250,'cash','QA',gen_random_uuid())$q$);
+   PERFORM pg_temp.denied($q$SELECT public.rabota_helper_payout_v1(pg_temp.employee(5),1,'card','QA',gen_random_uuid())$q$);
+   PERFORM pg_temp.denied($q$SELECT public.rabota_payroll_payout_v3(1,'card','QA',gen_random_uuid(),pg_temp.employee(2))$q$);
+   snapshot:=public.rabota_manager_payroll_payout_v1(pg_temp.employee(3),250,'card','QA',gen_random_uuid());
+   ASSERT (snapshot->>'due')::numeric=0;
+   RAISE EXCEPTION 'Undo the isolated payout before testing refund' USING ERRCODE='PT401';
+ EXCEPTION WHEN SQLSTATE 'PT401' THEN NULL; END;
  PERFORM pg_temp.login(1);
  PERFORM public.rabota_record_expense_v1(1000.01,'[QA] QA · Заказ №'||number,gen_random_uuid());
  PERFORM pg_temp.login(3);

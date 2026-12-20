@@ -55,7 +55,7 @@
       orders:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',
       payments:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M16 15h3"/>',
       reports:'<path d="M4 20V11M10 20V4M16 20v-9M22 20V7M2 21h21"/>',
-      salary:'<rect x="3" y="6" width="18" height="15" rx="3"/><path d="M4 9V6a3 3 0 0 1 3-3h11M16 13h6v5h-6a2.5 2.5 0 0 1 0-5Z"/>',
+      salary:'<circle cx="12" cy="12" r="9.5"/><path d="M10 17V7h3.25a2.75 2.75 0 0 1 0 5.5H8M8 15h5"/>',
       home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
       clients:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
       expenses:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M7 9h10M7 13h8M7 16h6"/>',

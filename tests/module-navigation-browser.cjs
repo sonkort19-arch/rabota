@@ -1239,6 +1239,16 @@ async function managerSalarySwipe(browser) {
     await screen.evaluate(node=>{node.scrollTop=node.scrollHeight;});
     const controls=await report.locator(".fp-footer").boundingBox();
     assert.ok(controls.y+controls.height<=smallDock.y,"Both controls scroll clear of the dock");
+    // Resize across both short-phone breakpoints without remounting the active payroll.
+    await screen.evaluate(node=>{node.scrollTop=0;});
+    for (const [width,height] of [[430,844],[320,568]]) {
+      await page.setViewportSize({width,height});
+      await frame();
+      const row=await report.locator(".fp-ledger-row").first().boundingBox();
+      const resizedDock=await page.locator("#rdMobileNav").boundingBox();
+      assert.ok(row.y+row.height<=resizedDock.y,`Salary overlaps the dock after resizing to ${width} × ${height}`);
+      assert.ok(await report.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+    }
     assert.deepEqual(f.writes,[]);
   }finally{await f.close();}
 }
