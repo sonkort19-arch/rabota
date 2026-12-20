@@ -29,6 +29,16 @@ test("Backdating starts on the Moscow cutover day, without losing the account sp
   assert.throws(()=>build("transfer"),/направление/);
 });
 
+test("Neither salary warnings nor edits permit a negative physical balance",()=>{
+  assert.throws(()=>build("withdraw",{method:"cash",amount:"325,11"}),/наличных/);
+  assert.throws(()=>build("transfer",{method:"card",amount:"265,41"}),/На карте/);
+  const record={id:"p",kind:"withdraw",cash:-10000,card:0,input:{cash:10000,card:0}};
+  const edit={amount:"425,10",method:"cash",reason:"Уточнение"};
+  assert.equal(build("withdraw",edit,record).cash,42510);
+  assert.throws(()=>build("withdraw",{...edit,amount:"425,11"},record),/наличных/);
+  assert.throws(()=>build("void",{reason:"Возврат"},{id:"d",kind:"deposit",card:26541,cash:0}),/На карте/);
+});
+
 test("Advertising uses an explicit period and source only while its category is selected",()=>{
   const cost={category_id:"ad",source:"avito",months:"3",note:"  Показы  "};
   assert.deepEqual(build("expense",cost),{date,cash:5104,card:7001,note:"Показы",category_id:"ad",source:"avito",months:3});

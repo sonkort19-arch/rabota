@@ -499,7 +499,7 @@ BEGIN
         -- Keep the exact legacy label + order suffix for existing reports,
         -- but derive it only from a real order and keep the UUID on the row.
         memo:=btrim(regexp_replace(memo,'[[:space:]]+',' ','g'));
-        IF memo ~ ' · Заказ №[0-9]{1,8}$' THEN
+        IF memo ~ '(^| )· Заказ №[0-9]{1,8}$' THEN
           RAISE EXCEPTION 'Выберите заказ в поле привязки' USING ERRCODE='23514';
         END IF;
         memo:='['||cat.name||']'||CASE WHEN memo<>'' THEN ' '||memo ELSE '' END;

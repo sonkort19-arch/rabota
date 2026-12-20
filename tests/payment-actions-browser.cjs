@@ -28,7 +28,7 @@ async function run(browser){
       async action(kind,data){
         writes.push({kind,data});
         if(window.fail){
-          const error=Object.assign(new Error(fail.message),{uncertain:fail.uncertain});
+          const error=Object.assign(new Error(fail.message),{uncertain:fail.uncertain,code:fail.code});
           window.fail=null;throw error;
         }
         if(window.hold)await new Promise(resolve=>{window.release=resolve;});
@@ -83,7 +83,9 @@ async function run(browser){
     await open("expense");await field("amount").fill("2500,17");await tap("Связать с кассой Рауля");
     await tap("Назад");assert.match(await field("amount").inputValue(),/2\s500,17/);
     await field("amount").fill("30000");assert.equal(await field("amount").inputValue(),"30000");await close();
-    await open("withdraw");await field("amount").fill("200000");await radio("mixed");
+    await open("withdraw");await field("amount").fill("200000");await radio("card");await save();
+    assert.match(await dialog.locator(".pa-error").textContent(),/На карте недостаточно/);
+    await radio("mixed");
     await field("cash").fill("50000");await save();
     assert.match(await dialog.locator(".pa-error").textContent(),/15\s000/);
     await tap("Отменить");assert.equal((await last()).kind,"expense");
@@ -97,7 +99,7 @@ async function run(browser){
     assert.equal((await last()).data.cash,7800000);assert.equal((await last()).data.expected_cash,8000000);
     await open("void",{id:"correction",kind:"adjust",input:(await last()).data});
     await field("reason").fill("Уточнение");await save();assert.equal((await last()).kind,"void");
-    await open("void",{id:"personal",kind:"deposit",data:{input:{cash:19000000,card:0}}});
+    await open("void",{id:"personal",kind:"deposit",data:{input:{cash:7000000,card:12000000}}});
     await field("reason").fill("Дубль");
     await page.evaluate(()=>{window.fail={message:"На зарплаты не хватит 5000,00 ₽"};});
     await save();await tap("Всё равно продолжить");
@@ -109,6 +111,14 @@ async function run(browser){
     assert.equal((await last()).data.card,1000000);
     await open("transfer");await radio("card");await field("amount").fill("12,55");await save();
     assert.equal((await last()).data.card,-1255);
+    await open("adjust");await field("cash").fill("500");await field("note").fill("Уточнение");
+    await page.evaluate(()=>{window.fail={code:"PT409",message:"Остатки изменились"};});
+    await save();assert.ok(await field("cash").isDisabled());
+    const conflictCount=await page.evaluate(()=>writes.length);
+    await tap("К платежам");assert.equal(await page.evaluate(()=>writes.length),conflictCount);
+    await page.evaluate(()=>{api.snapshot.staff[0].due=0;});
+    await open("payout");assert.equal(await dialog.locator('[name="amount"]').count(),0);
+    await tap("Понятно");assert.equal(await page.evaluate(()=>writes.length),conflictCount);
     await open("deposit");await radio("cash");await field("amount").fill("25");
     await page.evaluate(()=>{window.fail={uncertain:true};});
     await save();const original=await last();

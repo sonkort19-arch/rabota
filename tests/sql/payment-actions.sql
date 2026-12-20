@@ -203,6 +203,7 @@ BEGIN
  PERFORM pg_temp.refuse('expense',data||'{"months":2.5}','22023');
  PERFORM pg_temp.refuse('expense',data||jsonb_build_object('order_id',gen_random_uuid()),'23514');
  PERFORM pg_temp.refuse('expense',(data-'order_id')||'{"note":"QA · Заказ №5123"}','23514');
+ PERFORM pg_temp.refuse('expense',(data-'order_id')||'{"note":"· Заказ №5123"}','23514');
  req:=gen_random_uuid();
  expense:=pg_temp.action('expense',data,req);
  ASSERT pg_temp.action('expense',data,req)=expense;

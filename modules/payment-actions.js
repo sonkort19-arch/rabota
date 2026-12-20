@@ -27,12 +27,23 @@
   function requireValue(ok,message){
     if(!ok)throw Error(message);
   }
+  // Edits replace both legs atomically. Check the net effect before offering
+  // a salary-reserve warning, which can never authorize an overdraft.
+  function funded(kind,base,row,data){
+    const sign=type=>["expense","payout","withdraw"].includes(type)?-1:1;
+    for(const key of ["cash","card"]){
+      const previous=!row?.id?0:row[key]??sign(row.kind)*(row.input?.[key]||0);
+      const change=kind==="void"?0:sign(kind)*data[key];
+      requireValue(base[key]-previous+change>=0,key==="cash"?"Недостаточно наличных.":"На карте недостаточно денег.");
+    }
+    return data;
+  }
   function operation(kind,values,base,row,today){
     const reason=(values.reason||"").trim(),note=(values.note||"").trim();
     if(kind==="void"||row?.id){
       requireValue(row?.id&&row.status!=="void","Операция недоступна.");
       requireValue(reason,kind==="void"?"Укажи причину отмены.":"Укажи причину исправления.");
-      if(kind==="void")return {id:row.id,reason};
+      if(kind==="void")return funded(kind,base,row,{id:row.id,reason});
       requireValue(row.kind===kind,"Открой операцию заново.");
     }
     const date=kind==="adjust"?today:values.date;
@@ -42,6 +53,7 @@
       requireValue(!row?.id,"Отмени корректировку и проведи сверку заново.");
       const cash=parse(values.cash),card=parse(values.card);
       requireValue(cash!==null&&card!==null,"Введи оба остатка с точностью до копейки.");
+      requireValue(cash<=limit&&card<=limit,"На каждый остаток действует лимит "+rub(limit)+".");
       requireValue(cash!==base.cash||card!==base.card,"Остатки совпадают.");
       requireValue(note,"Укажи причину расхождения.");
       return {date,cash,card,expected_cash:base.cash,expected_card:base.card,note};
@@ -79,7 +91,7 @@
       requireValue(amount<=payable(staff,row),"К выплате осталось "+rub(payable(staff,row))+".");
       data.member_id=staff.id;
     }
-    return data;
+    return funded(kind,base,row,data);
   }
   function payable(staff,row){
     const old=row?.input;
@@ -258,6 +270,11 @@
 
   function staffFields(fields,staff,row,amount){
     const eligible=staff.filter(member=>member.active===true&&!member.review&&payable(member,row)>0);
+    if(!eligible.length){
+      fields.append(el("p","hint",staff.some(m=>m.review)?
+        "Перед выплатой нужна сверка в разделе «Сотрудники».":"Сейчас нет начислений к выплате."));
+      return false;
+    }
     const selected=row?.input?.member_id||row?.member_id;
     const pick=picker("member_id",eligible.map(m=>[m.id,m.name]),selected,"Выбрать сотрудника");
     const due=()=>eligible.find(m=>m.id===pick.value);
@@ -270,13 +287,8 @@
     refresh();
     pick.addEventListener("change",refresh);
     box.append(field("Сотрудник",pick),full);
-    if(!eligible.length){
-      pick.disabled=true;
-      box.append(el("p","hint",staff.some(m=>m.review)?
-        "Перед выплатой нужна сверка в разделе «Сотрудники».":"Сейчас нет начислений к выплате."));
-    }
     fields.append(box);
-    return eligible.length>0;
+    return true;
   }
 
   function adjustment(fields,base,save,note){
@@ -344,7 +356,7 @@
     form.append(fields,correction,footer);
     dialog.append(head,form);
 
-    let busy=false,categoryEdit=null,confirmation=null,uncertain=null,balanced=null;
+    let busy=false,categoryEdit=null,confirmation=null,uncertain=null,balanced=null,done=false;
     const current=()=>active?.dialog===dialog;
     const originalTitle=title.textContent,originalSave=save.textContent;
     const note=input("note",old.note||"");note.maxLength=160;
@@ -358,10 +370,13 @@
         el("p","hint","Остатки пересчитаются. Исходная запись останется в истории."),field("Причина отмены",reason));
     }else if(kind==="adjust"){
       balanced=adjustment(fields,base,save,note);
-    }else{
+    }else setupMovement();
+    function setupMovement(){
       const amount=money("amount",editing?(kind==="transfer"?Math.abs(old.cash):old.cash+old.card):null);
       const extra=kind==="expense"?expenseFields(fields,base,api,old,editCategory):null;
-      if(kind==="payout")save.disabled=!staffFields(fields,base.staff,row,amount);
+      if(kind==="payout"&&!staffFields(fields,base.staff,row,amount)){
+        done=true;save.textContent="Понятно";return;
+      }
       fields.append(field("Сумма, ₽",amount));
       amount.className="pa-amount";
       accountFields(fields,kind,old,base,amount);
@@ -427,8 +442,8 @@
     }
     function setBusy(flag){
       busy=flag;
-      fields.disabled=busy||Boolean(confirmation||uncertain||categoryEdit);
-      correction.disabled=busy||Boolean(uncertain)||!categoryEdit;
+      fields.disabled=busy||done||Boolean(confirmation||uncertain||categoryEdit);
+      correction.disabled=busy||done||Boolean(uncertain)||!categoryEdit;
       save.disabled=dismiss.disabled=cancel.disabled=busy;
       dialog.setAttribute("aria-busy",String(busy));
     }
@@ -469,7 +484,7 @@
     async function submit(event){
       event.preventDefault();
       if(!current()||busy||save.disabled)return;
-      if(balanced?.()){close();return;}
+      if(done||balanced?.()){close();return;}
       error.textContent="";
       let ask;
       try{ask=request();}
@@ -496,7 +511,12 @@
           cancel.hidden=true;
         }else{
           uncertain=null;
-          if(!data.confirm&&/на зарплаты не хватит/i.test(e?.message)&&["withdraw","deposit","void"].includes(action)){
+          if(e?.code==="PT409"){
+            done=true;confirmation=categoryEdit=null;
+            cancel.hidden=true;save.classList.remove("pa-warn","pa-danger");
+            save.textContent="К платежам";
+            error.textContent=e.message||"Остатки изменились. Обнови платежи.";
+          }else if(!data.confirm&&/на зарплаты не хватит/i.test(e?.message)&&["withdraw","deposit","void"].includes(action)){
             confirmShortage(data,e.message);
           }else{
             if(confirmation){setBusy(false);cancelStep();}
