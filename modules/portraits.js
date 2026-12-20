@@ -4,6 +4,7 @@
 (function(root){
   const uuid=value=>typeof value==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
   const selector="[data-portrait-order]";
+  const batchSize=150; // Maximum number of order IDs accepted by rabota_portraits_v1.
   let session=null;
   function paint(node,url){
     if(url)node.style.setProperty("--order-portrait",'url("'+url+'")');
@@ -33,13 +34,14 @@
     for(const node of document.querySelectorAll(selector))paint(node,null);
     setAvatar(null);
     for(const url of s.urls.values())URL.revokeObjectURL(url);
-    s.urls.clear();s.orders.clear();s.avatar=null;
+    s.urls.clear();s.orders.clear();s.recent.clear();s.avatar=null;
   }
   function reset(){
     const s=session;
     if(!s)return;
     session=null;
     clearTimeout(s.timer);
+    clearTimeout(s.avatarFallback);
     clearInterval(s.interval);
     s.button?.remove();
     root.__rdPortraitEditor?.close();
@@ -49,15 +51,38 @@
   function refresh(s,all=false){
     if(s!==session)return;
     if(all)s.force=true;
-    if(s.loading||s.timer){s.repeat=true;return;}
+    if(s.loading){s.repeat=true;return;}
+    if(s.timer)return;
     s.timer=setTimeout(()=>{
       s.timer=null;
       if(s===session&&!document.hidden)void resolve(s);
-    },50);
+    },0);
+  }
+  // Only the IDs and dates from the current authorized order snapshot. A
+  // matching author is never enough to show a photo on a different order.
+  function syncOrders(orders,date){
+    const s=session;
+    if(!s)return;
+    clearTimeout(s.avatarFallback);
+    const first=!s.days;
+    s.days=new Map();
+    for(const order of orders)if(uuid(order.id))s.days.set(order.id,Date.parse(order.date));
+    s.day=Date.parse(date);
+    for(const id of s.recent)if(!s.days.has(id))s.recent.delete(id);
+    let removed=false;
+    for(const id of s.orders.keys())if(!s.days.has(id)){
+      s.orders.delete(id);
+      removed=true;
+    }
+    if(removed)paintVisible(s);
+    refresh(s,first);
+  }
+  function allowed(s,id){
+    return uuid(id)&&(!s.days||s.days.has(id));
   }
   function card(node,id){
     const s=session;
-    if(!s||!uuid(id)){
+    if(!s||!allowed(s,id)){
       if(node.hasAttribute("data-portrait-order")){
         delete node.dataset.portraitOrder;paint(node,null);
       }
@@ -65,16 +90,43 @@
     }
     node.dataset.portraitOrder=id;
     paint(node,s.urls.get(s.orders.get(id)));
+    if(s.days){
+      s.recent.delete(id);
+      s.recent.add(id);
+      if(s.recent.size>32)s.recent.delete(s.recent.values().next().value);
+    }
     if(!s.orders.has(id))refresh(s);
   }
-  function paintVisible(s){
-    const attached=new Set();
+  function targets(s){
+    const ids=new Set();
     for(const node of document.querySelectorAll(selector)){
       const id=node.dataset.portraitOrder;
-      attached.add(id);
+      if(allowed(s,id))ids.add(id);
+    }
+    if(!s.days||ids.size>=batchSize)return ids;
+    // Fill unused space in the same RPC. Keep room for recently visited
+    // cards when jumping between distant dates in a large archive.
+    const anchor=s.days.get(ids.values().next().value)||s.day;
+    for(const id of [...s.recent].reverse()){
+      ids.add(id);
+      if(ids.size>=batchSize)return ids;
+    }
+    const nearby=[...s.days.keys()];
+    if(nearby.length>batchSize){
+      const distance=id=>Number.isFinite(s.days.get(id))?Math.abs(s.days.get(id)-anchor):Infinity;
+      nearby.sort((a,b)=>distance(a)-distance(b));
+    }
+    for(const id of nearby){
+      ids.add(id);
+      if(ids.size>=batchSize)break;
+    }
+    return ids;
+  }
+  function paintVisible(s){
+    for(const node of document.querySelectorAll(selector)){
+      const id=node.dataset.portraitOrder;
       paint(node,s.urls.get(s.orders.get(id)));
     }
-    for(const id of s.orders.keys())if(!attached.has(id))s.orders.delete(id);
     const used=new Set(s.orders.values());
     used.add(s.avatar);
     for(const [key,url] of s.urls){
@@ -87,13 +139,17 @@
     s.loading=true;s.repeat=false;
     const force=s.force,epoch=s.epoch;
     s.force=false;
-    const ids=[...new Set(Array.from(document.querySelectorAll(selector),node=>node.dataset.portraitOrder))]
-      .filter(id=>uuid(id)&&(force||!s.orders.has(id)));
+    const wanted=targets(s);
+    const ids=[...wanted].filter(id=>force||!s.orders.has(id));
+    // Drop old bindings before yielding. Newly rendered cards can then
+    // schedule a fresh lookup even while a previous day's RPC is in flight.
+    for(const id of s.orders.keys())if(!wanted.has(id))s.orders.delete(id);
     try{
-      for(let offset=0;offset<ids.length||(!offset&&force);offset+=150){
-        const batch=ids.slice(offset,offset+150);
+      if(!ids.length&&!force){paintVisible(s);return;}
+      for(let offset=0;offset<ids.length||(!offset&&force);offset+=batchSize){
+        const batch=ids.slice(offset,offset+batchSize).filter(id=>allowed(s,id));
         const data=await s.request("rpc/rabota_portraits_v1","POST",{
-          p_orders:batch,p_known:[...s.urls.keys()].slice(-150)
+          p_orders:batch,p_known:[...s.urls.keys()].slice(-1024)
         });
         if(session!==s||s.epoch!==epoch)return;
         if(!data?.photos||!data.orders)throw Error("Не удалось получить фотографии.");
@@ -107,7 +163,7 @@
           return key;
         }
         s.avatar=obtain(data.avatar,"avatar");
-        for(const id of batch)s.orders.set(id,obtain(data.orders[id],"banner"));
+        for(const id of batch)if(allowed(s,id))s.orders.set(id,obtain(data.orders[id],"banner"));
         paintVisible(s);
       }
     }catch{
@@ -166,10 +222,13 @@
     if(session?.id===access.user_id)return;
     reset();
     const s=session={id:access.user_id,owner:access.role==="owner",request,
-      epoch:0,orders:new Map(),urls:new Map()};
+      epoch:0,orders:new Map(),urls:new Map(),recent:new Set()};
     s.button=button(null,document.getElementById("rdProfileName").textContent);
     document.getElementById("logoutBtn").before(s.button);
-    refresh(s,true);
+    // With a full schedule, fetch the avatar and nearby days together as
+    // soon as orders arrive. Profiles without a schedule get the avatar alone.
+    if(access.rights?.["orders.full"])s.avatarFallback=setTimeout(()=>refresh(s,true),1000);
+    else refresh(s,true);
     s.interval=setInterval(()=>{if(!document.hidden)refresh(s,true);},45000);
   }
   document.addEventListener("visibilitychange",()=>{
@@ -181,5 +240,5 @@
   root.addEventListener("pagehide",()=>{
     if(session){session.epoch++;clearImages(session);}
   });
-  root.__rdPortraits=Object.freeze({start,reset,button,card});
+  root.__rdPortraits=Object.freeze({start,reset,syncOrders,button,card});
 })(window);
