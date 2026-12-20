@@ -256,11 +256,13 @@
  // A payment from the customer can settle payroll directly. A later
  // reversal belongs to its own posting month and never rewrites a payout.
  function payoutHistory(m){
-   if(m.managerPayroll||m.helperPayroll)return m.payouts??[];
+   const issued=m.payouts??[];
+   const history=m.opening?[{...m.opening,opening:true,settlement:"Учтено до запуска кассы"},...issued]:issued;
+   if(m.managerPayroll||m.helperPayroll)return history;
    const retained=m.heldEvents??[...(m.accruals??[]),...(m.refunds??[])]
      .filter(item=>item.held>0&&item.earnedAt)
      .map(item=>({...item,occurredAt:item.earnedAt,amount:item.held}));
-   return [...(m.payouts??[]),
+   return [...history,
      ...retained.map(item=>({...item,settlement:item.amount<0?"Уменьшение выплаты из заказа":"Получено из заказа"})),
      ...(m.payrollReallocations??[]).map(item=>({...item,amount:-item.amount,
        settlement:item.amount>0?"Перенесено во взаиморасчёты":"Отмена переноса во взаиморасчёты"}))];
@@ -277,6 +279,7 @@
  function periodOptions(models,current){
    const months=new Set([current]);
    for(const m of models){
+     if(m?.opening)months.add(rowMonth(m.opening,"occurredAt"));
      for(const row of m?.managerMonths??[])months.add(row.month);
      for(const row of m?.accruals??[])months.add(rowMonth(row,"earnedAt"));
      for(const rows of [m?.travelHistory,m?.refunds,m?.payouts,m?.heldEvents,m?.payrollReallocations]){
@@ -328,6 +331,13 @@
  }
  function managerPeriodCard(m,period){
    const value=m.managerMonths?.find(row=>row.month===period);
+   if(value?.fixed!=null){
+     const section=el("section","fp-guarantee");
+     section.append(div("fp-forecast-head",icon("growth"),el("h3","","Оплата с "+localDate(value.workFrom)),
+       el("strong","fp-forecast-value",displayMoney(value.fixed))),
+       el("p","fp-hint","За первый месяц согласована фиксированная сумма. Начисления за заказы уже входят в неё."));
+     return section;
+   }
    if(!value||value.minimum<=0)return null;
    const progress=el("progress","fp-guarantee-progress");
    progress.max=value.minimum;
@@ -446,8 +456,8 @@
        return amount==null?service:service+" на "+displayMoney(amount);
      }
      collect(m.accruals,"earnedAt",item=>({
-       title:item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Корректировка · "+orderTitle(item):orderTitle(item),
-       detail:item.kind==="minimum"?"Автоматическое закрытие месяца":
+       title:item.fixed?"Оплата за первый месяц":item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Корректировка · "+orderTitle(item):orderTitle(item),
+       detail:item.fixed?"Фиксированная сумма":item.kind==="minimum"?"Автоматическое закрытие месяца":
          item.kind==="refund"?"Изменение начисления по заказу":
          serviceDetail(item),
        amount:item.earned
@@ -470,6 +480,7 @@
      }));
    }else{
      collect(payoutHistory(m),"occurredAt",item=>{
+       if(item.opening)return {title:item.settlement,amount:item.amount,detail:"Начальная сверка без списания из кассы"};
        if(item.settlement)return {title:item.settlement+" · "+orderTitle(item),amount:item.amount,
          detail:"Учтено в расчёте зарплаты без отдельной выдачи денег"};
        const method=item.method==="cash"?"Наличные":item.method==="card"?"Карта":"";

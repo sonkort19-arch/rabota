@@ -66,7 +66,10 @@ node scripts/payments-migration.cjs | sed 's/^COMMIT;$/ROLLBACK;/' | payments_ps
     AND to_regprocedure('public.rabota_payment_action_v1(text,uuid,jsonb)') IS NULL
     AND (SELECT count(*)=26 AND NOT bool_or(paid) FROM public.rabota_orders)")" == t ]]
 node scripts/payments-migration.cjs | payments_psql >/dev/null
-for suite in tests/sql/payment-*.sql; do
+node scripts/opening-migration.cjs | sed 's/^COMMIT;$/ROLLBACK;/' | payments_psql >/dev/null
+[[ "$(payments_psql -c "SELECT to_regclass('private.rabota_payroll_baseline') IS NULL")" == t ]]
+node scripts/opening-migration.cjs | payments_psql >/dev/null
+for suite in tests/sql/payment-*.sql tests/sql/opening-*.sql; do
   payments_psql -f "$suite" >/dev/null
   echo "PASS: $suite"
 done

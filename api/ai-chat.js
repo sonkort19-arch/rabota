@@ -13,7 +13,7 @@ const ORDER_PRICING_INSTRUCTIONS=" Для новой заявки price озна
 
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
-  if (process.env.VERCEL_ENV === "preview" && ["codex/settlements-access", "codex/raul-workspace","codex/order-portraits","codex/portrait-day-cache","codex/simple-payments"].includes(process.env.VERCEL_GIT_COMMIT_REF))
+  if (process.env.VERCEL_ENV === "preview" && ["codex/settlements-access", "codex/raul-workspace","codex/order-portraits","codex/portrait-day-cache","codex/simple-payments","codex/payroll-opening-reconciliation"].includes(process.env.VERCEL_GIT_COMMIT_REF))
     return res.status(503).json({error:"В тестовой сборке внешние запросы ИИ отключены."});
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");

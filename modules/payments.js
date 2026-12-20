@@ -258,7 +258,7 @@
       issues?"Нужно уточнить получателя":pending?"Ожидает подтверждения "+rub(Math.abs(pending)):"",()=>go(s,"wallet"));
     row("payout","К выплате сотрудникам",salary_due,"",()=>go(s,"staff"));
     if(started_at)row("cash",free<0?"Не хватает на выплаты":"Свободные деньги",Math.abs(free),
-      staff.some(p=>p.review)?"Предварительно, есть оплата на сверке":"");
+      staff.some(p=>p.review&&p.due>0)?"Предварительно, есть оплата на сверке":"");
     if(free<0)group.lastElementChild.classList.add("py-shortage");
     return group;
   }

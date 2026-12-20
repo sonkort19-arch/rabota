@@ -114,6 +114,21 @@ async function run(browser){
   assert.equal(await page.locator(".pys-list .pys-row").count(),30);
   await click("Показать ещё");
   assert.equal(await page.locator(".pys-list .pys-row").count(),31);
+  await page.evaluate(()=>{
+    view.reset();
+    return view.renderSelf(selfHost,{...personal,request:async()=>({...data.m,earned:965050,paid:461000,due:504050,
+      today:"2027-04-22",months:[{month:"2027-04",fixed:965050,work_from:"2027-04-09",minimum:1500000,topup:534950}],
+      history:[{kind:"fixed",amount:965050,work_from:"2027-04-09",day:"2027-04-19"},
+        {kind:"opening",amount:461000,day:"2027-04-19"}]})});
+  });
+  assert.match(await content(),/5 040,50 ₽/);
+  assert.match(await content(),/неполный месяц с 09.04/);
+  assert.doesNotMatch(await content(),/Если закрыть месяц|Минимум/);
+  await click("Выплаты");
+  assert.match(await content(),/Учтено до запуска кассы/);
+  assert.match(await content(),/4 610 ₽/);
+  assert.doesNotMatch(await content(),/Наличные|Карта/);
+  await fit();
   await page.evaluate(()=>view.renderSelf(selfHost,{...personal,request:async()=>{throw {status:403};}}));
   assert.equal(await content(),"Нет доступа к расчёту.");
   await page.evaluate(async()=>{
