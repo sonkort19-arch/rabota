@@ -935,7 +935,7 @@ function drawOrderSummary(){
  const active=getOrders().filter(o=>!["Отменён","Выполнен"].includes(o.status));
  const inProgress=active.filter(o=>o.status==="В работе");
  // Payment is due only for completed, unpaid jobs; booked jobs are not debts.
- const unpaid=getOrders().filter(o=>o.status==="Выполнен"&&!o.paid&&!window.__rdOrderServices.isFreeDiagnostic(o));
+ const unpaid=getOrders().filter(o=>!o.archivedFinance&&o.status==="Выполнен"&&!o.paid&&!window.__rdOrderServices.isFreeDiagnostic(o));
  stats(el,[{label:"Активные",value:String(active.length),hint:"Не завершены",filter:"active"},
  {label:"В работе",value:String(inProgress.length),hint:"Сейчас выполняют",filter:"progress"},
  {label:"Ждём оплату",value:String(unpaid.length),hint:"Выполнены без оплаты",filter:"unpaid"}]);

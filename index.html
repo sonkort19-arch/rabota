@@ -332,7 +332,7 @@
       html[data-rd-android-launch] .rd-startup-flow{opacity:0}
     }
   </style>
-  <link rel="stylesheet" href="/redesign.css?v=20261213-clients">
+  <link rel="stylesheet" href="/redesign.css?v=20261220-workspace">
   <link rel="stylesheet" href="/light-theme.css?v=20261213-details">
   <link rel="stylesheet" href="/ui-theme.css?v=20261213-details">
   <link rel="stylesheet" href="/polished-v2.css?v=20261213-clients">
@@ -341,10 +341,10 @@
   <link rel="stylesheet" href="/mobile-order-form.css?v=20261214-services">
   <link rel="stylesheet" href="/order-availability.css?v=20261220-prospects">
   <link rel="stylesheet" href="/quick-slots.css?v=20261213-details">
-  <link rel="stylesheet" href="/order-reschedule.css?v=20261213-details">
+  <link rel="stylesheet" href="/order-reschedule.css?v=20261220-workspace">
   <link rel="stylesheet" href="/order-payment.css?v=20261220-settlements">
-  <link rel="stylesheet" href="/master-notifications.css?v=20261220-prospects">
-  <link rel="stylesheet" href="/orders-list.css?v=20261220-settlements">
+  <link rel="stylesheet" href="/master-notifications.css?v=20261220-workspace">
+  <link rel="stylesheet" href="/orders-list.css?v=20261220-workspace">
   <link rel="stylesheet" href="/finance-payroll.css?v=20261220-settlements">
   <link rel="stylesheet" href="/helper.css?v=20261220-settlements">
   <link rel="stylesheet" href="/ui-alignment.css?v=20261213-strip">
@@ -355,7 +355,7 @@
   <link rel="stylesheet" href="/master-dense.css?v=20261113-stage8">
   <link rel="stylesheet" href="/master-dense-enhancements.css?v=20261117-compact-v1">
   <link rel="stylesheet" href="/master-completed-day.css?v=20261213-details">
-  <link rel="stylesheet" href="/money-workspace.css?v=20261220-settlements">
+  <link rel="stylesheet" href="/money-workspace.css?v=20261220-workspace">
   <link rel="stylesheet" href="/master-order-sheet.css?v=20261213-details">
   <!-- Compact calendar for Raul: preserve native date picker and existing navigation IDs. -->
   <style id="master-calendar-compact-20261114">
@@ -480,12 +480,12 @@
   <link rel="stylesheet" href="/staff.css?v=20261220-settlements">
   <link rel="stylesheet" href="/clients.css?v=20261220-prospects">
   <link rel="stylesheet" href="/reminders.css?v=20261220-prospects">
-  <link rel="stylesheet" href="/wallet.css?v=20261220-settlements">
+  <link rel="stylesheet" href="/wallet.css?v=20261220-workspace">
   <link rel="stylesheet" href="/prospects.css?v=20261220-prospects">
   <link rel="stylesheet" href="/expenses.css?v=20261213-details">
   <link rel="stylesheet" href="/growth.css?v=20261213-details">
-  <link rel="stylesheet" href="/orders-workspace.css?v=20261214-sources">
-  <link rel="stylesheet" href="/app-shell.css?v=20261220-settlements">
+  <link rel="stylesheet" href="/orders-workspace.css?v=20261220-workspace">
+  <link rel="stylesheet" href="/app-shell.css?v=20261220-workspace">
   <script src="/app-viewport.js?v=20261212-mobile-input" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -978,14 +978,15 @@
   <script src="/calendar-load.js?v=20261211-travel-tariffs"></script>
   <script src="/calendar-model.js?v=20261220-prospects"></script>
   <script src="/finance-model.js?v=20261220-settlements"></script>
-  <script src="/master-ui.js?v=20261214-sources"></script>
+  <script src="/master-ui.js?v=20261220-workspace"></script>
   <script src="/app-services.js?v=20261213-reminders"></script>
   <script src="/modules/reminders.js?v=20261220-settlements"></script>
   <script src="/modules/prospect-navigation.js?v=20261220-prospects"></script>
-  <script src="/modules/wallet.js?v=20261220-settlements"></script>
+  <script src="/modules/wallet.js?v=20261220-workspace"></script>
   <script src="/modules/prospects.js?v=20261220-settlements"></script>
-  <script src="/order-reschedule.js?v=20261220-settlements"></script>
-  <script src="/modules/access.js?v=20261220-settlements"></script>
+  <script src="/order-reschedule.js?v=20261220-workspace"></script>
+  <script src="/order-master-actions.js?v=20261220-workspace"></script>
+  <script src="/modules/access.js?v=20261220-workspace"></script>
   <script src="/modules/staff.js?v=20261220-settlements"></script>
   <script>
 
@@ -1247,6 +1248,7 @@
       startupOrderRetry=false;
       initialOrderRead=null;
       window.__rdOrderReschedule?.reset();
+      window.__rdMasterOrderActions?.close(false);
       orderFormDraft=null;
       if(orderSaving){
         orderSaving=false;
@@ -1352,6 +1354,10 @@
       await refreshPromise.pending;
     }
     async function dbRequest(path,method,payload,options){
+      // Keep all order reads (including conflict recovery) on the same personal projection.
+      if(method==="GET"&&currentRole==="master"&&window.__rdCan?.("orders.raul_workspace",false)&&
+          path.startsWith("rabota_orders?"))
+        path="rpc/rabota_raul_orders_v1"+path.slice("rabota_orders".length);
       return sharedServices.dbRequest(path,method,payload,options);
     }
     window.__rdWallet=window.__rdCreateWallet({
@@ -1469,6 +1475,14 @@
       },
       focusModal:window.__rdFocusModal,writeIntents:window.__rdCreateWriteIntents("order-reschedule")
     });
+    window.__rdMasterOrderActions=window.__rdCreateMasterOrderActions?.({
+      make,getRole:()=>currentRole,getActor:()=>currentUser?.id,getScope:()=>accessGeneration,
+      getOrders,can:key=>window.__rdCan(key),locked:paidOrderLocked,normalizePhone,
+      request:(path,method,payload)=>sharedServices.withRequestDeadline(
+        signal=>dbRequest(path,method,payload,{signal}),12000,"Сервер не ответил. Проверьте заказ."),
+      reloadOrders,focusModal:window.__rdFocusModal,
+      writeIntents:window.__rdCreateWriteIntents("own-order-action")
+    });
     function readOrder(row) {return orderModel.readOrder(row);}
     function friendlyError(error){return sharedServices.friendlyError(error);}
     function reportSync(error, source="orders") {
@@ -1523,12 +1537,28 @@
           window.__rdQuickSlotsRefresh?.();
           return;
         }
-        const items=await sync.readFull((offset,limit,onCount)=>
+        // Full orders and the holder's read-only archive use different RLS paths.
+        // Never put the archive in the change cursor for editable orders.
+        const holder=currentRole==="master"&&window.__rdCan("orders.raul_workspace",false);
+        const actor=currentUser?.id;
+        const [items,archive]=await Promise.all([sync.readFull((offset,limit,onCount)=>
           dbRequest("rabota_orders?select=*&order=created_at.desc,id.desc&limit="+limit+"&offset="+offset,"GET",undefined,{signal,onCount}),
           isCurrent
-        );
-        if(!isCurrent()||signal.aborted)return;
+        ),holder?dbRequest("rpc/rabota_raul_archive_v1","GET",undefined,{signal}):null]);
+        if(!isCurrent()||signal.aborted||actor!==currentUser?.id)return;
         const incoming=items.map(readOrder);
+        if(holder){
+          if(!archive||archive.user_id!==actor||!Array.isArray(archive.orders))
+            throw Error("Не удалось проверить архив заказов.");
+          const seen=new Set(items.map(item=>item.id));
+          for(const row of archive.orders){
+            if(!row?.id||row.assigned_user_id!==actor||row.archived_finance!==true||
+               !["Выполнен","Отменён"].includes(row.status))throw Error("Некорректная запись архива.");
+            if(seen.has(row.id))continue;
+            seen.add(row.id);
+            incoming.push({...readOrder(row),archivedFinance:true});
+          }
+        }
         sync.rememberFull(items);
         const changed=!ordersLoaded || JSON.stringify(incoming)!==JSON.stringify(cloudOrders);
         if(!changed){
@@ -1719,7 +1749,7 @@
         openClientDraft(updated,"review");
     }
     function paidOrderLocked(order){
-      return orderHasFinancialHistory(order)||order.status==="Выполнен"&&orderServices.isFreeDiagnostic(order);
+      return order.archivedFinance===true||orderHasFinancialHistory(order)||order.status==="Выполнен"&&orderServices.isFreeDiagnostic(order);
     }
     function askTravelTaken(){
       const answer=prompt("Состоялась ли поездка по этому заказу? Введите «да» или «нет».");
@@ -1880,7 +1910,9 @@
         info(card,orderServices.label(order)+": ",order.price==null||order.price===""?"не указана":money(order.price));
         info(card,"Дорога: ",travel);
       }
-      if (currentRole === "master") {
+      if (order.archivedFinance) {
+        card.append(make("span","muted","Архив заказа"));
+      } else if (currentRole === "master") {
         const cost = make("div","master-cost");
         cost.append(make("span","cost-label",travel?"Итого для клиента":"Стоимость заказа"));
         cost.append(make("strong","",total===null?"Не указана":money(total)));
@@ -1924,7 +1956,8 @@
       }
       if (currentRole === "master" && String(order.address || "").trim()) {
         const map = make("a","action map-link","Открыть адрес на карте");
-        map.href = "https://yandex.ru/maps/?text=" + encodeURIComponent(String(order.address).trim());
+        map.href = "https://yandex.ru/maps/?text=" + encodeURIComponent(
+          window.__rdMasterOrderActions?.mapText(order.address)||String(order.address).trim());
         map.target = "_blank";
         map.rel = "noopener noreferrer";
         actions.append(map);
@@ -1947,7 +1980,7 @@
         });
         actions.append(sendRaul);
       }
-      if (!locked&&(canEditOrder()||window.__rdCan("orders.reschedule",currentRole!=="master"))) {
+      if (!locked&&!window.__rdMasterOrderActions?.profile()&&(canEditOrder()||window.__rdCan("orders.reschedule",currentRole!=="master"))) {
         const edit = make("button","action edit","Изменить");
         edit.type = "button";
         edit.addEventListener("click",() => {
@@ -2110,6 +2143,7 @@
     };
     let masterOrderDialog=null,masterOrderDialogId=null,masterDialogFocus=null;
     function closeMasterOrderDialog(){
+      window.__rdMasterOrderActions?.close(false);
       if(!masterOrderDialog)return;
       masterOrderDialog.remove();masterOrderDialog=null;masterOrderDialogId=null;
       document.body.classList.remove("mw-order-modal-open");
@@ -2181,8 +2215,11 @@
       }
       price.append(make("span","master-sheet-price-label",travel?"Итого для клиента":"Стоимость заказа"),
         make("strong","master-sheet-price-value",sum));
-      details.append(price);
-      window.__rdMountPaidActions?.(order,details);
+      if(order.archivedFinance)details.append(make("p","muted","Архив заказа"));
+      else{
+        details.append(price);
+        window.__rdMountPaidActions?.(order,details);
+      }
       const note=window.__rdOrderNotes.display(order.details,currentRole);
       if(note){
         const noteRow=make("div","master-sheet-note");
@@ -2190,6 +2227,8 @@
         details.append(noteRow);
       }
       const footer=make("div","master-sheet-footer-inner");
+      const actions=window.__rdMasterOrderActions?.controls(order);
+      if(actions)details.append(actions);
       const contacts=original.querySelector(".actions");
       if(contacts&&contacts.children.length){
         contacts.classList.add("master-sheet-shortcuts");
@@ -2226,11 +2265,11 @@
       const scrollTop=body.scrollTop;
       const historyOpened=Boolean(body.querySelector(".rd-reschedule-history")?.open);
       const parts=buildMasterSheetParts(order);
-      const history=window.__rdOrderReschedule?.createHistory(order,{opened:historyOpened});
+      const history=order.archivedFinance?null:window.__rdOrderReschedule?.createHistory(order,{opened:historyOpened});
       if(history)parts.details.append(history);
       const previousHelper=body.querySelector(".rd-helper-assignment");
       const reuseHelper=previousHelper?.dataset.orderId===order.id&&previousHelper.dataset.orderPaid===String(Boolean(order.paid));
-      const helper=orderServices.isDiagnostic(order)?null:reuseHelper?previousHelper:window.__rdHelperOrderPanel?.(order);
+      const helper=order.archivedFinance||orderServices.isDiagnostic(order)?null:reuseHelper?previousHelper:window.__rdHelperOrderPanel?.(order);
       if(helper)parts.details.append(helper);
       body.replaceChildren(parts.details);
       footer.replaceChildren(parts.footer);
@@ -2387,7 +2426,7 @@
       card.dataset.search=[order.name,order.phone,order.address,order.master,order.referenceCode||"",order.id||""].join(" ").toLocaleLowerCase("ru");
       card.dataset.date=order.date||"";card.dataset.master=order.master||"";
       card.dataset.status=order.status||"";
-      card.dataset.unpaid=String(order.status==="Выполнен"&&!order.paid&&!orderServices.isFreeDiagnostic(order));
+      card.dataset.unpaid=String(!order.archivedFinance&&order.status==="Выполнен"&&!order.paid&&!orderServices.isFreeDiagnostic(order));
       card.dataset.pendingPayment=card.dataset.unpaid;
       return card;
     }
@@ -2527,6 +2566,10 @@
       if(id!==undefined&&!existing){alert("Заказ не найден. Обновите список.");return;}
       if(existing&&paidOrderLocked(existing)){
         alert("Записанная оплата защищена. Изменение цены, отмена и возврат требуют отдельной сверки.");
+        return;
+      }
+      if(existing&&window.__rdMasterOrderActions?.profile()){
+        window.__rdMasterOrderActions.openContact(existing.id,opener);
         return;
       }
       form.reset();formStatus.textContent="";formStatus.classList.remove("is-saving");
@@ -4013,16 +4056,16 @@
   <script src="/growth.js?v=20261220-settlements" defer></script>
   <script src="/modules/clients.js?v=20261220-settlements" defer></script>
   <script src="/modules/dashboard.js?v=20261220-prospects" defer></script>
-  <script src="/redesign.js?v=20261220-settlements" defer></script>
-  <script src="/master-notifications.js?v=20261220-settlements" defer></script>
+  <script src="/redesign.js?v=20261220-workspace" defer></script>
+  <script src="/master-notifications.js?v=20261220-workspace" defer></script>
   <script src="/modules/prospect-push.js?v=20261220-settlements" defer></script>
-  <script src="/orders-list.js?v=20261220-settlements" defer></script>
+  <script src="/orders-list.js?v=20261220-workspace" defer></script>
   <script src="/owner-parity.js?v=20261214-services" defer></script>
-  <script src="/orders-workspace.js?v=20261220-settlements" defer></script>
+  <script src="/orders-workspace.js?v=20261220-workspace" defer></script>
   <script src="/modules/helper.js?v=20261220-settlements" defer></script>
   <script src="/modules/module-swipe.js?v=20261220-prospects" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261220-settlements" defer></script>
-  <script src="/money-workspace.js?v=20261220-settlements" defer></script>
+  <script src="/money-workspace.js?v=20261220-workspace" defer></script>
 </body>
 </html>

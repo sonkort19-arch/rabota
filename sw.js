@@ -1,4 +1,4 @@
-/* Wallet and personal access release. Static application shell and Web Push. Account data always uses the network. */
+/* Personal master workspace release. Static application shell and Web Push. Account data always uses the network. */
 "use strict";
 const origin=self.location.origin;
 const shellUrl=origin+"/";

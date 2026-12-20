@@ -22,7 +22,7 @@ case "${1:-}" in
       order-reschedule-browser.cjs diagnostic-order-browser.cjs order-field-report-browser.cjs order-sources-sync-browser.cjs
       travel-surcharge-browser.cjs prospects-browser.cjs prospect-orders-browser.cjs prospect-report-browser.cjs prospect-push-browser.cjs prospects-mobile.cjs
       finance-stability-browser.cjs master-payments-browser.cjs profit-report-browser.cjs
-      access-browser.cjs wallet-browser.cjs order-money-browser.cjs
+      access-browser.cjs wallet-browser.cjs order-money-browser.cjs order-master-actions-browser.cjs raul-notifications-browser.cjs
       ai-stability-browser.cjs pwa-shell-browser.cjs staff-invite-browser.cjs staff-management-browser.cjs)
     if [[ "$TEST_BROWSER" == chromium ]]; then
       export CHROMIUM_PATH="$TEST_BROWSER_PATH"
