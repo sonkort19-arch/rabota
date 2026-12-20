@@ -471,3 +471,50 @@ test("owner can enter a partial amount and must recheck it if the available bala
  assert.equal(amount.value,"123,45");
  assert.match(f.body.textContent,/Остаток изменился/);
 });
+
+test("employee-held work and travel appear once in the payout period, without a new payout",()=>{
+ const activePayroll={...defaultPayroll,today:"2026-12-20",earned:7500,paid:7500,held:7500,due:0,
+   accruals:[{orderId:"job",reference:"№00087",earned:6500,held:7500,actualPaid:10000,earnedAt:"2026-12-20T08:00:00Z"}],
+   travelHistory:[{orderId:"job",delta:1000,occurredAt:"2026-12-20T08:00:00Z"}]};
+ const {salaryRoot}=fixture({activePayroll});
+ const moneyText=el=>el.textContent.replace(/\s/g,"");
+ assert.deepEqual(select(salaryRoot,"fp-person-summary-item").map(row=>moneyText(row.children[1])),["7500₽","7500₽"]);
+ assert.equal(moneyText(select(salaryRoot,"fp-balance-value")[0]),"0₽");
+ assert.equal(select(salaryRoot,"fp-balance-payout")[0].disabled,true);
+ select(salaryRoot,"fp-subtab")[1].click();
+ const rows=select(salaryRoot,"fp-ledger-row");
+ assert.equal(rows.length,1);
+ assert.match(moneyText(rows[0]),/Полученоиззаказа.*№00087.*7500₽/);
+ assert.equal(activePayroll.payouts.length,0);
+});
+
+test("employee-held reversals and payroll reallocations follow posting month in Moscow",()=>{
+ const before={occurredAt:"2026-12-31T20:59:59Z",reference:"№00087"};
+ const after={occurredAt:"2026-12-31T21:00:00Z",reference:"№00087"};
+ const activePayroll={...defaultPayroll,today:"2027-01-03",earned:1000,paid:1000,held:1000,reallocated:500,due:0,
+   heldEvents:[{...before,amount:7500},{...after,amount:-6500}],
+   payrollReallocations:[{...after,amount:500}],
+   refunds:[{...after,earnedAt:before.occurredAt,held:1000,amount:11000,earnedReversed:6500}],
+   payouts:[{...before,amount:500,method:"card"}]};
+ const {salaryRoot}=fixture({activePayroll});
+ const paid=()=>select(salaryRoot,"fp-person-summary-item")[1].children[1].textContent.replace(/\s/g,"");
+ const setMonth=value=>{
+   const period=select(salaryRoot,"fp-summary-period")[0];
+   period.value=value;period.events.change[0]();
+ };
+ assert.equal(paid(),"-7000₽");
+ assert.match(salaryRoot.textContent,/Во взаиморасчёты перенесено 500 ₽/);
+ select(salaryRoot,"fp-subtab")[1].click();
+ let rows=select(salaryRoot,"fp-ledger-row");
+ assert.equal(rows.length,2);
+ assert.match(rows[0].textContent,/Уменьшение выплаты из заказа.*\+6\s500 ₽/);
+ assert.match(rows[1].textContent,/Перенесено во взаиморасчёты.*\+500 ₽/);
+ setMonth("2026-12");
+ assert.equal(paid(),"8000₽");
+ rows=select(salaryRoot,"fp-ledger-row");
+ assert.equal(rows.length,2);
+ assert.match(rows[1].textContent,/Получено из заказа.*−7\s500 ₽/);
+ setMonth("all");
+ assert.equal(paid(),"1000₽");
+ assert.equal(select(salaryRoot,"fp-ledger-row").length,4);
+});

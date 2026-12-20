@@ -12,6 +12,8 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
   const historyFilter=$("exHistoryFilter");
   const writeIntents=window.__rdCreateWriteIntents("expense");
   const receiptId=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  const allowed=action=>window.__rdCan?.("expenses."+action,true)??true;
+  let walletExpense=null;
   let ownerId=null,rows=null,read=null,busy=false,generation=0,choice=null;
   const currencyFormat=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2});
   const countRules=new Intl.PluralRules("ru-RU");
@@ -52,7 +54,7 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
     setSaving(busy);
   }
   function openEditor(){
-    if(!ownerId||root.hidden||createButton.hidden||busy||dialog.open)return;
+    if(!ownerId||root.hidden||createButton.hidden||busy||dialog.open||!allowed("create"))return;
     const select=editor("exCategory");
     const options=categories().map(category=>{
       const option=el("option","",category);
@@ -60,10 +62,13 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
       return option;
     });
     select.replaceChildren(...options);
+    walletExpense=window.__rdWallet?.linkExpense(editor("exFields"),editor("exAmount"));
     dialog.showModal();
     setStatus("");
   }
   function closeEditor(){
+    walletExpense?.dispose();
+    walletExpense=null;
     if(dialog.open)dialog.close();
     form.reset();
     setEditorStatus("");
@@ -146,7 +151,7 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
       const kind=classify(row);
       if(row.voided_at)foot.append(el("span","","Отменён · "+fmtDate(row.voided_at)));
       else if(kind==="unresolved")foot.append(el("span","","Связь с заказом требует сверки"));
-      if(!row.voided_at&&row.order_id===null){
+      if(!row.voided_at&&row.order_id===null&&allowed("void")){
         const cancel=el("button","ex-cancel","Отменить");
         cancel.type="button";
         cancel.setAttribute("aria-label","Отменить расход "+money(row.amount));
@@ -206,6 +211,7 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
     try{await writeIntents.finish(intent)}catch(error){console.warn("Не удалось очистить номер подтверждённого расхода.",error);}
   }
   async function saveExpense(payload,{retry=null,confirmedReceipt=null,independent=false,acknowledged=null}={}){
+    if(!allowed("create"))return;
     const account=generation,actor=ownerId;
     busy=true;
     setEditorStatus("Проверяем запись…");
@@ -283,7 +289,7 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
     void refreshAfterWrite();
   }
   async function voidExpense(row,button){
-    if(!ownerId||busy)return;
+    if(!ownerId||busy||!allowed("void"))return;
     if(!confirm("Отменить расход "+money(row.amount)+"? Запись останется в истории финансов как отменённая."))return;
     const account=generation;
     busy=true;
@@ -293,7 +299,9 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
       await dbRequest("rpc/rabota_finance_void","POST",{p_operation_id:row.id});
     }catch(error){
       if(account!==generation)return;
-      if(uncertainWrite(error)){
+      if(error?.code==="23514"&&await window.__rdWallet?.openLinkedVoid(row.id,refreshAfterWrite)){
+        setStatus("");
+      }else if(uncertainWrite(error)){
         setStatus("Не удалось подтвердить отмену. Проверьте историю расходов.");
         void refreshAfterWrite();
       }else setStatus(error?.message||"Не удалось отменить расход");
@@ -310,7 +318,7 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
   }
   async function submit(event){
     event.preventDefault();
-    if(!ownerId||busy||choice||!dialog.open||root.hidden)return;
+    if(!ownerId||busy||choice||!dialog.open||root.hidden||!allowed("create"))return;
     const amount=parseAmount(editor("exAmount").value);
     if(amount===null){setEditorStatus("Укажите сумму от 0,01 до 10 000 000 ₽.");return}
     const category=editor("exCategory").value;
@@ -326,6 +334,24 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
     if(order&&!/^\d{1,8}$/.test(order)){setEditorStatus("Номер заказа должен содержать только цифры.");return}
     const note="["+category+"]"+(detail?" "+detail:"")+(order?" · Заказ №"+order:"");
     if(note.length>240){setEditorStatus("Сократите описание расхода.");return}
+    if(walletExpense?.active()){
+      const account=generation;
+      busy=true;
+      setEditorStatus("");
+      try{
+        const result=await walletExpense.save(note);
+        if(account!==generation)return;
+        selectedMonth=null;
+        closeEditor();
+        setStatus(result.status==="pending"?"Расход отправлен на проверку.":"Расход связан с кассой Рауля.",true);
+        void refreshAfterWrite();
+      }catch(error){
+        if(account===generation)setEditorStatus(error?.message||"Расход не подтверждён.");
+      }finally{
+        if(account===generation){busy=false;setSaving(false);}
+      }
+      return;
+    }
     await saveExpense({p_amount:amount,p_note:note});
   }
   function reset(){
@@ -344,6 +370,8 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
   }
   function open(userId){
     if(!userId)return;
+    createButton.disabled=!allowed("create");
+    if(createButton.disabled)createButton.hidden=true;
     if(ownerId!==userId){
       reset();
       ownerId=userId;

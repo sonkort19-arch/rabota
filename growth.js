@@ -104,7 +104,7 @@ window.__rdCreateGrowth = function createGrowth({root, dbRequest, scrollToTop = 
     meta.append(el("div", "", "Выполнено " + done + " из " + months.length + " месячных целей"), progress);
   }
   async function toggleTask(item, checked, input) {
-    if (!ownerId || pendingTasks.has(item.id)) return;
+    if (!ownerId || pendingTasks.has(item.id) || window.__rdCan?.("growth.edit",true)===false) return;
     const account = generation;
     const write = { checked, reconcile: false };
     pendingTasks.set(item.id, write);
@@ -154,7 +154,7 @@ window.__rdCreateGrowth = function createGrowth({root, dbRequest, scrollToTop = 
     input.type = "checkbox";
     input.checked = write?.reconcile ? false : write?.checked ?? Boolean(item.completed);
     input.indeterminate = Boolean(write?.reconcile);
-    input.disabled = Boolean(write);
+    input.disabled = Boolean(write) || window.__rdCan?.("growth.edit",true)===false;
     input.setAttribute("aria-label", item.title);
     input.addEventListener("change", () => void toggleTask(item, input.checked, input));
     const copy = el("span", "gw-task-label");
@@ -285,6 +285,7 @@ window.__rdCreateGrowth = function createGrowth({root, dbRequest, scrollToTop = 
   const tools = el("div", "gw-tools");
   const add = el("button", "primary", "Добавить в план");
   add.type = "button";
+  add.hidden = window.__rdCan?.("growth.create",true)===false;
   add.addEventListener("click", openEditor);
   const toolRow = el("div", "gw-tool-row");
   toolRow.append(statusControl, add);
@@ -312,11 +313,11 @@ window.__rdCreateGrowth = function createGrowth({root, dbRequest, scrollToTop = 
   function closeEditor(focus = true) {
     editor = null;
     editorHost.replaceChildren();
-    add.hidden = false;
+    add.hidden = window.__rdCan?.("growth.create",true)===false;
     if (focus) add.focus?.({preventScroll:true});
   }
   function openEditor() {
-    if (!ownerId || !rows || editor) return;
+    if (!ownerId || !rows || editor || window.__rdCan?.("growth.create",true)===false) return;
     const form = el("form", "gw-editor gw-card");
     form.append(el("h3", "", "Добавить в план"));
     const fields = el("fieldset");

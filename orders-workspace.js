@@ -10,12 +10,12 @@
     const start=timeMinutes(order.time);
     return order.status==="Записан"&&start>=0&&start<now.minutes;
   }
-  function filterOrderRows(rows,{role,userId,master,status,quick,date,query,normalize,normalizePhone,now,timeMinutes},searchText){
+  function filterOrderRows(rows,{role,userId,master,status,quick,date,query,normalize,normalizePhone,now,timeMinutes,scoped=false},searchText){
     const term=normalize(query);
     const phoneQuery=/^[+\d\s()-]{3,}$/.test(term)?term.replace(/\D/g,""):"";
     const fullPhone=phoneQuery&&normalizePhone(phoneQuery);
     return rows.filter(order=>{
-      if(role==="master"&&(!userId||order.assignedUserId!==userId))return false;
+      if(role==="master"&&!scoped&&(!userId||order.assignedUserId!==userId))return false;
       if(master&&String(order.master||"").trim()!==master)return false;
       if(status&&(status==="unpaid"?!(order.status==="Выполнен"&&!order.paid&&!services.isFreeDiagnostic(order)):order.status!==status))return false;
       if(quick==="overdue"&&!isOrderOverdue(order,now,timeMinutes))return false;
@@ -68,15 +68,17 @@
     result.addEventListener("click",action);return result;
   }
   function isActive(){
-    if(!["owner","manager","master"].includes(currentRole)||window.__rdCanShowModule?.("orders")===false||
+    if(!["owner","manager","master","helper"].includes(currentRole)||window.__rdCanShowModule?.("orders")===false||
       $("appScreen")?.hidden||$("ordersArea")?.hidden)return false;
     return currentRole==="master"
       ?!["payments","reports","settings"].includes(window.__rdMasterCurrentPage)
       :window.__rdCurrentPage==="orders";
   }
-  function currentMode(){return state.searchOpen?"all":state.mode;}
+  const calendarAllowed=()=>window.__rdCan?.("calendar.enabled",true)!==false;
+  function currentMode(){return state.searchOpen||!calendarAllowed()?"all":state.mode;}
   function beforeRender(){
     if(!isActive())return;
+    if(currentTab==="calendar"&&!calendarAllowed())currentTab="all";
     if(currentTab==="history"){
       currentTab="all";state.status="Выполнен";state.listPage=0;
     }
@@ -86,13 +88,13 @@
     if(!isActive())return rows;
     const key=[currentRole,currentUser?.id||"",state.master,window.__rdOrdersRevision||0].join("|");
     if(sourceCache?.rows===rows&&sourceCache.key===key)return sourceCache.filtered;
-    const filtered=rows.filter(order=>(currentRole!=="master"||order.assignedUserId===currentUser?.id)&&
+    const filtered=rows.filter(order=>(currentRole!=="master"||window.__rdRights?.ready()||order.assignedUserId===currentUser?.id)&&
       (!state.master||String(order.master||"").trim()===state.master));
     sourceCache={rows,key,filtered};return filtered;
   }
   function filterOrders(rows){
     return filterOrderRows(rows,{
-      role:currentRole,userId:currentUser?.id,master:state.master,status:state.status,quick:state.quick,
+      role:currentRole,scoped:window.__rdRights?.ready(),userId:currentUser?.id,master:state.master,status:state.status,quick:state.quick,
       date:currentTab!=="calendar"&&!state.searchOpen?state.date:"",query:state.query,
       normalize:window.__rdOrderReference.normalize,normalizePhone,now:state.quick==="overdue"?masterClock():null,
       timeMinutes:masterTimeMinutes
@@ -162,7 +164,7 @@
     }
   }
   function selectMode(mode){
-    if(!["calendar","all"].includes(mode))return;
+    if(!["calendar","all"].includes(mode)||mode==="calendar"&&!calendarAllowed())return;
     closeFilters();
     if(state.searchOpen)restoreSearch(false);
     state.mode=mode;
@@ -214,7 +216,7 @@
     const screen=$("appScreen");
     const reveal=[$("owSearchToggle"),$("ordersArea").querySelector(".list-head"),$("orders")];
     if(currentMode()==="calendar")reveal.push($("calendarPanel"));
-    if(currentRole!=="master")reveal.push($("newOrderBtn"));
+    if(currentRole!=="master"&&window.__rdCan?.("orders.create",true)!==false)reveal.push($("newOrderBtn"));
     const hidden=reveal.filter(node=>node?.hidden);
     for(const node of hidden)node.hidden=false;
     screen.classList.add("rd-unified-orders");
@@ -262,7 +264,7 @@
       tab.addEventListener("click",()=>selectMode(value));modes.append(tab);
     }
     modes.addEventListener("keydown",event=>{
-      if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
+      if(!calendarAllowed()||!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
       event.preventDefault();const value=event.key==="Home"?"calendar":event.key==="End"?"all":currentTab==="calendar"?"all":"calendar";
       selectMode(value);modes.querySelector('[data-ow-mode="'+value+'"]').focus({preventScroll:true});
     });
@@ -353,6 +355,7 @@
     $("owSearchToggle").hidden=state.searchOpen;$("owSearchToggle").setAttribute("aria-expanded",String(state.searchOpen));
     $("owSearch").hidden=!state.searchOpen;$("owViewSwitch").hidden=state.searchOpen;
     for(const tab of $("owViewSwitch").querySelectorAll("button")){
+      tab.hidden=tab.dataset.owMode==="calendar"&&!calendarAllowed();
       const selected=tab.dataset.owMode===(currentTab==="calendar"?"calendar":"all");
       tab.setAttribute("aria-selected",String(selected));tab.tabIndex=selected?0:-1;
     }
@@ -391,10 +394,10 @@
     }
   }
   function show({filter="",orderId=null,date="",onDismiss,updateHistory=true}={}){
-    if(!["owner","manager","master"].includes(currentRole)||window.__rdCanShowModule?.("orders")===false)return false;
+    if(!["owner","manager","master","helper"].includes(currentRole)||window.__rdCanShowModule?.("orders")===false)return false;
     if(state.searchOpen)restoreSearch(false);
     state.query="";state.status="";state.master="";state.date="";state.quick="";state.listPage=0;
-    state.mode=date&&!orderId?"calendar":"all";
+    state.mode=date&&!orderId&&calendarAllowed()?"calendar":"all";
     if(date&&!orderId){selectedDate=date;if(currentRole==="master")masterFollowsToday=date===masterClock().date;}
     const statusFilters={progress:"В работе",completed:"Выполнен",cancelled:"Отменён",unpaid:"unpaid"};
     if(Object.hasOwn(statusFilters,filter))state.status=statusFilters[filter];
@@ -403,7 +406,7 @@
     else if(!window.__rdNavigate?.("orders",updateHistory))return false;
     if(!orderId)return true;
     if(currentRole==="master"){
-      const order=getOrders().find(o=>String(o.id)===String(orderId)&&o.assignedUserId===currentUser?.id);
+      const order=getOrders().find(o=>String(o.id)===String(orderId)&&(window.__rdRights?.ready()||o.assignedUserId===currentUser?.id));
       if(!order)return false;
       revealOrder(order.id);
       window.__rdOpenMasterOrder?.(order.id);return true;

@@ -10,7 +10,7 @@
     return day&&time?day+" в "+hhmm(time):"Время не указано";
   }
   function canMove(order){
-    return Boolean(order?.id&&order.assignedUserId&&
+    return Boolean(root?.__rdCan?.("orders.reschedule",true)!==false&&order?.id&&order.assignedUserId&&
       (order.status==="Записан"||order.status==="В работе")&&!order.paid&&order.paymentAmount==null&&
       !order.paidAt&&!order.paidBy&&!order.paymentMethod&&!order.paymentReceivedBy);
   }
@@ -74,6 +74,7 @@
     }
     function createHistory(order,{opened=false}={}){
       const details=node("details","rd-reschedule-history");
+      if(root?.__rdCan?.("orders.history",true)===false){details.hidden=true;return details;}
       const content=node("div","rd-reschedule-history-content");
       details.append(node("summary","","История переносов"),content);
       let complete=false,loading=false;

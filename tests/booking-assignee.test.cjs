@@ -6,7 +6,7 @@ const {join}=require("node:path");
 
 const html=readFileSync(join(__dirname,"../index.html"),"utf8");
 const source=html.slice(html.indexOf("const bookingMasterKey="),html.indexOf("function updateMasters()"));
-const createLookup=new Function("getOrders","assignableMasterNames","currentRole","currentMasterName","currentUser",
+const createLookup=new Function("getOrders","assignableMasterNames","currentRole","currentMasterName","currentUser","assignableMasters",
   source+"\nreturn {bookingAssigneeId,bookingMasters};");
 
 test("booking preserves ambiguous names, explicit assignments and the current master's own ID",()=>{
@@ -39,4 +39,13 @@ test("booking scans each order once per snapshot and forgets assignments on repl
   assert.deepEqual(bookingMasters("Два"),[{master:"Два",assignedUserId:"new"}]);
   rows=[];
   assert.deepEqual(bookingMasters("Два"),[{master:"Два",assignedUserId:null}]);
+});
+
+test("when the roster provides user ids the payment preview never guesses from older orders",()=>{
+  const roster={ids:new Map([["мастер","current"]])};
+  const {bookingAssigneeId}=createLookup(()=>[{master:"Мастер",assignedUserId:"old"},
+    {master:"Архив",assignedUserId:"inactive"}],()=>[],"manager",null,null,roster);
+  assert.equal(bookingAssigneeId(" Мастер "),"current");
+  assert.equal(bookingAssigneeId("Архив"),null);
+  assert.equal(bookingAssigneeId("Мастер",{master:"Мастер",assignedUserId:"old"}),"old");
 });

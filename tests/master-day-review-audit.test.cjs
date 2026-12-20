@@ -6,7 +6,7 @@ const path=require("node:path");
 const {createMasterUI}=require("../master-ui.js");
 const index=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
 test("Master day and nearest banner use only assigned user's active orders",()=>{
-  assert.match(index,/o\.assignedUserId===currentUser\?\.id&&\s*o\.status!=="Выполнен"/);
+  assert.match(index,/\(window\.__rdRights\.ready\(\)\|\|o\.assignedUserId===currentUser\?\.id\)\&\&\s*o\.status!=="Выполнен"/);
   assert.match(index,/masterWorkingOrders\(\)\.filter\(o=>o\.assignedUserId===currentUser\?\.id\)/);
   assert.match(index,/src="\/master-ui\.js\?v=[A-Za-z0-9_-]+"/);
 });

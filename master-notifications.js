@@ -19,7 +19,7 @@
   let unread=null,unreadRequest=null,unreadVersion=0,reviewKey=null,unreadError="";
   let settingsMount=null;
   const marking=new Set();
-  const masterId=()=>currentRole==="master"?currentUser?.id||null:null;
+  const masterId=()=>currentRole==="master"&&window.__rdCan?.("settings.notifications",true)!==false?currentUser?.id||null:null;
   const ownsAccess=(version,account)=>version===accessVersion&&account===masterId()&&Boolean(account);
 
   function feedback(message,error=false){

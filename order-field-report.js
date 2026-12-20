@@ -177,6 +177,8 @@
     onRetry,onViewChange,onOpenOrder}){
     let selected,cancelled,reviewing,tab,limit,records,revision,failed,report,lastRender;
     let generation=0;
+    const amounts=()=>owner||root.__rdCan?.("reports.amounts",true)!==false;
+    const details=()=>owner||root.__rdCan?.("reports.details",true)!==false;
     panel.classList.add("of-report");
     panel.classList.toggle("of-owner",owner);
     const filter=periodPicker(()=>{limit=50;render(true);});
@@ -228,6 +230,7 @@
       root.__rdViewportScroll?.restore(scroll);
     }
     function drillDown(item){
+      if(!details())return;
       listPositions.push(root.__rdViewportScroll?.position()??0);
       selected=item?.key??null;
       tab=item&&!cancelled&&!item.count&&item.paid.length?"paid":"received";
@@ -310,7 +313,7 @@
       if(!records){notice("Загружаем заказы…");return;}
       const payroll=owner&&status?.ready&&!status.stale&&!status.refreshError&&!status.error?getPayroll():null;
       const ready=Array.isArray(payroll?.accounting?.receipts);
-      report=model.build(records,{...range,owner,...(ready?{
+      report=model.build(records,{...range,owner,hiddenAmounts:!amounts(),...(ready?{
         orders:getOrders(),payroll,operations:getOperations(),masterId:getRaulMasterId()
       }:{})});
       if(reviewing){
@@ -326,16 +329,17 @@
       const list=node("div","of-list");
       const header=node("div","of-grid of-head");
       header.append(node("span","","Канал"),node("span","",cancelled?"Отмены":"Заказы"));
-      if(!cancelled){
+      if(!cancelled&&amounts()){
         header.append(node("span","","Выручка"));
         if(owner)header.append(node("span","","Чистая прибыль"));
       }
-      list.classList.toggle("of-cancelled",cancelled);
+      list.classList.toggle("of-cancelled",cancelled||!amounts());
       list.append(header);
       const groups=cancelled?[...report.groups].sort((a,b)=>b.cancelled.length-a.cancelled.length):report.groups;
       for(const item of groups){
         const row=button("of-grid of-row","",()=>drillDown(item));
         row.dataset.source=item.key;row.title=item.label;
+        row.disabled=!details();
         const logo=node("span","of-logo");
         root.__rdOrderSource(logo,{clientSource:item.key});
         if(!logo.firstChild){
@@ -347,7 +351,7 @@
         row.classList.toggle("of-empty",!count&&(cancelled||!item.paid.length));
         let name=item.label+", "+(cancelled?"отмены":"заказы")+" "+count;
         row.append(logo,node("span","of-count",count));
-        if(!cancelled){
+        if(!cancelled&&amounts()){
           row.append(node("span","",amount(item.revenue)));
           name+=", выручка "+amount(item.revenue);
           if(owner){
@@ -380,7 +384,7 @@
       const totals=node("dl","of-summary");
       totals.setAttribute("aria-label","Итоги за период");
       for(const [key,label] of [["count","Заказы"],["revenue","Выручка"],["profit","Чистая прибыль"]]){
-        if(!owner&&key==="profit")continue;
+        if(!owner&&key==="profit"||key==="revenue"&&!amounts())continue;
         const cell=node("div");
         cell.dataset.metric=key;
         cell.append(node("dt","",label),node("dd",values[key]<0?"of-loss":"",
@@ -427,7 +431,7 @@
         const stamp=cancelled?row.cancelled_at:paid?row.paid_at:row.created_at;
         const day=date.format(new Date(model.moscowDay(stamp)));
         openOrder.append(node("strong","",name),node("span","",reviewing?row.label+" · "+day:day),
-          node("span","",paid?amount(row.amount):row.status));
+          node("span","",paid&&amounts()?amount(row.amount):row.status));
         if(reviewing)openOrder.append(node("small","of-reason",row.reason));
         list.append(openOrder);
       }

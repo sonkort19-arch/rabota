@@ -62,6 +62,15 @@ function build(output) {
   html = html.replace(/<link rel="preload" as="script" href="\/staff-invite\.js[^"]+">\s*/, "");
   html = html.replace("</head>", '  <script src="'+workspace+'" defer></script>\n</head>');
   if (!core || !workspace || styles!==3 || (html.match(/<script src="/g)||[]).length!==5) throw Error("Unexpected shell structure");
+  // This branch's Vercel Preview may be used only with intercepted QA traffic.
+  // Never send a real credential, change or Push registration to the shared project.
+  if(process.env.VERCEL_ENV==="preview"&&process.env.VERCEL_GIT_COMMIT_REF==="codex/settlements-access"){
+    const isolate=source=>source.replaceAll("https://yedzfmibceboncrytbqz.supabase.co","https://rabota-qa.invalid")
+      .replace(/sb_publishable_[a-zA-Z0-9_-]+/g,"synthetic-preview-only");
+    html=isolate(html);
+    const ai=path.join(output,"ai.html");
+    fs.writeFileSync(ai,isolate(fs.readFileSync(ai,"utf8")));
+  }
   fs.writeFileSync(path.join(output,"index.html"),html);
 }
 if(require.main===module)build(path.join(root,"dist"));

@@ -1,0 +1,219 @@
+/* Рабочее пространство и диалоги используют типографику и цвета оболочки. */
+body.rd #rdWallet {
+  box-sizing:border-box;
+  width:100%;
+  max-width:620px;
+  min-width:0;
+  margin:var(--rd-gap) auto;
+}
+body.rd :is(.wl-screen,.wl-sheet,.wl-link) {
+  min-width:0;
+  font:400 var(--rd-text-size)/1.4 var(--rd-font-family);
+  color:var(--rd-ink);
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+body.rd :is(.wl-screen,.wl-sheet,.wl-link) [hidden] {display:none!important}
+body.rd .wl-stack {
+  display:grid;
+  min-width:0;
+  grid-template-columns:minmax(0,1fr);
+  align-content:start;
+  gap:var(--rd-gap);
+}
+body.rd .wl-card,body.rd .wl-tools {
+  background:var(--rd-paper);
+  border-radius:var(--rd-card-radius);
+  box-shadow:var(--rd-card-shadow);
+  padding:calc(var(--rd-card-pad) + 2px);
+}
+body.rd .wl-main {gap:6px;padding:18px 16px}
+body.rd .wl-label {font-size:var(--rd-item-size);font-weight:600;color:var(--rd-secondary)}
+body.rd .wl-amount {
+  display:block;
+  line-height:1.16;
+  font-weight:800;
+  font-size:clamp(28px,8.5vw,36px);
+  letter-spacing:-.04em;
+  color:var(--rd-brand);
+}
+body.rd .wl-tag {
+  justify-self:start;
+  font-size:var(--rd-note-size);
+  font-weight:700;
+  letter-spacing:.01em;
+  padding:4px 9px;
+  border-radius:30px;
+  background:var(--rd-soft);
+  color:var(--rd-brand);
+}
+body.rd :is(.wl-screen,.wl-sheet,.wl-link) :is(button,input,select,textarea,summary):focus-visible {
+  outline:2px solid var(--rd-focus-ring);outline-offset:-2px;
+}
+body.rd :is(.wl-screen,.wl-sheet) button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-width:0;
+  min-height:var(--rd-touch-target);
+  width:100%;
+  margin:0;
+  padding:8px 10px;
+  border:0;
+  border-radius:var(--rd-control-radius);
+  box-shadow:none;
+  background:var(--rd-soft);
+  color:var(--rd-brand);
+  font:650 var(--rd-button-size)/1.25 var(--rd-font-family);
+  text-align:center;
+  white-space:normal;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+body.rd :is(.wl-screen,.wl-sheet) .wl-primary {
+  background:var(--rd-accent);
+  color:#fff;
+  box-shadow:var(--rd-card-shadow);
+  font-weight:var(--rd-title-weight);
+}
+body.rd .wl-main .wl-primary {margin-top:12px}
+body.rd :is(.wl-screen,.wl-sheet) .wl-danger {background:#fff1f3;color:#b02037}
+body.rd :is(.wl-screen,.wl-sheet) button:disabled {opacity:.55;cursor:default}
+body.rd :is(.wl-screen,.wl-sheet) button:active:not(:disabled) {filter:brightness(.95)}
+body.rd .wl-tools {gap:0}
+body.rd .wl-screen .wl-link-btn {
+  justify-content:space-between;
+  background:transparent;
+  color:var(--rd-ink);
+  font-weight:600;
+  text-align:left;
+  padding-left:2px;
+}
+body.rd .wl-tools .wl-link-btn+.wl-link-btn {box-shadow:0 -1px var(--rd-line);border-radius:0}
+body.rd .wl-screen .wl-link-btn::after,body.rd .wl-details>summary::after {
+  content:"";
+  display:inline-block;
+  flex:none;
+  width:7px;
+  height:7px;
+  border:solid currentColor;
+  border-width:1.5px 1.5px 0 0;
+  transform:rotate(45deg);
+  color:var(--rd-secondary);
+  margin-right:2px;
+}
+body.rd .wl-screen .wl-add::before {content:"+";font:500 20px/1 var(--rd-font-family)}
+body.rd .wl-screen .wl-add:not(:only-child) {margin-bottom:6px}
+body.rd .wl-screen .wl-refresh {font-size:var(--rd-note-size);background:transparent;color:var(--rd-secondary)}
+body.rd :is(.wl-screen,.wl-sheet,.wl-link) :is(p,h2,h3,form,fieldset) {margin:0;padding:0;border:none}
+body.rd :is(.wl-screen,.wl-sheet) h3 {font-size:var(--rd-title-size);font-weight:var(--rd-title-weight)}
+body.rd :is(.wl-screen,.wl-sheet,.wl-link) .wl-note {
+  color:var(--rd-secondary);
+  font-size:var(--rd-note-size);
+  line-height:1.45;
+  white-space:pre-wrap;
+}
+body.rd .wl-note:empty,body.rd .wl-error:empty {display:none}
+body.rd .wl-error {color:#b02037;font-weight:600}
+body.rd .wl-status {color:var(--rd-brand);font-weight:600}
+body.rd .wl-actions {display:flex;gap:var(--rd-gap);align-items:stretch}
+body.rd .wl-actions>* {flex:1}
+body.rd .wl-line,body.rd .wl-details>summary {
+  display:flex;
+  gap:8px;
+  justify-content:space-between;
+  align-items:baseline;
+  color:var(--rd-secondary);
+}
+body.rd .wl-line strong,body.rd .wl-details>summary strong {
+  text-align:right;
+  font-size:var(--rd-item-size);
+  font-weight:700;
+  color:var(--rd-ink);
+}
+body.rd .wl-total {
+  border-top:1px solid var(--rd-line);
+  padding-top:9px;
+  font-weight:650;
+  color:var(--rd-ink);
+}
+body.rd .wl-details {border-radius:var(--rd-control-radius);background:var(--rd-soft);padding:0 10px}
+body.rd .wl-details>summary {
+  min-height:var(--rd-touch-target);
+  padding:6px 0;
+  cursor:pointer;
+  list-style:none;
+  align-items:center;
+  color:var(--rd-ink);
+  font-weight:600;
+}
+body.rd .wl-details>summary::-webkit-details-marker {display:none}
+body.rd .wl-details>summary span {flex:auto}
+body.rd .wl-details[open]>summary::after {transform:rotate(135deg)}
+body.rd .wl-details[open] {padding-bottom:10px}
+body.rd .wl-details>.wl-details {background:var(--rd-paper)}
+body.rd .wl-details[open]>:not(summary) {margin-top:7px}
+body.rd .wl-receipt {display:block;width:100%;height:auto;border-radius:var(--rd-control-radius)}
+body.rd dialog.wl-sheet {
+  position:fixed;
+  box-sizing:border-box;
+  top:var(--rd-viewport-top,0px);
+  bottom:var(--rd-viewport-bottom,0px);
+  width:min(460px,100% - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));
+  max-width:none;
+  max-height:calc(var(--rd-visible-height,100dvh) - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+  padding:0 14px 14px;
+  margin:auto;
+  border:0;
+  border-radius:var(--rd-card-radius);
+  box-shadow:var(--rd-shadow);
+  background:var(--rd-paper);
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+body.rd dialog.wl-sheet::backdrop {background:#16233d66}
+body.rd .wl-sheet .wl-heading {
+  position:sticky;z-index:1;top:0;background:var(--rd-paper);
+  display:flex;gap:6px;align-items:center;justify-content:space-between;margin:5px 0 7px;
+}
+body.rd .wl-sheet h2 {font-size:var(--rd-dialog-title-size);font-weight:var(--rd-title-weight);outline:0}
+body.rd .wl-sheet button.wl-close {
+  flex:none;
+  width:var(--rd-touch-target);
+  padding:0;
+  background:transparent;
+  color:var(--rd-secondary);
+  font-size:24px;
+}
+body.rd :is(.wl-sheet,.wl-link) :is(input:not([type=checkbox]),textarea,select) {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:var(--rd-touch-target);
+  max-width:100%;
+  margin:0;
+  padding:9px;
+  border:1px solid var(--rd-line);
+  border-radius:var(--rd-control-radius);
+  background:var(--rd-paper);
+  color:var(--rd-ink);
+  font:400 var(--rd-input-size)/1.25 var(--rd-font-family);
+  box-shadow:none;
+}
+body.rd :is(.wl-sheet,.wl-link) .wl-field {
+  display:grid;
+  gap:4px;
+  min-width:0;
+  margin:0;
+  font-size:var(--rd-note-size);
+  color:var(--rd-secondary);
+  font-weight:600;
+}
+body.rd :is(.wl-sheet,.wl-link) .wl-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--rd-gap)}
+body.rd .wl-sheet textarea {resize:vertical;min-height:62px}
+body.rd .wl-link .wl-toggle {display:flex;align-items:center;gap:8px;min-height:var(--rd-touch-target)}
+body.rd .wl-link .wl-toggle input[type=checkbox] {
+  flex:none;appearance:auto;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--rd-brand);
+}
+body.rd :is([data-page="wallet"],[data-mw-page="wallet"]) :is(.rd-icon,.mw-icon) {position:relative}

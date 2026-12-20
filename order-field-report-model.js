@@ -29,7 +29,7 @@
     return [interval[0],end.toISOString().slice(0,10)];
   }
 
-  function build(records,{period="week",today,from,to,owner=false,orders=[],payroll,operations,masterId}={}){
+  function build(records,{period="week",today,from,to,owner=false,orders=[],payroll,operations,masterId,hiddenAmounts=false}={}){
     const [start,end]=bounds(period,today,from,to);
     const showProfit=owner===true;
     const inPeriod=day=>day&&(period==="all"||(day>=start&&day<=end));
@@ -60,7 +60,7 @@
       }
       if(inPeriod(moscowDay(record.created_at)))group.received.push(record);
       // The scoped RPC supplies an amount only for a verified full receipt.
-      if(record.status!=="Выполнен"||!(record.amount>0))continue;
+      if(record.status!=="Выполнен"||!(record.amount>0||hiddenAmounts&&record.paid_at&&record.amount===null))continue;
       const day=moscowDay(record.paid_at);
       if(!day)missingPaymentDates++;
       else if(inPeriod(day))group.paid.push(record);

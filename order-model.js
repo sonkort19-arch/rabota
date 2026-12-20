@@ -383,14 +383,116 @@ function orderHasFinancialHistory(order){
       return totals;
     }
 
+    // New RPC stores its receipt against request_id. Only read/check after an
+    // ambiguous response. Re-sending a write requires another explicit submit.
+    const moneyIntents=deps.moneyIntents||root?.__rdCreateWriteIntents?.("order-money-v1");
+    const moneyAttempts=new Map();
+    function moneyScope(){
+      const actor=getCurrentUserId(),scope=getScope(),generation=paymentGeneration;
+      if(!actor)throw Error("Войдите в CRM.");
+      return {actor,check(){
+        if(actor!==getCurrentUserId()||scope!==getScope()||generation!==paymentGeneration)
+          throw Error("Сеанс изменился. Откройте заказ заново.");
+      }};
+    }
+    const moneyRequest=(name,payload)=>deps.moneyRequest?.(name,payload)??dbRequest("rpc/"+name,"POST",payload);
+    async function paymentInfo(order){
+      const session=moneyScope();
+      const info=await moneyRequest("rabota_order_money_info_v1",{p_order_id:order.id});
+      session.check();
+      if(typeof info?.wallet!=="boolean"||!order.updatedAt||info.version!==order.updatedAt)
+        throw Error("Заказ изменился. Обновите список и откройте заказ заново.");
+      return info;
+    }
+    async function confirmDraftPayment(order,decision){
+      const session=moneyScope();
+      // The order form first persists the appointment. Use the resulting
+      // revision only when the terms reviewed by the operator still match.
+      const rows=await dbRequest("rabota_orders?select=*&id=eq."+encodeURIComponent(order.id)+"&limit=1","GET");
+      session.check();
+      if(rows?.length!==1||rows[0].id!==order.id)throw Error("Не удалось проверить сохранённый заказ.");
+      const saved=readOrder(rows[0]);
+      const info=await paymentInfo(saved);
+      session.check();
+      if(!info.can_pay||saved.paid||saved.status==="Отменён"||saved.serviceType!==order.serviceType||
+        saved.price!==order.price||saved.travelAmount!==order.travelAmount||
+        !isDiagnostic(saved)&&(Number(saved.radiators)!==Number(order.radiators)||Number(saved.floorLoops)!==Number(order.floorLoops))||
+        info.wallet!==decision.wallet||!info.can_choose&&info.receiver!==decision.moneyData.receiver||
+        order.assignedUserId&&saved.assignedUserId!==order.assignedUserId)
+        throw Error("Условия заказа изменились. Проверьте сумму и получателя в сохранённой карточке.");
+      return recordFullPayment(saved,decision,info.receiver);
+    }
+    function recordOrderMoney(order,action,data){
+      const session=moneyScope(),id=order?.id;
+      if(!id||!order.updatedAt||!moneyIntents||!["pay","correct","refund"].includes(action))
+        throw Error("Не удалось проверить заказ. Обновите данные.");
+      if(action==="pay"?order.paid||order.status==="Отменён":!order.paid||order.status!=="Выполнен")
+        throw Error("Состояние заказа изменилось. Обновите данные.");
+      const validSum=value=>Number.isSafeInteger(value)&&value>=0&&value<=1000000000;
+      if(!validSum(data.total)||!data.total)throw Error("Проверьте итоговую сумму.");
+      if(action==="refund"){
+        if(data.total!==Math.round(payableOrderTotal(order)*100)||data.total!==Math.round(order.paymentAmount*100)||
+          data.allocation==="custom"&&(!validSum(data.company)||!validSum(data.master)||data.master+data.company!==data.total))
+          throw Error("Допустим только полный возврат.");
+      }else if(!validSum(data.cash)||!validSum(data.card)||!validSum(data.service)||!validSum(data.travel)||
+        data.cash+data.card!==data.total||data.service+data.travel!==data.total||
+        !["master","company"].includes(data.receiver))throw Error("Проверьте разбивку оплаты и получателя.");
+      const payload={p_order_id:id,p_version:order.updatedAt,p_action:action,p_data:{...data}};
+      const key=JSON.stringify(payload),pending=moneyAttempts.get(id);
+      if(pending){
+        if(pending.key===key)return pending.promise;
+        throw Error("Дождитесь проверки предыдущего действия по заказу.");
+      }
+      const attempt={key};
+      attempt.promise=(async()=>{
+        const intent=await moneyIntents.get(session.actor,payload);
+        session.check();
+        const body={...payload,p_request_id:intent.requestId};
+        const read=()=>moneyRequest("rabota_order_money_v1",{...body,p_action:"check",p_data:{action}});
+        const matches=receipt=>receipt?.ok===true&&receipt.order_id===id&&payableAmount(receipt.amount)===data.total/100&&
+          (action==="refund"||receipt.receiver===data.receiver&&
+            receipt.method===(data.cash===0?"card":data.card===0?"cash":"mixed"));
+        let receipt;
+        if(intent.reused){
+          receipt=await read();
+          session.check();
+          if(receipt!=null&&!matches(receipt))throw Error("Реквизиты операции не совпадают. Проверьте карточку.");
+        }
+        if(!receipt){
+          try{
+            receipt=await moneyRequest("rabota_order_money_v1",body);
+            session.check();
+          }catch(error){
+            session.check();
+            if(error.status>=400&&error.status<500&&error.status!==408){
+              if(!intent.reused&&error.code!=="23505")await finishWriteIntent(moneyIntents,intent);
+              throw error;
+            }
+          }
+        }
+        if(!matches(receipt)){
+          receipt=await read().catch(()=>null);
+          session.check();
+          if(!matches(receipt))throw Error("Операция пока не подтверждена. Обновите заказ перед повтором с теми же данными.");
+        }
+        await finishWriteIntent(moneyIntents,intent);
+        session.check();
+        return receipt;
+      })().finally(()=>{if(moneyAttempts.get(id)===attempt)moneyAttempts.delete(id);});
+      moneyAttempts.set(id,attempt);
+      return attempt.promise;
+    }
+
     function resetPaymentAttempts(){
+      moneyAttempts.clear();
       paymentGeneration++;
       paymentAttempts.clear();
       unconfirmedPayments.clear();
       confirmedPayments.clear();
       refundAttempts.clear();
     }
-    function recordFullPayment(order,{amount,method},receiver){
+    function recordFullPayment(order,{amount,method,moneyData},receiver){
+      if(moneyData)return recordOrderMoney(order,"pay",moneyData);
       const id=String(order?.id??""),expected=payableOrderTotal(order),actor=getCurrentUserId();
       if(!id||!actor)throw new Error("Перед оплатой сохраните заказ и войдите в CRM.");
       if(order.status==="Отменён")throw new Error("Отменённый заказ нельзя оплатить.");
@@ -529,7 +631,7 @@ function hasConflict(date, time, master, excludeId) {
     }
 
     return {readOrder,serializeOrder,orderHasFinancialHistory,persistOrder,importUnpaidLegacyOrders,recordFullPayment,recordFullRefund,
-      resetPaymentAttempts,hasConflict};
+      paymentInfo,confirmDraftPayment,recordOrderMoney,resetPaymentAttempts,hasConflict};
   }
 
   if(root){

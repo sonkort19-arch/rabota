@@ -149,7 +149,7 @@
     const salary=calculated?(projection?round(projection.actualPaid-projection.companyShare):0):null;
     const profit=calculated?projection?.companyShare??receiptService??0:null;
     // Only actual ledger entries are allocated. Rates and the monthly guarantee can change.
-    const managerCents=diagnostic?(options.managerByOrder??managerCostByOrder(options.payroll)).get(orderId)??0:0;
+    const managerCents=diagnostic||receipt?.wallet?(options.managerByOrder??managerCostByOrder(options.payroll)).get(orderId)??0:0;
     const expenses=options.expensesByOrder?.get(orderId);
     const expensesTotal=(expenses?.cents??0)/100;
     const uncoveredTravel=Math.max(0,round(travelEarned-receiptTravel+refundedTravel));
@@ -164,7 +164,8 @@
       reportSalary:salary,reportProfit:profit,reportManagerSalary:managerCents/100,reportFree:free,
       reportAccruedSalary:(cents(salary)+cents(travelEarned)+managerCents)/100,
       reportExpenses:expensesTotal,reportExpenseItems:expenses?.items??[],
-      reportNetProfit:(cents(profit)-managerCents-cents(uncoveredTravel)-(expenses?.cents??0))/100,
+      reportNetProfit:((refund?.marginAdjustment!==undefined?cents(refund.marginAdjustment):cents(profit)-cents(uncoveredTravel))
+        -managerCents-(expenses?.cents??0))/100,
       reportCalculationAmount:projection?.actualPaid??receiptService,
       reportRuleVersion:projection?.ruleVersion??null,
       reportRefundedAmount:refund?.amount??null,
@@ -1079,7 +1080,7 @@
       extra.open=Boolean(previousMeta?.open);
       for(const [label,value] of [["Дата записи",[formatDay(getDate(row,"appointment")),row.time?.slice(0,5)].filter(Boolean).join(" · ")],
         ["Адрес",row.address],["Источник",root?.__rdClientWhatsApp?.sourceLabel?.(row.clientSource)||row.clientSource],
-        ["Способ оплаты",{cash:"Наличные",card:"Карта"}[row.paymentMethod]],
+        ["Способ оплаты",{cash:"Наличные",card:"Карта",mixed:"Наличные + карта"}[row.paymentMethod]],
         ["Стоимость с дорогой",row.reportTravel&&row.reportTotalPrice!=null?money(row.reportTotalPrice):""]]){
         if(value)extra.append(append(node("p"),node("strong","",label+" "),node("span","",value)));
       }
@@ -1111,7 +1112,7 @@
       if(summary){
         const rows=[["Прибыль по заказам",summary.orderProfit],["Общие расходы",-(summary.crmExpenses+summary.cashbookExpenses)]];
         if(summary.managerPayrollCost!==undefined)rows.push(["Начислено менеджерам",-summary.managerPayrollCost]);
-        if(summary.managerPayrollIncluded)rows.push(["Уже учтено в диагностике",summary.managerPayrollIncluded]);
+        if(summary.managerPayrollIncluded)rows.push(["Уже учтено в заказах",summary.managerPayrollIncluded]);
         if(summary.unallocatedExpenses)rows.push(["Расходы без сопоставленного заказа",-summary.unallocatedExpenses]);
         parts.push(append(node("section","pr-detail-card"),node("div","pr-detail-head","Как рассчитано"),
           append(node("dl"),...rows.map(([label,amount])=>reportMoneyRow(label,amount)))));

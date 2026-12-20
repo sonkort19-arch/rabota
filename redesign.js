@@ -7,20 +7,27 @@ const body=document.body;
 body.classList.add("rd");
 const $=id=>document.getElementById(id);
 const makeNode=(tag,className,text)=>{const n=document.createElement(tag);if(className)n.className=className;if(text!=null)n.textContent=String(text);return n};
-const sections=["home","orders","expenses","calendar","clients","prospects","reminders","finance","reports","growth","settings","ai"];
-const managerSections=sections.map(key=>key==="finance"?"payments":key).concat("salary");
-const titles={home:"Главная",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",prospects:"Потенциальные клиенты",reminders:"Напоминания",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-помощник",salary:"Зарплата"};
+const staffShell=()=>currentRole==="manager"||currentRole==="helper"&&window.__rdRights?.ready();
+const sections=["home","orders","expenses","calendar","clients","prospects","wallet","reminders","finance","reports","growth","settings","ai"];
+const managerSections=sections.map(key=>key==="finance"?"payments":key).concat("salary","refunds","assignments","notices");
+const titles={assignments:"Мои назначения",notices:"Уведомления",refunds:"Возвраты",wallet:"Касса Рауля",home:"Главная",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",prospects:"Потенциальные клиенты",reminders:"Напоминания",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-помощник",salary:"Зарплата"};
 const managerRestrictedSections=new Set(["expenses","payments","growth","ai"]);
 const moduleRoots={expenses:"exMain",growth:"gwMain"};
 const ownerModules=new Map();
+let helperDuties=null;
 function pageKey(key){
- if(currentRole==="manager"&&key==="finance")return "payments";
+ if(staffShell()&&key==="finance")return "payments";
  if(currentRole==="owner"&&key==="payments")return "finance";
  return key;
 }
 function canOpen(key){
+ if(key==="wallet")return window.__rdCanShowModule?.(key)===true;
  if(currentRole==="owner")return key==="payroll"||sections.includes(key);
- if(currentRole!=="manager"||!managerSections.includes(key))return false;
+ if(!staffShell()||!managerSections.includes(key))return false;
+ if(key==="assignments")return currentRole==="helper"&&window.__rdCan("orders.full")&&window.__rdCan("orders.report_helper");
+ if(key==="notices")return currentRole==="helper"&&window.__rdCan("settings.notifications");
+ if(window.__rdRights?.ready())return window.__rdCanShowModule(key);
+ if(key==="refunds")return false;
  // Personal payroll needs no company finance permission, but respect a fully disabled account menu.
  if(key==="salary")return managerSections.some(section=>section!=="salary"&&canOpen(section));
  const allowed=window.__rdCanShowModule?.(key);
@@ -42,7 +49,7 @@ function aiChatUrl(draft){
  if(draft)query.set("draft",draft);
  return "/ai.html?"+query.toString();
 }
-function openAiChat(draft){if(currentRole==="owner")window.location.assign(aiChatUrl(draft));}
+function openAiChat(draft){if(canOpen("ai"))window.location.assign(aiChatUrl(draft));}
 $("aiChatLink").addEventListener("click",event=>{event.currentTarget.href=aiChatUrl();});
 /* Consistent, accessible outline icons: no third-party library and no remote assets. */
 const iconPaths={
@@ -244,7 +251,7 @@ function stats(node,items){
  });
  node.append(wrap);
 }
-const shortTitles={prospects:"Потенциальные",reports:"Отчёты",growth:"Развитие",ai:"ИИ-чат"};
+const shortTitles={wallet:"Касса",prospects:"Потенциальные",reports:"Отчёты",growth:"Развитие",ai:"ИИ-чат"};
 function navButton(key,mobile){const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
  const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key==="payments"?"finance":key==="salary"?"wallet":key));
  const title=mobile?shortTitles[key]||titles[key]:titles[key];
@@ -253,8 +260,10 @@ function navButton(key,mobile){const btn=makeNode("button","rd-nav-btn");btn.typ
  btn.append(emblem,caption);btn.addEventListener("click",()=>navigate(key));return btn}
 const optionalManagerButtons=[];
 function appendNavButton(nav,key){
+ if(["refunds","wallet"].includes(key)&&!window.__rdRights?.ready())return;
+ if(["assignments","notices"].includes(key)&&currentRole!=="helper")return;
  const button=navButton(key,nav.id==="rdMobileNav");
- if(currentRole==="manager"&&(key==="reports"||managerRestrictedSections.has(key))){
+ if(staffShell()&&(key==="refunds"||key==="wallet"||key==="reports"||managerRestrictedSections.has(key))){
   // Keep the menu position when an optional module is removed and restored.
   const marker=document.createComment(key);
   nav.append(marker);
@@ -263,7 +272,7 @@ function appendNavButton(nav,key){
 }
 const sectionScroll=new Map();
 function syncManagerNav(){
- if(currentRole!=="manager")return;
+ if(!staffShell())return;
  for(const {key,button,marker} of optionalManagerButtons){
   if(canOpen(key)){
    if(!button.parentNode)marker.after(button);
@@ -285,7 +294,7 @@ function build(){
  const brand=makeNode("div","rd-brand");brand.append(boxText("span","▰","rd-logo"));
  const brandText=makeNode("div");brandText.append(boxText("strong","Работа"),boxText("small","CRM · промывка отопления"));brand.append(brandText);side.append(brand);
  const nav=makeNode("nav","rd-nav");
- const navSections=(currentRole==="manager"?managerSections:sections).filter(key=>
+ const navSections=(staffShell()?managerSections:sections).filter(key=>
   key!=="calendar"&&(currentRole!=="owner"||key!=="expenses"));
  for(const key of navSections)appendNavButton(nav,key);
  side.append(nav);
@@ -300,13 +309,13 @@ function build(){
  const mobile=makeNode("nav","rd-mobilebar");mobile.id="rdMobileNav";
  mobile.setAttribute("aria-label","Основные разделы приложения");
  const primaryMobileSections=currentRole==="owner"?
-  ["home","orders","finance","clients","prospects","reminders"]:["orders","home","clients","prospects","salary","reminders"];
+  ["home","orders","finance","clients","prospects","wallet","reminders"]:["orders","home","clients","prospects","wallet","salary","reminders"];
  const additional=navSections.filter(key=>!primaryMobileSections.includes(key));
  for(const key of [...primaryMobileSections,...additional])appendNavButton(mobile,key);
  body.append(side,mobile);
  const syncMobileNavigationVisibility=()=>{
   if(app.hidden)window.__rdCloseHeaderMenus?.();
-  mobile.hidden=app.hidden||(currentRole==="manager"&&defaultPage()===null);
+  mobile.hidden=app.hidden||(staffShell()&&defaultPage()===null);
  };
  new MutationObserver(syncMobileNavigationVisibility).observe(app,{
   attributes:true,attributeFilter:["hidden"]
@@ -318,7 +327,7 @@ function build(){
   isActive:()=>ready&&activePage==="home",
   isOrdersLoaded:()=>ordersLoaded,
   canOpenOrders:()=>canOpen("orders"),
-  canAssignOrders:()=>canOpen("orders"),
+  canAssignOrders:()=>canOpen("orders")&&window.__rdCan("orders.assign",true),
   canShowHistory:()=>currentRole==="manager"&&canOpen("orders"),
   overdueOrders:orders=>window.__rdOrdersWorkspace?.overdueOrders?.(orders)||[],
   openDashboardOrders,openAssignOrder:orderId=>navigate("orders")&&window.__rdOpenAssignOrder?.(orderId),
@@ -339,7 +348,7 @@ function build(){
   isActive:()=>ready&&activePage==="clients",getSearch:()=>rdSearchTerm,normalizePhone,
   canOpenOrder:()=>canOpen("orders"),
   openOrder:(order,opener)=>{
-   if(!paidOrderLocked(order)){openForm(order.id,opener);return;}
+   if(!paidOrderLocked(order)&&canEditOrder()){openForm(order.id,opener);return;}
    const back=()=>{
     if(navigate("clients",false)&&opener.isConnected)opener.focus({preventScroll:true});
    };
@@ -543,7 +552,7 @@ function build(){
   if(filterDialog.open&&window.innerWidth>790)closeMobileOrderFilters();
  });
  const reports=sectionView("rdReports",titles.reports);
- if(currentRole==="owner"||currentRole==="manager"){
+ if(currentRole==="owner"||staffShell()){
    const reportsRoot=makeNode("div","rd-reports-root");
    reports.append(reportsRoot);
    analyticsWorkspace=window.__rdCreateAnalyticsWorkspace(reportsRoot,{
@@ -587,7 +596,7 @@ function build(){
  window.__rdOwnerPayrollUpdated=()=>financeWorkspace?.renderPayroll();
  const settings=sectionView("rdSettings","Настройки");
  let whatsappSettings,systemSettings;
- const settingsSection=key=>window.__rdCreateBusinessSettingsSection(key,{store:window.__rdBusinessSettings});
+
  settingsHub=window.__rdCreateSettingsHub(settings,{
   isActive:()=>activePage==="settings"&&!app.hidden,
   setHeader:(...args)=>window.__rdSetScreenHeader(...args),
@@ -598,12 +607,6 @@ function build(){
     enter:()=>void window.__rdLoadTeam().then(()=>settingsHub.activate()),
     member:(id,section)=>window.__rdShowSettingsMember(id,section)
    },
-   pricing:settingsSection("pricing"),
-   diagnostic:settingsSection("diagnostic"),
-   scheduleRules:settingsSection("schedule"),
-   expenseCategories:settingsSection("expenses"),
-   paymentMethods:settingsSection("payments"),
-   payrollRules:settingsSection("payroll"),
    ...(window.__rdAISettingsSection?{aiRules:window.__rdAISettingsSection(window.__rdSettingsConnection)}:{}),
    ...(window.__rdCreateSystemSettings?{system:{
     mount(root){
@@ -620,9 +623,11 @@ function build(){
     reset:()=>systemSettings?.reset()
    }}:{})
    }:{}),
+   ...window.__rdBusinessSections(currentRole==="owner"),
+   ...(staffShell()&&window.__rdRights.ready()?{system:window.__rdEmployeeSystemSection()}:{}),
    account:window.__rdCreateAccountSettingsSection(window.__rdAccountSettings),
    schedule:{
-    allowed:()=>canOpen("orders"),
+    allowed:()=>canOpen("orders")&&window.__rdCan("settings.schedule",true),
     mount(panel){
      const card=makeNode("div","settings-tool-card");
      card.append(makeNode("p","settings-tool-note","Найдите свободное время и откройте форму заказа."),ordersQuick);
@@ -631,6 +636,7 @@ function build(){
     leave:()=>window.__rdQuickSlots?.close()
    },
    whatsapp:{
+    allowed:()=>window.__rdCan("settings.whatsapp",true),
     mount(panel){
      const tools=makeNode("section","settings-tool-card");
      tools.append(makeNode("h2","settings-tools-title","Рауль"),raulShareTools);
@@ -651,7 +657,11 @@ function build(){
  app.insertBefore(reports,$("ordersArea"));
  app.insertBefore(home,$("ordersArea"));
  app.insertBefore(clients,$("ordersArea"));
- if(currentRole==="manager"){
+ if(currentRole==="helper"){
+   const assigned=sectionView("rdAssignments","Мои назначения");assigned.hidden=true;
+   app.insertBefore(assigned,$("ordersArea"));
+ }
+ if(staffShell()){
    const salary=sectionView("rdManagerSalary","Моя зарплата");salary.classList.add("fp-master-payroll");salary.hidden=true;
    app.insertBefore(salary,$("ordersArea"));
  }
@@ -689,10 +699,11 @@ function build(){
  }
  mobile.rdSwipePreview=key=>{
   if(!ready||app.hidden||activePage===key||!canOpen(key))return null;
-  const node={home,orders:$("ordersArea"),clients,prospects:$("rdProspects"),reminders:$("rdReminders"),finance:$("financePanel"),settings,salary:$("rdManagerSalary")}[key];
+  const node={home,orders:$("ordersArea"),clients,prospects:$("rdProspects"),wallet:$("rdWallet"),reminders:$("rdReminders"),finance:$("financePanel"),settings,salary:$("rdManagerSalary")}[key];
   if(key==="settings"&&!settings.querySelector(".settings-menu:not([hidden])"))return null;
   if(!node?.hidden)return null;
   if(key==="prospects")window.__rdProspects.preview();
+  if(key==="wallet")window.__rdWallet.preview();
   let cleanup;
   if(key==="salary"){
    if(currentRole!=="manager"||!currentUser?.id||!window.__rdPayrollReport?.previewSalary)return null;
@@ -729,11 +740,11 @@ function retryOwnerProfitReport(){
 window.__rdWorkspaceIcon=uiIcon;
 function navigate(key,updateHistory=true,employeeId=null){
  key=pageKey(key);
- const empty=key===null&&currentRole==="manager"&&defaultPage()===null;
+ const empty=key===null&&staffShell()&&defaultPage()===null;
  if(!ready||app.hidden||(!empty&&!canOpen(key)))return false;
  // History and keyboard navigation can arrive before a finger releases the borrowed panel.
  window.__rdCancelModuleSwipe?.();
- const restricted=currentRole==="manager"&&managerRestrictedSections.has(key);
+ const restricted=staffShell()&&managerRestrictedSections.has(key)&&!window.__rdRights.ready();
  window.__rdCloseHeaderMenus?.();
  if(key==="ai"&&!restricted){openAiChat();return true;}
  const financeSection=currentRole==="owner"&&["finance","expenses","payroll"].includes(key)?key:null;
@@ -778,21 +789,35 @@ function navigate(key,updateHistory=true,employeeId=null){
  if($("rdNoModules"))$("rdNoModules").hidden=!empty;
  if($("rdRestrictedModule"))$("rdRestrictedModule").hidden=!restricted;
  window.__rdSetScreenHeader?.(empty?"Работа":titles[key]);
- const isOrders=key==="orders",isCalendar=key==="calendar";
+ const duties=currentRole==="helper"&&(["assignments","notices"].includes(key)||
+   !window.__rdCan("orders.full")&&["home","orders"].includes(key));
+ const isOrders=!duties&&key==="orders",isCalendar=key==="calendar";
  // Initial calendar date must be Moscow today, not the date left in the Orders tab.
  // Revisiting calendar later keeps an explicitly selected date.
  if((isOrders||isCalendar)&&!calendarOpened){selectedDate=todayMoscow();calendarOpened=true;}
  $("ordersArea").hidden=!(isOrders||isCalendar);
  const dismissedCashbook=financeSection?financeWorkspace?.show(financeSection,currentUser?.id,{employeeId}):financeWorkspace?.hide();
- $("rdHome").hidden=key!=="home";
+ $("rdHome").hidden=duties||key!=="home";
+ if($("rdAssignments")){
+  helperDuties?.dispose();helperDuties=null;
+  $("rdAssignments").hidden=!duties;
+  if(duties)helperDuties=window.__rdCreateHelperWorkspace($("rdAssignments"),{
+   request:dbRequest,getScope:()=>accessGeneration,employeeId:currentUser.id,
+   hidden:["settings","wallet",...(!canOpen("salary")||window.__rdEmployeeFinance?.visible("salary")?["salary"]:[])],
+   setTitle:()=>{},embedded:true,initial:key==="assignments"?"orders":key
+  });
+ }
  window.__rdReminders.show(key==="reminders");
  window.__rdProspects.show(key==="prospects");
+ window.__rdWallet?.show(key==="wallet");
  $("rdClients").hidden=key!=="clients";
  $("rdSettings").hidden=key!=="settings";
  if($("rdManagerSalary"))$("rdManagerSalary").hidden=key!=="salary";
  $("rdReports").hidden=restricted||key!=="reports";
  for(const [section,id] of Object.entries(moduleRoots))
   if(section!=="expenses"||!financeWorkspace)$(id).hidden=restricted||key!==section;
+ const delegated=staffShell()&&window.__rdEmployeeFinance?.show(key,currentRole);
+ if(delegated&&$("rdManagerSalary"))$("rdManagerSalary").hidden=true;
  $("rdOrdersIntro").hidden=!isOrders;
  $("rdOrderStats").hidden=!isOrders;
  $("rdOrderToolbar").hidden=!isOrders;
@@ -803,7 +828,7 @@ function navigate(key,updateHistory=true,employeeId=null){
  $("ordersArea").querySelector(".tabs").hidden=!isOrders;
  $("ordersArea").querySelector(".list-head").hidden=!isOrders;
  $("orders").hidden=!isOrders;
- $("newOrderBtn").hidden=!isOrders || !(currentRole==="owner"||currentRole==="manager");
+ $("newOrderBtn").hidden=!isOrders||!canCreateOrder();
  app.className=app.className.replace(/\brd-view-\S+/g,"").trim()+" rd-view-"+(restricted?"restricted":key||"empty");
  const desktopNav=$("rdSideNav");
  const mobileNav=$("rdMobileNav");
@@ -814,10 +839,10 @@ function navigate(key,updateHistory=true,employeeId=null){
   currentTab=requestedCalendar||isCalendar?"calendar":window.__rdOrdersWorkspace?.currentMode()||"calendar";
   if(isOrders)restoreOrderFilters(currentTab);
   render(); // Legacy render triggers __rdRefresh, which rebuilds the selected view.
- }else if(key==="home"){dashboardView?.draw();}
+ }else if(key==="home"&&!duties){dashboardView?.draw();}
  else if(key==="clients")clientsView?.draw();
  else if(key==="reports")analyticsWorkspace?.activate(new URLSearchParams(window.location.search).get("section"));
- else if(key==="salary"&&currentRole==="manager")showManagerSalary();
+ else if(key==="salary"&&staffShell()&&!delegated)showManagerSalary();
  else if(!restricted)ownerModules.get(key)?.open(currentUser.id);
  if(!isOrders&&!isCalendar)window.__rdOrdersWorkspace?.refresh();
  restoreVerticalScroll(changed||financeSectionChanged?sectionScroll.get(financeSection||key)||0:0);
@@ -828,8 +853,12 @@ function navigate(key,updateHistory=true,employeeId=null){
 function showManagerSalary(){
  const root=$("rdManagerSalary");
  if(managerSalaryReport||!root||root.hidden||app.hidden||activePage!=="salary"||
-    currentRole!=="manager"||!currentUser?.id||!canOpen("salary"))return;
- managerSalaryReport=mountManagerSalary(root,currentUser.id);
+    !staffShell()||!currentUser?.id||!canOpen("salary")||window.__rdEmployeeFinance?.visible("salary"))return;
+ const actor=currentUser.id;
+ managerSalaryReport=currentRole==="helper"?window.__rdPayrollReport?.mountManager(root,{
+   employeeId:actor,employeeRole:"helper",owner:false,getScope:payrollScope,
+   load:(id,signal)=>window.__rdHelperModel.read(dbRequest,id,actor,{owner:false,signal})
+ }):mountManagerSalary(root,currentUser.id);
  if(!managerSalaryReport)root.replaceChildren(makeNode("p","fp-status-text","Загружаем зарплату…"));
 }
 window.addEventListener("rd:payroll-ready",showManagerSalary);
@@ -847,6 +876,7 @@ window.addEventListener("popstate",()=>{
  if(next!=="settings"||activePage!=="settings")navigate(next,false);
 });
 function refreshVisibleModule(){
+ if(!document.hidden&&!app.hidden)void helperDuties?.refresh();
  if(!document.hidden&&!app.hidden&&currentRole==="manager"&&activePage==="salary")void managerSalaryReport?.refresh();
  if(!document.hidden&&!app.hidden&&currentRole==="owner"){
   ownerModules.get(financeWorkspace?.activeSection()||activePage)?.refresh();
@@ -858,6 +888,8 @@ window.addEventListener("rd:resume",refreshVisibleModule);
 window.__rdResetOwnerModules=()=>{
  settingsHub?.deactivate();
  settingsHub?.reset();
+ window.__rdEmployeeFinance?.reset();
+ helperDuties?.dispose();helperDuties=null;
  sectionScroll.clear();
  if($("rdOrderSearch"))$("rdOrderSearch").value="";
  window.__rdCloseHeaderMenus?.();
@@ -1221,10 +1253,15 @@ window.__rdAccess=({visibilityChanged=false}={})=>{
   window.location.reload();
   return false;
  }
+ if(currentRole!=="owner"&&window.__rdRights.ready()){
+  window.__rdEmployeeFinance??=window.__rdCreateDelegatedFinance({
+    app,request:dbRequest,getActor:()=>currentUser?.id,scope:payrollScope,getOrders
+  });
+ }
  if(currentRole==="master"){builtRole=currentRole;app.classList.add("rd-master");return}
- if(!["owner","manager"].includes(currentRole))return;
+ if(currentRole!=="owner"&&!staffShell())return;
  if(!ready)build();
- else if(currentRole==="manager"){
+ else if(staffShell()){
   syncManagerNav();
   if(visibilityChanged&&!canOpen("reports"))analyticsWorkspace?.reset();
   if(visibilityChanged&&!canOpen("salary"))window.__rdPayrollReport?.resetReads?.();
