@@ -1,4 +1,4 @@
-/* Personal master workspace release. Static application shell and Web Push. Account data always uses the network. */
+/* Order portraits release. Static application shell and Web Push. Account data always uses the network. */
 "use strict";
 const origin=self.location.origin;
 const shellUrl=origin+"/";

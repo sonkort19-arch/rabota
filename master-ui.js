@@ -156,6 +156,7 @@ function makeMasterScheduleRow(order,isNext=false) {
         toggle.append(make("span","master-money-note","Оплата ещё не отмечена"));
       toggle.addEventListener("click",()=>openMasterOrderDialog(order));
       article.append(toggle);
+      root?.__rdPortraits?.card(article,order.id);
       return article;
     }
     function renderMasterSchedule(rows,{compactEmpty=false,allRows=rows,dayCounts=null}={}) {

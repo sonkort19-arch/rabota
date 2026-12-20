@@ -312,7 +312,7 @@
     }]));
   };
   root.__rdCreateAccountSettingsSection=({getProfile,logout})=>{
-    let name,email,role;
+    let name,email,role,portrait;
     return {
       mount(panel){
         const document=panel.ownerDocument,card=document.createElement("section");
@@ -330,8 +330,14 @@
         name.textContent=profile.name;
         email.textContent=profile.email;
         role.textContent=profile.role;
+        portrait?.remove();
+        portrait=root.__rdPortraits?.button(null,profile.name);
+        if(portrait)role.after(portrait);
       },
-      reset(){name.textContent=email.textContent=role.textContent="";}
+      reset(){
+        portrait?.remove();portrait=null;
+        name.textContent=email.textContent=role.textContent="";
+      }
     };
   };
 })(window);

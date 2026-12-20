@@ -229,6 +229,7 @@
          }catch{if(valid()){btn.disabled=false;card.append(el("p","rd-helper-muted","Не удалось подтвердить отметку. Повторите после обновления."));}}
        }:null,"primary");card.append(btn);
      }
+     root.__rdPortraits?.card(card,o.id);
      return card;
    }
    function settingsCard(interactive){
