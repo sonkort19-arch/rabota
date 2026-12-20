@@ -11,9 +11,9 @@ const origin="https://crm.test/",stamp="2032-05-10T08:00:00Z";
 const ids={owner:randomUUID(),master:randomUUID(),manager:randomUUID()};
 const employee={id:ids.manager,user_id:ids.manager,role:"manager",kind:"member",status:"active",
   active:true,revision:1,activated_at:stamp,full_name:"Учебный менеджер",email:"staff@example.invalid"};
-const bookings=[ids.manager,ids.owner,null].map((author,i)=>({
+const bookings=[ids.manager,ids.owner,null,ids.master,ids.owner,ids.owner].map((author,i)=>({
   id:randomUUID(),created_by:author,order_number:121+i,name:"Учебный заказ "+(i+1),
-  appointment_date:stamp.slice(0,10),appointment_time:(12+2*i)+":00:00",address:"Дом "+(i+1),
+  appointment_date:i<3?stamp.slice(0,10):"2032-05-11",appointment_time:(12+2*(i%3))+":00:00",address:"Дом "+(i+1),
   assigned_user_id:ids.master,master:"Учебный мастер",status:"Записан",price:4000,radiators:2,
   created_at:stamp,updated_at:stamp
 }));
@@ -30,7 +30,8 @@ async function run(browser,role,width){
   });
   const reply=(key,data)=>page.route(new RegExp("/"+key+"(?:\\?|$)"),r=>r.fulfill({json:data}));
   const avatar=page.locator("#rdProfileTrigger img.rd-personal-avatar");
-  const card=i=>page.locator('#orders [data-portrait-order="'+bookings[i].id+'"].has-order-portrait');
+  const selector=i=>'#orders [data-portrait-order="'+bookings[i].id+'"]';
+  const card=i=>page.locator(selector(i)+'.has-order-portrait');
   const dialog=page.locator("dialog.rd-portrait-editor");
   const button=name=>dialog.getByRole("button",{name,exact:true});
   async function editSelf(){
@@ -43,21 +44,38 @@ async function run(browser,role,width){
     await page.locator("#logoutBtn").click();
     await page.locator("#loginScreen").waitFor();
     assert.equal(await page.locator("img.rd-personal-avatar,.has-order-portrait,dialog.rd-portrait-editor").count(),0);
+    assert.equal(await page.evaluate(()=>window.activePortraits.size),0,"Logout releases cached images from other days");
     assert.ok(await page.evaluate(()=>!Object.values(localStorage).concat(Object.values(sessionStorage))
       .some(value=>value.includes("image/jpeg")||value.includes("/9j/"))));
   }
   try{
+    await page.addInitScript(()=>{
+      window.activePortraits=new Set();
+      const create=URL.createObjectURL,revoke=URL.revokeObjectURL;
+      URL.createObjectURL=function(blob){
+        const url=create.call(URL,blob);
+        if(blob.type==="image/jpeg")window.activePortraits.add(url);
+        return url;
+      };
+      URL.revokeObjectURL=function(url){
+        window.activePortraits.delete(url);
+        return revoke.call(URL,url);
+      };
+    });
     await page.clock.setFixedTime(new Date(stamp));
-    const pixels=await page.evaluate(()=>{
+    const [pixels,otherPixels]=await page.evaluate(()=>{
       const canvas=document.createElement("canvas");
       canvas.width=500;canvas.height=720;
       const ctx=canvas.getContext("2d");
       ctx.fillStyle="#4266be";ctx.fillRect(0,0,500,720);
       ctx.fillStyle="#fa8733";ctx.fillRect(90,330,200,110);
-      return canvas.toDataURL("image/jpeg").split(",")[1];
+      const jpeg=()=>canvas.toDataURL("image/jpeg").split(",")[1];
+      const first=jpeg();
+      ctx.fillStyle="#357858";ctx.fillRect(0,0,500,720);
+      return [first,jpeg()];
     });
-    const ownerToken=randomUUID(),masterToken=randomUUID(),writes=[],reads=[];
-    let saved=null,version=null,avatarToken,bannerToken,lost;
+    const ownerToken=randomUUID(),masterToken=randomUUID(),otherBanner=randomUUID(),writes=[],reads=[];
+    let saved=null,version=null,avatarToken,bannerToken,lost,hold;
     await reply("auth/v1/logout",{});
     await reply("auth/v1/user",{id:actor,email:role+"@example.invalid"});
     await reply("rest/v1/rabota_members",[{user_id:actor,role,active:true,access_api:1,master_name:master?bookings[0].master:null}]);
@@ -69,7 +87,9 @@ async function run(browser,role,width){
     await reply("rest/v1/rabota_orders",bookings);
     await reply("rpc/rabota_staff_list",[employee]);
     await reply("rpc/rabota_staff_detail",{member:employee,audit:[],open_orders:[],stats:{assigned:0,open:0,completed:0}});
-    await rpc("portraits_v1",(r,{p_orders,p_known})=>{
+    await rpc("portraits_v1",async(r,{p_orders,p_known})=>{
+      assert.ok(p_orders.length<=150);
+      if(hold)await hold;
       const avatar=master?masterToken:actor===ids.manager&&saved?avatarToken:null,orders={},photos={};
       const include=(id,key,data)=>{
         if(id&&!p_known.includes(id))photos[id]={[key]:data};
@@ -78,7 +98,9 @@ async function run(browser,role,width){
       for(const id of p_orders){
         const index=bookings.findIndex(b=>b.id===id);
         assert.ok(index>=0);
-        if(index===1){orders[id]=ownerToken;include(ownerToken,"banner",pixels);}
+        if(index===1||index===4){orders[id]=ownerToken;include(ownerToken,"banner",pixels);}
+        if(index===3){orders[id]=otherBanner;include(otherBanner,"banner",otherPixels);}
+        // The server intentionally withholds a banner for booking 5 despite a known creator.
         if(index===0&&saved){orders[id]=bannerToken;include(bannerToken,"banner",saved.banner);}
       }
       return r.fulfill({json:{avatar,orders,photos}});
@@ -113,6 +135,28 @@ async function run(browser,role,width){
     assert.equal(await card(0).count(),0);
     if(master)await avatar.waitFor();
     else assert.equal(await avatar.isVisible(),false);
+    if(role==="manager"){
+      // Wait for the adjacent day to warm, then prevent any further photo
+      // response from helping navigation. Do not wait for a photo class.
+      await page.waitForFunction(()=>window.activePortraits.size===2,null,{timeout:4000});
+      const background=i=>page.locator(selector(i)).evaluate(node=>getComputedStyle(node,"::before").backgroundImage);
+      const owner=await background(1);
+      assert.match(owner,/blob:/);
+      let release;
+      hold=new Promise(resolve=>{release=resolve;});
+      try{
+        await page.locator('#weekDays .day[data-date="2032-05-11"]').click();
+        const other=await background(3);
+        assert.match(other,/blob:/,"New day must render before another RPC returns");
+        assert.notEqual(other,owner);
+        assert.equal(await background(4),owner);
+        assert.equal(await background(5),"none","A denied order must not inherit another order's background");
+        await page.locator('#weekDays .day[data-date="2032-05-10"]').click();
+        assert.equal(await background(1),owner,"Returning to a day must reuse the original image");
+        await page.locator('#weekDays .day[data-date="2032-05-11"]').click();
+        assert.equal(await background(3),other,"An author absent on the previous day stays cached");
+      }finally{hold=null;release();}
+    }
     await page.locator('[data-ow-mode="all"]').click();
     await card(1).waitFor();
     assert.equal(await card(2).count(),0);
@@ -184,6 +228,6 @@ async function run(browser,role,width){
   const browser=await ({chromium,webkit})[engine].launch({headless:true,executablePath:process.env.TEST_BROWSER_PATH});
   try{
     for(const [role,width] of [["manager",360],["master",390],["owner",430]])await run(browser,role,width);
-    console.log("PASS",engine,"private avatars, order backgrounds, separate crops, removal, logout and staff editing");
+    console.log("PASS",engine,"private avatars, cached order backgrounds across days, separate crops, removal, logout and staff editing");
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

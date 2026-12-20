@@ -992,7 +992,7 @@
   <script src="/modules/access.js?v=20261220-portraits"></script>
   <script src="/modules/staff.js?v=20261220-portraits"></script>
   <script src="/modules/portrait-editor.js?v=20261220-portraits"></script>
-  <script src="/modules/portraits.js?v=20261220-portraits"></script>
+  <script src="/modules/portraits.js?v=20261220-day-cache"></script>
   <script>
 
     "use strict";
@@ -1529,6 +1529,7 @@
     function loadOrderData(background=false,{signal}={}) {
       if(window.__rdRights.ready()&&!window.__rdCan("orders.full")){
         cloudOrders=[];ordersLoaded=true;
+        window.__rdPortraits?.syncOrders?.([],selectedDate);
         return Promise.resolve();
       }
       const sync=window.__rdOrderSync;
@@ -1578,6 +1579,7 @@
             markFinanceStale({orders:false});
         }
         cloudOrders=incoming;
+        window.__rdPortraits?.syncOrders?.(incoming,selectedDate);
         if(ordersLoaded){void window.__rdReminders.refresh();void window.__rdWallet.refresh();}
         ordersLoaded=true;
         document.getElementById("newOrderBtn").disabled=false;
