@@ -68,6 +68,7 @@ CREATE TABLE private.rabota_wallet_expenses (
   voided_at timestamptz, voided_by uuid,
   amount bigint NOT NULL CHECK (amount BETWEEN 1 AND 1000000000),
   purpose text NOT NULL CHECK (length(btrim(purpose)) BETWEEN 1 AND 240),
+  linked_order uuid REFERENCES public.rabota_orders(id),
   payer text NOT NULL CHECK (payer IN ('master','company')),
   method text CHECK (method IN ('cash','card')),
   allocation text CHECK (allocation IN ('half','company','master')),
@@ -378,6 +379,9 @@ DECLARE
   direct boolean:=false;
   cost bigint;
   operation uuid;
+  linked_id uuid;
+  linked_number text;
+  accounting_note text;
   delta bigint;
 BEGIN
   IF chosen IS NOT NULL AND chosen NOT IN ('company','master','half') THEN
@@ -396,8 +400,21 @@ BEGIN
     IF chosen IS NOT NULL AND private.rabota_can('wallet.allocate') IS NOT TRUE THEN
       RAISE EXCEPTION 'Нет права распределять расход' USING ERRCODE='42501';
     END IF;
-    INSERT INTO private.rabota_wallet_expenses(author_id,author,amount,purpose,payer,method,allocation)
-      VALUES(actor,private.rabota_wallet_name(actor),amount_requested,purpose_value,paid_by,pay_method,chosen)
+    -- The ordinary expense form encodes an order link in its historical
+    -- note suffix. Free text in a wallet request must never attach a cost
+    -- to an arbitrary order in the existing profit report.
+    IF left(purpose_value,1)='[' THEN
+      linked_number:=substring(purpose_value FROM ' · Заказ №([0-9]{1,8})$');
+      IF linked_number IS NOT NULL AND private.rabota_finance_allowed('expenses.create',actor,NULL) THEN
+        SELECT o.id INTO linked_id FROM public.rabota_orders o WHERE o.order_number=linked_number::int
+          AND o.assigned_user_id=master_id AND private.rabota_order_allowed('orders.full',o.id);
+        IF linked_id IS NULL THEN
+          RAISE EXCEPTION 'Проверьте номер и доступ к заказу Рауля' USING ERRCODE='23514';
+        END IF;
+      END IF;
+    END IF;
+    INSERT INTO private.rabota_wallet_expenses(author_id,author,amount,purpose,payer,method,allocation,linked_order)
+      VALUES(actor,private.rabota_wallet_name(actor),amount_requested,purpose_value,paid_by,pay_method,chosen,linked_id)
       RETURNING * INTO e;
     PERFORM private.rabota_wallet_save_receipt(e.id,p_data->>'receipt');
     IF direct THEN chosen:=coalesce(chosen,'half'); END IF;
@@ -441,8 +458,17 @@ BEGIN
     -- For 1.01 ₽ the company bears 0.51 ₽, the master the remaining 0.50 ₽.
     cost:=CASE chosen WHEN 'half' THEN (e.amount+1)/2 WHEN 'company' THEN e.amount ELSE 0 END;
     IF cost>0 THEN
+      accounting_note:=e.purpose;
+      IF e.linked_order IS NULL AND left(accounting_note,1)='[' THEN
+        accounting_note:=replace(accounting_note,' · Заказ №',' — Заказ №');
+      ELSIF e.linked_order IS NOT NULL AND NOT EXISTS (
+        SELECT FROM public.rabota_orders o WHERE o.id=e.linked_order AND o.assigned_user_id=master_id
+          AND o.order_number=substring(accounting_note FROM ' · Заказ №([0-9]{1,8})$')::int FOR SHARE
+      ) THEN
+        RAISE EXCEPTION 'Проверьте назначение связанного заказа' USING ERRCODE='40001';
+      END IF;
       INSERT INTO public.rabota_finance_operations(kind,amount,note,created_by,request_id,payment_method)
-        VALUES('expense',cost/100.0,e.purpose,e.author_id,e.id,CASE WHEN e.payer='company' THEN e.method END)
+        VALUES('expense',cost/100.0,accounting_note,e.author_id,e.id,CASE WHEN e.payer='company' THEN e.method END)
         RETURNING id INTO operation;
     END IF;
     UPDATE private.rabota_wallet_expenses SET status='confirmed',reviewer_id=actor,
@@ -843,7 +869,7 @@ BEGIN
     ORDER BY created_at,id LIMIT 60 FOR UPDATE SKIP LOCKED
   LOOP
     flags:=private.rabota_rights_for(job.recipient);
-    allowed:=flags->'wallet.enabled'='true'::jsonb AND CASE
+    allowed:=flags->'wallet.enabled'='true'::jsonb AND flags->'settings.notifications'='true'::jsonb AND CASE
       WHEN job.kind='transfer' AND job.detail->>'status'='pending' THEN
         EXISTS (SELECT 1 FROM private.rabota_wallet_transfers t
           WHERE t.id=job.source_id AND t.status='pending' AND t.sender_id<>job.recipient

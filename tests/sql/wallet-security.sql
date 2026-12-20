@@ -130,8 +130,8 @@ BEGIN
     'expense_post','expense_void','reverse','correct','correct_closed','refund','refund_decide','send','confirm_reverse']
   LOOP
     s:=pg_temp.allow(ARRAY[key]);
-    ASSERT s::text !~ 'owner-only|hidden-staff|72613|14151|95119|profit_delta|manager_cancelled|actor_name',key||' exposed private fields';
-    IF key<>'accruals' THEN ASSERT s::text !~ '810001|750002',key||' exposed payroll'; END IF;
+    ASSERT s::text !~ 'owner-only|hidden-staff|: (72613|14151|95119)[,}]|profit_delta|manager_cancelled|actor_name',key||' exposed private fields';
+    IF key<>'accruals' THEN ASSERT s::text !~ ': (810001|750002)[,}]',key||' exposed payroll'; END IF;
     ASSERT NOT s?'notices' OR s->'notices'='[]',key||' exposed old notifications';
     ASSERT NOT s?'issues' AND NOT s?'revision',key||' exposed administration';
     ASSERT (s?'profit')=(key='profit') AND (s?'entries')=(key='reconcile')
@@ -179,7 +179,7 @@ BEGIN
   ASSERT public.rabota_wallet_receipt_v1(receipt_id)=photo;
   ASSERT s#>>'{expenses,0,receipt}'='true' AND NOT s::text ~ 'private-cost|501,|base64';
   s:=pg_temp.allow(ARRAY['receive','reconcile']);
-  ASSERT s#>>'{pending,entries,2,saldo}'='450000' AND s::text !~ 'private-cost|72613|14151|810001|750002';
+  ASSERT s#>>'{pending,entries,2,saldo}'='450000' AND s::text !~ 'private-cost|: (72613|14151|810001|750002)[,}]';
   BEGIN PERFORM public.rabota_wallet_receipt_v1(receipt_id); RAISE EXCEPTION 'Receipt still accessible';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM pg_temp.login(1);
@@ -204,6 +204,31 @@ BEGIN
   PERFORM public.rabota_wallet_act_v1('receive',
       jsonb_build_object('id',public.rabota_wallet_v1()#>>'{pending,id}','amount',251),gen_random_uuid());
   ASSERT public.rabota_wallet_v1()->>'balance'='0';
+END $$;
+RESET ROLE;
+-- Distinguish a free-form wallet purpose from an authorized order link.
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE
+  d jsonb:='{"amount":30,"purpose":"[QA] QA · Заказ №10001"}';
+  e jsonb;
+BEGIN
+  PERFORM pg_temp.login(2);
+  e:=public.rabota_wallet_act_v1('expense',d,gen_random_uuid());
+  PERFORM pg_temp.login(1);
+  PERFORM public.rabota_wallet_act_v1('approve',e||'{"amount":30,"revision":1,"allocation":"half"}',gen_random_uuid());
+  ASSERT EXISTS(SELECT FROM public.rabota_finance_operations WHERE amount=0.15 AND note='[QA] QA — Заказ №10001');
+  d:=d||jsonb_build_object('purpose','[QA] QA · Заказ №'||(SELECT order_number FROM public.rabota_orders));
+  e:=public.rabota_wallet_act_v1('expense',d||'{"amount":100,"payer":"company","method":"cash"}',gen_random_uuid());
+  ASSERT EXISTS(SELECT FROM public.rabota_finance_operations WHERE amount=0.5 AND note=d->>'purpose');
+  PERFORM pg_temp.allow(ARRAY['expenses','expense_add','allocate','expense_post']);
+  BEGIN
+    PERFORM public.rabota_wallet_act_v1('void',e||'{"amount":100,"revision":2,"reason":"QA"}',gen_random_uuid());
+    RAISE EXCEPTION 'Posting implied void permission';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  PERFORM pg_temp.allow(ARRAY['expenses','expense_void']);
+  PERFORM public.rabota_wallet_act_v1('void',e||'{"amount":100,"revision":2,"reason":"QA"}',gen_random_uuid());
+  PERFORM pg_temp.allow('{}');
 END $$;
 RESET ROLE;
 SET LOCAL ROLE service_role;

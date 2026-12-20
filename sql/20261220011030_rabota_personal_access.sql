@@ -413,6 +413,11 @@ BEGIN
   INSERT INTO private.rabota_access_overrides(user_id,overrides) VALUES(p_user_id,p_overrides)
     ON CONFLICT(user_id) DO UPDATE SET overrides=excluded.overrides;
   UPDATE public.rabota_members SET staff_revision=staff_revision+1 WHERE user_id=p_user_id;
+  IF NOT private.rabota_can_for(p_user_id,'settings.notifications')
+      OR NOT private.rabota_can_for(p_user_id,'orders.full') THEN
+    UPDATE public.rabota_push_subscriptions SET active=false,updated_at=clock_timestamp()
+      WHERE user_id=p_user_id AND active;
+  END IF;
   INSERT INTO private.rabota_staff_audit(member_user_id,actor_id,action,changes,request_id,request_fingerprint)
     VALUES(p_user_id,actor,'permissions_changed',jsonb_build_object(
       'before',previous,'after',private.rabota_rights_for(p_user_id),'overrides',p_overrides),p_request_id,fingerprint);
@@ -462,14 +467,42 @@ BEGIN
     IF self_pay THEN
       envelope:=base-ARRAY['accounting_receipts','accounting_refunds','accounting_payouts',
         'manager_payroll_costs','additional_masters','wallet_payments','wallet_totals'];
+      IF base?'payouts' AND rights->'salary.cashboxes'<>'null'::jsonb AND
+         NOT rights->'salary.cashboxes' @> '["cash","card"]'::jsonb THEN
+        -- A partial payout list cannot be used to verify the complete salary.
+        -- Keep the authoritative employee totals and hide movements in other tills.
+        envelope:=(envelope-ARRAY['held_events','payroll_reallocations'])||jsonb_build_object('payouts',
+          coalesce((SELECT jsonb_agg(item) FROM jsonb_array_elements(base->'payouts') item
+                    WHERE (rights->'salary.cashboxes')?(item->>'payment_method')),'[]'));
+      END IF;
     END IF;
     IF own_cash AND (rights->'payments.cashboxes'='null'::jsonb OR
        rights->'payments.cashboxes' @> '["cash","card"]'::jsonb) THEN
       envelope:=envelope||jsonb_build_object(
         'accounting_receipts',coalesce(base->'accounting_receipts','[]'),
         'accounting_refunds',coalesce(base->'accounting_refunds','[]'));
-      IF self_pay AND rights->'orders.full'='true'::jsonb AND base?'wallet_payments' THEN
-        envelope:=envelope||jsonb_build_object('wallet_payments',base->'wallet_payments');
+      IF base?'wallet_payments' THEN
+        envelope:=envelope||jsonb_build_object('wallet_payments',CASE WHEN self_pay AND base->>'state'='active' THEN base->'wallet_payments'
+          ELSE coalesce((SELECT jsonb_agg(jsonb_build_object('order_id',row->'order_id',
+             'cash',row->'cash','card',row->'card','receiver',row->'receiver'))
+             FROM jsonb_array_elements(base->'wallet_payments') row),'[]') END);
+      END IF;
+    END IF;
+    IF self_pay AND base->>'state'='active' THEN
+      -- A salary statement is independent of the order-profit report. The
+      -- accounting permission alone controls receipt/refund amounts.
+      envelope:=envelope||jsonb_build_object(
+        'payroll_projection',CASE WHEN envelope?'accounting_receipts' THEN 'salary_receipts' ELSE 'salary_only' END,
+        'orders',coalesce((SELECT jsonb_agg(CASE WHEN envelope?'accounting_receipts'
+           THEN item-'company_share' ELSE item-ARRAY['company_share','paid_amount'] END ORDER BY pos)
+          FROM jsonb_array_elements(base->'orders') WITH ORDINALITY AS rows(item,pos)),'[]'));
+      IF NOT envelope?'accounting_receipts' THEN
+        envelope:=envelope||jsonb_build_object(
+          'refunds',coalesce((SELECT jsonb_agg(item-'amount' ORDER BY pos)
+            FROM jsonb_array_elements(base->'refunds') WITH ORDINALITY AS rows(item,pos)),'[]'),
+          'holds',coalesce((SELECT jsonb_agg((item-'payment_amount')||jsonb_build_object('cash_on_hold',false) ORDER BY pos)
+            FROM jsonb_array_elements(base->'holds') WITH ORDINALITY AS rows(item,pos)
+            WHERE item->'payroll_on_hold'='true'::jsonb),'[]'));
       END IF;
     END IF;
   END IF;
@@ -714,7 +747,7 @@ RETURN private.rabota_order_allowed('orders.full',p_order);
 SELECT pg_temp.rabota_guard('private.rabota_helper_order_controls(uuid)',
   $old$r IN ('owner','manager')$old$,$new$private.rabota_can('orders.helper')$new$,2);
 SELECT pg_temp.rabota_guard('private.rabota_helper_order_controls(uuid)',
-  $old$r IN ('owner','master')$old$,$new$private.rabota_can('orders.confirm_helper')$new$);
+  $old$r IN ('owner','master')$old$,$new$private.rabota_can('orders.confirm_helper') AND a.helper_id<>auth.uid()$new$);
 SELECT pg_temp.rabota_guard('private.rabota_helper_order_controls(uuid)',
   $old$r IN ('owner','manager','master')$old$,
   $new$(private.rabota_can('orders.helper') OR private.rabota_can('orders.confirm_helper'))$new$);
@@ -724,7 +757,7 @@ SELECT pg_temp.rabota_guard('private.rabota_helper_order_change(uuid,int,text,uu
 SELECT pg_temp.rabota_guard('private.rabota_helper_order_change(uuid,int,text,uuid)',
   $old$r NOT IN ('owner','manager')$old$,$new$NOT private.rabota_can('orders.helper')$new$);
 SELECT pg_temp.rabota_guard('private.rabota_helper_order_change(uuid,int,text,uuid)',
-  $old$r NOT IN ('owner','master')$old$,$new$NOT private.rabota_can('orders.confirm_helper')$new$);
+  $old$r NOT IN ('owner','master')$old$,$new$(NOT private.rabota_can('orders.confirm_helper') OR a.helper_id=auth.uid())$new$);
 SELECT pg_temp.rabota_guard('private.rabota_helper_order_change(uuid,int,text,uuid)',
   $old$ELSIF p_action='remove' THEN$old$,
   $new$ELSIF p_action='remove' AND (private.rabota_can('orders.helper')
@@ -739,7 +772,11 @@ SELECT pg_temp.rabota_guard('private.rabota_helper_orders()',
      AND ((SELECT private.rabota_my_rights()->>'orders.scope')<>'own' OR o.created_by=auth.uid())$new$);
 SELECT pg_temp.rabota_guard('private.rabota_helper_notices()',
   $old$WHERE helper_id=auth.uid()$old$,
-  $new$WHERE helper_id=auth.uid() AND (SELECT private.rabota_can('settings.notifications'))$new$);
+  $new$WHERE helper_id=auth.uid() AND (SELECT private.rabota_can('settings.notifications'))
+     AND CASE WHEN kind='payout' THEN private.rabota_finance_allowed('salary.enabled',auth.uid(),NULL)
+       ELSE EXISTS (SELECT FROM public.rabota_orders o
+         WHERE o.order_number=private.rabota_helper_notices.order_number
+           AND private.rabota_order_allowed('orders.enabled',o.id)) END$new$);
 
 -- Scope employee-specific services before calling the existing payroll algorithms.
 SELECT pg_temp.rabota_guard('public.rabota_payroll_payout_v3(numeric,text,text,uuid,uuid)',
@@ -776,7 +813,13 @@ REVOKE EXECUTE ON FUNCTION public.rabota_finance_record(text,numeric,uuid,text),
 SELECT pg_temp.rabota_guard('public.rabota_record_expense_v1(numeric,text,uuid)',
   $old$IF v_actor IS NULL OR (SELECT private.rabota_my_role()) IS DISTINCT FROM 'owner' THEN$old$,
   $new$IF private.rabota_staff_order_or_push_actor() IS NULL
-      OR NOT private.rabota_finance_allowed('expenses.create',v_actor,NULL) THEN$new$);
+      OR NOT private.rabota_finance_allowed('expenses.create',v_actor,NULL) THEN
+    RAISE EXCEPTION 'Нет права на добавление расхода' USING ERRCODE='42501';
+  END IF;
+  IF private.rabota_access_actor()<>'owner' AND left(v_note,1)='[' AND v_note ~ ' · Заказ №[0-9]{1,8}$'
+     AND NOT EXISTS(SELECT FROM public.rabota_orders o
+       WHERE o.order_number=substring(v_note FROM ' · Заказ №([0-9]{1,8})$')::int
+         AND private.rabota_order_allowed('orders.full',o.id) FOR SHARE) THEN$new$);
 SELECT pg_temp.rabota_guard('public.rabota_cashbook_record_v1(text,numeric,text,text,text,uuid)',
   $old$IF v_actor IS NULL OR (SELECT private.rabota_my_role()) IS DISTINCT FROM 'owner' THEN$old$,
   $new$IF private.rabota_staff_order_or_push_actor() IS NULL OR NOT private.rabota_finance_allowed(
@@ -825,6 +868,10 @@ DECLARE
   employee record;
   ledger jsonb;
   salaries jsonb:='[]';
+  actor_role text:=private.rabota_access_actor();
+  detailed boolean:=rights->'reports.details'='true'::jsonb;
+  payments jsonb:='[]';
+  holder uuid:=private.rabota_wallet_master();
 BEGIN
   IF NOT rights @> '{"salary.enabled":true}' AND NOT rights @> '{"expenses.enabled":true}'
     AND NOT rights @> '{"payments.enabled":true}' AND NOT rights @> '{"refunds.enabled":true}'
@@ -876,35 +923,91 @@ BEGIN
       FROM public.rabota_finance_operations f WHERE f.kind='expense' AND f.voided_at IS NULL
        AND private.rabota_finance_allowed('expenses.enabled',f.created_by,f.payment_method)),'[]')
   ) INTO result;
-  -- Reuse the payroll projection, including its exclusion of refunds and holds.
-  -- No second profit formula or independently maintained balance.
+  -- Read the existing payroll projection, payment decomposition and expense
+  -- rows under one snapshot. Output follows profit-report.js reportRow and
+  -- awaitsCalculation. The caller never receives the intermediate ledgers.
   IF rights->'reports.profit'='true'::jsonb OR rights->'reports.review'='true'::jsonb THEN
+    IF rights->'reports.profit'='true'::jsonb AND to_regprocedure('private.rabota_order_money_projection()') IS NOT NULL THEN
+      -- This function is installed by the later, compatible payment migration.
+      EXECUTE 'SELECT private.rabota_order_money_projection()' INTO STRICT payments;
+    END IF;
     WITH visible AS MATERIALIZED (
-      SELECT o.id,o.order_number,o.assigned_user_id FROM public.rabota_orders o
-      WHERE private.rabota_access_actor()='owner' OR (
+      SELECT o.id,o.order_number,o.assigned_user_id,o.service_type,o.paid,o.price,o.travel_amount,o.status,o.created_at
+      FROM public.rabota_orders o WHERE actor_role='owner' OR (
         CASE rights->>'orders.scope'
           WHEN 'all' THEN true WHEN 'own' THEN o.created_by=actor
           WHEN 'assigned' THEN o.assigned_user_id=actor OR o.id IN (SELECT private.rabota_own_helper_orders()) END
-        AND CASE WHEN rights->'reports.staff'='null'::jsonb THEN CASE private.rabota_access_actor()
+        AND CASE WHEN rights->'reports.staff'='null'::jsonb THEN CASE actor_role
           WHEN 'manager' THEN o.created_by=actor WHEN 'master' THEN o.assigned_user_id=actor
           ELSE o.id IN (SELECT private.rabota_own_helper_orders()) END
           ELSE (rights->'reports.staff')?o.created_by::text OR (rights->'reports.staff')?o.assigned_user_id::text END)
-    ), masters AS MATERIALIZED (SELECT DISTINCT assigned_user_id AS id FROM visible WHERE assigned_user_id IS NOT NULL)
+    ), masters AS MATERIALIZED (
+      SELECT p.master_user_id AS id,p.activated_at FROM private.rabota_payroll_policy_v3 p
+      UNION SELECT m.master_id,p.activated_at FROM private.rabota_additional_payroll_masters() m
+        CROSS JOIN private.rabota_payroll_policy_v3 p
+    ), projection AS MATERIALIZED (
+      SELECT (item->>'order_id')::uuid AS id,(item->>'company_share')::numeric AS company_share
+      FROM masters m CROSS JOIN LATERAL
+        jsonb_array_elements(private.rabota_payroll_member_v3(m.id,m.activated_at,false)->'orders') item
+    ), travel AS (
+      SELECT e.order_id,sum(e.delta) AS earned FROM private.rabota_payroll_travel_events e
+      JOIN masters m ON m.id=e.master_user_id GROUP BY e.order_id
+    ), manager AS (
+      SELECT (value->>'order_id')::uuid AS id,sum((value->>'amount')::numeric) AS fee
+      FROM jsonb_array_elements(private.rabota_manager_costs()) WHERE value->>'order_id' IS NOT NULL GROUP BY 1
+    ), unique_numbers AS (
+      SELECT order_number,(array_agg(id))[1] AS id FROM public.rabota_orders
+      WHERE order_number>0 GROUP BY order_number HAVING count(*)=1
+    ), costs AS (
+      -- Match only a complete expense label, just as linkedExpenseNote does.
+      SELECT coalesce(f.order_id,n.id) AS id,sum(f.amount) AS amount
+      FROM public.rabota_finance_operations f LEFT JOIN unique_numbers n ON f.order_id IS NULL AND
+        n.order_number=substring(f.note FROM '^\[[^\]\r\n]{1,25}\][^\r\n]* · Заказ №([0-9]{1,8})$')::integer
+      WHERE f.kind='expense' AND f.voided_at IS NULL AND f.amount>0 GROUP BY 1
+    ), breakdown AS (
+      SELECT * FROM jsonb_to_recordset(payments) AS x(order_id uuid,wallet boolean,refund_master bigint,master bigint,travel bigint)
+    ), rows AS MATERIALIZED (
+      SELECT v.id,v.order_number,v.created_at,
+        (coalesce(h.payroll_on_hold,false) OR (f.order_id IS NULL AND v.paid AND
+           (r.order_id IS NULL OR (p.id IS NULL AND
+              (coalesce(v.assigned_user_id=holder,false) OR v.service_type='diagnostic'))))) AS pending,
+        round(
+          CASE WHEN f.order_id IS NOT NULL AND b.wallet THEN (b.refund_master-b.master-b.travel)::numeric/100
+          ELSE CASE WHEN f.order_id IS NOT NULL THEN 0
+                    ELSE coalesce(p.company_share,r.amount-v.travel_amount,0) END
+             - greatest(0,coalesce(t.earned,0)-
+                 CASE WHEN r.order_id IS NOT NULL THEN v.travel_amount ELSE 0 END+
+                 CASE WHEN f.order_id IS NOT NULL THEN v.travel_amount ELSE 0 END)
+          END
+          - CASE WHEN v.service_type='diagnostic' OR b.wallet THEN coalesce(m.fee,0) ELSE 0 END
+          - coalesce(c.amount,0),2) AS margin
+      FROM visible v
+      LEFT JOIN private.rabota_payroll_cutover_holds_v3 h ON h.order_id=v.id
+      LEFT JOIN private.rabota_payroll_refunds_v3 f ON f.order_id=v.id
+      LEFT JOIN private.rabota_accounting_receipts_v1(NULL::uuid) r ON r.order_id=v.id
+      LEFT JOIN projection p ON p.id=v.id
+      LEFT JOIN travel t ON t.order_id=v.id
+      LEFT JOIN breakdown b ON b.order_id=v.id
+      LEFT JOIN manager m ON m.id=v.id
+      LEFT JOIN costs c ON c.id=v.id
+      WHERE h.payroll_on_hold OR v.paid OR r.order_id IS NOT NULL OR f.order_id IS NOT NULL OR p.id IS NOT NULL OR t.earned<>0 OR c.id IS NOT NULL
+       OR (v.service_type='diagnostic' AND v.status='Выполнен' AND v.price=0 AND v.travel_amount=0)
+    )
     SELECT result||jsonb_build_object(
       'review',CASE WHEN rights->'reports.review'='true'::jsonb THEN coalesce((
         SELECT jsonb_agg(jsonb_build_object(
-          'order_id',CASE WHEN rights->'reports.details'='true'::jsonb THEN v.id END,
-          'order_number',CASE WHEN rights->'reports.details'='true'::jsonb THEN v.order_number END,
-          'reason',CASE WHEN rights->'reports.details'='true'::jsonb THEN h.reason ELSE 'Требует сверки' END))
+          'order_id',CASE WHEN detailed THEN v.id END,
+          'order_number',CASE WHEN detailed THEN v.order_number END,
+          'reason',CASE WHEN detailed THEN h.reason ELSE 'Требует сверки' END))
         FROM visible v JOIN private.rabota_payroll_cutover_holds_v3 h ON h.order_id=v.id),'[]') ELSE '[]' END,
-      'profit',CASE WHEN rights->'reports.profit'='true'::jsonb THEN coalesce((
-        SELECT jsonb_agg(jsonb_build_object(
-          'order_id',CASE WHEN rights->'reports.details'='true'::jsonb THEN v.id END,
-          'order_number',CASE WHEN rights->'reports.details'='true'::jsonb THEN v.order_number END,
-          'company_share',item->'company_share') ORDER BY item->>'earned_at' DESC)
-        FROM masters m CROSS JOIN private.rabota_payroll_policy_v3 p
-        CROSS JOIN LATERAL jsonb_array_elements(private.rabota_payroll_member_v3(m.id,p.activated_at,false)->'orders') item
-        JOIN visible v ON v.id=(item->>'order_id')::uuid AND v.assigned_user_id=m.id),'[]') ELSE '[]' END)
+      'profit',CASE WHEN rights->'reports.profit' IS DISTINCT FROM 'true'::jsonb THEN '[]'::jsonb
+        WHEN detailed THEN coalesce((SELECT jsonb_agg(jsonb_build_object(
+          'order_id',id,'order_number',order_number,'pending',pending,
+          'net_profit',CASE WHEN NOT pending THEN margin END) ORDER BY created_at DESC,id)
+          FROM rows),'[]')
+        ELSE coalesce((SELECT jsonb_agg(to_jsonb(summary) ORDER BY pending) FROM (
+             SELECT pending,CASE WHEN NOT pending THEN sum(margin) END AS net_profit
+             FROM rows GROUP BY pending) summary),'[]') END)
     INTO result;
   END IF;
   RETURN result;
@@ -1070,11 +1173,11 @@ SELECT pg_temp.rabota_guard('private.rabota_prospect_report()',
   $old$actor uuid := auth.uid();$old$,
   $new$actor uuid := auth.uid();
   rights jsonb:=private.rabota_my_rights();
-  details boolean:=rights->'reports.details'='true'::jsonb;
+  show_details boolean:=rights->'reports.details'='true'::jsonb;
   is_owner boolean:=private.rabota_access_actor()='owner';$new$);
 SELECT pg_temp.rabota_guard('private.rabota_prospect_report()',
   $old$coalesce(nullif(btrim(p.name),''),p.phone) AS client,$old$,
-  $new$CASE WHEN details THEN coalesce(nullif(btrim(p.name),''),p.phone) END AS client,$new$);
+  $new$CASE WHEN show_details THEN coalesce(nullif(btrim(p.name),''),p.phone) END AS client,$new$);
 SELECT pg_temp.rabota_guard('private.rabota_prospect_report()',
   $old$WHERE p.archived_at IS NULL$old$,
   $new$WHERE p.archived_at IS NULL AND (
@@ -1086,11 +1189,11 @@ SELECT pg_temp.rabota_guard('private.rabota_prospect_report()',
   $old$'role','owner','user_id',actor$old$,$new$'role',private.rabota_access_actor(),'user_id',actor$new$);
 SELECT pg_temp.rabota_guard('private.rabota_prospect_report()',
   $old$WHERE m.role IN ('owner','master','manager')$old$,
-  $new$WHERE m.role IN ('owner','master','manager','helper') AND (is_owner OR (details AND
+  $new$WHERE m.role IN ('owner','master','manager','helper') AND (is_owner OR (show_details AND
         (m.user_id=actor OR (rights->'reports.staff')?m.user_id::text)))$new$);
 SELECT pg_temp.rabota_guard('private.rabota_prospect_report()',
   $old$'id',l.order_id,'inquiry_id',l.inquiry_id$old$,
-  $new$'id',CASE WHEN details AND private.rabota_order_allowed('orders.full',l.order_id)
+  $new$'id',CASE WHEN show_details AND private.rabota_order_allowed('orders.full',l.order_id)
                       THEN l.order_id ELSE gen_random_uuid() END,'inquiry_id',l.inquiry_id$new$);
 SELECT pg_temp.rabota_guard('private.rabota_prospect_report()',
   $old$'paid_at',r.paid_at,'amount',r.amount$old$,
@@ -1274,6 +1377,79 @@ SELECT pg_temp.rabota_guard('private.rabota_prospect_push_device(text,jsonb)',
   $old$IF actor IS NULL OR private.rabota_my_role() IS NULL OR$old$,
   $new$IF actor IS NULL OR private.rabota_access_actor() IS NULL OR
      (p_action='enable' AND NOT private.rabota_can('settings.notifications')) OR$new$);
+
+
+
+-- Session checks on legacy RPCs which previously used a bare auth.uid().
+SELECT pg_temp.rabota_guard('public.rabota_delete_order(uuid)',
+  $old$IF auth.uid() IS NULL OR NOT EXISTS ($old$,
+  $new$IF private.rabota_staff_order_or_push_actor() IS DISTINCT FROM 'owner' OR NOT EXISTS ($new$);
+SELECT pg_temp.rabota_guard('private.rabota_staff_accept_invite(text)',
+  $old$IF v_actor IS NULL THEN$old$,
+  $new$IF v_actor IS NULL OR NOT private.rabota_staff_session_valid(NULL) THEN$new$);
+SELECT pg_temp.rabota_guard('private.rabota_staff_request_access()',
+  $old$SELECT lower(btrim(u.email)) INTO v_email$old$,
+  $new$IF NOT private.rabota_staff_session_valid(NULL) THEN
+    RAISE EXCEPTION 'Войдите в CRM повторно' USING ERRCODE='42501';
+  END IF;
+  SELECT lower(btrim(u.email)) INTO v_email$new$);
+
+-- Check the actual recipient on old Web Push paths too. The assignment
+-- queue carries no new event for employees without this order or notifications.
+SELECT pg_temp.rabota_guard('private.rabota_record_assigned_notification()',
+ $old$insert into public.rabota_order_notifications$old$,
+ $new$if not private.rabota_can_for(new.assigned_user_id,'settings.notifications')
+       or not private.rabota_can_for(new.assigned_user_id,'orders.full')
+       or (private.rabota_rights_for(new.assigned_user_id)->>'orders.scope'='own'
+           and new.created_by is distinct from new.assigned_user_id) then return new; end if;
+    insert into public.rabota_order_notifications$new$);
+CREATE POLICY rabota_personal_push_scope ON public.rabota_push_subscriptions AS RESTRICTIVE
+ FOR SELECT TO authenticated USING (
+    (SELECT private.rabota_can('settings.notifications')) AND (SELECT private.rabota_can('orders.full'))
+ );
+SELECT pg_temp.rabota_guard('private.rabota_prospect_delivery(uuid,text,uuid,text,integer)',
+ $old$ELSIF private.rabota_prospect_access(contact.created_by) IS NOT TRUE THEN$old$,
+ $new$ELSIF private.rabota_prospect_access(contact.created_by) IS NOT TRUE
+     OR NOT private.rabota_can_for(contact.created_by,'settings.notifications')
+     OR (private.rabota_rights_for(contact.created_by)->>'prospects.scope'='own' AND NOT EXISTS(
+          SELECT FROM private.rabota_prospects p WHERE p.id=contact.prospect_id AND p.created_by=contact.created_by
+        )) THEN$new$);
+SELECT pg_temp.rabota_guard('private.rabota_prospect_delivery(uuid,text,uuid,text,integer)',
+ $old$WHERE d.user_id=contact.created_by AND$old$,
+ $new$WHERE d.user_id=contact.created_by AND (s.not_after IS NULL OR s.not_after>statement_timestamp()) AND$new$);
+
+-- A proposed assignment must also be authorized at preview time. A permitted
+-- reschedule can leave an existing assignee unchanged.
+SELECT pg_temp.rabota_guard('public.rabota_ai_prepare_order_v2(text,text,text,text,text,text,text,numeric,text,text,int,int)',
+ $old$where m.active and m.role='master' and lower(btrim(m.master_name))=lower(btrim(v_master))$old$,
+ $new$where m.active and m.role='master' and lower(btrim(m.master_name))=lower(btrim(v_master))
+   and (private.rabota_can('orders.assign') or (v_action='create' and m.user_id=v_user)
+        or (v_action='move' and m.user_id=v_old.assigned_user_id))$new$);
+
+
+
+-- In a non-detailed report preserve relationships and counts using per-read
+-- identifiers. No client, order, staff or inquiry identifier is reusable.
+SELECT pg_temp.rabota_guard('private.rabota_prospect_report()',
+ $old$SELECT i.id,i.prospect_id,i.source,i.created_at,i.created_by,i.is_repeat,i.status,i.mode,$old$,
+ $new$SELECT i.id,
+             CASE WHEN show_details THEN i.id ELSE gen_random_uuid() END AS report_id,
+             CASE WHEN show_details THEN i.prospect_id::text ELSE dense_rank() OVER (ORDER BY i.prospect_id)::text END AS prospect_id,
+             i.source,i.created_at,CASE WHEN show_details THEN i.created_by END AS created_by,i.is_repeat,i.status,i.mode,$new$);
+SELECT pg_temp.rabota_guard('private.rabota_prospect_report()',
+ $old$jsonb_agg(i ORDER BY i.created_at DESC,i.id)$old$,
+ $new$jsonb_agg((to_jsonb(i)-'report_id')||jsonb_build_object('id',i.report_id) ORDER BY i.created_at DESC,i.id)$new$);
+SELECT pg_temp.rabota_guard('private.rabota_prospect_report()',
+ $old$'id',e.id::text,'inquiry_id',e.inquiry_id,'created_at',e.created_at,'actor_id',e.actor_id$old$,
+ $new$'id',CASE WHEN show_details THEN e.id::text ELSE gen_random_uuid()::text END,
+          'inquiry_id',i.report_id,'created_at',e.created_at,'actor_id',CASE WHEN show_details THEN e.actor_id END$new$);
+SELECT pg_temp.rabota_guard('private.rabota_prospect_report()',
+ $old$'inquiry_id',l.inquiry_id,'created_by',l.created_by$old$,
+ $new$'inquiry_id',i.report_id,'created_by',CASE WHEN show_details THEN l.created_by END$new$);
+SELECT pg_temp.rabota_guard('private.rabota_prospect_report()',
+ $old$ON r.order_id=l.order_id AND o.status='Выполнен' AND f.order_id IS NULL$old$,
+ $new$ON r.order_id=l.order_id AND o.status='Выполнен' AND f.order_id IS NULL
+        WHERE is_owner OR private.rabota_order_allowed('orders.full',l.order_id)$new$);
 
 
 DROP FUNCTION pg_temp.rabota_guard(regprocedure,text,text,int);

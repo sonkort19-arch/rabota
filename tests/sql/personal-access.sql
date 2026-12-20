@@ -47,6 +47,10 @@ DECLARE
  envelope jsonb;
 BEGIN
  PERFORM pg_temp.login(1);
+ SELECT to_jsonb(m) INTO STRICT envelope FROM (
+   SELECT user_id,role,active,master_name,full_name,blocked_at,archived_at,access_api
+   FROM public.rabota_members WHERE user_id=auth.uid()) m;
+ ASSERT envelope->'access_api'='1' AND envelope->'active'='true';
  ASSERT (public.rabota_access_v1()->'rights'->'wallet.enabled')='true';
  ASSERT (public.rabota_access_v1(pg_temp.employee(2))->'rights') @>
    '{"wallet.balance":true,"wallet.correct":true,"wallet.send":true,"wallet.receive":false,"wallet.reconcile":false}';
@@ -66,6 +70,10 @@ BEGIN
  VALUES('QA owner','QA 6','2027-01-03','11:00','Записан',10000,'flush',5);
 
  PERFORM pg_temp.login(3);
+ SELECT to_jsonb(m) INTO STRICT envelope FROM (
+   SELECT user_id,role,active,master_name,full_name,blocked_at,archived_at,access_api
+   FROM public.rabota_members WHERE user_id=auth.uid()) m;
+ ASSERT envelope->'access_api'='1' AND envelope->'active'='true';
  ASSERT (SELECT count(*)=2 FROM public.rabota_assignable_masters_v2());
  ASSERT NOT public.rabota_access_v1()?'staff';
  PERFORM pg_temp.denied($q$SELECT public.rabota_access_v1(pg_temp.employee(2))$q$);
@@ -166,6 +174,11 @@ BEGIN
  ASSERT public.rabota_finance_access_v1()->'expenses'='[]';
  card:=public.rabota_prospect_write(prospect)->'item';
  ASSERT card->>'name'='';
+ PERFORM pg_temp.grant_to(3,'{"reports.enabled":true,"reports.prospects":true,"reports.details":false}');
+ result:=public.rabota_prospect_report();
+ ASSERT result->'staff'='[]' AND jsonb_array_length(result->'inquiries')=1;
+ ASSERT (result#>>'{inquiries,0,id}')<>(card->>'inquiry_id') AND (result#>>'{inquiries,0,prospect_id}')<>(card->>'id');
+ ASSERT (result#>>'{inquiries,0,client}') IS NULL AND (result#>>'{inquiries,0,created_by}') IS NULL;
  PERFORM pg_temp.login(4);
  PERFORM pg_temp.denied($q$SELECT public.rabota_prospect_read('{"action":"count"}')$q$);
  PERFORM pg_temp.grant_to(4,'{"prospects.enabled":true,"prospects.scope":"own","prospects.create":false}');
@@ -198,6 +211,88 @@ BEGIN
  ASSERT NOT EXISTS(SELECT FROM public.rabota_orders);
 END $$;
 
+
+
+SAVEPOINT extra_actions;
+DO $$
+DECLARE
+ order_id uuid;
+ preview jsonb;
+ assigned jsonb;
+ rights jsonb:='{"ai.enabled":true,"ai.chat":true,"ai.create":true,"orders.edit":false}';
+BEGIN
+ PERFORM pg_temp.login(1);
+ SELECT o.id INTO STRICT order_id FROM public.rabota_orders o WHERE o.assigned_user_id=pg_temp.employee(2);
+ PERFORM public.rabota_helper_assign_v1(order_id,0,'assign',pg_temp.employee(5));
+ PERFORM pg_temp.grant_to(5,'{}');
+ assigned:=public.rabota_helper_orders_v1();
+ ASSERT jsonb_array_length(assigned)=1 AND (assigned#>>'{0,id}')::uuid=order_id;
+ ASSERT NOT (assigned->0 ?| ARRAY['name','phone','price','payment_amount']);
+ ASSERT jsonb_array_length(public.rabota_helper_notices_v1())>0;
+ PERFORM pg_temp.grant_to(5,'{"orders.scope":"own"}');
+ ASSERT public.rabota_helper_orders_v1()='[]';
+ ASSERT public.rabota_helper_notices_v1()='[]';
+ PERFORM pg_temp.grant_to(5,'{"orders.full":true,"orders.confirm_helper":true,"settings.notifications":false}');
+ ASSERT public.rabota_helper_notices_v1()='[]';
+ PERFORM pg_temp.denied(format('SELECT public.rabota_helper_assign_v1(%L,1,''confirm'',NULL)',order_id));
+ ASSERT (SELECT count(*)=1 FROM public.rabota_orders);
+ PERFORM pg_temp.grant_to(3,rights);
+ ASSERT public.rabota_ai_settings_snapshot(false)->>'instructions'='';
+ PERFORM pg_temp.denied('SELECT public.rabota_ai_settings_snapshot(true)');
+ preview:=public.rabota_ai_prepare_order_v3('create','QA AI',((now() AT TIME ZONE 'Europe/Moscow')::date+60)::text,
+     '12:00','QA 2','80000000002','QA',10000,'QA',NULL,5,0,500);
+ PERFORM pg_temp.denied(format('SELECT public.rabota_ai_confirm_order_v2(%L,false)',preview->>'draft_id'));
+ PERFORM pg_temp.grant_to(3,rights||'{"ai.confirm":true}');
+ PERFORM pg_temp.denied(format('SELECT public.rabota_ai_confirm_order_v2(%L,true)',preview->>'draft_id'));
+ PERFORM public.rabota_ai_confirm_order_v2((preview->>'draft_id')::uuid,false);
+ ASSERT (SELECT count(*)=1 FROM public.rabota_orders WHERE name='QA AI' AND travel_amount=500 AND created_by=auth.uid());
+ PERFORM pg_temp.grant_to(3,'{"ai.enabled":false}');
+ PERFORM pg_temp.denied(format('SELECT public.rabota_ai_confirm_order_v2(%L,false)',preview->>'draft_id'));
+END $$;
+ROLLBACK TO extra_actions;
+
+-- A projected profit is an output from the existing receipt and payroll ledgers.
+-- The details switch may expose a reference, never salaries or raw expenses.
+RESET ROLE;
+INSERT INTO private.rabota_manager_rules(member_id,revision,threshold1,threshold2,fee1,fee2,fee3,minimum,first_day,request_id)
+VALUES(pg_temp.employee(3),1,15000,25000,250,500,700,15000,20,gen_random_uuid());
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE
+ order_id uuid;
+ order_rev timestamptz;
+ number integer;
+ delegated jsonb:='{"reports.enabled":true,"reports.profit":true,"reports.details":false,"salary.enabled":false}';
+ snapshot jsonb;
+BEGIN
+ IF to_regprocedure('private.rabota_order_money_projection()') IS NULL THEN RETURN; END IF;
+ PERFORM pg_temp.grant_to(3,delegated);
+ SELECT o.id,o.updated_at,o.order_number INTO STRICT order_id,order_rev,number
+ FROM public.rabota_orders o WHERE o.created_by=auth.uid();
+ PERFORM public.rabota_order_money_v1(order_id,order_rev,gen_random_uuid(),'pay',
+   '{"service":1000000,"travel":0,"total":1000000,"cash":400000,"card":600000,"receiver":"master","radiators":5,"loops":null,"discount":0}');
+ snapshot:=public.rabota_finance_access_v1();
+ ASSERT snapshot->'profit'='[{"net_profit":3250,"pending":false}]'::jsonb,snapshot->'profit';
+ PERFORM pg_temp.login(1);
+ PERFORM public.rabota_record_expense_v1(1000.01,'[QA] QA · Заказ №'||number,gen_random_uuid());
+ PERFORM pg_temp.login(3);
+ snapshot:=public.rabota_finance_access_v1();
+ ASSERT snapshot->'profit'='[{"net_profit":2249.99,"pending":false}]'::jsonb,snapshot->'profit';
+ ASSERT snapshot->'salaries'='[]' AND snapshot->'receipts'='[]' AND snapshot->'expenses'='[]';
+ PERFORM pg_temp.grant_to(3,delegated||'{"reports.details":true}');
+ snapshot:=public.rabota_finance_access_v1();
+ ASSERT snapshot->'profit'=jsonb_build_array(jsonb_build_object('order_id',order_id,
+    'order_number',number,'net_profit',2249.99,'pending',false)),snapshot->'profit';
+ PERFORM pg_temp.grant_to(3,delegated||'{"reports.staff":[]}');
+ ASSERT public.rabota_finance_access_v1()->'profit'='[]';
+ PERFORM pg_temp.login(1);
+ PERFORM public.rabota_order_money_v1(order_id,(SELECT updated_at FROM public.rabota_orders WHERE id=order_id),
+     gen_random_uuid(),'refund','{"reason":"QA","total":1000000,"manager":"cancel","payer":"company","allocation":"original"}');
+ PERFORM pg_temp.grant_to(3,delegated);
+ snapshot:=public.rabota_finance_access_v1();
+ ASSERT snapshot->'profit'='[{"net_profit":-1000.01,"pending":false}]'::jsonb,snapshot->'profit';
+END $$;
+
 RESET ROLE;
 UPDATE public.rabota_members SET active=false,blocked_at=now() WHERE user_id=pg_temp.employee(3);
 UPDATE auth.sessions SET not_after=now()-interval '1 minute' WHERE user_id=pg_temp.employee(1);
@@ -208,6 +303,7 @@ DO $$ BEGIN
  ASSERT NOT EXISTS(SELECT FROM public.rabota_orders);
  PERFORM pg_temp.denied($q$SELECT public.rabota_access_v1()$q$);
  PERFORM pg_temp.login(1);
+ PERFORM pg_temp.denied($q$SELECT public.rabota_delete_order(gen_random_uuid())$q$);
  PERFORM pg_temp.denied($q$SELECT public.rabota_access_v1()$q$);
  ASSERT NOT private.rabota_can('wallet.receive');
 END $$;

@@ -132,6 +132,91 @@ BEGIN
   ASSERT (SELECT delta=0 AND facts->'manager'='0' FROM private.rabota_order_money_current WHERE order_id=job);
 END $$;
 
+SAVEPOINT payment_scope;
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE s jsonb;
+BEGIN
+  PERFORM pg_temp.login(1);
+  PERFORM public.rabota_set_access_v1(pg_temp.employee(2),
+    (public.rabota_access_v1(pg_temp.employee(2))->>'revision')::int,
+    '{"salary.enabled":false,"orders.full":false,"payments.enabled":true,"payments.income":true}',gen_random_uuid());
+  PERFORM pg_temp.login(2);
+  s:=public.rabota_payroll_snapshot_v3();
+  ASSERT s->>'state'='not_applicable';
+  ASSERT NOT s ?| ARRAY['held','orders','held_events','manager_payroll_costs','wallet_totals','earned','due'];
+  ASSERT EXISTS(SELECT FROM jsonb_array_elements(s->'wallet_payments') a
+    WHERE a->'cash'='500000' AND a->'card'='1000000' AND a->>'receiver'='master');
+  ASSERT NOT EXISTS(SELECT FROM jsonb_array_elements(s->'wallet_payments') a
+    WHERE a-ARRAY['order_id','cash','card','receiver']<>'{}'::jsonb);
+  PERFORM pg_temp.login(1);
+  PERFORM public.rabota_set_access_v1(pg_temp.employee(2),
+    (public.rabota_access_v1(pg_temp.employee(2))->>'revision')::int,
+    '{"salary.enabled":true,"payments.income":false}',gen_random_uuid());
+  PERFORM pg_temp.login(2);
+  s:=public.rabota_payroll_snapshot_v3();
+  ASSERT s->>'state'='active' AND (s->>'held')::numeric>0;
+  ASSERT s->>'payroll_projection'='salary_only';
+  ASSERT jsonb_array_length(s->'orders')>0 AND jsonb_array_length(s->'refunds')>0;
+  ASSERT NOT EXISTS(SELECT FROM jsonb_array_elements(s->'orders') a
+    WHERE a ?| ARRAY['company_share','paid_amount'] OR NOT a?'earned_amount');
+  ASSERT NOT EXISTS(SELECT FROM jsonb_array_elements(s->'refunds') a WHERE a?'amount' OR NOT a?'earned_reversed');
+  ASSERT NOT s ?| ARRAY['accounting_receipts','accounting_refunds','wallet_payments','wallet_totals'];
+  PERFORM pg_temp.login(1);
+  PERFORM public.rabota_set_access_v1(pg_temp.employee(2),
+    (public.rabota_access_v1(pg_temp.employee(2))->>'revision')::int,
+    '{"payments.income":true}',gen_random_uuid());
+  PERFORM pg_temp.login(2);
+  s:=public.rabota_payroll_snapshot_v3();
+  ASSERT s->>'payroll_projection'='salary_receipts' AND s?'accounting_receipts';
+  ASSERT NOT EXISTS(SELECT FROM jsonb_array_elements(s->'orders') a
+    WHERE a?'company_share' OR NOT a?'paid_amount');
+  ASSERT EXISTS(SELECT FROM jsonb_array_elements(s->'refunds') a WHERE (a->>'amount')::numeric=13000);
+  -- A delegate receives selected employee totals, never the owner's ledger.
+  PERFORM pg_temp.login(1);
+  PERFORM public.rabota_set_access_v1(pg_temp.employee(4),
+    (public.rabota_access_v1(pg_temp.employee(4))->>'revision')::int,
+    jsonb_build_object('salary.enabled',true,'salary.staff',jsonb_build_array(pg_temp.employee(2)),
+      'payments.enabled',false,'reports.enabled',false,'wallet.enabled',false),gen_random_uuid());
+  PERFORM pg_temp.login(4);
+  ASSERT NOT public.rabota_payroll_snapshot_v3() ?| ARRAY['orders','accounting_receipts','wallet_payments','earned'];
+  s:=public.rabota_finance_access_v1();
+  ASSERT jsonb_array_length(s->'salaries')=1 AND (s#>>'{salaries,0,employee_id}')::uuid=pg_temp.employee(2);
+  ASSERT (s#>'{salaries,0}')-ARRAY['employee_id','employee_name','role','earned','paid','due']='{}'::jsonb;
+  ASSERT s->'receipts'='[]' AND coalesce(s->'profit','[]')='[]';
+END $$;
+RESET ROLE;
+-- A second master can see receipts before their first payroll event.
+-- Do not project salary fields into the non-applicable payroll envelope.
+DO $$
+DECLARE job uuid; s jsonb;
+BEGIN
+  PERFORM pg_temp.login(1);
+  PERFORM public.rabota_set_access_v1(pg_temp.employee(6),
+    (public.rabota_access_v1(pg_temp.employee(6))->>'revision')::int,
+    '{"salary.enabled":true,"orders.full":false,"payments.enabled":true,"payments.income":true}',gen_random_uuid());
+  INSERT INTO public.rabota_orders(name,master,appointment_date,appointment_time,status,price,service_type,radiators)
+    VALUES('QA','QA 6','2027-07-12','11:00','В работе',13000,'flush',5) RETURNING id INTO job;
+  PERFORM pg_temp.submit(job,'pay',pg_temp.form(1300000,0,500000,'company'));
+  PERFORM pg_temp.login(6);
+  s:=public.rabota_payroll_snapshot_v3();
+  ASSERT s->>'state'='not_applicable';
+  ASSERT s->'wallet_payments'=jsonb_build_array(jsonb_build_object(
+    'order_id',job,'receiver','company','cash',500000,'card',800000));
+  PERFORM pg_temp.login(1);
+  INSERT INTO public.rabota_orders(name,master,appointment_date,appointment_time,status,price,service_type)
+    VALUES('QA','QA 6','2027-07-14','11:00','В работе',3000,'diagnostic') RETURNING id INTO job;
+  PERFORM pg_temp.submit(job,'pay',pg_temp.form(300000,0,100000,'company',NULL));
+  PERFORM pg_temp.login(6);
+  s:=public.rabota_payroll_snapshot_v3();
+  ASSERT s->>'state'='active' AND s->>'payroll_projection'='salary_receipts';
+  ASSERT (s->>'earned')::numeric=1500 AND (s->>'due')::numeric=1500;
+  ASSERT jsonb_array_length(s->'accounting_receipts')=2;
+  ASSERT NOT EXISTS(SELECT FROM jsonb_array_elements(s->'orders') a
+    WHERE a?'company_share' OR (a->>'order_id')::uuid<>job);
+END $$;
+ROLLBACK TO payment_scope;
+
 SAVEPOINT legacy_test;
 DO $$
 DECLARE

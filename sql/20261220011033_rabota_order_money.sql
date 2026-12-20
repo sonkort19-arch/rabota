@@ -858,16 +858,22 @@ BEGIN
   IF position('''manager_payroll_costs'',private.rabota_manager_costs()' IN ddl)=0 THEN
     RAISE EXCEPTION 'Проверьте исходный снимок зарплаты';
   END IF;
-  ddl:=replace(ddl,'v_policy.master_user_id:=v_actor;',$a$
-    v_policy.master_user_id:=v_actor;
-    IF private.rabota_can('orders.full') AND private.rabota_can('salary.enabled') THEN
+  -- The cash/card split is a receipt field, independent of salary and
+  -- full customer-card access. Include it for a master without payroll too.
+  IF position($a$IF v_role IN ('owner','master') THEN$a$ IN ddl)=0 THEN
+    RAISE EXCEPTION 'Проверьте исходную проекцию поступлений';
+  END IF;
+  ddl:=replace(ddl,$a$IF v_role IN ('owner','master') THEN$a$,$a$
+    IF v_role='master' AND private.rabota_finance_allowed('payments.income',v_actor,'cash')
+      AND private.rabota_finance_allowed('payments.income',v_actor,'card') THEN
       v_accounting:=v_accounting||jsonb_build_object('wallet_payments',coalesce((
         SELECT jsonb_agg(jsonb_build_object('order_id',m.order_id,'receiver',m.facts->>'receiver',
           'cash',m.facts->'cash','card',m.facts->'card','held',coalesce((m.facts->>'held')::bigint,0)))
         FROM private.rabota_order_money_current m JOIN public.rabota_orders o ON o.id=m.order_id
-        WHERE o.assigned_user_id=v_actor AND private.rabota_order_allowed('orders.full',m.order_id)
+        WHERE o.assigned_user_id=v_actor
       ),'[]'::jsonb));
     END IF;
+    IF v_role IN ('owner','master') THEN
   $a$);
   EXECUTE replace(ddl,$a$'manager_payroll_costs',private.rabota_manager_costs()$a$,
     $a$'manager_payroll_costs',private.rabota_manager_costs(),

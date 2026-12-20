@@ -369,11 +369,17 @@ DO $$
 DECLARE actor uuid:='00000000-0000-4000-8000-000000000003'; id2 uuid; s jsonb;
 BEGIN
   PERFORM pg_temp.grant_to(3,'{"wallet.enabled":true,"wallet.receive":true}');
+  PERFORM pg_temp.grant_to(4,'{"wallet.enabled":true,"wallet.receive":true,"settings.notifications":false}');
+  INSERT INTO private.rabota_prospect_devices(endpoint,subscription,user_id,session_id)
+    SELECT 'https://fcm.googleapis.com/qa/disabled','{"endpoint":"https://fcm.googleapis.com/qa/disabled"}',user_id,user_id
+    FROM public.rabota_members WHERE full_name='QA 4';
   INSERT INTO private.rabota_prospect_devices(endpoint,subscription,user_id,session_id)
   VALUES('https://fcm.googleapis.com/qa/unused','{"endpoint":"https://fcm.googleapis.com/qa/unused"}',actor,actor);
   PERFORM pg_temp.actor(2);
   PERFORM public.rabota_wallet_act_v1('send',
     jsonb_build_object('revision',public.rabota_wallet_v1()->'revision','amount',3500000),gen_random_uuid());
+  SELECT id INTO STRICT id2 FROM private.rabota_wallet_notices WHERE recipient='00000000-0000-4000-8000-000000000004';
+  ASSERT public.rabota_wallet_push_jobs_v1(1,id2)='[]','Notification permission revoked';
   SELECT id INTO STRICT id2 FROM private.rabota_wallet_notices WHERE recipient=actor;
   s:=public.rabota_wallet_push_jobs_v1(1,id2);
   ASSERT s#>>'{0,recipient}'=actor::text AND NOT (s->0) ?| ARRAY['amount','detail','reason'];
