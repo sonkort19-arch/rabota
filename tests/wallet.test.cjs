@@ -1,7 +1,35 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {format,parseAmount,split,allocation,afterTransfer,decisions,csv}=require("../modules/wallet.js");
+const {format,parseAmount,split,allocation,afterTransfer,decisions,csv,
+  earningsRange,checkedEarnings}=require("../modules/wallet.js");
+const calendar=require("../profit-report.js");
+
+test("Личные периоды используют московскую дату оплаты, понедельник и границу новой кассы",()=>{
+  const period=(name,...dates)=>earningsRange(calendar,name,...dates);
+  assert.deepEqual(period("month","2026-12-28"),{p_from:"2026-12-20",p_to:"2026-12-28"});
+  assert.deepEqual(period("week","2026-12-20"),{p_from:"2026-12-20",p_to:"2026-12-20"});
+  assert.equal(period("yesterday","2026-12-20"),null);
+  assert.equal(period("previous","2026-12-31"),null);
+  const jan=calendar.moscowDay("2026-12-31T21:00:00Z");
+  assert.deepEqual(period("today",jan),{p_from:"2027-01-01",p_to:"2027-01-01"});
+  assert.deepEqual(period("previous",jan),{p_from:"2026-12-20",p_to:"2026-12-31"});
+  assert.deepEqual(period("yesterday",jan),{p_from:"2026-12-31",p_to:"2026-12-31"});
+  assert.deepEqual(period("week",jan),{p_from:"2026-12-28",p_to:"2027-01-01"});
+  assert.deepEqual(period("custom",jan,"2026-12-20","2027-01-01"),{p_from:"2026-12-20",p_to:"2027-01-01"});
+  for(const [a,b] of [["2026-12-19",jan],["2026-12-26","2026-12-24"],[jan,"2027-01-02"],["",jan]])
+    assert.equal(period("custom",jan,a,b),null);
+});
+test("Мой заработок не показывает старые записи, неполные итоги или повторное начисление",()=>{
+  const from="2026-12-20",range={p_from:from,p_to:from};
+  const totals={work:500001,bonus:150000,travel:100000,earned:750001,held:750001,paid:0,received:750001,due:0};
+  const row={...totals,order_id:"test",paid_at:"2026-12-19T21:00:00Z",status:"held"};
+  const data={...totals,from,to:from,orders:[row,{order_id:"review",paid_at:row.paid_at,status:"review"}]};
+  assert.equal(checkedEarnings(calendar,range,data),true);
+  for(const wrong of [{from:"2026-12-19"},{due:1},{orders:[row,row]},{orders:[]},
+    {orders:[{...row,paid_at:"2026-12-19T20:59:59Z"}]},{orders:[{...row,bonus:300000}]}])
+    assert.equal(checkedEarnings(calendar,range,{...data,...wrong}),false);
+});
 test("Копейки не округляются при вводе и выводе",()=>{
   assert.equal(parseAmount(" 13 000,01 "),1300001);
   assert.equal(parseAmount("0.1"),10);

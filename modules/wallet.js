@@ -35,6 +35,37 @@
   }
   const afterTransfer=(balance,pending)=>cents(balance)&&cents(pending?.amount)
     ?balance+(pending.direction==="to_master"?pending.amount:-pending.amount):null;
+  const firstDay="2026-12-20";
+  const periods={today:"Сегодня",yesterday:"Вчера",week:"Текущая неделя",month:"Текущий месяц",
+    previous:"Прошлый месяц",custom:"Произвольный период"};
+  const earningsStatus={held:"Уже получил",pending:"Ожидается выплата",partial:"Получил часть",
+    paid:"Расчёт закрыт",refunded:"Возврат",review:"На сверке"};
+  // Use the CRM's Moscow calendar. Don't shift a historical period into a later month.
+  function earningsRange(calendar,period,today,start,end){
+    if(!Object.hasOwn(periods,period))return null;
+    let [from,to]=calendar.bounds(period,today,start,end);
+    if(period!=="custom"&&from<firstDay)from=firstDay;
+    if(!from||!to||from<firstDay||from>to||to>today)return null;
+    return {p_from:from,p_to:to};
+  }
+  function checkedEarnings(calendar,range,data){
+    if(!Array.isArray(data?.orders)||data.from!==range.p_from||data.to!==range.p_to)return false;
+    const ids=new Set(),totals={work:0,bonus:0,travel:0,earned:0,held:0,paid:0,received:0,due:0};
+    for(const row of data.orders){
+      const day=calendar.moscowDay(row?.paid_at);
+      if(!row?.order_id||ids.has(row.order_id)||!Object.hasOwn(earningsStatus,row.status)||
+         !day||day<data.from||day>data.to)return false;
+      ids.add(row.order_id);
+      if(row.status==="review")continue;
+      for(const field of Object.keys(totals)){
+        if(!cents(row[field]))return false;
+        totals[field]+=row[field];
+      }
+      if(row.earned!==row.work+row.bonus+row.travel||
+         row.received!==row.held+row.paid||row.due!==row.earned-row.received)return false;
+    }
+    return Object.keys(totals).every(key=>cents(data[key])&&totals[key]===data[key]);
+  }
   const kinds={payment:"Оплата",refund:"Возврат",correction:"Исправление",expense:"Расход",
     void:"Отмена расхода",transfer:"Передача",discount:"Скидка"};
   const statuses={pending:"Ожидает подтверждения",confirmed:"Подтверждено",rejected:"Отклонено",void:"Отменено"};
@@ -61,7 +92,7 @@
     return "\uFEFF"+rows.map(row=>row.map(cell).join(";")).join("\r\n");
   }
   if(typeof module!=="undefined"&&module.exports)
-    module.exports={format,parseAmount,split,allocation,afterTransfer,decisions,csv};
+    module.exports={format,parseAmount,split,allocation,afterTransfer,decisions,csv,earningsRange,checkedEarnings};
   if(!host)return;
 
   const el=(tag,css,value)=>{
@@ -226,6 +257,7 @@
     }
     function close(){
       if(!dialog)return;
+      dialog.cancelRead?.();
       dialog.close();
       dialog.remove();
       dialog=null;
@@ -248,12 +280,13 @@
     }
     const current=(token,user)=>token===generation&&user===actor()&&!!user&&canRead();
     const denied=error=>[401,403].includes(error?.status)||error?.code==="42501";
-    function rpc(name,payload,abort,timeout=12000){
+    function timedRequest(path,payload,abort,timeout=12000){
       return withDeadline(signal=>{
         signal.addEventListener("abort",()=>abort?.abort(),{once:true});
-        return request("rpc/rabota_wallet_"+name,"POST",payload,{signal:abort?.signal||signal});
+        return request(path,"POST",payload,{signal:abort?.signal||signal});
       },timeout,"Сервер кассы не ответил.");
     }
+    const rpc=(name,...args)=>timedRequest("rpc/rabota_wallet_"+name,...args);
     function schedule(){
       clearTimeout(timer);
       if(canRead()&&!document.hidden)timer=setTimeout(refresh,visible?15000:45000);
@@ -279,6 +312,8 @@
             message="Данные изменились. Проверьте сумму и состояние операции.";
           }
           if(modified||message)render();
+          // A company payout can change a statement without changing the wallet journal.
+          dialog?.refreshStatement?.();
           openNotice(state);
         }
       }catch(error){
@@ -422,6 +457,7 @@
       const save=el("button",warning?"wl-danger":"wl-primary",label);
       save.type="submit";
       form.append(fields,error,save);
+      if(action==="send")form.append(button("Отмена",()=>{if(!node.busy)close();}));
       body.append(form);
       form.addEventListener("submit",async event=>{
         event.preventDefault();
@@ -544,13 +580,19 @@
       if(!amount||data.blocked||data.pending||
           !(reverse?!isMaster()&&permitted("reverse"):isMaster()&&permitted("send")&&!data.unreviewed))return;
       actionDialog({
-        name:reverse?"Передача Раулю":"Передача компании",
-        action:reverse?"reverse":"send",label:reverse?"Передал Раулю":"Отдал деньги",
+        name:reverse?"Передача Раулю":"Подтвердите передачу",
+        action:reverse?"reverse":"send",label:reverse?"Передал Раулю":"Да, передал "+format(amount),
         invalid:fresh=>fresh.revision!==data.revision||fresh.balance!==data.balance||
+          !reverse&&(fresh.orders!==data.orders||fresh.costs!==data.costs)||
           !!fresh.pending||fresh.blocked||!reverse&&!!fresh.unreviewed,
         build(fields){
-          fields.append(el("strong","wl-amount",format(amount)),note(
-            "Подтвердите, что уже передали всю сумму. Приложение только запишет передачу."));
+          fields.append(el("strong","wl-amount",format(amount)));
+          if(!reverse&&permitted("reconcile")&&cents(data.orders)){
+            fields.append(line("Заказов с последней передачи",data.orders));
+            moneyLine(fields,"Поправка по расходам",data.costs,true);
+          }
+          fields.append(note(reverse?"Подтвердите, что уже передали всю сумму. Приложение только запишет передачу.":
+            "Подтвердите, что уже передали деньги компании. Получатель подтвердит приём в своей кассе."));
           const cash=reverse?splitPicker(fields,amount):null;
           return ()=>({amount,revision:data.revision,...cash&&{cash:cash()}});
         }
@@ -638,15 +680,20 @@
       if(d.payer)container.append(line(row.kind==="refund"?"Деньги вернул":"Заплатил",parties[d.payer]));
       if(d.method)container.append(line("Способ оплаты",methods[d.method]));
       moneyLine(container,"Доля компании",d.company_share??d.company);
-      moneyLine(container,["payment","correction"].includes(row.kind)?"Работа Рауля":"Доля Рауля",d.master);
-      moneyLine(container,"Начислено помощнику",d.helper);
-      moneyLine(container,"Начислено менеджеру",d.manager);
+      moneyLine(container,["payment","correction"].includes(row.kind)?
+        (isMaster()?"Моё начисление без дороги":"Работа Рауля"):"Доля Рауля",d.master);
+      if(!isMaster()){
+        moneyLine(container,"Начислено помощнику",d.helper);
+        moneyLine(container,"Начислено менеджеру",d.manager);
+      }
       moneyLine(container,"Удержано из оплаты",d.held);
       if(typeof d.travel_taken==="boolean")container.append(line("Поездка",d.travel_taken?"Состоялась":"Не состоялась"));
       moneyLine(container,"Возврат за счёт компании",d.refund_company);
       moneyLine(container,"Возврат за счёт Рауля",d.refund_master);
-      if(d.manager_decision)container.append(line("Невыплаченная комиссия",d.manager_decision==="keep"?"Сохранить":"Отменить"));
-      moneyLine(container,"Отменено у менеджера",d.manager_cancelled);
+      if(!isMaster()){
+        if(d.manager_decision)container.append(line("Невыплаченная комиссия",d.manager_decision==="keep"?"Сохранить":"Отменить"));
+        moneyLine(container,"Отменено у менеджера",d.manager_cancelled);
+      }
       moneyLine(container,"Сторно невыплаченной зарплаты",d.unpaid_reversal);
       if(d.reason&&d.reason!==d.discount_reason)container.append(note("Причина — "+d.reason));
       for(const [label,part] of [["До изменения",d.before],["После изменения",d.after]]){
@@ -747,6 +794,142 @@
       onExpand(item,()=>expenseInfo(item,row));
       return item;
     }
+    function myExpenses(data){
+      if(!isMaster()||!permitted("expenses"))return;
+      const modal=sheet("Мои расходы");
+      if(!modal)return;
+      const rows=list(data.expenses).filter(row=>row.mine||row.payer==="master"||row.master>0);
+      if(!rows.length)modal.body.append(note("Своих расходов пока нет."));
+      appendRows(modal.body,rows,expenseRow);
+    }
+    function personalBreakdown(container,data){
+      moneyLine(container,"Моя доля за работу",data.work);
+      moneyLine(container,"Доплата на помощника",data.bonus);
+      moneyLine(container,"Дорога",data.travel);
+    }
+    function receivedBreakdown(container,data){
+      moneyLine(container,"Оставил из оплат клиентов",data.held);
+      moneyLine(container,"Выплатила компания",data.paid);
+      container.append(line("Уже получил",format(data.received),"wl-total"),
+        line("Осталось получить",format(data.due),"wl-due"));
+    }
+    function personalOrder(row){
+      const review=row.status==="review";
+      const text=("Заказ "+host.__rdOrderReference.code(row.order_number)).trim();
+      const item=details(text,review?null:row.earned);
+      const caption=el("small","wl-order-status",earningsStatus[row.status]);
+      caption.dataset.status=row.status;
+      item.querySelector("summary span").append(caption);
+      onExpand(item,()=>{
+        item.append(note(stamp(row.paid_at)));
+        if(review){
+          item.append(note("Владелец проверяет расчёт. Заказ пока исключён из итогов."));
+          return;
+        }
+        if(row.receiver)item.append(line("Получатель оплаты",row.receiver==="master"?"Я":"Компания"));
+        if(permitted("reconcile")){
+          moneyLine(item,row.service_type==="diagnostic"?"Диагностика":"Промывка",row.service);
+          if(row.discount>0)moneyLine(item,"Скидка уже учтена",row.discount);
+          if(row.status==="refunded"&&row.billed_travel!==row.travel)
+            moneyLine(item,"Дорога в исходной оплате",row.billed_travel);
+          moneyLine(item,"Оплачено клиентом",row.total);
+        }
+        personalBreakdown(item,row);
+        item.append(line("Мой заработок",format(row.earned),"wl-total"));
+        receivedBreakdown(item,row);
+        if(permitted("reconcile"))moneyLine(item,"Изменение баланса кассы",row.transfer,true);
+      });
+      return item;
+    }
+    function renderEarnings(body,data){
+      const local=day=>day.split("-").reverse().join(".");
+      const dates=data.from===data.to?local(data.from):local(data.from)+" – "+local(data.to);
+      const hero=box("wl-earnings-total");
+      const underReview=data.orders.filter(row=>row.status==="review").length;
+      const onlyReview=underReview>0&&underReview===data.orders.length;
+      hero.append(el("span","","Начислено за период"),el("strong","wl-amount",onlyReview?"На сверке":format(data.earned)),
+        el("small","",dates+" · МСК"));
+      body.replaceChildren(hero);
+      if(!onlyReview){
+        const summary=box("wl-stack wl-breakdown");
+        personalBreakdown(summary,data);
+        const received=box("wl-stack wl-breakdown");
+        receivedBreakdown(received,data);
+        body.append(summary,received);
+      }
+      let hint="Заказы за период по дате оплаты. Выплаты компании сначала покрывают более ранние заказы.";
+      if(underReview)hint+=" Заказы на сверке не входят в итог.";
+      body.append(note(hint),title("История начислений"));
+      if(!data.orders.length)body.append(note("За этот период начислений пока нет."));
+      appendRows(body,data.orders,personalOrder);
+    }
+    function myEarnings(){
+      const allowed=()=>isMaster()&&permitted("accruals");
+      if(!allowed())return;
+      const modal=sheet("Мой заработок",()=>!allowed());
+      if(!modal)return;
+      const {node,body}=modal,calendar=host.__rdProfitReportModel;
+      const user=actor(),token=generation,period=select(periods,"month");
+      const dates=box("wl-pair"),from=el("input"),to=el("input");
+      const rows=box("wl-stack"),status=note("");
+      status.setAttribute("role","status");
+      const retry=button("Повторить",()=>void load());
+      for(const date of [from,to]){
+        date.type="date";
+        date.min=firstDay;
+        date.onchange=()=>void load();
+      }
+      dates.append(field("С даты",from),field("По дату",to));
+      body.append(field("Период",period),dates,status,retry,rows);
+      let active=null,signature=null;
+      const currentSheet=()=>current(token,user)&&node===dialog&&allowed();
+      node.cancelRead=()=>{active?.abort();active=null;};
+      async function load(quiet=false){
+        if(!currentSheet()||quiet&&active)return;
+        node.cancelRead();
+        const today=calendar.moscowDay(new Date());
+        from.max=to.max=today;
+        dates.hidden=period.value!=="custom";
+        const range=earningsRange(calendar,period.value,today,from.value,to.value);
+        retry.hidden=true;
+        if(!quiet||!range){
+          signature=null;
+          rows.replaceChildren();
+        }
+        if(!range){
+          status.textContent=dates.hidden?"Учёт начинается 20 декабря 2026 года.":
+            "Выберите даты с 20 декабря 2026 года по сегодняшний день. Конец периода не может быть раньше начала.";
+          return;
+        }
+        if(dates.hidden){
+          from.value=range.p_from;
+          to.value=range.p_to;
+        }
+        if(!quiet)status.textContent="Загружаем начисления…";
+        const abort=active=new AbortController();
+        try{
+          const response=await timedRequest("rpc/rabota_raul_earnings_v1",range,abort);
+          if(!currentSheet()||active!==abort)return;
+          if(!checkedEarnings(calendar,range,response))throw Error("Ошибка расчёта.");
+          const next=JSON.stringify(response);
+          status.textContent="";
+          if(next!==signature)renderEarnings(rows,response);
+          signature=next;
+        }catch(error){
+          if(!currentSheet()||active!==abort)return;
+          if(denied(error)){reset();return;}
+          rows.replaceChildren();
+          signature=null;
+          status.textContent="Не удалось проверить начисления. Повторите загрузку.";
+          retry.hidden=false;
+        }finally{
+          if(active===abort)active=null;
+        }
+      }
+      period.onchange=()=>void load();
+      node.refreshStatement=()=>void load(true);
+      void load();
+    }
     function history(data,only){
       const modal=sheet(only?"Сверка баланса":"История операций");
       if(!modal)return;
@@ -796,7 +979,7 @@
         moneyLine(body,"Скидки уже учтены",item.discounts);
       }
       if(permitted("profit"))body.append(line("Прибыль",cents(data.profit)?format(data.profit):"На сверке"));
-      if(permitted("accruals")){
+      if(permitted("accruals")&&!isMaster()){
         body.append(title("Начисления"));
         const rows=list(data.accruals??data.entries).filter(row=>["payment","correction","refund"].includes(row.kind));
         if(!rows.length)body.append(note("Начислений пока нет."));
@@ -871,11 +1054,17 @@
       const card=box("wl-card wl-stack wl-main"),balance=data.balance,master=isMaster();
       const label=data.blocked?"Остаток без спорных операций":balance===0?"Расчёты закрыты":
         balance<0?(master?"Компания должна вам":isOwner()?"Вы должны Раулю":"Компания должна Раулю"):
-        master?"К передаче":"К получению";
-      card.append(el("span","wl-label",label),el("strong","wl-amount",format(Math.abs(balance))));
+        master?"К передаче компании":"К получению";
+      const amount=format(Math.abs(balance));
+      card.append(el("span","wl-label",label));
+      if(master&&permitted("reconcile")){
+        const total=button(amount,()=>history(data,true),"wl-amount wl-open-balance");
+        total.setAttribute("aria-label",amount+" · Открыть сверку");
+        card.append(total);
+      }else card.append(el("strong","wl-amount",amount));
       if(data.blocked)card.append(note("Передача будет доступна после сверки спорных операций владельцем."));
       else if(master&&data.unreviewed)card.append(note("Передачу можно заявить после проверки расходов."));
-      else if(master&&balance>0&&permitted("send"))
+      else if(master&&balance>0&&permitted("send")&&cents(data.revision))
         card.append(button("Отдал деньги",()=>send(data),"wl-primary"));
       else if(!master&&balance<0&&permitted("reverse"))
         card.append(button("Передал Раулю",()=>send(data),"wl-primary"));
@@ -1027,6 +1216,7 @@
         root.replaceChildren(screen);
         return;
       }
+      if(isMaster())screen.classList.add("wl-personal");
       if(data.pending)screen.append(pendingCard(data.pending,data));
       else if(cents(data.balance)&&(permitted("balance")||permitted("reverse")&&data.balance<0||
         permitted("send")&&data.balance>0))screen.append(headline(data));
@@ -1048,12 +1238,19 @@
         screen.append(row);
       }
       const scope=box("wl-stack wl-tools");
+      function link(label,icon,open){
+        const entry=button(label,open,"wl-link-btn");
+        if(isMaster()&&host.__rdWorkspaceIcon)entry.prepend(host.__rdWorkspaceIcon(icon));
+        scope.append(entry);
+      }
       if(permitted("expense_add"))scope.append(button("Добавить расход",openExpense,"wl-add"));
-      if(permitted("reconcile"))scope.append(button("Сверка баланса",()=>history(data,true),"wl-link-btn"));
+      if(isMaster()&&permitted("accruals"))link("Мой заработок","salary",myEarnings);
+      if(permitted("reconcile"))link("Сверка баланса","reports",()=>history(data,true));
+      if(isMaster()&&permitted("expenses"))link("Мои расходы","expenses",()=>myExpenses(data));
       if(["transfers","expenses","discounts","corrections","receipts"].some(permitted)||list(data.notices).length)
-        scope.append(button("История операций",()=>history(data,false),"wl-link-btn"));
-      if(["analytics","profit","accruals"].some(permitted))
-        scope.append(button("Показатели кассы",()=>analytics(data),"wl-link-btn"));
+        link("История операций","history",()=>history(data,false));
+      if(permitted("analytics")||permitted("profit")||!isMaster()&&permitted("accruals"))
+        link("Показатели кассы","chart",()=>analytics(data));
       if(isOwner())scope.append(button("Журнал действий",audit,"wl-link-btn"));
       if(data.can_export&&permitted("export")&&["reconcile","transfers","expenses","discounts","corrections","balance"].some(permitted))
         scope.append(button("Выгрузить CSV",()=>void download(),"wl-link-btn"));

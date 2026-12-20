@@ -217,3 +217,58 @@ body.rd .wl-link .wl-toggle input[type=checkbox] {
   flex:none;appearance:auto;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--rd-brand);
 }
 body.rd :is([data-page="wallet"],[data-mw-page="wallet"]) :is(.rd-icon,.mw-icon) {position:relative}
+
+/* Personal statement shares the CRM's vocabulary and surfaces. */
+body.rd .wl-personal .wl-link-btn {
+  justify-content:flex-start;
+  min-height:50px;
+  gap:12px;
+  font-size:var(--rd-item-size);
+}
+body.rd .wl-personal .wl-link-btn .rd-svgicon {
+  flex:none;
+  width:21px;
+  height:21px;
+  color:var(--rd-brand);
+}
+body.rd .wl-personal .wl-link-btn::after {margin-left:auto}
+body.rd .wl-personal .wl-main .wl-open-balance {
+  padding:0;
+  justify-content:flex-start;
+  gap:14px;
+  text-align:left;
+  font-size:clamp(28px,8.5vw,36px);
+  font-weight:800;
+  line-height:1.16;
+  background:transparent;
+}
+body.rd .wl-personal .wl-main .wl-open-balance::after {
+  content:"";
+  width:9px;
+  height:9px;
+  flex:none;
+  border:solid currentColor;
+  border-width:2px 2px 0 0;
+  transform:rotate(45deg);
+}
+body.rd .wl-sheet .wl-earnings-total {
+  display:grid;
+  gap:4px;
+  padding:14px;
+  border-radius:var(--rd-card-radius);
+  color:#fff;
+  background:var(--rd-accent);
+  font-weight:600;
+}
+body.rd .wl-sheet .wl-earnings-total small {font-size:var(--rd-note-size);font-weight:500}
+body.rd .wl-sheet .wl-earnings-total strong {color:inherit}
+body.rd .wl-sheet .wl-breakdown {gap:7px;padding:2px 4px}
+body.rd .wl-sheet .wl-breakdown+.wl-breakdown {border-top:1px solid var(--rd-line);padding-top:12px}
+body.rd .wl-sheet .wl-line strong {flex:none;max-width:60%}
+body.rd .wl-sheet .wl-due,body.rd .wl-sheet .wl-due strong {color:var(--rd-brand);font-weight:700}
+body.rd .wl-order-status {display:block;font-size:var(--rd-note-size);font-weight:600;color:var(--rd-secondary)}
+body.rd .wl-order-status:is([data-status="held"],[data-status="paid"]) {color:#12734d}
+body.rd .wl-order-status:is([data-status="pending"],[data-status="partial"],[data-status="review"]) {color:#904c06}
+@media (max-width:375px) {
+  body.rd .wl-sheet .wl-pair:has(input[type="date"]) {grid-template-columns:minmax(0,1fr)}
+}
