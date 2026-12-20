@@ -203,6 +203,23 @@ test("active payroll shows Raul only and leaves the payout controls out of the m
  assert.match(master.textContent,/Баланс к выплате/);
 });
 
+test("salary-only history displays own earnings and reversals without invented zero receipts",()=>{
+ const activePayroll={...defaultPayroll,actorId:"raul",today:"2026-11-23",
+  accruals:[{reference:"№00052",earned:6500,actualPaid:null,earnedAt:"2026-11-21T11:00:00Z"}],
+  refunds:[{reference:"№00053",amount:null,earnedReversed:3500,
+    earnedAt:"2026-11-21T11:00:00Z",occurredAt:"2026-11-22T11:00:00Z"}]};
+ const f=fixture({activePayroll});
+ const master=mk("div");
+ f.window.__rdPayrollReport.mount(master,{master:true});
+ const rows=()=>select(master,"fp-ledger-row")[0].textContent.replace(/\s/g," ");
+ assert.match(rows(),/№00052.*6 500 ₽/);
+ assert.doesNotMatch(rows(),/на 0 ₽/);
+ select(master,"fp-subtab")[2].click();
+ assert.match(rows(),/Сторно начисления.*−3 500 ₽/);
+ assert.doesNotMatch(rows(),/Возвращено клиенту/);
+ assert.equal(select(master,"fp-v3-actions").length,0);
+});
+
 test("only the owner sees disputed historical entries separate from the payable balance",()=>{
  const activePayroll={active:true,ready:true,actorId:"owner",employeeId:"raul",
   earned:5500,paid:5500,due:0,accruals:[],payouts:[],holds:[

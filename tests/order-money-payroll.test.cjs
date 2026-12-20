@@ -49,3 +49,62 @@ test("Сверка отклоняет несовпадающие суммы, п�
     assert.throws(()=>normalizePayrollSnapshot(data),/удержания и выплаты сотрудника/);
   }
 });
+
+test("Разбивка платежа доступна без данных о зарплате",()=>{
+  const raw={version:3,state:"not_applicable",accounting_version:1,
+    accounting_receipts:[{master_id:"qa-master",order_id:"qa-order",amount:13000,payment_method:"mixed"}],
+    wallet_payments:[{order_id:"qa-order",cash:500000,card:800000,receiver:"master"}]};
+  const ledger=normalizePayrollSnapshot(raw);
+  assert.equal(ledger.accounting.receipts[0].cash,5000);
+  assert.equal(ledger.accounting.receipts[0].card,8000);
+  assert.equal(ledger.accounting.receipts[0].receiver,"master");
+  assert.equal(ledger.held,undefined);
+  assert.equal(ledger.orders,undefined);
+  raw.wallet_payments[0].held=1;
+  assert.throws(()=>normalizePayrollSnapshot(raw),/Сверьте получателя/);
+});
+
+test("Зарплата сохраняется при отключённом доступе к поступлениям",()=>{
+  const raw={...snapshot(),accounting_version:1,payroll_projection:"salary_only"};
+  delete raw.orders[0].company_share;
+  delete raw.orders[0].paid_amount;
+  delete raw.refunds[0].amount;
+  const ledger=normalizePayrollSnapshot(raw);
+  assert.equal(ledger.accounting,undefined);
+  assert.equal(ledger.held,6000);
+  assert.equal(ledger.paid,6000);
+  assert.equal(ledger.orders[0].earned,6000);
+  assert.equal(ledger.orders[0].actualPaid,null);
+  assert.equal(ledger.orders[0].companyShare,null);
+  assert.equal(ledger.refunds[0].amount,null);
+  assert.equal(ledger.refunds[0].earnedReversed,1000);
+  for(const change of [
+    x=>x.orders[0].company_share=3000,
+    x=>x.orders[0].paid_amount=9000,
+    x=>x.refunds[0].amount=2000,
+    x=>x.accounting_receipts=[],
+    x=>delete x.payroll_projection
+  ]){
+    const data=structuredClone(raw);
+    change(data);
+    assert.throws(()=>normalizePayrollSnapshot(data),/Сервер вернул/);
+  }
+});
+
+test("Обычный мастер видит разрешённую разбивку и начисление без отчёта о доле компании",()=>{
+  const raw={...snapshot(),accounting_version:1,payroll_projection:"salary_receipts",
+    accounting_receipts:[
+      {master_id:"qa-master",order_id:"qa-order",amount:9000,payment_method:"mixed"},
+      {master_id:"qa-master",order_id:"qa-refund",amount:2000,payment_method:"cash"}],
+    wallet_payments:[{order_id:"qa-order",cash:500000,card:400000,receiver:"master",held:600000}]};
+  delete raw.orders[0].company_share;
+  const ledger=normalizePayrollSnapshot(raw);
+  assert.equal(ledger.accounting.receipts[0].cash,5000);
+  assert.equal(ledger.accounting.receipts[0].card,4000);
+  assert.equal(ledger.orders[0].actualPaid,9000);
+  assert.equal(ledger.orders[0].companyShare,null);
+  assert.equal(ledger.refunds[0].amount,2000);
+  assert.equal(ledger.orders[0].held,6000);
+  raw.orders[0].company_share=3000;
+  assert.throws(()=>normalizePayrollSnapshot(raw),/Сервер вернул/);
+});

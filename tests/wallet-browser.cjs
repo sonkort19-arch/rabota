@@ -37,8 +37,8 @@ async function session(browser,role,access,width=390){
   });
   await page.route("**/rpc/rabota_access_v1*",route=>{
     const rights={"wallet.enabled":control.access!==null,"orders.enabled":true,"orders.full":role!=="helper","home.enabled":true,
-      "calendar.enabled":true,"settings.enabled":true,"prospects.enabled":role!=="master",
-      "clients.enabled":role!=="master","reminders.enabled":true,"salary.enabled":role!=="helper"};
+      "calendar.enabled":role!=="helper","settings.enabled":true,"prospects.enabled":!["master","helper"].includes(role),
+      "clients.enabled":!["master","helper"].includes(role),"reminders.enabled":role!=="helper","salary.enabled":role!=="helper"};
     for(const key of control.access||[])rights["wallet."+key]=true;
     return route.fulfill({json:{user_id,role,revision:control.revision,rights,
       wallet_master:role==="master",wallet_master_id:"fixture-master"}});

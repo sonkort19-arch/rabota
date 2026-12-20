@@ -14,9 +14,18 @@ const defaults=Object.fromEntries(catalog.flatMap(row=>[
   ...row.actions.map(action=>[row.key+"."+action.key,row.key==="orders"&&["full","create","edit","pay"].includes(action.key)]),
   ...(row.scopes?[[row.key+".scope","all"]]:[])
 ]));
+function readMembership(url,user_id,role,queries){
+  // Return only requested columns. A permissive fixture would hide a missing
+  // access_api in the real PostgREST select and leave the legacy editor in use.
+  const columns=(url.searchParams.get("select")||"").split(",");
+  if(columns.includes("user_id"))queries.push(columns);
+  const member={user_id,active:true,access_api:1,role,master_name:null,full_name:null,
+    archived_at:null,blocked_at:null};
+  return [Object.fromEntries(columns.map(name=>[name,member[name]]))];
+}
 async function run(browser){
   const context=await browser.newContext({viewport:{width:390,height:850},serviceWorkers:"block"});
-  const errors=[],saves=[];
+  const errors=[],saves=[],queries=[],subjects=[];
   let revision=1,overrides={"orders.edit":false};
   const subject={user_id:manager,role:"manager",active:true,status:"active",kind:"member",
     full_name:"Менеджер · тест",email:"test@example.invalid",activated_at:stamp,revision};
@@ -33,10 +42,12 @@ async function run(browser){
     const json=value=>route.fulfill({json:value});
     switch(url.pathname.split("/").at(-1)){
       case "user":return json({id:owner,email:"qa@example.invalid"});
-      case "rabota_members":return json([{user_id:owner,active:true,access_api:1,role:"owner"}]);
+      case "rabota_members":return json(readMembership(url,owner,"owner",queries));
       case "rabota_staff_list":return json([subject]);
       case "rabota_staff_detail":return json({member:subject,audit:[]});
-      case "rabota_access_v1":return json(url.searchParams.get("p_user_id")===manager?read():
+      case "rabota_access_v1":
+        subjects.push([req.method(),url.searchParams.get("p_user_id")]);
+        return json(url.searchParams.get("p_user_id")===manager?read():
         {user_id:owner,role:"owner",revision:1,rights:{}});
       case "rabota_set_access_v1":{
         const intent=req.postDataJSON();
@@ -69,6 +80,9 @@ async function run(browser){
     const expand=()=>form.locator('[aria-controls="staff-rights-wallet"]').click();
     const save=()=>btn("Сохранить права").click();
     assert.equal(await wallet.isChecked(),false);
+    assert.ok(queries.length>0&&queries.every(columns=>columns.includes("access_api")));
+    assert.ok(subjects.some(([method,id])=>method==="GET"&&id===owner));
+    assert.ok(subjects.some(([method,id])=>method==="GET"&&id===manager));
     await expand();
     await btn("Приём и сверка").click();
     assert.equal(await receive.isChecked(),true);assert.equal(await check.isChecked(),true);
@@ -102,12 +116,13 @@ async function run(browser){
 }
 async function delegated(browser,role,full=true){
   const context=await browser.newContext({viewport:{width:390,height:850},serviceWorkers:"block"});
-  const errors=[],writes=[];
+  const errors=[],writes=[],queries=[];
   const employee="10000000-0000-4000-8000-000000000003";
   let revision=1;
+  const details=role==="manager";
   const rights={...defaults,"orders.full":full,"orders.scope":"own","orders.edit":false,"orders.create":false,
-    "orders.pay":false,"calendar.enabled":false,"reports.enabled":true,"reports.orders":true,
-    "reports.sources":true,"reports.details":false,"reports.amounts":false,
+    "orders.pay":false,"calendar.enabled":false,"reports.enabled":true,"reports.orders":full,
+    "reports.sources":full,"reports.details":details,"reports.amounts":false,"reports.profit":full,
     "expenses.enabled":true,"expenses.create":false,"payments.enabled":true,"payments.create":true,
     "payments.staff":[manager],"payments.cashboxes":["card"],"salary.enabled":true,
     "salary.payout":true,"salary.staff":[employee],"salary.cashboxes":["cash"],
@@ -123,10 +138,14 @@ async function delegated(browser,role,full=true){
     const json=value=>route.fulfill({json:value});
     switch(url.pathname.split("/").at(-1)){
       case "user":return json({id:manager,email:"staff@example.invalid"});
-      case "rabota_members":return json([{user_id:manager,active:true,access_api:1,role}]);
+      case "rabota_members":return json(readMembership(url,manager,role,queries));
       case "rabota_access_v1":return json({user_id:manager,role,revision,rights});
       case "rabota_order_sources_v1":return json({user_id:manager,role,orders:[]});
       case "rabota_finance_access_v1":return json({receipts:[],expenses:[],refunds:[],cashbook:[],staff:[],
+        profit:!rights["reports.profit"]?[]:details?
+          [{order_number:1191,net_profit:3250.15,pending:false},{order_number:1192,net_profit:-1.02,pending:false},
+            {order_number:1193,net_profit:null,pending:true}]:
+          [{net_profit:3249.13,pending:false},{net_profit:null,pending:true}],
         salaries:[{employee_id:employee,employee_name:"Сотрудник · тест",role:"helper",earned:3000,paid:1800,due:1200}]});
       case "rabota_helper_payout_v1":{
         writes.push(req.postDataJSON());
@@ -150,8 +169,21 @@ async function delegated(browser,role,full=true){
     await page.locator('#rdSettings [data-settings-page="system"]').click();
     assert.equal(await page.getByText("Открыть резервные копии в Supabase").isVisible(),false);
     await click("reports");
-    await page.locator('#rdReports [data-report="orders"]').click();
-    assert.equal(await page.getByText("Скачать CSV").isVisible(),false);
+    const report=page.locator("#rdReports");
+    const profit=report.locator('[data-report="profit"]');
+    if(full){
+      await profit.click();
+      const net=report.locator("[data-profit-total]");
+      await net.waitFor();
+      assert.equal((await net.textContent()).replace(/\s/g,""),"3249,13₽");
+      assert.equal(await report.locator("[data-profit-row]").count(),details?3:0);
+      assert.equal(await report.getByText("Заказ № 1191").isVisible(),details);
+      assert.equal(await report.getByText("На сверке",{exact:true}).isVisible(),details);
+      assert.equal(await report.getByText("Скачать CSV").isVisible(),false);
+      await page.locator("#rdScreenBack").click();
+      await report.locator('[data-report="orders"]').click();
+      assert.equal(await report.getByText("Скачать CSV").isVisible(),false);
+    }else assert.equal(await profit.isVisible(),false);
     await click("expenses");
     assert.equal(await page.locator("#exMain").isVisible(),true);
     assert.equal(await page.locator("#newExpenseBtn").isVisible(),false);
@@ -174,10 +206,14 @@ async function delegated(browser,role,full=true){
     assert.equal(writes[0].p_member,employee);
     assert.equal(writes[0].p_amount,1200);
     assert.equal(writes[0].p_method,"cash");
-    rights["salary.enabled"]=false;rights["salary.payout"]=false;revision++;
+    rights["salary.enabled"]=false;rights["salary.payout"]=false;rights["reports.profit"]=false;revision++;
     await page.evaluate(()=>window.dispatchEvent(new Event("online")));
     await page.locator('#rdMobileNav [data-page="salary"]').waitFor({state:"hidden",timeout:22000});
     assert.equal(await panel.textContent(),"");
+    assert.ok(queries.length>=2&&queries.every(columns=>columns.includes("access_api")));
+    await click("reports");
+    assert.equal(await profit.isVisible(),false);
+    assert.equal(await report.locator("[data-profit-total]").count(),0);
     assert.deepEqual(errors,[]);
   }catch(error){
     if(errors.length)console.error(errors);
@@ -187,6 +223,6 @@ async function delegated(browser,role,full=true){
 (async()=>{
   const engine=process.env.TEST_BROWSER==="webkit"?webkit:chromium;
   const browser=await engine.launch({executablePath:process.env.TEST_BROWSER_PATH});
-  try{await run(browser);await delegated(browser,"manager");await delegated(browser,"helper");await delegated(browser,"helper",false);console.log("PASS",engine.name(),"delegation, scopes, wallet presets, retry, 360–430 px and desktop");}
+  try{await run(browser);await delegated(browser,"manager");await delegated(browser,"helper");await delegated(browser,"helper",false);console.log("PASS",engine.name(),"session marker, scoped net profit, delegation, wallet presets, retry, 360–430 px and desktop");}
   finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

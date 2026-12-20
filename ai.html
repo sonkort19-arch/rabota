@@ -64,7 +64,11 @@ async function checkChatAccess(){
  }catch{if(version===sessionVersion)invalidateSession();}
  finally{checkingRights=false;}
 }
-window.addEventListener("pageshow",checkChatAccess);
+window.addEventListener("pagehide",event=>{if(event.persisted&&ownerReady)invalidateSession()});
+window.addEventListener("pageshow",event=>{
+ if(event.persisted){location.reload();return;}
+ void checkChatAccess();
+});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkChatAccess()});
 setInterval(checkChatAccess,15000);
 const deletingChats=new Set();
@@ -404,7 +408,7 @@ $("mic").addEventListener("click",()=>{
 function setPendingDraft(draft){
  pendingDraft=draft||null;
  $("proposalCard").hidden=!draft;
- if(!draft)return;
+ if(!draft){$("proposalTitle").textContent="";$("proposalDetails").textContent="";return;}
  const action=draft.action==="create"?"Новая заявка":"Перенос клиента";
  $("proposalTitle").textContent=action+" — требуется подтверждение";
  const old=draft.old||null;
@@ -587,10 +591,11 @@ function invalidateSession(){
  setPendingDraft(null);clearAttachedPhoto();setBusy(false);closeMenu();
  $("input").value="";$("notice").textContent="";
  $("messageList").replaceChildren();$("history").replaceChildren();
+ $("conversationTitle").textContent="ИИ-помощник";
  gate("Сеанс изменился. Откройте ИИ-чат из CRM.");
 }
 window.addEventListener("storage",event=>{
- if(event.key!==AUTH_KEY)return;
+ if(event.key!==AUTH_KEY&&event.key!==null)return;
  const next=decodeSession(event.newValue);
  if(services.sameAuthSession(session,next))session=next;
  else if(session)invalidateSession();
@@ -631,7 +636,7 @@ window.addEventListener("storage",event=>{
   if(version!==sessionVersion)return;
   // Suggestion link opens an editable draft; it never sends a message automatically.
   const draft=new URLSearchParams(location.search).get("draft");
-  if(draft&&draft.length<=240&&!$("input").value){$("input").value=draft;$("input").dispatchEvent(new Event("input"))}
+  if(canUseAi("chat")&&draft&&draft.length<=240&&!$("input").value){$("input").value=draft;$("input").dispatchEvent(new Event("input"))}
   if(window.innerWidth>760)$("input").focus();
  }catch(error){if(version===sessionVersion)gate(error.message)}
 })();

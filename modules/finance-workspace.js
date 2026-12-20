@@ -123,7 +123,7 @@
     ]);
     const visible=key=>root.__rdRights.ready()&&can(key+".enabled")&&(
       modules.has(key)||key==="refunds"||
-      key==="salary"&&(selection(key,"staff")!==null||can("salary.payout"))||
+      key==="salary"&&(selection(key,"staff")!==null||selection(key,"cashboxes")!==null||can("salary.payout"))||
       key==="payments"&&(can("payments.create")||!can("payments.income")||selection(key,"staff")!==null||
         selection(key,"cashboxes")!==null||!can("orders.enabled")||root.__rdRights.scope("orders")!=="assigned"));
     function formFor(person,valid){

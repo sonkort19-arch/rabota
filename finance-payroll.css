@@ -354,18 +354,20 @@ body.rd .fp-loading-rows::after{width:85%}
 /* Fit the first operation and footer above the floating dock on short phones.
    The shared scroll area retains its safe bottom padding for longer histories. */
 @media(max-width:790px) and (max-height:760px){
-  body.rd .fp-master-payroll .fp-screen.fp-v3-payroll{--rd-gap:8px;--rd-card-pad:9px}
-  body.rd .fp-master-payroll .fp-balance-hero{padding-block:14px}
-  body.rd .fp-master-payroll .fp-guarantee{gap:6px}
-  body.rd .fp-master-payroll .fp-history-title{padding-top:4px}
-}
-@media(max-width:790px) and (max-height:620px){
-  body.rd .fp-master-payroll .fp-screen.fp-v3-payroll{--rd-gap:6px;--rd-card-pad:7px}
-  body.rd .fp-master-payroll .fp-balance-hero{padding-block:10px}
-  body.rd .fp-master-payroll .fp-guarantee{gap:4px}
-  body.rd .fp-master-payroll .fp-forecast-head .fp-icon{width:26px;height:26px}
-  body.rd .fp-master-payroll .fp-person-summary-item{gap:3px}
-  body.rd .fp-master-payroll .fp-history-title{padding-top:0}
+  /* WebKit can retain the taller layout after a viewport resize. Use the
+     live height for the existing 620px breakpoint and keep touch targets intact. */
+  body.rd .fp-master-payroll .fp-screen.fp-v3-payroll{
+    --fp-room:clamp(0px,var(--rd-visible-height,100vh) - 620px,1px);
+    --rd-gap:calc(6px + 2 * var(--fp-room));
+    --rd-card-pad:calc(7px + 2 * var(--fp-room));
+  }
+  body.rd .fp-master-payroll .fp-balance-hero{padding-block:calc(10px + 4 * var(--fp-room))}
+  body.rd .fp-master-payroll .fp-guarantee{gap:calc(4px + 2 * var(--fp-room))}
+  body.rd .fp-master-payroll .fp-forecast-head .fp-icon{
+    width:calc(26px + 6 * var(--fp-room));height:calc(26px + 6 * var(--fp-room))
+  }
+  body.rd .fp-master-payroll .fp-person-summary-item{gap:calc(3px + 3 * var(--fp-room))}
+  body.rd .fp-master-payroll .fp-history-title{padding-top:calc(4 * var(--fp-room))}
 }
 
 /* Owner payroll register: shared salary cards, clear totals and quick payout. */

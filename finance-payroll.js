@@ -438,12 +438,18 @@
    }
    if(accruals){
      const travelOrders=new Set((m.travelHistory??[]).map(item=>item.orderId));
+     function serviceDetail(item){
+       if(m.helperPayroll)return "";
+       const amount=item.actualPaid;
+       const service=window.__rdOrderServices?.isDiagnostic(item)?"Диагностика":
+         travelOrders.has(item.orderId)?"Промывка":"Заказ";
+       return amount==null?service:service+" на "+displayMoney(amount);
+     }
      collect(m.accruals,"earnedAt",item=>({
        title:item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Корректировка · "+orderTitle(item):orderTitle(item),
        detail:item.kind==="minimum"?"Автоматическое закрытие месяца":
          item.kind==="refund"?"Изменение начисления по заказу":
-         m.helperPayroll?"":(window.__rdOrderServices?.isDiagnostic(item)?"Диагностика на ":
-           travelOrders.has(item.orderId)?"Промывка на ":"Заказ на ")+displayMoney(item.actualPaid),
+         serviceDetail(item),
        amount:item.earned
      }));
      collect(m.travelHistory,"occurredAt",item=>({
@@ -455,7 +461,7 @@
    }else if(refunds){
      collect(m.refunds,"occurredAt",item=>({
        title:orderTitle(item),
-       detail:["Возвращено клиенту "+displayMoney(item.amount),
+       detail:[item.amount==null?"Сторно начисления":"Возвращено клиенту "+displayMoney(item.amount),
          item.earnedAt?"Начисление от "+localDate(item.earnedAt):"",
          owner&&item.refundedBy?(item.refundedBy==="master"?"Вернул мастер":"Вернула компания"):"",
          owner&&item.company!=null&&item.master!=null?"За счёт компании "+displayMoney(item.company)+

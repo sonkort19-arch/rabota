@@ -16,7 +16,7 @@ function deferred(){
  const promise=new Promise(done=>{resolve=done});
  return {promise,resolve};
 }
-async function fixture(browser,width,role="owner"){
+async function fixture(browser,width,role="owner",profile=null){
  const context=await browser.newContext({
   ...devices["iPhone 13"],viewport:{width,height:760},screen:{width,height:760},serviceWorkers:"block"
  });
@@ -38,6 +38,7 @@ async function fixture(browser,width,role="owner"){
   const table=url.pathname.split("/").pop();
   if(url.origin===origin){
    if(url.pathname==="/api/ai-chat"&&method==="POST"){
+    if(profile)assert.equal(request.headers()["x-rabota-access"],"employee");
     sentToAI.push(request.postDataJSON());
     await state.holdAI?.promise;
     return route.fulfill({json:{reply:"Синтетический ответ ИИ",proposal:state.proposal}});
@@ -50,8 +51,9 @@ async function fixture(browser,width,role="owner"){
   if(!url.hostname.endsWith(".supabase.co"))return route.abort();
   assert.equal(request.headers().authorization,"Bearer synthetic-chat-owner");
   if(table==="user")return route.fulfill({json:{id:"fixture-owner"}});
-  if(table==="rabota_members")return route.fulfill({json:[{role,active:true}]});
-  if(role!=="owner"){
+  if(table==="rabota_members")return route.fulfill({json:[{role,active:true,access_api:profile?1:undefined}]});
+  if(profile&&table==="rabota_access_v1")return route.fulfill({json:{user_id:"fixture-owner",role,...profile}});
+  if(role!=="owner"&&!profile){
    unexpected.push("Denied role requested "+table);
    return route.abort();
   }
@@ -167,6 +169,27 @@ async function owner(browser,width){
   assert.equal(writes.filter(write=>write.role==="assistant").length,1,"old response cannot write to a cleared session");
   // The fixture closes both tabs with their context. Closing just the second
   // page here can wait indefinitely in WebKit after the intercepted response.
+ }finally{await f.close();}
+}
+async function delegated(browser){
+ const profile={revision:1,rights:{"ai.enabled":true,"ai.chat":true}};
+ const f=await fixture(browser,390,"manager",profile);
+ const {page}=f;
+ try{
+  await page.locator("#layout").waitFor();
+  assert.equal(await page.locator(".quick-question").count(),1);
+  await openChat(page,"Чат A");
+  await page.getByText("Старый чат A").waitFor();
+  await page.locator("#input").fill("Тест сотрудника");
+  await page.locator("#send").click();
+  await page.getByText("Синтетический ответ ИИ",{exact:true}).waitFor();
+  profile.revision++;
+  profile.rights["ai.enabled"]=false;
+  await page.evaluate(()=>window.dispatchEvent(new Event("pageshow")));
+  await page.locator("#gate").getByText(/Сеанс изменился/).waitFor();
+  assert.equal(await page.locator("#layout").isHidden(),true);
+  assert.doesNotMatch(await page.locator("#layout").textContent(),/Чат A|Старый чат|Тест сотрудника/);
+  assert.equal(f.sentToAI.length,1);
  }finally{await f.close();}
 }
 async function denied(browser,width,role){
@@ -301,6 +324,7 @@ async function versionedSettings(browser){
  });
  try{
   await versionedSettings(browser);
+  await delegated(browser);
   await interruptedConnection(browser);
   await travelPreview(browser,390,{master:"Другой мастер"});
   for(const width of [320,375,390,430]){

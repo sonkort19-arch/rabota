@@ -569,10 +569,9 @@
       window.__rdSetScreenHeader?.(masterSources.title(),masterSources.back,masterSources.backLabel());
     }
     masterSources?.reset();masterSources=null;
-    const ownProfit=!window.__rdRights.ready()||
-      window.__rdIsWalletMaster()&&window.__rdRights.selection("reports","staff")===null&&
-      window.__rdCan("reports.details")&&window.__rdCan("reports.amounts")&&salaryAllowed;
-    const profitAllowed=ownProfit&&window.__rdCan("reports.profit",String(m.masterName||"").trim().toLocaleLowerCase("ru")==="рауль");
+    // On the access API every employee reads the same scoped net-profit RPC.
+    // The old workspace has no endpoint for that projection.
+    const profitAllowed=!window.__rdRights.ready()&&String(m.masterName||"").trim().toLocaleLowerCase("ru")==="рауль";
     if(step==="orderProfit"&&!profitAllowed)step="menu";
     if(step==="orderProfit"&&masterProfitReport?.container?.isConnected){
       updateMasterProfitHeader();
@@ -624,7 +623,7 @@
         const menu=el("section");
         menu.append(...root.children);root.append(menu);
         delegatedReports=window.__rdEmployeeReports({
-          panel:root,menu,makeNode:el,icon:navIcon,ownProfit,
+          panel:root,menu,makeNode:el,icon:navIcon,
           isActive:()=>page==="reports"&&canShowMasterModule("reports"),
           setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
           resetHeader:()=>window.__rdSetScreenHeader?.("Отчёты"),getHeaderBack:()=>$("rdScreenBack"),
@@ -810,7 +809,7 @@
         ["Изменение на карте компании с 20.12.26",movement.card]);
       if(movement.unknown)metrics.push(["Без указания кассы",movement.unknown]);
       if(movement.unconfirmed)stats.append(el("p","mw-notice",
-        "Не учтены в движении компании до уточнения получателя в кассе Рауля — "+movement.unconfirmed));
+        "Оплаты с неуточнённым получателем и связанные возвраты исключены из движения денег компании. Заказов — "+movement.unconfirmed));
     }
     if(accounting.travelReceiptTotal>0||accounting.travelRefundTotal>0||accounting.travelAccrual>0){
       metrics.push(["Поступило за дорогу",accounting.travelReceiptTotal],["Начислено за дорогу",accounting.travelAccrual]);

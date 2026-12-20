@@ -562,6 +562,7 @@ async function checkRaulPortal(browserType,name,shouldHaveProfit){
     await addReportStyles(page);
     await page.addScriptTag({path:path.join(__dirname,"..","finance-model.js")});
     await page.addScriptTag({path:reportJs});
+    await page.addScriptTag({path:path.join(__dirname,"..","modules","access.js")});
     await page.evaluate(masterName=>{
       // The real index owns this state; the isolated portal must supply it too.
       // The portal also uses the shared reminder icon supplied by redesign.js.

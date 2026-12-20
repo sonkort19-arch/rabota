@@ -247,3 +247,9 @@ test("customer-held payroll reversals remain dated, scoped and balanced to the k
     assert.throws(()=>reports(altered),/сверка/);
   }
 });
+
+test("an unresolved receipt and refund never create a one-sided company withdrawal",()=>{
+  const data=refund(snapshot({travel:0,cash:10000,receiver:"company"}),{payer:"master",master:6500});
+  data.raw.wallet_payments=[];
+  assert.deepEqual(reports(data).cash.companyMovement,{cash:0,card:0,unknown:0,unconfirmed:1});
+});

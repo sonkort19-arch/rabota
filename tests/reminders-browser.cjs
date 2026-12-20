@@ -52,6 +52,13 @@ async function employee(browser, role, width, db) {
       json:{employee_id:"fixture-helper", hidden_modules:["salary"]},
     }));
   }
+  async function checkNames(expected) {
+    // WebKit adds line breaks between flex items, including an icon-only button.
+    // Check the raw content first so a trailing character in the name cannot be hidden.
+    assert.deepEqual(await rows.allTextContents(), expected);
+    const displayed = await rows.allInnerTexts();
+    assert.deepEqual(browser.browserType().name() === "webkit" ? displayed.map(text => text.trimEnd()) : displayed, expected);
+  }
   async function open() {
     await page.goto(origin);
     await badge.filter({hasText:/^2$/}).waitFor();
@@ -70,7 +77,7 @@ async function employee(browser, role, width, db) {
     await rows.nth(1).waitFor();
     await assertHeaderLayout(page, "reminders");
     if (width < 700) await assertDock(page, role, "reminders");
-    assert.deepEqual(await rows.allInnerTexts(), [first.name, second.name]);
+    await checkNames([first.name, second.name]);
     assert.match(await panel.locator(".rd-reminder-count").innerText(), /2/);
     assert.equal(await panel.locator("input,select,[role=tab],time").count(), 0);
     assert.equal(await panel.locator("button:visible,a:visible").count(), 2);
@@ -110,7 +117,7 @@ async function employee(browser, role, width, db) {
     assert.equal(await rows.count(), 0);
     assert.equal(await badge.isVisible(), false);
   }
-  return {...f, panel, badge, rows, tab, open, click, refresh, done, drafts};
+  return {...f, panel, badge, rows, tab, open, click, refresh, done, drafts, checkNames};
 }
 
 async function run(browser) {
@@ -129,7 +136,7 @@ async function run(browser) {
     // Keep the write blocked until the author sees the optimistic result.
     db.hold = Promise.withResolvers();
     const request = await master.click(first, "79001234567");
-    assert.deepEqual(await master.rows.allInnerTexts(), [second.name]);
+    await master.checkNames([second.name]);
     assert.equal(await master.badge.innerText(), "1");
     assert.equal(await owner.rows.count(), 2);
     db.hold.resolve();
@@ -138,7 +145,7 @@ async function run(browser) {
     // The owner page stays open without any action, including a manual refresh.
     for (const client of [manager, owner]) {
       await client.badge.filter({hasText:/^1$/}).waitFor({timeout:12000});
-      assert.deepEqual(await client.rows.allInnerTexts(), [second.name]);
+      await client.checkNames([second.name]);
       assert.match(await client.panel.locator(".rd-reminder-count").innerText(), /2/);
     }
 

@@ -142,10 +142,10 @@
 // facts. These views never read the owner's company ledger.
 ((root)=>{
   const labels={orders:"Динамика заказов",prospects:"Потенциальные клиенты",
-    profit:"Доля компании по заказам",review:"Финансовая сверка"};
+    profit:"Прибыль по заказам",review:"Финансовая сверка"};
   const money=new Intl.NumberFormat("ru-RU",{style:"currency",currency:"RUB",minimumFractionDigits:2});
   root.__rdEmployeeReports=({panel,menu,makeNode,isActive,setHeader,getHeaderBack,
-    orderData,openOrder,scrollToTop,resetHeader,icon,ownProfit=false})=>{
+    orderData,openOrder,scrollToTop,resetHeader,icon})=>{
     const granted=key=>root.__rdCan("reports."+key);
     const entries=new Map();
     const group=makeNode("section","rd-report-section");
@@ -185,6 +185,63 @@
       for(const [key,entry] of entries)entry.hidden=!granted(key);
       group.hidden=![...entries.values()].some(entry=>!entry.hidden);
     }
+    function renderProfit(records,status){
+      // A company share alone cannot establish profit. Reject an outdated RPC
+      // response instead of reporting that share (or a missing amount) as net.
+      const details=granted("details");
+      let total=0,pending=false,confirmed=false;
+      const rows=[];
+      for(const row of records){
+        if(!row||typeof row.pending!=="boolean"||
+           !details&&(row.order_id!=null||row.order_number!=null||row.pending&&pending||!row.pending&&confirmed))
+          throw Error("Неверная детализация отчёта.");
+        const amount=row.net_profit,units=Math.round(amount*100);
+        if(row.pending){
+          if(amount!==null)throw Error("Сумма требует сверки.");
+          pending=true;
+        }else{
+          if(typeof amount!=="number"||!Number.isSafeInteger(units)||amount!==units/100||
+             !Number.isSafeInteger(total+units))throw Error("Неверная сумма прибыли.");
+          confirmed=true;
+          total+=units;
+        }
+        if(details){
+          const number=Number.isSafeInteger(row.order_number)&&row.order_number>0?row.order_number:null;
+          rows.push([number?"Заказ № "+number:"Заказ",row.pending?null:units/100]);
+        }
+      }
+      status.textContent=pending?"Есть заказы на сверке. Их прибыль пока не включена в итог.":"";
+      const card=makeNode("section","settings-tool-card");
+      const heading=makeNode("h2","settings-tools-title","Чистая прибыль по заказам");
+      const result=makeNode("strong","",confirmed?money.format(total/100):"На сверке");
+      result.dataset.profitTotal="";
+      card.append(heading,result,makeNode("p","muted",
+        "За всё время по доступным заказам. Учтены начисления, дорога, возвраты и расходы по заказам. Общие расходы компании сюда не входят."));
+      if(granted("export")){
+        const download=makeNode("button","secondary","Скачать CSV");
+        download.type="button";
+        download.addEventListener("click",()=>{
+          if(active!=="profit"||!isActive()||!granted("profit")||!granted("export")||
+             details!==granted("details")||!download.isConnected)return;
+          const values=[["Заказ","Чистая прибыль, ₽","Состояние"],...rows.map(([title,value])=>
+            [title,value??"",value===null?"На сверке":"Подтверждено"]),
+            ["Итого",confirmed?total/100:"",pending?"Без заказов на сверке":"Подтверждено"]];
+          const csv="\uFEFF"+values.map(row=>row.map(root.__rdProfitReportModel.quoteCsv).join(";")).join("\r\n");
+          const link=makeNode("a");
+          const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+          link.href=url;link.download="rabota-order-profit.csv";
+          document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+        });
+        card.append(download);
+      }
+      view.append(card);
+      for(const [title,value] of rows){
+        const entry=makeNode("article","settings-tool-card");
+        entry.dataset.profitRow="";
+        entry.append(makeNode("strong","",title),makeNode("p","muted",value===null?"На сверке":money.format(value)));
+        view.append(entry);
+      }
+    }
     async function readFinancial(key){
       const abort=new AbortController();controller=abort;
       const status=makeNode("p","pr-empty","Загружаем данные…");
@@ -193,13 +250,17 @@
         const data=await root.__rdEmployeeFinance.read(abort.signal);
         if(abort.signal.aborted||!granted(key))return;
         if(!Array.isArray(data[key]))throw Error("Некорректный отчёт.");
-        status.textContent=!data[key].length?"Нет доступных записей.":
-          key==="profit"?"Доля компании до собственных расходов. Чистая прибыль рассчитывается отдельно.":"";
-        for(const row of data[key]){
+        if(!data[key].length){status.textContent="Нет доступных записей.";return;}
+        if(key==="profit"){renderProfit(data.profit,status);return;}
+        if(!granted("details")){
+          status.textContent="Заказов на сверке — "+data.review.length;
+          return;
+        }
+        status.textContent="";
+        for(const row of data.review){
           const entry=makeNode("article","settings-tool-card");
-          const title=granted("details")&&row.order_number?"Заказ № "+row.order_number:"Заказ";
-          entry.append(makeNode("strong","",title),makeNode("p","muted",
-            key==="profit"?money.format(row.company_share):row.reason));
+          const title=row.order_number?"Заказ № "+row.order_number:"Заказ";
+          entry.append(makeNode("strong","",title),makeNode("p","muted",row.reason));
           view.append(entry);
         }
       }catch{if(!abort.signal.aborted)status.textContent="Не удалось обновить отчёт.";}
@@ -227,7 +288,6 @@
       updateHeader();scrollToTop();getHeaderBack()?.focus({preventScroll:true});
     }
     for(const [key,label] of Object.entries(labels)){
-      if(ownProfit&&key==="profit")continue;
       const button=makeNode("button","pr-report-link rd-report-item");
       button.type="button";button.dataset.report=key;
       button.append(icon(key==="orders"?"orders":key==="prospects"?"prospects":"wallet","rd-report-item-icon"),
