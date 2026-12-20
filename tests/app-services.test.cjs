@@ -200,7 +200,7 @@ test("main screen delegates requests and errors but owns session lifecycle",()=>
   const callers={
     "index.html":["rabota_master_action","rabota_payroll_payout_v3","rabota_cashbook_record_v1"],
     "order-model.js":["rabota_record_order_payment","rabota_payroll_refund_v3"],
-    "expenses.js":["rabota_record_expense_v1","rabota_finance_void"]
+    "expenses.js":["rabota_record_expense_v1","rabota_record_expense_v2","rabota_finance_void"]
   };
   for(const [file,rpcs] of Object.entries(callers)){
     const source=fs.readFileSync(path.join(__dirname,"..",file),"utf8");

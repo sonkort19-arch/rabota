@@ -29,7 +29,8 @@
       onViewChange:()=>viewChanged("marketing",marketing.isOpen(),marketingEntry)
     });
     marketingEntry.addEventListener("click",()=>{if(canReadSources())marketing.open();});
-    const marketingEntries=[["Откуда узнали","chart",marketingEntry]];
+    const moved=owner&&root.__rdRights?.paymentsEnabled?.();
+    const marketingEntries=moved?[]:[["Откуда узнали","chart",marketingEntry]];
     function openProspects(){
       if(!owner)return;
       if(!prospects){
@@ -113,7 +114,8 @@
       if(canReadSources())marketing.render();
     }
     function activate(section){
-      marketingEntry.closest(".rd-report-section").hidden=!canReadSources();
+      if(moved&&section==="marketing")return root.__rdNavigate("payments",true,null,"sources");
+      if(!moved)marketingEntry.closest(".rd-report-section").hidden=!canReadSources();
       delegated?.sync();
       if(section==="marketing"&&canReadSources()||(owner&&["finance","orders","prospects"].includes(section))){
         delegated?.close();

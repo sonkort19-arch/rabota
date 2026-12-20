@@ -23,6 +23,7 @@ case "${1:-}" in
       travel-surcharge-browser.cjs prospects-browser.cjs prospect-orders-browser.cjs prospect-report-browser.cjs prospect-push-browser.cjs prospects-mobile.cjs
       finance-stability-browser.cjs master-payments-browser.cjs profit-report-browser.cjs
       access-browser.cjs wallet-browser.cjs order-money-browser.cjs order-master-actions-browser.cjs raul-notifications-browser.cjs portraits-browser.cjs portrait-editor-browser.cjs
+      payment-actions-browser.cjs payment-staff-browser.cjs payment-orders-browser.cjs payment-income-browser.cjs payments-browser.cjs
       ai-stability-browser.cjs pwa-shell-browser.cjs staff-invite-browser.cjs staff-management-browser.cjs)
     if [[ "$TEST_BROWSER" == chromium ]]; then
       export CHROMIUM_PATH="$TEST_BROWSER_PATH"
@@ -44,6 +45,7 @@ case "${1:-}" in
     bash tests/module-permissions-local.sh
     bash tests/staff-lifecycle-local.sh
     bash tests/prospects-local.sh
+    if [[ -n "${RABOTA_PAYMENT_TEMPLATE:-}" ]]; then bash tests/payments-local.sh; fi
     ;;
   *)
     echo 'Usage: bash scripts/test-crm.sh unit|browser|postgres' >&2

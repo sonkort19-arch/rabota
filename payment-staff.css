@@ -1,0 +1,74 @@
+/* Shared owner and personal payroll statement. */
+body.rd .pys-staff {
+  width:100%;max-width:680px;margin-inline:auto;
+  color:var(--rd-ink);
+  font:400 var(--rd-text-size)/1.35 var(--rd-font-family);
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+body.rd :is(.pys-staff,.pys-staff *) {box-sizing:border-box;min-width:0}
+body.rd :is(.pys-staff,.pys-period,.pys-events) {display:grid;grid-template-columns:100%;gap:var(--rd-gap)}
+body.rd .pys-staff :is(button,select,summary) {
+  margin:0;padding:0;
+  border:0;background:transparent;box-shadow:none;
+  font:inherit;font-weight:650;color:var(--rd-brand);
+  min-height:var(--rd-touch-target);
+  cursor:pointer;
+}
+body.rd .pys-staff :is(button,select,summary):focus-visible {outline:3px solid var(--rd-focus-ring);outline-offset:-3px}
+body.rd .pys-staff :is(.pys-card,.pys-bar,.pys-list,.pys-detail,.pys-tabs,.pys-link) {
+  border-radius:var(--rd-card-radius);
+  background:var(--rd-paper);
+  box-shadow:var(--rd-card-shadow);
+}
+body.rd .pys-staff .pys-balance {
+  display:grid;gap:3px;
+  padding:15px 18px;
+  border-radius:16px;background:var(--rd-accent);
+  color:white;font-weight:550;
+}
+body.rd .pys-balance strong {font-size:clamp(26px,7vw,32px);line-height:1.2;font-weight:800}
+body.rd .pys-balance .pys-lifetime {font-size:var(--rd-note-size);line-height:1.6}
+body.rd .pys-staff .pys-name {margin:0;color:var(--rd-ink);font:inherit;font-size:var(--rd-dialog-title-size);font-weight:var(--rd-title-weight)}
+body.rd .pys-staff .pys-pay {background:var(--rd-accent);color:white;border-radius:var(--rd-control-radius)}
+body.rd .pys-staff .pys-back {justify-self:start;padding:0 6px}
+body.rd .pys-staff .pys-note {display:block;color:var(--rd-secondary);font-size:var(--rd-note-size);font-weight:500}
+body.rd .pys-staff .pys-bar,body.rd .pys-staff .pys-pair {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+body.rd .pys-staff .pys-bar {position:relative;margin:0;padding:2px 12px;color:var(--rd-secondary);font-size:var(--rd-text-size)}
+body.rd .pys-staff .pys-bar::after {
+  position:absolute;right:17px;top:calc(50% - 6px);
+  content:"";width:7px;height:7px;transform:rotate(45deg);
+  border:solid currentColor;border-width:0 2px 2px 0;pointer-events:none;
+}
+body.rd .pys-staff .pys-month {
+  display:block;
+  width:auto;max-width:100%;margin-left:auto;padding-right:24px;
+  appearance:none;-webkit-appearance:none;text-align:right;
+  font-size:var(--rd-input-size);font-weight:var(--rd-title-weight);
+  background:var(--rd-paper);color:var(--rd-ink);
+}
+body.rd .pys-staff .pys-card {display:grid;gap:7px;padding:var(--rd-card-pad)}
+body.rd .pys-staff .pys-pair .pys-note {font-size:var(--rd-text-size)}
+body.rd .pys-staff .pys-money {color:var(--rd-ink);font-size:var(--rd-item-size);font-weight:var(--rd-title-weight)}
+body.rd .pys-staff .pys-detail {padding-inline:var(--rd-card-pad)}
+body.rd .pys-detail summary {line-height:var(--rd-touch-target)}
+body.rd .pys-detail[open] > :is(.pys-note,.pys-pair) {margin-bottom:6px}
+body.rd .pys-staff .pys-tabs {display:grid;grid-template-columns:1fr 1fr;padding:3px}
+body.rd .pys-staff .pys-tab {border-radius:var(--rd-control-radius);color:var(--rd-secondary)}
+body.rd .pys-staff .pys-tab[aria-pressed=true] {background:var(--rd-accent);color:white}
+body.rd .pys-staff .pys-list {display:grid;grid-template-columns:100%;padding-inline:var(--rd-card-pad)}
+body.rd .pys-staff .pys-list > .pys-note {padding-block:16px;text-align:center}
+body.rd .pys-staff .pys-row {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  width:100%;min-height:56px;
+  padding:10px 0;
+  border-radius:0;
+  text-align:left;
+  color:var(--rd-ink);font-size:var(--rd-item-size);font-weight:650;
+}
+body.rd .pys-staff .pys-row+.pys-row {border-top:1px solid var(--rd-line)}
+body.rd .pys-row .pys-caption {flex:1}
+body.rd .pys-row .pys-arrow {font-size:21px;color:var(--rd-secondary)}
+body.rd .pys-row .pys-money {max-width:48%;text-align:right}

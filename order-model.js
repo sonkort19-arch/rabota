@@ -432,6 +432,8 @@ function orderHasFinancialHistory(order){
       if(!validSum(data.total)||!data.total)throw Error("Проверьте итоговую сумму.");
       if(action==="refund"){
         if(data.total!==Math.round(payableOrderTotal(order)*100)||data.total!==Math.round(order.paymentAmount*100)||
+          ("refund_cash" in data||"refund_card" in data)&&
+            (!validSum(data.refund_cash)||!validSum(data.refund_card)||data.refund_cash+data.refund_card!==data.total)||
           data.allocation==="custom"&&(!validSum(data.company)||!validSum(data.master)||data.master+data.company!==data.total))
           throw Error("Допустим только полный возврат.");
       }else if(!validSum(data.cash)||!validSum(data.card)||!validSum(data.service)||!validSum(data.travel)||

@@ -69,5 +69,7 @@ test("No partial refund or unbalanced split can be submitted",()=>{
   assert.throws(()=>model.recordOrderMoney(order,"pay",{...data,cash:90000}),/разбивку/);
   const paid={...order,paid:true,status:"Выполнен",paymentAmount:10000};
   assert.throws(()=>model.recordOrderMoney(paid,"refund",{total:999999}),/полный возврат/);
+  for(const [refund_cash,refund_card] of [[1000000,1],[1,999998],[1000000,undefined],[0.5,999999.5],[-1,1000001]])
+    assert.throws(()=>model.recordOrderMoney(paid,"refund",{total:1000000,refund_cash,refund_card}),/полный возврат/);
   assert.throws(()=>model.recordOrderMoney(paid,"refund",{total:1000000,allocation:"custom",company:1000000,master:1}),/полный возврат/);
 });

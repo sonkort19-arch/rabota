@@ -1,0 +1,150 @@
+/* Owner payment forms share the CRM palette, touch targets and keyboard viewport. */
+body.rd dialog.pa-sheet {
+  --pa-pad:clamp(12px,4vw,20px);
+  --pa-error:#ac2929;
+  position:fixed;
+  inset:var(--rd-viewport-top,0px) 0 var(--rd-viewport-bottom,0px);
+  margin:auto;
+  width:min(440px,100% - 20px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));
+  min-width:0;
+  max-width:none;
+  max-height:calc(var(--rd-visible-height,100dvh) - 20px - 2 * max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px)));
+  padding:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scroll-padding-block:72px 118px;
+  border:0;
+  border-radius:20px;
+  color:var(--rd-ink);
+  background:var(--rd-paper);
+  box-shadow:0 12px 54px #10144333;
+  font:400 var(--rd-text-size)/1.35 var(--rd-font-family);
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+body.rd .pa-sheet::backdrop {background:#0e153b73}
+body.rd .pa-sheet [hidden] {display:none!important}
+body.rd .pa-sheet *,body.rd .pa-sheet {box-sizing:border-box;min-width:0}
+body.rd .pa-sheet :is(h2,label,legend,fieldset,form,p) {margin:0;padding:0;border:0}
+body.rd .pa-sheet .pa-head {
+  position:sticky;top:0;z-index:2;
+  display:flex;align-items:center;justify-content:space-between;
+  gap:10px;padding:8px var(--pa-pad);
+  margin:0;border-bottom:1px solid var(--rd-line);
+  background:var(--rd-paper)
+}
+body.rd .pa-sheet h2 {
+  font-size:var(--rd-dialog-title-size);font-weight:var(--rd-title-weight);
+  color:var(--rd-ink);outline:0;line-height:1.2
+}
+body.rd .pa-sheet button,body.rd .pa-sheet summary {
+  padding:6px;min-height:var(--rd-touch-target);
+  color:var(--rd-brand);background:none;border:0;
+  font:inherit;font-weight:650;cursor:pointer;touch-action:manipulation;
+  border-radius:var(--rd-control-radius)
+}
+body.rd .pa-sheet button:disabled {opacity:.55;cursor:default}
+body.rd .pa-sheet :is(button,input,select,summary):focus-visible,
+body.rd .pa-sheet .pa-option:has(:focus-visible) {outline:3px solid var(--rd-focus-ring);outline-offset:1px}
+body.rd .pa-sheet .pa-close {
+  flex:0 0 var(--rd-touch-target);font-size:24px;font-weight:400;
+  line-height:1;background:var(--rd-soft);color:var(--rd-secondary);border-radius:50%
+}
+body.rd .pa-sheet :is(.pa-fields,.pa-category) {
+  display:grid;gap:14px;padding:14px var(--pa-pad) 6px
+}
+body.rd .pa-sheet .pa-field,body.rd .pa-sheet .pa-group legend {
+  display:block;font-weight:650;color:var(--rd-ink);font-size:var(--rd-text-size)
+}
+body.rd .pa-sheet .pa-field>span {display:block;margin-bottom:5px}
+body.rd .pa-sheet .pa-field :is(input,select),body.rd .pa-sheet input[type=search] {
+  display:block;width:100%;margin:0;
+  border:1px solid var(--rd-line);border-radius:var(--rd-control-radius);
+  background:var(--rd-soft);color:var(--rd-ink);font:inherit;
+  font-size:var(--rd-input-size);font-weight:450;
+  min-height:var(--rd-touch-target);padding:9px 10px
+}
+body.rd .pa-sheet .pa-field input.pa-amount {
+  font-size:24px;line-height:1.2;font-weight:var(--rd-title-weight);
+  min-height:52px;padding:9px 12px;
+}
+body.rd .pa-sheet .pa-group {position:relative}
+body.rd .pa-sheet .pa-group legend {padding:0 0 7px;line-height:1.4}
+body.rd .pa-sheet .pa-options {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;
+}
+body.rd .pa-sheet .pa-options:has([name=category_id]),
+body.rd .pa-sheet .pa-options:has(>:nth-child(2):last-child) {grid-template-columns:repeat(2,minmax(0,1fr))}
+body.rd .pa-sheet .pa-option {
+  position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  text-align:center;gap:2px;min-height:var(--rd-touch-target);padding:7px 4px;
+  font-size:var(--rd-text-size);font-weight:650;line-height:1.25;color:var(--rd-ink);
+  background:var(--rd-soft);border-radius:var(--rd-control-radius);
+  border:1px solid var(--rd-line);cursor:pointer;touch-action:manipulation;
+}
+body.rd .pa-sheet .pa-option input[type=radio] {
+  position:absolute;opacity:0;inset:0;width:100%;height:100%;
+  margin:0;min-height:0;padding:0;cursor:pointer;
+}
+body.rd .pa-sheet .pa-option:has(input:checked) {
+  color:var(--rd-brand);background:color-mix(in srgb,var(--rd-brand) 8%,var(--rd-paper));
+  border-color:var(--rd-brand);box-shadow:inset 0 0 0 1px var(--rd-brand);
+}
+body.rd .pa-sheet .pa-option small,body.rd .pa-sheet .pa-hint {
+  font-weight:500;line-height:1.35;font-size:var(--rd-note-size);color:var(--rd-secondary)
+}
+body.rd .pa-sheet .pa-hint:empty {display:none}
+body.rd .pa-sheet .pa-row {display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:-10px 0 2px}
+body.rd .pa-sheet .pa-row>span {margin-right:auto;font-weight:650}
+body.rd .pa-sheet .pa-link {justify-self:start;padding:4px 0;text-align:left;font-size:13px}
+body.rd .pa-sheet .pa-ad,body.rd .pa-sheet .pa-pair {
+  display:grid;gap:10px;align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+}
+body.rd .pa-sheet .pa-ad {grid-template-columns:minmax(0,1fr) 92px;margin-top:8px}
+body.rd .pa-sheet .pa-pair output {padding-top:20px;font-size:var(--rd-text-size);font-weight:650}
+body.rd .pa-sheet .pa-check {display:grid;gap:4px;margin-top:20px}
+body.rd .pa-sheet .pa-difference {color:var(--rd-ink);font-size:var(--rd-text-size);font-weight:750}
+body.rd .pa-sheet .pa-summary {
+  font-size:var(--rd-title-size);font-weight:var(--rd-title-weight);
+  padding:var(--rd-card-pad);border-radius:var(--rd-card-radius);background:var(--rd-soft)
+}
+body.rd .pa-sheet .pa-toggle {display:flex;gap:8px;align-items:center;min-height:var(--rd-touch-target)}
+body.rd .pa-sheet .pa-toggle input {width:20px;height:20px;min-height:0;margin:0;accent-color:var(--rd-brand)}
+body.rd .pa-sheet .pa-extra {border-top:1px solid var(--rd-line)}
+body.rd .pa-sheet .pa-extra+.pa-extra,body.rd .pa-sheet .pa-extra+.pa-link {margin-top:-12px}
+body.rd .pa-sheet .pa-extra summary {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  list-style:none;padding-inline:0;color:var(--rd-secondary);font-weight:550
+}
+body.rd .pa-sheet summary::-webkit-details-marker {display:none}
+body.rd .pa-sheet summary::after {
+  content:"";width:7px;height:7px;flex-shrink:0;margin:0 5px 3px 0;
+  border-bottom:2px solid currentColor;border-right:2px solid currentColor;
+  transform:rotate(45deg)
+}
+body.rd .pa-sheet details[open] summary::after {transform:rotate(225deg);margin-top:5px}
+body.rd .pa-sheet .pa-extra .pa-field {margin:0 0 10px}
+body.rd .pa-sheet .pa-results {max-height:176px;overflow:auto;overscroll-behavior:contain}
+body.rd .pa-sheet .pa-result {display:block;width:100%;text-align:left;color:var(--rd-ink);font-weight:500}
+body.rd .pa-sheet .pa-footer {
+  position:sticky;bottom:0;z-index:1;display:grid;gap:7px;
+  background:var(--rd-paper);border-top:1px solid var(--rd-line);
+  padding:10px var(--pa-pad) 14px;
+}
+body.rd .pa-sheet .pa-error {color:var(--pa-error);font-weight:550;font-size:13px;line-height:1.25}
+body.rd .pa-sheet .pa-error:empty {display:none}
+body.rd .pa-sheet .pa-primary {
+  background:var(--rd-accent);color:#fff;font-size:var(--rd-title-size);
+  font-weight:var(--rd-title-weight);min-height:48px
+}
+body.rd .pa-sheet .pa-danger,body.rd .pa-sheet .pa-warn {background:#b42b28}
+body.rd .pa-sheet .pa-secondary {background:var(--rd-soft);color:var(--rd-ink)}
+@media(max-width:365px) {
+  body.rd .pa-sheet .pa-option {font-size:13px}
+  body.rd .pa-sheet .pa-option small {font-size:11px}
+  body.rd .pa-sheet :is(.pa-fields,.pa-category) {gap:12px}
+}
+@media(max-height:500px) {
+  body.rd .pa-sheet .pa-head {position:static}
+}
+html[data-rd-keyboard-open] body.rd .pa-sheet :is(.pa-head,.pa-footer) {position:static}

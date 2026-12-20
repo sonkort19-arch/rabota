@@ -244,7 +244,9 @@
     let message="",linked=null,stale=true;
     const unresolved=new Map();
     function badge(count){
-      for(const icon of document.querySelectorAll('[data-page="wallet"] .rd-icon,[data-mw-page="wallet"] .mw-icon')){
+      const selector=host.__rdPayments?.enabled()?'[data-page="finance"] .rd-icon,[data-payment-tab="wallet"]':
+        '[data-page="wallet"] .rd-icon,[data-mw-page="wallet"] .mw-icon';
+      for(const icon of document.querySelectorAll(selector)){
         let counter=icon.querySelector(".rd-reminder-badge");
         if(!cents(count)||count<=0){counter?.remove();continue;}
         if(!counter){

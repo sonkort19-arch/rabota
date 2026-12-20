@@ -113,3 +113,30 @@
 #rdPayCard{padding:10px 0 10px 4px;line-height:1.35;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 
 .rd-pay-fields label{margin:0}
+
+#rdRefundMixed{align-items:end}
+#rdRefundCard{padding-block:10px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rd-paid-income{min-width:0;background:var(--rd-soft);border-radius:var(--rd-control-radius);padding:0 12px;color:var(--rd-ink)}
+.rd-paid-income summary,.rd-paid-income-line{display:flex;align-items:center;gap:8px;line-height:1.35}
+.rd-paid-income summary{
+  min-height:var(--rd-touch-target);padding-block:4px;cursor:pointer;list-style:none;
+  font-size:var(--rd-text-size);font-weight:600
+}
+.rd-paid-income summary::-webkit-details-marker{display:none}
+.rd-paid-income summary::after{
+  content:"";width:6px;height:6px;flex-shrink:0;margin-inline:2px;
+  border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);color:var(--rd-brand)
+}
+.rd-paid-income[open] summary::after{transform:rotate(225deg)}
+.rd-paid-income summary strong,.rd-paid-income-line span:last-child{
+  margin-left:auto;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+.rd-paid-income summary strong{color:var(--rd-brand)}
+.rd-paid-income-body{display:grid;gap:5px;padding-bottom:6px;min-width:0}
+.rd-paid-income-line{font-size:var(--rd-note-size)}
+.rd-paid-income-line:last-of-type{font-weight:700;border-top:1px solid var(--rd-line);padding-block:6px 2px}
+.rd-paid-income .rd-paid-history{
+  border:none;background:transparent;color:var(--rd-brand);font-weight:600;min-height:var(--rd-touch-target);
+  margin:0;padding:0;box-shadow:none;font-size:var(--rd-text-size)
+}
+.rd-paid-income :is(summary,button):focus-visible{outline:var(--rd-focus-ring);outline-offset:1px}
