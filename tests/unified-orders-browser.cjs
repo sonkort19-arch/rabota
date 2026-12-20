@@ -85,6 +85,11 @@ async function session(browser, role, width, writeFixture = null) {
   });
   await context.route("**/*", async route => {
     const request = route.request(), url = new URL(request.url());
+    if(url.pathname==="/rest/v1/rpc/rabota_prospect_read"){
+      const {action}=request.method()==="GET"?JSON.parse(url.searchParams.get("p_query")):request.postDataJSON().p_query;
+      assert.ok(["count","lookup"].includes(action));
+      return route.fulfill({json:action==="count"?{count:0}:{item:null}});
+    }
     if (request.method() !== "GET") {
       writes.push(request.method() + " " + url.pathname);
       if (writeFixture?.expireAuth && url.pathname === "/auth/v1/token")

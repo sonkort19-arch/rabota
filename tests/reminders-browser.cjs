@@ -57,7 +57,8 @@ async function employee(browser, role, width, db) {
     await badge.filter({hasText:/^2$/}).waitFor();
     if (width < 700) {
       const dock = await assertDock(page, role, "orders");
-      assert.equal(dock.buttons[4].key, "reminders");
+      assert.equal(dock.buttons[role==="master"?4:5].key, "reminders");
+      await tab.scrollIntoViewIfNeeded();
     }
     const [red, green, blue] = await badge.evaluate(n => getComputedStyle(n).backgroundColor.match(/\d+/g).map(Number));
     assert.ok(red > green && red > blue, "pending badge must be red");

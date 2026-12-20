@@ -201,7 +201,7 @@
       if(Resize){observer=new Resize(()=>{if(bound)observeStripResize();});observer.observe(weekDays);}
       else if(typeof options.requestAnimationFrame==="function")options.requestAnimationFrame(()=>{if(bound)observeStripResize();});
     }
-    // A transient view (consultation) can detach without leaking an observer.
+    // A transient view can detach without leaking an observer.
     // Persistent calendar and order form continue to use reset as before.
     function destroy(){
       bound=false;weekDays.removeEventListener?.("scroll",onScroll);

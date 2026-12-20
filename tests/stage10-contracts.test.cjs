@@ -13,8 +13,8 @@ const scriptTags=[...html.matchAll(/<script\s+src="(\/[^"]+\.js(?:\?[^"]*)?)"[^>
 const scriptName=tag=>tag[1].split("?")[0].slice(1);
 const scripts=scriptTags.map(scriptName);
 const modules=[
- "staff-invite.js","order-notes.js","order-sync.js","order-model.js","modules/business-settings.js","booking-timeline.js","calendar-load.js","calendar-model.js",
- "finance-model.js","master-ui.js","lead-ai-bridge.js","app-services.js"
+ "staff-invite.js","order-notes.js","order-sync.js","order-model.js","modules/prospect-orders.js","modules/business-settings.js","booking-timeline.js","calendar-load.js","calendar-model.js",
+ "finance-model.js","master-ui.js","app-services.js","modules/reminders.js","modules/prospect-navigation.js","modules/prospects.js"
 ];
 test("all extracted modules load before the main application",()=>{
   assert.ok(beforeInline>0);
@@ -108,9 +108,8 @@ test("service worker does not cache order JSON or payment data",()=>{
       respondWith:()=>assert.fail("Worker intercepted "+url),waitUntil:()=>assert.fail("Worker cached "+url)});
   }
 });
-test("lead preview and AI bridge are read-only until explicit confirmation",()=>{
-  assert.match(read("lead-ai-bridge.js"),/preventPreviewSubmit/);
-  assert.match(read("lead-ai-bridge.js"),/event\.preventDefault/);
+test("archived lead preview cannot write, AI still requires a separate confirmation",()=>{
+  assert.doesNotMatch(html,/lead-ai-bridge|lead-assistant|__rdLeadOpenOrder/);
   assert.match(read("ai.html"),/rabota_ai_confirm_order_v2/);
 });
 test("main application JavaScript and extracted modules parse",()=>{

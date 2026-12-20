@@ -1,5 +1,5 @@
 /* Keep the badge inside the dock's 44px touch target, including the last slot. */
-body.rd :is([data-page="reminders"],[data-mw-page="reminders"]) :is(.rd-icon,.mw-icon) {
+body.rd :is([data-page="reminders"],[data-mw-page="reminders"],[data-page="prospects"],[data-mw-page="prospects"]) :is(.rd-icon,.mw-icon) {
   position:relative;
 }
 body.rd .rd-reminder-badge {

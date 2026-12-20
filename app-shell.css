@@ -171,14 +171,14 @@ html.rd-app-open body.rd #appScreen[data-rd-swiping] > [data-rd-swipe-preview] >
 
 /* Keep the Orders switch's visual track inside a full-height touch target.
    Each module supplies its own column count and its existing selected state. */
-body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-navigation,.gw-tabs,.pr-tabs,.fp-subtabs) {
+body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,.rf-navigation,.gw-tabs,.pc-tabs,.pr-tabs,.fp-subtabs) {
   position:relative;
   gap:3px;
   padding:0 3px;
   border:0;
   background:transparent;
 }
-body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-navigation,.gw-tabs,.pr-tabs,.fp-subtabs)::before {
+body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,.rf-navigation,.gw-tabs,.pc-tabs,.pr-tabs,.fp-subtabs)::before {
   content:"";
   position:absolute;
   inset:5px 0;
@@ -188,7 +188,7 @@ body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-naviga
   background:linear-gradient(#fdfdff,#e9eafa);
   box-shadow:0 3px 6px #37408e23,0 0 0 1px #e3e5f4;
 }
-body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-navigation,.gw-tabs,.pr-tabs,.fp-subtabs) > button {
+body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,.rf-navigation,.gw-tabs,.pc-tabs,.pr-tabs,.fp-subtabs) > button {
   position:relative;
   min-width:0;
   min-height:var(--rd-touch-target);
@@ -203,12 +203,12 @@ body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-naviga
   line-height:1.3;
   box-shadow:none;
 }
-body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-navigation,.gw-tabs,.pr-tabs,.fp-subtabs)
+body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,.rf-navigation,.gw-tabs,.pc-tabs,.pr-tabs,.fp-subtabs)
   > button:is([aria-selected="true"],[aria-pressed="true"],[aria-current="page"],.is-active,.active) {
   color:#fff;
   isolation:isolate;
 }
-body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,#rdClientTabs,.rf-navigation,.gw-tabs,.pr-tabs,.fp-subtabs)
+body.rd :is(#appScreen,#helperScreen) :is(#owViewSwitch,.rf-navigation,.gw-tabs,.pc-tabs,.pr-tabs,.fp-subtabs)
   > button:is([aria-selected="true"],[aria-pressed="true"],[aria-current="page"],.is-active,.active)::before {
   content:"";
   position:absolute;
@@ -541,12 +541,6 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
 .rd-system-status dt {font-weight:650}
 .rd-system-status dd {color:var(--rd-secondary);margin:0;max-width:100%;overflow-wrap:anywhere}
 
-/* Keep the longer consultation title readable in the existing mobile dock. */
-body.rd #rdMobileNav .rd-nav-btn[data-page="leads"]>span:last-child{font-size:clamp(8px,2.1vw,10px);white-space:normal;overflow-wrap:anywhere;line-height:1.05}
-body.rd #rdMobileNav .rd-nav-btn[data-page="leads"] .rd-icon{position:relative}
-body.rd #rdMobileNav .rd-nav-btn[data-page="leads"][data-due-count]:not([data-due-count=""]) .rd-icon::after{content:"";position:absolute;right:-3px;top:-2px;width:7px;height:7px;background:#c13b34;border:1px solid #fff;border-radius:50%}
-
-
 /* Release the dock and home-indicator area in the same frame as the resize. */
 html.rd-app-open[data-rd-keyboard-open] body.rd {
   --rd-content-bottom:0px;
@@ -569,22 +563,28 @@ html[data-rd-keyboard-open] body.rd :is(#orderOverlay .sheet,.mw-modal,.qs-dialo
   max-height:100%;
 }
 
-/* Unreleased consultation: same neutral appearance for owner and employees.
-   Only the authenticated owner has an enabled control. */
-body.rd .rd-consultation-development{
-  color:#64748b!important;background:#f1f3f5!important;box-shadow:none!important;
+body.rd #rdSideNav [data-page="prospects"] > span:last-child {
+  white-space:normal;
+  line-height:1.15;
+  overflow-wrap:anywhere;
 }
-body.rd .rd-consultation-development .rd-icon,
-body.rd .rd-consultation-development .rd-home-control-icon{
-  color:#64748b!important;background:transparent!important;
+body.rd #rdProspectStatus:not([hidden]) {
+  position:fixed;
+  z-index:90;
+  bottom:calc(var(--rd-dock-height) + 10px);
+  inset-inline:12px;
+  margin:auto;
+  width:fit-content;
+  max-width:min(90%,420px);
+  padding:10px 16px;
+  background:var(--rd-ink);
+  color:var(--rd-paper);
+  border-radius:14px;
+  pointer-events:none;
 }
-body.rd .rd-consultation-development .rd-home-control-copy :is(strong,span),
-body.rd .rd-consultation-development .rd-home-control-arrow{color:#64748b!important}
-body.rd .rd-consultation-development:disabled{opacity:1!important;cursor:not-allowed!important}
-body.rd .rd-consultation-caption{display:flex;flex-direction:column;gap:2px;min-width:0}
-body.rd .rd-development-caption{display:block;font-size:10px;font-weight:500;line-height:1.05;color:#64748b}
-body.rd #rdMobileNav .rd-nav-btn.rd-consultation-development{gap:1px;padding:1px 0}
-body.rd #rdMobileNav .rd-nav-btn.rd-consultation-development .rd-icon{width:17px;height:17px}
-body.rd #rdMobileNav .rd-nav-btn.rd-consultation-development .rd-icon svg{width:17px;height:17px}
-body.rd #rdMobileNav .rd-consultation-caption{gap:1px}
-body.rd #rdMobileNav .rd-development-caption{font-size:clamp(7px,1.9vw,9px);white-space:nowrap}
+@media (max-width:790px) {
+  body.rd[data-rd-role]:has(#rdProspects:not([hidden]):not([data-rd-swipe-preview])) #rdScreenHeader #rdScreenBack[hidden] + #appTitle {
+    font-size:clamp(17px,5vw,22px);
+    line-height:1.15;
+  }
+}

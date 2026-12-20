@@ -1,0 +1,59 @@
+/* Reuse the report range picker, card surfaces and typography. */
+.psr .of-switch {
+  max-height:calc(100dvh - var(--of-top) - 12px);
+  max-width:calc(100vw - var(--of-left) - 8px);
+}
+@media (max-height:500px) {.psr .of-switch {max-height:calc(100dvh - 24px)}}
+.psr-filters {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+  margin-top:8px;
+}
+.psr .psr-select {
+  display:grid;grid-template-columns:minmax(0,1fr) 15px;align-items:center;gap:4px;position:relative;
+  min-height:var(--rd-touch-target);min-width:0;margin:0;padding:6px 10px;
+  border:1px solid var(--rd-line);border-radius:var(--rd-control-radius);
+  background:var(--rd-paper);font-size:var(--rd-text-size);font-weight:550;line-height:1.3;
+}
+.psr-select:focus-within {outline:2px solid var(--rd-brand)}
+.psr-select > span {display:block;min-width:0;white-space:normal;overflow-wrap:anywhere}
+/* Keep the native picker as the touch target. WebKit can paint its unwrapped
+   option wider than the field. The visible label above wraps independently. */
+.psr-select select {
+  position:absolute;inset:0;opacity:0;width:100%;height:100%;
+  min-width:0;max-width:100%;appearance:none;box-sizing:border-box;overflow:hidden;
+  margin:0;padding:0;border:0;cursor:pointer;font-size:16px;
+}
+.psr :is(.psr-select,.psr-metric,.psr-item) > svg {
+  flex:none;margin-left:auto;width:15px;height:15px;color:var(--rd-secondary);
+}
+.psr .psr-select > svg {transform:rotate(90deg)}
+.psr .psr-select .of-logo,.psr .psr-select .rd-source-icon {width:20px;height:20px}
+.psr .psr-select .of-logo {display:inline-grid;vertical-align:middle;margin-right:6px}
+.psr .of-content {gap:8px}
+.psr .of-subtitle {margin:8px 0 0}
+.psr :is(.psr-metric,.psr-item) {
+  display:flex;align-items:center;gap:8px;width:100%;min-height:var(--rd-touch-target);
+  min-width:0;margin:0;padding:8px 12px;
+  border:0;border-radius:0;background:transparent;box-shadow:none;
+  color:inherit;font:inherit;line-height:1.35;text-align:left;overflow-wrap:anywhere;
+  cursor:pointer;white-space:normal;
+}
+.psr .of-list button+button {border-top:1px solid var(--rd-line)}
+.psr .psr-metric > span,.psr .psr-item > span:nth-child(2) {flex:1;min-width:0}
+.psr .psr-metric > strong {max-width:57%;text-align:right;font-size:var(--rd-item-size)}
+.psr .psr-metric[data-metric="converted"] {
+  border-radius:var(--rd-card-radius);background:var(--rd-soft);padding-block:12px;
+  color:var(--rd-brand);font-weight:650;font-size:var(--rd-item-size);
+}
+.psr .psr-metric[data-metric="converted"] > strong {font-size:22px}
+.psr .psr-item[disabled] {color:var(--rd-secondary);cursor:default}
+.psr .psr-item .of-logo {width:26px;flex:none}
+.psr :is(.psr-metric,.psr-item) small {
+  display:block;margin-top:3px;
+  color:var(--rd-secondary);font-size:var(--rd-note-size);font-weight:500;
+}
+.psr-rules {color:var(--rd-secondary);line-height:1.45}
+.psr-rules summary {cursor:pointer;padding-block:12px;font-weight:600}
+.psr-rules p {margin:0 0 8px}
+@media (min-width:600px) {.psr .of-picker {max-width:none}}
+@media (hover:hover) {.psr :is(.psr-item,.psr-metric):enabled:hover {background:var(--rd-soft)}}

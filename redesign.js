@@ -7,9 +7,9 @@ const body=document.body;
 body.classList.add("rd");
 const $=id=>document.getElementById(id);
 const makeNode=(tag,className,text)=>{const n=document.createElement(tag);if(className)n.className=className;if(text!=null)n.textContent=String(text);return n};
-const sections=["home","leads","orders","expenses","calendar","clients","reminders","finance","reports","growth","settings","ai"];
+const sections=["home","orders","expenses","calendar","clients","prospects","reminders","finance","reports","growth","settings","ai"];
 const managerSections=sections.map(key=>key==="finance"?"payments":key).concat("salary");
-const titles={home:"Главная",leads:"Лиды",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",reminders:"Напоминания",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-помощник",salary:"Зарплата"};
+const titles={home:"Главная",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",prospects:"Потенциальные клиенты",reminders:"Напоминания",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-помощник",salary:"Зарплата"};
 const managerRestrictedSections=new Set(["expenses","payments","growth","ai"]);
 const moduleRoots={expenses:"exMain",growth:"gwMain"};
 const ownerModules=new Map();
@@ -22,31 +22,31 @@ function canOpen(key){
  if(currentRole==="owner")return key==="payroll"||sections.includes(key);
  if(currentRole!=="manager"||!managerSections.includes(key))return false;
  // Personal payroll needs no company finance permission, but respect a fully disabled account menu.
- if(key==="salary")return managerSections.some(section=>section!=="salary"&&section!=="leads"&&canOpen(section));
+ if(key==="salary")return managerSections.some(section=>section!=="salary"&&canOpen(section));
  const allowed=window.__rdCanShowModule?.(key);
  if(key==="reports")return allowed===true&&canOpen("orders");
  return managerRestrictedSections.has(key)?allowed===true:allowed!==false;
 }
-// Retired consultation: the leads permission remains for Clients → Leads only.
-function canNavigate(key){return key!=="leads"&&canOpen(key);}
 function defaultPage(){
- return canNavigate("orders")?"orders":managerSections.find(key=>key!=="calendar"&&canNavigate(key))||null;
+ return canOpen("orders")?"orders":managerSections.find(key=>key!=="calendar"&&canOpen(key))||null;
 }
 function locationPage(){
  const query=new URLSearchParams(window.location.search);
  let key=pageKey(query.get("view"));
  const financeSection=query.get("section");
  if(key==="finance"&&["payroll","expenses"].includes(financeSection))key=financeSection;
- return (key!=="ai"||currentRole==="manager")&&canNavigate(key)?key:defaultPage();
+ return (key!=="ai"||currentRole==="manager")&&canOpen(key)?key:defaultPage();
 }
 function aiChatUrl(draft){
- const query=new URLSearchParams({from:activePage});
+ const query=new URLSearchParams({from:sections.includes(activePage)?activePage:"home"});
  if(draft)query.set("draft",draft);
  return "/ai.html?"+query.toString();
 }
 function openAiChat(draft){if(currentRole==="owner")window.location.assign(aiChatUrl(draft));}
+$("aiChatLink").addEventListener("click",event=>{event.currentTarget.href=aiChatUrl();});
 /* Consistent, accessible outline icons: no third-party library and no remote assets. */
 const iconPaths={
+ prospects:'<circle cx="9.5" cy="6.8" r="4"/><path d="M2.5 21v-1a7 7 0 0 1 8.5-6.8"/><circle cx="17.3" cy="16.9" r="5.1"/><path d="M17.3 14.3v2.9l1.9 1"/>',
  reminders:'<path d="M21.5 2.5 3 10.1a.7.7 0 0 0 .04 1.32L10 14l2.58 6.96a.7.7 0 0 0 1.32.04L21.5 2.5ZM10 14 21.5 2.5"/>',
  whatsapp:'<path d="M4.1 16.9A9.4 9.4 0 1 1 7.3 20L2 21.5Z"/><path fill="currentColor" stroke="none" d="M8.2 6.9c-.4 0-1.6 1-1.6 2.5 0 2.8 4.7 7.8 8.3 7.8 1.5 0 2.5-1 2.5-2.2 0-.3-.1-.4-.4-.6l-2.4-1.2c-.3-.1-.5-.1-.7.2l-1 1.2a8.6 8.6 0 0 1-3.6-3.2l.9-1.1c.2-.3.2-.5.1-.8l-1-2.3c-.1-.3-.5-.3-1.1-.3Z"/>',
  tick:'<path d="m4 12 5 5L20 6"/>',
@@ -56,7 +56,6 @@ const iconPaths={
  chevron:'<path d="m9 5 7 7-7 7"/>',
  expenses:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 8h10M7 12h6M7 16h6"/>',
  home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
- leads:'<path d="M3 14v-3a9 9 0 0 1 18 0v3M3 13h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5ZM21 13h-3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-5ZM19 20c0 2-3 2-7 2"/>',
  orders:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 12h6M9 17h4"/>',
  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h2M14 14h2M8 18h2"/>',
  clients:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
@@ -109,7 +108,6 @@ function uiIcon(name,extra=""){
  svg.innerHTML=iconPaths[name]||iconPaths.orders;return svg;
 }
 let activePage="home",ready=false,lastOrderKey="",rdSearchTerm="",builtRole=null,calendarMode="week",calendarMaster="",calendarStatus="",calendarHideDone=false,calendarOpened=false;
-let clientTab="clients";
 let clientsView=null,dashboardView=null,settingsHub=null,financeWorkspace=null,analyticsWorkspace=null,managerSalaryReport=null;
 const payrollScope=()=>currentRole+":"+String(currentUser?.id??"")+":"+accessGeneration;
 function writeManagerSalary(intent){
@@ -153,8 +151,6 @@ function mountOwnerPayroll(root){
 }
 window.__rdResetClientView=()=>{
  clientsView?.reset();
- const count=$("rdClientCount");
- if(count)count.textContent="";
 };
 
 let calendarWeekCache="",calendarDetailCache="",calendarMastersCache="";
@@ -248,7 +244,7 @@ function stats(node,items){
  });
  node.append(wrap);
 }
-const shortTitles={reports:"Отчёты",growth:"Развитие",ai:"ИИ-чат"};
+const shortTitles={prospects:"Потенциальные",reports:"Отчёты",growth:"Развитие",ai:"ИИ-чат"};
 function navButton(key,mobile){const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
  const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key==="payments"?"finance":key==="salary"?"wallet":key));
  const title=mobile?shortTitles[key]||titles[key]:titles[key];
@@ -290,7 +286,7 @@ function build(){
  const brandText=makeNode("div");brandText.append(boxText("strong","Работа"),boxText("small","CRM · промывка отопления"));brand.append(brandText);side.append(brand);
  const nav=makeNode("nav","rd-nav");
  const navSections=(currentRole==="manager"?managerSections:sections).filter(key=>
-  key!=="calendar"&&key!=="leads"&&(currentRole!=="owner"||key!=="expenses"));
+  key!=="calendar"&&(currentRole!=="owner"||key!=="expenses"));
  for(const key of navSections)appendNavButton(nav,key);
  side.append(nav);
  const search=makeNode("input","rd-inline-search");
@@ -304,7 +300,7 @@ function build(){
  const mobile=makeNode("nav","rd-mobilebar");mobile.id="rdMobileNav";
  mobile.setAttribute("aria-label","Основные разделы приложения");
  const primaryMobileSections=currentRole==="owner"?
-  ["home","orders","finance","clients","reminders"]:["orders","home","clients","salary","reminders"];
+  ["home","orders","finance","clients","prospects","reminders"]:["orders","home","clients","prospects","salary","reminders"];
  const additional=navSections.filter(key=>!primaryMobileSections.includes(key));
  for(const key of [...primaryMobileSections,...additional])appendNavButton(mobile,key);
  body.append(side,mobile);
@@ -337,48 +333,10 @@ function build(){
    return entries;
   }
  });
- const leads=sectionView("rdLeads","Лиды");
- const leadSearch=makeNode("input","rd-inline-search");
- leadSearch.id="rdLeadSearch";leadSearch.type="search";leadSearch.placeholder="Поиск по лидам";
- leadSearch.setAttribute("aria-label","Поиск лидов");
- leadSearch.addEventListener("input",()=>{
-   window.__rdLeadsSearch?.(leadSearch.value);
- });
- leads.append(leadSearch);
- const leadsRoot=makeNode("div","rd-leads-mount");leadsRoot.id="rdLeadsMount";leads.append(leadsRoot);
  const clients=sectionView("rdClients","Клиенты");
- const clientActions=makeNode("div","rd-client-actions");
- const clientTabs=makeNode("div","rd-client-tabs");clientTabs.id="rdClientTabs";
- clientTabs.setAttribute("role","group");clientTabs.setAttribute("aria-label","Клиенты и лиды");
- for(const [key,label] of [["clients","Клиенты"],["leads","Лиды"]]){
-  const tab=makeNode("button","rd-client-tab",label);tab.type="button";tab.dataset.clientTab=key;
-  const count=makeNode("span","rd-client-count");
-  count.id=key==="clients"?"rdClientCount":"rdLeadCount";
-  tab.setAttribute("aria-label",label);
-  tab.setAttribute("aria-describedby",count.id);
-  tab.append(" ",count);
-  tab.setAttribute("aria-pressed",String(key==="clients"));
-  tab.addEventListener("click",()=>navigate("clients",true,null,key));
-  clientTabs.append(tab);
- }
- const addClient=makeNode("button","rd-client-new");
- addClient.id="rdClientAdd";addClient.type="button";
- addClient.append(uiIcon("plus"));
- const clientNotice=makeNode("p","rd-muted");clientNotice.id="rdClientNotice";
- clientNotice.hidden=true;clientNotice.setAttribute("role","status");
- addClient.addEventListener("click",()=>{
-  if(!canOpen("clients")||!canOpen("leads"))return;
-  if(!window.__rdOpenNewLead?.()){
-   clientNotice.textContent="Не удалось открыть карточку нового контакта.";
-   clientNotice.hidden=false;
-  }
- });
- clientActions.append(clientTabs,addClient);
- const clientContent=makeNode("div","rd-client-content");clientContent.id="rdClientContent";
- clients.append(clientActions,clientNotice,clientContent);
  clientsView=window.__rdCreateClientsView({
-  section:clientContent,title:titles.clients,makeNode,uiIcon,todayMoscow,getOrders,hasLoadedOrders:()=>ordersLoaded,
-  isActive:()=>ready&&activePage==="clients"&&clientTab==="clients",getSearch:()=>rdSearchTerm,normalizePhone,
+  section:clients,title:titles.clients,makeNode,uiIcon,todayMoscow,getOrders,hasLoadedOrders:()=>ordersLoaded,
+  isActive:()=>ready&&activePage==="clients",getSearch:()=>rdSearchTerm,normalizePhone,
   canOpenOrder:()=>canOpen("orders"),
   openOrder:(order,opener)=>{
    if(!paidOrderLocked(order)){openForm(order.id,opener);return;}
@@ -387,8 +345,6 @@ function build(){
    };
    if(!window.__rdOrdersWorkspace?.show({orderId:order.id,onDismiss:back,updateHistory:false}))back();
   },
-  canOpenLead:()=>canOpen("leads")&&typeof window.__rdOpenLinkedLead==="function",
-  openLead:id=>window.__rdOpenLinkedLead(id),
   setHeader:(...args)=>window.__rdSetScreenHeader?.(...args),
   focusHeaderBack:()=>$("rdScreenBack")?.focus({preventScroll:true}),
   verticalScrollPosition,restoreVerticalScroll,customerAmount,dateLong,cash
@@ -695,7 +651,6 @@ function build(){
  app.insertBefore(reports,$("ordersArea"));
  app.insertBefore(home,$("ordersArea"));
  app.insertBefore(clients,$("ordersArea"));
- app.insertBefore(leads,$("ordersArea"));
  if(currentRole==="manager"){
    const salary=sectionView("rdManagerSalary","Моя зарплата");salary.classList.add("fp-master-payroll");salary.hidden=true;
    app.insertBefore(salary,$("ordersArea"));
@@ -733,10 +688,11 @@ function build(){
   }));
  }
  mobile.rdSwipePreview=key=>{
-  if(!ready||app.hidden||activePage===key||!canNavigate(key))return null;
-  const node={home,orders:$("ordersArea"),clients,reminders:$("rdReminders"),finance:$("financePanel"),settings,salary:$("rdManagerSalary")}[key];
+  if(!ready||app.hidden||activePage===key||!canOpen(key))return null;
+  const node={home,orders:$("ordersArea"),clients,prospects:$("rdProspects"),reminders:$("rdReminders"),finance:$("financePanel"),settings,salary:$("rdManagerSalary")}[key];
   if(key==="settings"&&!settings.querySelector(".settings-menu:not([hidden])"))return null;
   if(!node?.hidden)return null;
+  if(key==="prospects")window.__rdProspects.preview();
   let cleanup;
   if(key==="salary"){
    if(currentRole!=="manager"||!currentUser?.id||!window.__rdPayrollReport?.previewSalary)return null;
@@ -770,56 +726,11 @@ function retryOwnerProfitReport(){
  return Promise.all([money?.refreshFinance?.(),
    !cashbook?.ready||cashbook.stale?money?.cashbook?.():null]);
 }
-// Keep both historical permission keys. The lead list has one DOM mount and
-// one data store; it is placed under Clients only if both modules are allowed.
-function currentLeadSurface(){
- return activePage==="clients"&&clientTab==="leads"&&canOpen("clients")&&canOpen("leads")?"directory":null;
-}
-function syncClientTotal(){
- const count=$("rdClientCount");
- const total=clientsView.total();
- count.textContent=total==null?"":"("+total+")";
-}
-function syncClientSections(preserveEditor=false){
- const clients=$("rdClients"),leads=$("rdLeads"),tabs=$("rdClientTabs"),content=$("rdClientContent");
- if(!clients||!leads||!tabs||!content)return;
- const allowed=canOpen("clients")&&canOpen("leads");
- if(!allowed)clientTab="clients";
- const surface=currentLeadSurface();
- tabs.parentElement.hidden=!allowed;
- $("rdClientNotice").hidden=true;
- const add=$("rdClientAdd");
- add.hidden=typeof window.__rdOpenNewLead!=="function";
- add.setAttribute("aria-label",surface?"+ Новый лид":"+ Новый клиент");
- for(const button of tabs.querySelectorAll("button"))
-  button.setAttribute("aria-pressed",String(button.dataset.clientTab===clientTab));
- content.hidden=clientTab==="leads";
- if(surface==="directory"){
-  if(leads.parentNode!==clients)clients.append(leads);
-  leads.setAttribute("aria-label","Лиды");
- }else{
-  if(leads.parentNode!==app)app.insertBefore(leads,$("ordersArea"));
-  leads.setAttribute("aria-label","Лиды");
- }
- clients.hidden=activePage!=="clients";
- leads.hidden=!surface;
- if(allowed&&!clients.hidden){
-  syncClientTotal();
-  if(!surface)window.__rdLoadLeadTotal?.();
- }
- if(surface)window.__rdLeadsEnter?.(surface,preserveEditor);
-}
-window.__rdLeadSurface=currentLeadSurface;
-window.__rdLeadDirectoryAvailable=()=>canOpen("clients")&&canOpen("leads");
 window.__rdWorkspaceIcon=uiIcon;
-function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,preserveLeadEditor=false){
+function navigate(key,updateHistory=true,employeeId=null){
  key=pageKey(key);
  const empty=key===null&&currentRole==="manager"&&defaultPage()===null;
- if(!ready||app.hidden||(!empty&&!canNavigate(key)))return false;
- const requestedClientTab=clientTabOverride??(updateHistory?"clients":new URLSearchParams(window.location.search).get("section"));
- const nextClientTab=key==="clients"&&requestedClientTab==="leads"&&canOpen("leads")?"leads":"clients";
- const nextSurface=key==="clients"&&nextClientTab==="leads"?"directory":null;
- if(updateHistory&&nextSurface&&!preserveLeadEditor&&window.__rdLeadsCanSwitch?.(nextSurface)===false)return false;
+ if(!ready||app.hidden||(!empty&&!canOpen(key)))return false;
  // History and keyboard navigation can arrive before a finger releases the borrowed panel.
  window.__rdCancelModuleSwipe?.();
  const restricted=currentRole==="manager"&&managerRestrictedSections.has(key);
@@ -829,12 +740,10 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
  if(financeSection==="payroll"&&!updateHistory)employeeId=window.history.state?.rabotaPayrollEmployee;
  if(financeSection!=="payroll"||!window.__rdStaffPayroll?.isEmployeeId(employeeId))employeeId=null;
  if(!empty&&updateHistory&&(locationPage()!==key||
-    (key==="clients"&&clientTab!==nextClientTab)||
     (financeSection==="payroll"&&(window.history.state?.rabotaPayrollEmployee??null)!==employeeId))){
   const url=new URL(window.location.href);
   url.searchParams.set("view",financeSection?"finance":key);
   if(financeSection&&financeSection!=="finance")url.searchParams.set("section",financeSection);
-  else if(key==="clients"&&nextClientTab==="leads")url.searchParams.set("section","leads");
   else url.searchParams.delete("section");
   window.history.pushState(employeeId?{rabotaPayrollEmployee:employeeId}:null,"",url);
  }
@@ -864,7 +773,7 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
  if(orderSearch)orderSearch.hidden=key!=="orders"||Boolean(window.__rdOrdersWorkspace);
  if(key!=="orders")rdSearchTerm="";
  // Update navigation and section visibility together.
- activePage=key;clientTab=nextClientTab;window.__rdCurrentPage=key;
+ activePage=key;window.__rdCurrentPage=key;
  window.__rdModuleWaves?.(key);
  if($("rdNoModules"))$("rdNoModules").hidden=!empty;
  if($("rdRestrictedModule"))$("rdRestrictedModule").hidden=!restricted;
@@ -877,7 +786,8 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
  const dismissedCashbook=financeSection?financeWorkspace?.show(financeSection,currentUser?.id,{employeeId}):financeWorkspace?.hide();
  $("rdHome").hidden=key!=="home";
  window.__rdReminders.show(key==="reminders");
- syncClientSections(preserveLeadEditor);
+ window.__rdProspects.show(key==="prospects");
+ $("rdClients").hidden=key!=="clients";
  $("rdSettings").hidden=key!=="settings";
  if($("rdManagerSalary"))$("rdManagerSalary").hidden=key!=="salary";
  $("rdReports").hidden=restricted||key!=="reports";
@@ -905,8 +815,7 @@ function navigate(key,updateHistory=true,employeeId=null,clientTabOverride=null,
   if(isOrders)restoreOrderFilters(currentTab);
   render(); // Legacy render triggers __rdRefresh, which rebuilds the selected view.
  }else if(key==="home"){dashboardView?.draw();}
- else if(key==="clients"&&clientTab==="clients")clientsView?.draw();
- else if(currentLeadSurface()){window.__rdLeadsRender?.();window.__rdLeadsSearch?.($("rdLeadSearch")?.value||"");}
+ else if(key==="clients")clientsView?.draw();
  else if(key==="reports")analyticsWorkspace?.activate(new URLSearchParams(window.location.search).get("section"));
  else if(key==="salary"&&currentRole==="manager")showManagerSalary();
  else if(!restricted)ownerModules.get(key)?.open(currentUser.id);
@@ -950,8 +859,6 @@ window.__rdResetOwnerModules=()=>{
  settingsHub?.deactivate();
  settingsHub?.reset();
  sectionScroll.clear();
- clientTab="clients";
- if($("rdLeadSearch"))$("rdLeadSearch").value="";
  if($("rdOrderSearch"))$("rdOrderSearch").value="";
  window.__rdCloseHeaderMenus?.();
  for(const module of ownerModules.values())module.reset();
@@ -1307,9 +1214,6 @@ function filterCards(){
  }
  window.__rdOwnerParitySync?.();
 }
-// Reject old consultation actions. The existing leads directory is not deleted.
-window.__rdGoToLeads=()=>false;
-window.__rdGoToLeadDirectory=()=>canOpen("leads")&&canOpen("clients")&&navigate("clients",true,null,"leads");
 window.__rdAccess=({visibilityChanged=false}={})=>{
  if(builtRole&&builtRole!==currentRole){
   // The old navigation must stay hidden even when the new document is slow.
@@ -1325,15 +1229,12 @@ window.__rdAccess=({visibilityChanged=false}={})=>{
   if(visibilityChanged&&!canOpen("reports"))analyticsWorkspace?.reset();
   if(visibilityChanged&&!canOpen("salary"))window.__rdPayrollReport?.resetReads?.();
   if(!visibilityChanged)navigate(locationPage(),false);
-  else if(activePage===null||!canNavigate(activePage)){
+  else if(activePage===null||!canOpen(activePage)){
    navigate(defaultPage(),false);
    $("appTitle").focus({preventScroll:true});
   }
   else if(activePage==="home")dashboardView?.draw();
-  else if(activePage==="clients"){
-   syncClientSections();
-   if(clientTab==="clients")clientsView?.draw();else window.__rdLeadsRender?.();
-  }
+  else if(activePage==="clients")clientsView?.draw();
   else if(activePage==="settings")settingsHub?.activate();
  }
  else {
@@ -1344,17 +1245,13 @@ window.__rdAccess=({visibilityChanged=false}={})=>{
    selected.open(currentUser.id);
   }else navigate(requested,false);
  }
- window.__rdLeadsSyncNav?.();
 };
 window.__rdQuickSlotsRefresh=()=>dashboardView?.refreshSlots();
 window.__rdRefresh=()=>{
  if(!ready)return;
  if(activePage==="home")dashboardView?.draw();
  if(activePage==="calendar")drawCalendar();
- if(activePage==="clients"){
-  if(canOpen("clients")&&canOpen("leads"))syncClientTotal();
-  if(clientTab==="clients")clientsView?.draw();
- }
+ if(activePage==="clients")clientsView?.draw();
  if(activePage==="orders"){drawOrderSummary();filterCards();}
  if(financeWorkspace?.activeSection()==="expenses")ownerModules.get("expenses").refreshLinks();
  analyticsWorkspace?.render();

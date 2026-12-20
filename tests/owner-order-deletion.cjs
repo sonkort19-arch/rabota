@@ -37,7 +37,7 @@ function setup({role="owner",paid=false,reply={ok:true},typed="УДАЛИТЬ",c
     },
     reloadOrders:async()=>{if(refreshError)throw refreshError;calls.push({event:"reloaded"})},
     closeForm:()=>calls.push({event:"closed"}),
-    window:{__rdLeadsRefresh:async()=>calls.push({event:"leads"}),__rdTravelAmount:travelAmount},
+    window:{__rdTravelAmount:travelAmount},
     alert:msg=>calls.push({event:"alert",msg}),
     friendlyError:error=>error.message,console:{warn(){}}
   };
@@ -88,7 +88,7 @@ test("successful deletion refreshes and closes only after RPC success",async()=>
   assert.equal(h.calls[0].path,"rpc/rabota_delete_order");
   assert.equal(h.calls[0].method,"POST");
   assert.equal(h.calls[0].payload.p_order_id,"test-id");
-  assert.deepEqual(h.calls.slice(1).map(c=>c.event),["reloaded","closed","leads","alert"]);
+  assert.deepEqual(h.calls.slice(1).map(c=>c.event),["reloaded","closed","alert"]);
 });
 test("server-side refusal keeps editor and shows error",async()=>{
   const h=setup({reply:new Error("Удаление запрещено: есть финансовые операции")});

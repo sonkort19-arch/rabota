@@ -223,6 +223,18 @@ test("push focuses a matching open workspace without overwriting drafts or openi
  assert.equal(env.notifications[0].options.data.url,"/");
 });
 
+test("prospect push retains only a valid card fragment, separate from an open order draft",async()=>{
+ const env=worker();
+ env.windows=["/?view=orders"];
+ const path="/#prospect=00000000-0000-0000-0000-000000000001";
+ for(const url of [path,"/#prospect=not-a-uuid","https://external.invalid"+path]){
+   await env.dispatch("push",{data:{json:()=>({url})}}).done;
+ }
+ assert.deepEqual(env.notifications.map(n=>n.options.data.url),[path,"/","/"]);
+ await env.dispatch("notificationclick",{notification:{close(){},data:{url:path}}}).done;
+ assert.deepEqual(env.opened,[origin+path]);
+});
+
 test("runtime registers once, warms after load and never reloads on foreground or update",async()=>{
  const handlers={},documentHandlers={};
  const document={readyState:"loading",visibilityState:"visible",addEventListener:(type,handler)=>{documentHandlers[type]=handler;}};

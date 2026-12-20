@@ -28,6 +28,7 @@ Object.defineProperty(Deno, "serve", {
   },
 });
 let deliveries = 0;
+const prospectId = "00000000-0000-0000-0000-000000000022";
 const json = (body: unknown) => Promise.resolve(Response.json(body));
 globalThis.fetch = (input, options) => {
   const url = new URL(String(input));
@@ -44,6 +45,12 @@ globalThis.fetch = (input, options) => {
       });
     }
     if (path === "rabota_push_subscriptions") return json([row]);
+    if (path === "rabota_prospect_delivery") {
+      const { p_action } = JSON.parse(String(options?.body));
+      if (p_action === "claim") return json({ prospect_id: prospectId, devices: [{ ...row, revision: prospectId }] });
+      assert.ok(["verify", "finish"].includes(p_action));
+      return json(true);
+    }
   }
   assert.equal(url.href, endpoint);
   assert.ok(options);
@@ -53,13 +60,13 @@ globalThis.fetch = (input, options) => {
   const headers = new Headers(options.headers);
   assert.equal(headers.get("content-encoding"), "aes128gcm");
   assert.match(headers.get("authorization") ?? "", /^vapid t=/);
-  assert.equal(headers.get("ttl"), "86400");
+  assert.equal(headers.get("ttl"), deliveries === 0 ? "86400" : "300");
   assert.ok(options.body instanceof Uint8Array);
   const encrypted = Buffer.from(options.body);
   assert.ok(encrypted.byteLength > 80);
   assert.doesNotMatch(
     encrypted.toString(),
-    /Уведомления работают|synthetic-only/,
+    /Уведомления работают|synthetic-only|Пора связаться|#prospect=/,
   );
   deliveries++;
   return Promise.resolve(new Response(null, { status: 201 }));
@@ -81,6 +88,16 @@ assert.deepEqual(await result.json(), {
   subscriptions: 1,
 });
 assert.equal(deliveries, 1);
+const reminder = await handler(
+  new Request("https://edge.invalid/rabota-push", {
+    method: "POST",
+    headers: { "x-rabota-hook": "synthetic-only" },
+    body: JSON.stringify({ action: "prospect", job_id: prospectId }),
+  }),
+);
+assert.equal(reminder.status, 200);
+assert.deepEqual(await reminder.json(), { ok: true, delivered: true, sent: 1 });
+assert.equal(deliveries, 2);
 console.log(
   "PASS Deno worker VAPID and encrypted Web Push request with simulated provider",
 );

@@ -14,7 +14,7 @@ const salary=read("sql/009-owner-only-salary-payout.sql");
 
 test("the combined branch includes the eight architecture modules",()=>{
  for(const file of ["order-notes.js","order-sync.js","order-model.js","calendar-model.js","finance-model.js",
- "master-ui.js","lead-ai-bridge.js","app-services.js"]){
+ "master-ui.js","modules/clients.js","app-services.js"]){
    assert.ok(fs.existsSync(path.join(root,file)),file);
    assert.ok(html.includes('src="/'+file),file);
  }

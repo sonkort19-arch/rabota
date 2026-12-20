@@ -208,11 +208,12 @@ self.addEventListener("push",event=>{
  let data={title:"Работа",body:"Вам назначена новая заявка",url:"/",tag:"rabota-new-order"};
  try{if(event.data)data={...data,...event.data.json()};}catch(_){if(event.data)data.body=event.data.text();}
  const url=notificationUrl(data.url);
+ const route=appDocument(url)&&/^#prospect=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(url.hash)?url.hash:"";
  event.waitUntil(self.registration.showNotification(String(data.title||"Работа"),{
   body:String(data.body||"Новая заявка"),
   tag:String(data.tag||"rabota-new-order"),
   renotify:true,
-  data:{url:url.pathname+url.search},
+  data:{url:url.pathname+url.search+route},
   vibrate:[200,100,200]
  }));
 });

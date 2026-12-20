@@ -166,7 +166,7 @@ async function scenario(browser,device){
       await card.getByLabel("Электронная почта для подтверждения",{exact:true}).fill(email);
       await card.getByLabel("Должность",{exact:true}).selectOption(role);
       await checkLayout();
-      const checkbox=card.getByRole("checkbox",{name:role==="manager"?"Лиды":"Заказы и календарь",exact:true});
+      const checkbox=card.getByRole("checkbox",{name:role==="manager"?"Потенциальные клиенты":"Заказы и календарь",exact:true});
       await checkbox.uncheck();
       const save=card.getByRole("button",{name:"Создать приглашение",exact:true});
       await save.click();
@@ -187,7 +187,7 @@ async function scenario(browser,device){
       assert.equal(posted.p_token_hash,digest(digest(token)));
       assert.equal(posted.p_phone,"+79000000012");
       assert.ok(!JSON.stringify(posted).includes(token));
-      assert.deepEqual(posted.p_hidden_modules,[role==="manager"?"leads":"orders"]);
+      assert.deepEqual(posted.p_hidden_modules,[role==="manager"?"prospects":"orders"]);
       await card.getByRole("button",{name:"Отправить через WhatsApp",exact:true}).click();
       const chat=card.getByRole("link",{name:"Открыть чат в WhatsApp",exact:true});
       assert.equal(await chat.getAttribute("href"),"https://wa.me/79000000012");

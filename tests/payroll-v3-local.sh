@@ -362,3 +362,10 @@ db -f tests/sql/order-sources.sql
 if [[ -n "${RABOTA_ORDER_SOURCES_HTTP_TEST:-}" ]]; then
   PGHOST="$cluster" PGPORT=5432 PGUSER=postgres PGDATABASE=postgres bash "$RABOTA_ORDER_SOURCES_HTTP_TEST"
 fi
+
+# The historical fixture adds only order_number. Real order inserts receive
+# the next number through this trigger. Do not backfill the synthetic ledger.
+db -c 'CREATE SEQUENCE public.rabota_order_number_seq AS integer START WITH 99000 MAXVALUE 99999 NO CYCLE;'
+sed -n '/^CREATE FUNCTION private\.rabota_order_number_guard()/,/^GRANT USAGE ON SEQUENCE/p' \
+  sql/rabota_five_digit_order_numbers_20261117.sql | db
+db -f tests/sql/prospect-payroll.sql

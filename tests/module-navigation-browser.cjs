@@ -27,36 +27,32 @@ const expense = { id: "fixture-expense", kind: "expense", amount: 1200, note: "[
   created_at: stamp, voided_at: null, order_id: null };
 const task = { id: "fixture-task", owner_id: "fixture-owner", kind: "day", title: "Тестовая задача",
   start_on: today, end_on: today, sort_order: 0, completed: false };
-const leads = [
-  { id: "fixture-lead-1", name: "Марина тестовый лид", phone: "79001112233", status: "new", updated_at: stamp },
-  { id: "fixture-lead-2", name: "Олег тестовый лид", phone: "79134445566", status: "new", updated_at: stamp },
-];
 const notification = {id:"fixture-notice-1", client_name:"Тестовая заявка для мастера",
   visit_date:today, visit_time:"12:30:00", created_at:stamp};
 const roles = ["owner", "manager", "master"];
 const trace = endpoint => ["user", "membership", "orders", "expenses", "operations", "payroll", "growth"].includes(endpoint);
 const sectionRoots = {
   home: "#rdHome", orders: "#ordersArea", expenses: "#exMain", growth: "#gwMain", reminders: "#rdReminders",
-  leads: "#rdLeads", clients: "#rdClients", settings: "#rdSettings", reports: "#rdReports",
+  prospects: "#rdProspects", clients: "#rdClients", settings: "#rdSettings", reports: "#rdReports",
   finance: "#financePanel", masterSettings: "#mwMasterSettings", masterReports: "#mwMasterReports",
   masterPayments: "#mwMasterPayments", salary:"#rdManagerSalary",masterSalary:"#mwMasterSalary",
 };
 const sectionsByRole = {
-  owner: ["home", "expenses", "growth", "finance", "reports", "clients", "reminders", "settings", "orders"],
-  manager: ["clients", "settings", "home", "salary", "reminders", "orders"],
+  owner: ["home", "expenses", "growth", "finance", "reports", "clients", "prospects", "reminders", "settings", "orders"],
+  manager: ["clients", "prospects", "settings", "home", "salary", "reminders", "orders"],
   master: ["payments", "reports", "salary", "reminders", "settings", "orders"],
 };
 const dockTabs = {
-  owner:["home","orders","finance","clients","reminders","reports","growth","settings","ai"],
-  manager:["orders","home","clients","salary","reminders","settings"],
+  owner:["home","orders","finance","clients","prospects","reminders","reports","growth","settings","ai"],
+  manager:["orders","home","clients","prospects","salary","reminders","settings"],
   master:["orders","payments","reports","salary","reminders","settings"],
 };
 const sectionTitles = {
   reminders: "Напоминания",
   home: "Главная", orders: "Заказы", calendar: "Заказы", expenses: "Финансы", growth: "Развитие MOBA",
-  finance: "Финансы", payments: "Платежи", reports: "Аналитика и отчёты", leads: "Консультация", clients: "Клиенты", settings: "Настройки",salary:"Зарплата",
+  finance: "Финансы", payments: "Платежи", reports: "Аналитика и отчёты", prospects: "Потенциальные клиенты", clients: "Клиенты", settings: "Настройки",salary:"Зарплата",
 };
-const slowReads = { owner: ["operations", "growth"], manager: ["rabota_leads"], master: ["payroll"] };
+const slowReads = { owner: ["operations", "growth"], manager: ["rabota_prospect_read"], master: ["payroll"] };
 
 function deferred() {
   let release;
@@ -66,9 +62,8 @@ function deferred() {
 
 async function fixture(browser, source, width, role, {safeArea = null, standalone = false, height = 760, touch = true, device = "iPhone 13",
   hiddenModules = [], shownModules = [], masterName = fixtureMaster.master_name, clientLedger = false, ownerPayroll = false,
-  masterId = fixtureMaster.user_id, consultationRows = null, allowLeadCreation = false, repeatVisit = false} = {}) {
+  masterId = fixtureMaster.user_id, repeatVisit = false} = {}) {
   const masterFixture={...fixtureMaster,user_id:masterId};
-  const leadRows = [...(consultationRows || leads)];
   const context = await browser.newContext({
     ...(touch ? devices[device] : {}), viewport: { width, height }, screen: { width, height },
     timezoneId: "Europe/Moscow", reducedMotion: "reduce", serviceWorkers: "block",
@@ -85,7 +80,7 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
   orders[0].phone = "+7 (900) 123-45-67";
   orders[1].phone = "89001234567";
   if (repeatVisit) orders.push({...orders[0], id:"fixture-return-order", phone:orders[1].phone});
-  if(clientLedger)Object.assign(orders[0],{lead_id:leads[0].id,order_number:123,status:"Выполнен",
+  if(clientLedger)Object.assign(orders[0],{lead_id:"fixture-archived-lead-1",order_number:123,status:"Выполнен",
     paid:true,travel_amount:250,address:"Клиентская улица, 9"});
   const member = role === "master" ? {...masterFixture, master_name:masterName} :
     {user_id:"fixture-"+role,role,active:true};
@@ -218,13 +213,12 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       return route.fulfill({json:{id:receipt.id,amount:receipt.amount,
         due:250-state.managerPayouts.reduce((sum,row)=>sum+row.amount,0),overpaid:0}});
     }
-    if (allowLeadCreation && endpoint === "rabota_leads" && request.method() === "POST") {
-      assert.ok(["owner","manager"].includes(role) && !hiddenModules.includes("leads"));
-      const payload = request.postDataJSON();
-      writes.push({endpoint, method:request.method(), payload});
-      const row = {...payload, id:"fixture-lead-" + (leadRows.length + 1), updated_at:stamp};
-      leadRows.unshift(row);
-      return route.fulfill({status:201, json:[row]});
+    if (endpoint === "rabota_prospect_read") {
+      const query=request.method()==="GET"?JSON.parse(url.searchParams.get("p_query")):request.postDataJSON().p_query;
+      if(query.action==="lookup")return route.fulfill({json:{item:null}});
+      if(query.action==="count")return route.fulfill({json:{count:0}});
+      assert.equal(query.action,"list");
+      return route.fulfill({json:{items:[],staff:[],count:0,pending:null,more:false}});
     }
     if (request.method() !== "GET") {
       assert.equal(role, "owner", "fixture owner-only mutation");
@@ -272,7 +266,6 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
       if (bucket === "orders") json = orders;
       if (endpoint === "rabota_reminders") json = {total:0, pending:[]};
       if (bucket === "growth") json = role === "owner" ? state.tasks : [];
-      if (bucket === "rabota_leads" && role !== "master") json = leadRows;
       if (endpoint === "rabota_business_settings_v1"){
         const {defaults}=require("../modules/business-settings.js");
         const sections=["pricing","schedule","payments"];
@@ -340,7 +333,8 @@ async function go(page, view) {
 async function switchSection(page, role, view) {
   if (role === "master") await page.locator('#mwMasterNav [data-mw-page="' + view + '"]').click();
   else await go(page, view);
-  const key = role === "master" && !["orders", "reminders"].includes(view) ? "master" + view[0].toUpperCase() + view.slice(1) : view;
+  const key = role === "master" && ["payments", "reports", "salary", "settings"].includes(view)
+    ? "master" + view[0].toUpperCase() + view.slice(1) : view;
   await page.locator(sectionRoots[key]).waitFor();
 }
 
@@ -822,6 +816,9 @@ async function roleLayout(browser, width, role) {
   const access = deferred();
   state.gates.set("membership", access);
   try {
+    // Measure navigation within one access window even on slow browser runners.
+    // startup-schedule-browser.cjs exercises the 30s refresh and revocation on resume.
+    await page.clock.setFixedTime(new Date());
     await page.goto(origin + (role === "owner" ? "/" : "/?view=growth"));
     assert.equal(await page.locator("#rdScreenHeader").isVisible(), false, "header actions are hidden until the account is verified");
     state.gates.delete("membership");
@@ -839,11 +836,8 @@ async function roleLayout(browser, width, role) {
       await assertUiTheme(page, role, view);
       if (view === "reminders") await page.locator("#rdReminders").getByText("На завтра нет заказов", {exact:true}).waitFor();
       initialHeader ??= header;
-      if(role==="manager"&&view==="clients"){
-        await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
-        await page.locator("#rdLeads").waitFor();
-        await page.locator('#rdClientTabs [data-client-tab="clients"]').click();
-      }
+      if(view==="clients")assert.equal(await page.locator("#rdClientTabs,#rdLeads").count(),0);
+      if(view==="prospects")await page.getByRole("button",{name:"Перезвонить",exact:true}).waitFor();
       if(role==="manager"&&view==="salary")await assertManagerSalary(page);
       assert.equal(await page.evaluate(() => window.fixtureHeader === document.getElementById("rdScreenHeader")),
         true, "navigation retains the same header element");
@@ -993,11 +987,21 @@ function shellReader(dock, {from,to}) {
   };
   return () => {
     const title = document.getElementById("appTitle"), style = getComputedStyle(title);
+    const [x,y,,height] = box(title);
+    let heading = [x,y,style.paddingLeft,style.fontSize,style.fontWeight,style.color];
+    if (to === "prospects") {
+      // The long title uses a smaller type scale. Its vertical centre and left edge stay anchored.
+      const active = title.textContent.trim() === "Потенциальные клиенты";
+      const size = active ? Math.min(22,Math.max(17,innerWidth*.05)) : Math.min(28,Math.max(23,innerWidth*.069));
+      const fits = title.scrollWidth <= title.clientWidth + 1 && title.scrollHeight <= title.clientHeight + 1;
+      if (!fits || Math.abs(parseFloat(style.fontSize)-size) > .05)
+        throw new Error("Clipped or incorrectly sized title " + title.textContent + " at " + style.fontSize);
+      heading = [x,Math.round((y+height/2)*10)/10,style.paddingLeft,style.fontWeight,style.color];
+    }
     const fixed = {
       body:surface(document.body), backdrop:surface(document.getElementById("rdWorkspaceBackdrop")),
       header:surface(document.getElementById("rdScreenHeader")), dock:surface(dock),
-      // The title text (and hence its width) changes. Its anchor and typography must not.
-      title:[...box(title).slice(0,2),style.paddingLeft,style.fontSize,style.fontWeight,style.color],
+      title:heading,
       actions:[...document.querySelectorAll("#pushBellBtn,.rd-helper-bell,#rdProfileTrigger")]
         .filter(node => node.getClientRects().length).map(node => [...surface(node),getComputedStyle(node).color]),
       tabs:{},
@@ -1100,7 +1104,7 @@ async function assertContinuousSwipe(page, nav, from, to) {
     assert.ok(next && Math.abs(next.x - (area.x + area.width - 170)) <= 1, "the adjacent page follows the finger");
     for (const key of ["y","width","height"]) assert.ok(Math.abs(next[key]-area[key]) <= 1, key);
     assert.ok(await preview.evaluate(node => node.inert && node.childElementCount > 0));
-    const section = {home:"#rdHome",clients:"#rdClients",finance:"#financePanel",payments:"#mwMasterPayments",orders:".rd-helper-content"}[to];
+    const section = {home:"#rdHome",clients:"#rdClients",prospects:"#rdProspects",finance:"#financePanel",payments:"#mwMasterPayments",orders:".rd-helper-content"}[to];
     assert.ok(await preview.locator(section).isVisible(), "the adjacent module renders during the gesture");
     assert.ok(await page.locator("#rdWorkspaceBackdrop svg").evaluate(node =>
       node.animationsPaused() && node.querySelector("path").getPointAtLength(0).y > 13));
@@ -1158,7 +1162,7 @@ async function assertContinuousSwipe(page, nav, from, to) {
 }
 
 async function managerSalarySwipe(browser) {
-  const f=await fixture(browser,root,393,"manager",{height:694,hiddenModules:["settings"]});
+  const f=await fixture(browser,root,393,"manager",{height:694,hiddenModules:["settings","prospects"]});
   const {page,requests,state}=f;
   const rpc="rabota_manager_payroll_v1", reads=()=>requests.filter(name=>name===rpc).length;
   const screen=page.locator("#appScreen"), title=page.locator("#appTitle");
@@ -1242,9 +1246,9 @@ async function managerSalarySwipe(browser) {
 async function moduleSwipes(browser) {
   for (const [role, items, hiddenModules = [], shownModules = []] of [
     ...Object.entries(dockTabs),
-    ["manager", ["orders","clients","salary","reminders","settings"], ["home"]],
-    ["manager", ["orders","home","clients","salary","reminders","reports","settings"], [], ["reports"]],
-    ["master", [...dockTabs.master,"home","clients"], [], ["home","clients"]],
+    ["manager", ["orders","clients","prospects","salary","reminders","settings"], ["home"]],
+    ["manager", ["orders","home","clients","prospects","salary","reminders","reports","settings"], [], ["reports"]],
+    ["master", ["orders","prospects",...dockTabs.master.slice(1),"home","clients"], [], ["prospects","home","clients"]],
   ]) {
     // The owner's final AI button opens a separate document.
     const tabs = items.filter(key => key !== "ai");
@@ -1843,39 +1847,26 @@ async function orderFocus(browser, role, width) {
   } finally { await f.close(); }
 }
 
-const newContactNote = "Новый контакт сохраняется в лидах до оформления заказа.";
-
-async function assertClientTotals(page, clients, leads) {
-  const tabs = page.locator("#rdClientTabs");
-  for (const [name, total] of [["Клиенты", clients], ["Лиды", leads]]) {
-    const tab = tabs.getByRole("button", {name, exact:true});
-    await tab.filter({hasText:"(" + total + ")"}).waitFor();
-    assert.equal((await tab.innerText()).replace(/\s+/g,""), name + "(" + total + ")");
-    const description = await tab.evaluate(button => document.getElementById(button.getAttribute("aria-describedby"))?.textContent);
-    assert.equal(description?.replace(/\D/g,""), String(total), name + " count is accessible");
-  }
+async function assertClientTotals(page, clients) {
+  const count = page.locator("#rdClientCount");
+  await count.filter({hasText:"(" + clients + ")"}).waitFor();
+  assert.equal(await count.textContent(), "(" + clients + ")");
 }
 
 async function assertClientControls(page) {
   const directory = page.locator("#rdClients");
-  const create = directory.getByRole("button", {name:"+ Новый клиент", exact:true});
-  await create.locator("svg").waitFor();
-  assert.equal((await create.innerText()).trim(), "", "the named add button is icon-only");
-  assert.equal(await directory.getByText(newContactNote, {exact:true}).isVisible(), false);
+  assert.equal(await directory.locator("#rdClientAdd,#rdClientTabs,#rdLeads").count(),0);
   const rows = await directory.evaluate(node => {
     const rects = selector => [...node.querySelectorAll(selector)].map(control => {
       const {top, left, bottom, right, width, height} = control.getBoundingClientRect();
       return {top, left, bottom, right, width, height};
     });
     return [
-      [...rects("#rdClientTabs button"), ...rects("#rdClientAdd")],
       [...rects("#rdClientSearch"), ...rects(".rd-client-more")],
       rects(".rd-client-filters button")
     ];
   });
-  assert.deepEqual(rows.map(row => row.length), [3,2,3]);
-  const add = rows[0][2];
-  assert.ok(Math.abs(add.width - add.height) <= 1, "square add button next to the tabs");
+  assert.deepEqual(rows.map(row => row.length), [2,3]);
   let previousBottom = 0;
   for (const row of rows) {
     const center = item => (item.top + item.bottom) / 2;
@@ -1898,11 +1889,11 @@ async function clientFilters(browser) {
     const filter=name=>toolbar.getByRole("button",{name,exact:true});
     const search=toolbar.getByRole("searchbox");
     await cards.nth(17).waitFor();
-    await assertClientTotals(page,18,2);
+    await assertClientTotals(page,18);
     await assertClientControls(page);
     await filter("С адресом").click();
     assert.equal(await cards.count(),1);
-    await assertClientTotals(page,18,2);
+    await assertClientTotals(page,18);
     await filter("Недавние").click();
     assert.equal(await cards.count(),18);
     await filter("Дополнительные фильтры").click();
@@ -1911,7 +1902,7 @@ async function clientFilters(browser) {
     const count=toolbar.getByLabel("Количество заказов");
     await count.selectOption("repeat");
     await page.getByText("Клиенты не найдены",{exact:true}).waitFor();
-    await assertClientTotals(page,18,2);
+    await assertClientTotals(page,18);
     await count.selectOption("one");
     await count.press("Escape");
     assert.equal(await count.isVisible(),false);
@@ -1953,48 +1944,29 @@ async function clientFilters(browser) {
   } finally {await f.close()}
 }
 
-async function newClientLead(browser) {
+async function archivedLeadLinks(browser) {
   for (const role of ["owner", "manager"]) {
-    const initialLeads = role === "owner" ? [] : leads;
-    const f = await fixture(browser, root, 390, role, {
-      allowLeadCreation:true, repeatVisit:true, consultationRows:initialLeads,
-    });
+    const f = await fixture(browser, root, 390, role, {repeatVisit:true});
     try {
       const {page} = f;
-      await page.goto(origin + "/?view=clients");
-      const name = "Тестовый контакт без заказов";
-      const tabs = page.locator("#rdClientTabs");
-      const directory = page.locator("#rdLeadsMount");
+      await page.goto(origin + "/?view=clients&section=leads");
       // Nineteen orders include two visits for one client.
-      await assertClientTotals(page,18,initialLeads.length);
+      await assertClientTotals(page,18);
       await assertClientControls(page);
-      await page.getByRole("button", {name:"+ Новый клиент", exact:true}).click();
-      await directory.getByText(newContactNote, {exact:true}).waitFor();
-      assert.equal(await page.locator("#rdClientAdd").isVisible(), false, "No duplicate action in the editor");
-      await directory.getByPlaceholder("Имя клиента").fill(name);
-      await directory.getByLabel("Номер телефона").fill("8 (900) 000-00-01");
-      await directory.getByRole("button", {name:"Сохранить лид", exact:true}).click();
-      const savedLead = directory.getByText(name, {exact:true});
-      await savedLead.waitFor();
-      assert.equal(await directory.getByText(newContactNote, {exact:true}).isVisible(),false);
-      assert.equal(await page.getByRole("button",{name:"+ Новый лид",exact:true}).count(),1);
-      await assertClientTotals(page,18,initialLeads.length+1);
-      assert.equal(await tabs.locator('[data-client-tab="leads"]').getAttribute("aria-pressed"), "true");
-      await tabs.locator('[data-client-tab="clients"]').click();
-      await page.getByRole("searchbox", {name:"Поиск клиентов"}).fill(name);
-      await page.locator("#rdClientsList").getByText("Клиенты не найдены").waitFor();
-      await assertClientTotals(page,18,initialLeads.length+1);
-      await tabs.locator('[data-client-tab="leads"]').click();
-      await savedLead.waitFor();
+      const cards=page.locator("#rdClientsList .rd-client");
+      await cards.filter({hasText:"Тестовый заказ 0"}).getByRole("button",{name:"История"}).click();
+      assert.equal(await page.locator("#rdClientHistory .rd-history-row").count(),2);
+      await page.getByRole("button",{name:"Назад к клиентам"}).click();
       await page.reload();
-      await savedLead.waitFor();
-      await assertClientTotals(page,18,initialLeads.length+1);
-      assert.deepEqual(f.writes.map(row => [row.method,row.endpoint]), [["POST","rabota_leads"]]);
-      const {payload} = f.writes[0];
-      assert.equal(payload.name, name);
-      assert.equal(payload.phone_normalized, "79000000001");
-      assert.equal(payload.status, "new");
-      assert.equal(payload.history[0].event, "Лид создан");
+      await assertClientTotals(page,18);
+      await page.evaluate(()=>{
+        window.dispatchEvent(new Event("focus"));
+        window.dispatchEvent(new Event("online"));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await page.waitForLoadState("networkidle");
+      assert.equal(f.requests.includes("rabota_leads"),false);
+      assert.deepEqual(f.writes,[]);
     } finally { await f.close(); }
   }
 }
@@ -2009,13 +1981,13 @@ async function clientsAndStaff(browser) {
       assert.equal(await page.locator('#rdMobileNav [data-page="leads"], #rdSideNav [data-page="leads"]').count(),0);
       assert.equal(await page.locator("#rdLeads").isVisible(),false);
       assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
-      assert.equal(await page.evaluate(()=>window.__rdOpenConsultation()),false);
-      assert.equal(await page.evaluate(()=>window.__rdLeadsEnter("consultation")),false);
+      assert.equal(await page.evaluate(()=>typeof window.__rdOpenConsultation),"undefined");
+      assert.equal(await page.evaluate(()=>typeof window.__rdLeadsEnter),"undefined");
       await go(page,"home");
       assert.equal(await page.locator("#rdHome").getByRole("button",{name:"Консультация",exact:true}).count(),0);
       await go(page, "clients");
       {
-        assert.equal(await page.getByRole("button",{name:"+ Новый клиент",exact:true}).isVisible(),true);
+        assert.equal(await page.getByRole("button",{name:"+ Новый клиент",exact:true}).isVisible(),false);
         assert.equal(await page.getByRole("button",{name:"Начать консультацию",exact:true}).count(),0);
       }
       const search = page.getByRole("searchbox", {name:"Поиск клиентов"});
@@ -2043,16 +2015,9 @@ async function clientsAndStaff(browser) {
       await search.fill("Клиентская улица");
       assert.equal(await cards.count(),1,"Address search returns the matching customer");
       await cards.first().getByRole("button",{name:"История",exact:true}).click();
-      await history.getByRole("button",{name:"Обращение по заказу №00123"}).click();
-      const lead=page.locator("#rdLeadsMount").getByPlaceholder("Имя клиента");
-      await lead.waitFor();
-      assert.equal(await page.getByText(newContactNote,{exact:true}).isVisible(),false,"No creation hint on an existing lead");
-      await assertUiTheme(page, role, "leadEditor");
-      assert.equal(await lead.inputValue(),leads[0].name,"Client card opens the explicitly associated lead");
-      await checkFieldKeyboard(lead, () => lead.fill("Обновлённое имя"));
-      assert.equal(await lead.inputValue(), "Обновлённое имя", "client edits survive keyboard dismissal");
-      await lead.fill(leads[0].name);
-      assert.equal(await page.getByRole("button",{name:"Начать консультацию",exact:true}).count(),0);
+      await history.getByText(/№00123/).waitFor();
+      assert.equal(await history.getByRole("button",{name:/Обращение по заказу/}).count(),0);
+      assert.equal(f.requests.includes("rabota_leads"),false);
 
       await go(page, "settings");
       const panel = page.locator("#teamPanel");
@@ -2083,12 +2048,15 @@ async function clientsAndStaff(browser) {
     const history=page.getByRole("region",{name:"История заказов клиента"});
     await history.waitFor();
     assert.equal(await history.getByRole("heading",{name:"Связанные обращения"}).count(),0);
-    assert.equal(await page.locator("#rdClientTabs").isVisible(),false,"No lead tab without the existing leads permission");
+    assert.equal(await page.locator("#rdClientTabs").isVisible(),false,"An archived permission cannot recreate the old client tabs");
     assert.equal(await page.locator('#rdMobileNav [data-page="leads"]').isVisible(),false);
     await page.goto(origin+"/?view=clients&section=leads");
     await page.locator("#rdClientsList .rd-client").first().waitFor();
     assert.equal(await page.locator("#rdLeads").isVisible(),false);
-    assert.equal(restricted.requests.includes("rabota_leads"),false,"Client history never requests hidden Sales data");
+    assert.equal(restricted.requests.includes("rabota_leads"),false,"Client history never requests archived leads");
+    await go(page,"prospects");
+    await page.locator("#rdProspects .pc-tabs").waitFor();
+    assert.equal(restricted.requests.includes("rabota_leads"),false,"The new module is independent of the legacy permission");
   }finally{await restricted.close();}
 }
 
@@ -2279,23 +2247,20 @@ async function modalFocus(browser) {
 async function retiredConsultationLayout(browser){
   for(const role of ["owner","manager"]){
     for(const width of [320,390,1280]){
-      const consultationRows=[{id:"fixture-consult-0",name:"Сохранённое обращение",phone:"79990000001",status:"new",updated_at:stamp,radiators:8,loops:4,material:"Алюминиевые",history:[{at:stamp,event:"Карточка обновлена",consultation:true,consultationQuestion:"review"}]}];
-      const f=await fixture(browser,root,width,role,{touch:width<700,consultationRows});
+      const f=await fixture(browser,root,width,role,{touch:width<700});
       try{
         const {page}=f;
         await page.goto(origin+"/?view=leads");
         await page.locator("#ordersArea").waitFor();
         assert.equal(await page.locator('#rdMobileNav [data-page="leads"],#rdSideNav [data-page="leads"]').count(),0);
-        assert.equal(await page.evaluate(()=>window.__rdOpenConsultation()),false);
-        assert.equal(await page.evaluate(()=>window.__rdLeadsEnter("consultation")),false);
+        assert.equal(await page.evaluate(()=>typeof window.__rdOpenConsultation),"undefined");
+        assert.equal(await page.evaluate(()=>typeof window.__rdLeadsEnter),"undefined");
         assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
         if(width<700)await go(page,"clients");else await page.locator('#rdSideNav [data-page="clients"]').click();
-        await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
-        await page.getByText("Сохранённое обращение",{exact:true}).waitFor();
-        await page.getByRole("button",{name:/^Открыть лид: Сохранённое обращение/}).click();
-        await page.locator("#rdLeadsMount").getByPlaceholder("Имя клиента").waitFor();
-        assert.equal(await page.locator(".la-dialog-compact,.la-consultation-home,.la-consult-link").count(),0);
-        assert.deepEqual(f.writes,[],"existing consultations stay as lead records without writes");
+        await assertClientTotals(page,18);
+        assert.equal(await page.locator("#rdClientTabs,#rdLeadsMount,.la-dialog-compact,.la-consultation-home,.la-consult-link").count(),0);
+        assert.equal(f.requests.includes("rabota_leads"),false);
+        assert.deepEqual(f.writes,[],"old links cannot change archived data");
       }finally{await f.close();}
     }
   }
@@ -2308,22 +2273,12 @@ async function salesAndGrowthStatus(browser) {
       await page.goto(origin + "/?view=leads");
       await page.locator("#ordersArea").waitFor();
       assert.equal(await page.locator("#rdLeads").isVisible(),false);
-      await page.evaluate(()=>window.fixtureLeadMount=document.getElementById("rdLeadsMount"));
       if(width<700)await go(page,"clients");
       else await page.locator('#rdSideNav [data-page="clients"]').click();
-      await assertClientTotals(page,18,2);
+      await assertClientTotals(page,18);
       await assertClientControls(page);
-      await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
-      await page.getByText(leads[0].name, {exact:true}).waitFor();
-      assert.equal(await page.locator("#rdClients #rdLeadsMount").count(),1);
-      assert.equal(await page.evaluate(()=>window.fixtureLeadMount===document.getElementById("rdLeadsMount")),true);
-      assert.equal(await page.locator("#rdClientContent").isVisible(),false);
-      await page.getByRole("button", {name:"Фильтры",exact:true}).click();
-      await page.getByRole("combobox",{name:"Статус лида",exact:true}).selectOption("hot");
-      await page.getByText("В этой категории пока нет записей.").waitFor();
-      await assertClientTotals(page,18,2);
-      assert.equal(await page.getByRole("button",{name:"Начать консультацию",exact:true}).count(),0);
-      assert.equal(await page.locator("#rdLeads").evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+      assert.equal(await page.locator("#rdClients").evaluate(el => el.scrollWidth <= el.clientWidth + 1),true);
+      assert.equal(f.requests.includes("rabota_leads"),false);
 
       if (width < 700) await go(page, "growth");
       else await page.locator('#rdSideNav [data-page="growth"]').click();
@@ -2530,7 +2485,7 @@ async function ownerPayrollOverview(browser){
     }finally{await f.close();}
   }
 }
-module.exports = { fixture, go, dockTabs, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, managerSalarySwipe, assertContinuousSwipe, swipeOn, modalFocus, clientFilters, newClientLead, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview, payrollReopen, assertPayrollReopen };
+module.exports = { fixture, go, dockTabs, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, managerSalarySwipe, assertContinuousSwipe, swipeOn, modalFocus, clientFilters, archivedLeadLinks, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview, payrollReopen, assertPayrollReopen };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,
@@ -2563,18 +2518,18 @@ if (require.main === module) (async () => {
     await desktopScrollLayout(browser);
     console.log("PASS", browserName, "safe areas, standalone portrait and landscape, the shared header, expenses and scrolling");
     await clientFilters(browser);
-    await newClientLead(browser);
+    await archivedLeadLinks(browser);
     await clientsAndStaff(browser);
     await assignableStaff(browser);
     await ownerPayrollOverview(browser);
     await payrollReopen(browser);
-    console.log("PASS", browserName, "new client lead, client search, history, staff by role and owner payroll overview");
+    console.log("PASS", browserName, "archived lead links, client search, history, staff by role and owner payroll overview");
     await settingsHubLayout(browser);
     console.log("PASS", browserName, "settings hub, role visibility and subpage navigation across mobile and desktop widths");
     await dataFlow(browser);
     await growthRecovery(browser);
     await salesAndGrowthStatus(browser);
-    console.log("PASS", browserName, "sales filters, retired consultation and MOBA task completion at mobile and desktop widths");
+    console.log("PASS", browserName, "clients, retired consultation and MOBA task completion at mobile and desktop widths");
     await retiredConsultationLayout(browser);
     await modalFocus(browser);
     console.log("PASS", browserName, "cashbook and order dialog keyboard focus");

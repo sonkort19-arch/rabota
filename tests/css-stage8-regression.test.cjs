@@ -111,7 +111,7 @@ test("HTML links CSS parts adjacently and preserves downstream precedence",()=>{
 test("core JS modules and PWA remain wired without behavior changes",()=>{
   const html=read("index.html");
   for(const js of ["order-model.js","calendar-model.js","finance-model.js",
-    "master-ui.js","lead-ai-bridge.js"]){
+    "master-ui.js","modules/clients.js"]){
     assert.ok(html.includes('src="/'+js+'?'),js);
   }
   const script=html.split("<script>\n").at(-1).split("</script>")[0];

@@ -339,15 +339,14 @@
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
   <link rel="stylesheet" href="/mobile-order-form.css?v=20261214-services">
-  <link rel="stylesheet" href="/order-availability.css?v=20261213-details">
+  <link rel="stylesheet" href="/order-availability.css?v=20261220-prospects">
   <link rel="stylesheet" href="/quick-slots.css?v=20261213-details">
   <link rel="stylesheet" href="/order-reschedule.css?v=20261213-details">
   <link rel="stylesheet" href="/order-payment.css?v=20261213-details">
-  <link rel="stylesheet" href="/master-notifications.css?v=20261213-type">
+  <link rel="stylesheet" href="/master-notifications.css?v=20261220-prospects">
   <link rel="stylesheet" href="/orders-list.css?v=20261213-details">
   <link rel="stylesheet" href="/finance-payroll.css?v=20261213-salary-swipe">
   <link rel="stylesheet" href="/helper.css?v=20261213-glass">
-  <link rel="stylesheet" href="/lead-assistant.css?v=20261213-clients">
   <link rel="stylesheet" href="/ui-alignment.css?v=20261213-strip">
   <link rel="stylesheet" href="/ui-alignment-orders.css?v=20261113-stage8">
   <link rel="stylesheet" href="/ui-alignment-home-calendar.css?v=20261213-details">
@@ -468,22 +467,24 @@
       body.rd #appScreen.rd-master.master-mode #calendarPanel.master-calendar-compact .week{gap:3px}
     }
   </style>
-  <link rel="stylesheet" href="/master-calendar-load.css?v=20261211-booking">
+  <link rel="stylesheet" href="/master-calendar-load.css?v=20261220-prospects">
   <link rel="stylesheet" href="/whatsapp-settings.css?v=20261213-details">
   <link rel="stylesheet" href="/client-source.css?v=20261213-details">
   <!-- Reports inherit the final light CRM palette, including on dark-mode iPhones. -->
   <link rel="stylesheet" href="/profit-report.css?v=20261213-details">
   <link rel="stylesheet" href="/finance-analytics.css?v=20261213-cash">
   <link rel="stylesheet" href="/order-field-report.css?v=20261214-sources-period">
+  <link rel="stylesheet" href="/prospect-report.css?v=20261220-prospects">
   <link rel="stylesheet" href="/contextual-search.css?v=20261213-type">
   <link rel="stylesheet" href="/settings-hub.css?v=20261213-details">
   <link rel="stylesheet" href="/staff.css?v=20261213-details">
-  <link rel="stylesheet" href="/clients.css?v=20261213-compact">
-  <link rel="stylesheet" href="/reminders.css?v=20261213-reminders">
+  <link rel="stylesheet" href="/clients.css?v=20261220-prospects">
+  <link rel="stylesheet" href="/reminders.css?v=20261220-prospects">
+  <link rel="stylesheet" href="/prospects.css?v=20261220-prospects">
   <link rel="stylesheet" href="/expenses.css?v=20261213-details">
   <link rel="stylesheet" href="/growth.css?v=20261213-details">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261214-sources">
-  <link rel="stylesheet" href="/app-shell.css?v=20261213-glass">
+  <link rel="stylesheet" href="/app-shell.css?v=20261220-prospects">
   <script src="/app-viewport.js?v=20261212-mobile-input" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -649,6 +650,8 @@
     </div>
   </header>
   <main id="appScreen" aria-label="CRM «Работа»" hidden>
+    <section class="rd-view" id="rdProspects" aria-label="Потенциальные клиенты" hidden></section>
+    <div id="rdProspectStatus" role="status" hidden></div>
     <section class="rd-view" id="rdReminders" aria-label="Напоминания" hidden></section>
     <section class="panel" id="rdNoModules" hidden>
       <p>Владелец пока не открыл вам ни одного раздела.</p>
@@ -965,18 +968,20 @@
   <script src="/staff-invite.js?v=20261205-helper-role"></script>
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261213-performance"></script>
-  <script src="/order-model.js?v=20261214-services"></script>
+  <script src="/order-model.js?v=20261220-prospects"></script>
+  <script src="/modules/prospect-orders.js?v=20261220-prospects"></script>
   <script src="/modules/business-settings.js?v=20261214-services"></script>
   <script src="/booking-timeline.js?v=20261214-services"></script>
   <script src="/calendar-load.js?v=20261211-travel-tariffs"></script>
-  <script src="/calendar-model.js?v=20261213-pager"></script>
+  <script src="/calendar-model.js?v=20261220-prospects"></script>
   <script src="/finance-model.js?v=20261214-services"></script>
   <script src="/master-ui.js?v=20261214-sources"></script>
-  <script src="/lead-ai-bridge.js?v=20261211-quantity-defaults"></script>
   <script src="/app-services.js?v=20261213-reminders"></script>
   <script src="/modules/reminders.js?v=20261213-reminders"></script>
+  <script src="/modules/prospect-navigation.js?v=20261220-prospects"></script>
+  <script src="/modules/prospects.js?v=20261220-prospects"></script>
   <script src="/order-reschedule.js?v=20261214-services"></script>
-  <script src="/modules/staff.js?v=20261207-consultation-owner-only-v1"></script>
+  <script src="/modules/staff.js?v=20261220-prospects"></script>
   <script>
 
     "use strict";
@@ -1026,10 +1031,10 @@
     let currentRole = null;
     let currentMasterName = "";
     let helperWorkspace=null;
-    const employeeModuleLabels={home:"Главная",leads:"Лиды",orders:"Заказы и календарь",
+    const employeeModuleLabels={home:"Главная",prospects:"Потенциальные клиенты",orders:"Заказы и календарь",
       clients:"Клиенты",expenses:"Расходы",payments:"Платежи",reports:"Отчёты",
       growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-чат"};
-    const defaultEmployeeModuleKeys={manager:["home","leads","orders","clients","settings"],
+    const defaultEmployeeModuleKeys={manager:["home","prospects","orders","clients","settings"],
       master:["orders","payments","reports","settings"]};
     window.__rdModuleVisibility={optionsFor(role){
       if(role==="helper")return [["home","Главная"],["orders","Заказы"],["salary","Зарплата"],["settings","Настройки"]].map(([key,label])=>({key,label,defaultVisible:true}));
@@ -1041,9 +1046,11 @@
     let assignableMasters=null,assignableMasterRead=null;
     const employeeModuleAliases={calendar:"orders",day:"orders",finance:"payments"};
     const canShowModule=key=>{
+      if(key==="prospects")return currentRole==="owner"||
+        (["manager","master"].includes(currentRole)&&!hiddenEmployeeModules.includes(key));
       if(key==="reminders")return currentRole==="owner"||
         (["manager","master"].includes(currentRole)&&Object.keys(employeeModuleLabels)
-          .some(section=>section!=="leads"&&!hiddenEmployeeModules.includes(section)));
+          .some(section=>!hiddenEmployeeModules.includes(section)));
       return !hiddenEmployeeModules.includes(employeeModuleAliases[key]||key);
     };
     window.__rdCanShowModule=canShowModule;
@@ -1235,11 +1242,11 @@
       calendarModule.reset();
       window.__rdOrderSync?.reset();
       window.__rdReminders.reset();
+      prospectNavigation.reset();
       window.__rdOrdersWorkspace?.resetForAccount?.();
       currentTab="calendar";orderListDateFilter="";orderHistoryDateFilter="";
       window.__rdOrderAvailability?.refresh([]);
       window.__rdQuickSlots?.close();
-      window.__rdResetLeads?.();
       window.__rdResetClientView?.();
       window.__rdResetOwnerModules?.();
       window.__rdResetMasterNotices?.();
@@ -1331,6 +1338,21 @@
       today:()=>masterClock().date,icon:key=>window.__rdWorkspaceIcon(key),
       draft:order=>window.__rdClientWhatsApp.reminderLink(order)
     });
+    const canReadProspects=()=>!document.getElementById("appScreen").hidden&&canShowModule("prospects");
+    const prospectNavigation=window.__rdCreateProspectNavigation({
+      make,request:dbRequest,withDeadline:sharedServices.withRequestDeadline,
+      canRead:canReadProspects,master:()=>currentRole==="master"
+    });
+    window.__rdOpenProspect=prospectNavigation.open;
+    window.__rdProspects=window.__rdCreateProspects({
+      root:document.getElementById("rdProspects"),make,request:dbRequest,
+      withDeadline:sharedServices.withRequestDeadline,canRead:canReadProspects,
+      actor:()=>currentUser?.id,isOwner:()=>currentRole==="owner",
+      today:()=>masterClock().date,icon:key=>window.__rdWorkspaceIcon(key),
+      draft:row=>window.__rdClientWhatsApp.prospectLink(row),
+      push:container=>window.__rdProspectPush?.render(container),
+      toast:prospectNavigation.toast,changed:prospectNavigation.refresh
+    });
     const requestSettings=(path,method,payload)=>sharedServices.withRequestDeadline(
       signal=>dbRequest(path,method,payload,{signal}),8000,"Сервер настроек не ответил.");
     window.__rdBusinessSettings=window.__rdBusinessSettingsModel.createStore({
@@ -1353,7 +1375,6 @@
         }
         if(sections.includes("pricing")){
           updateOrderQuote();
-          window.__rdLeadsRefreshPricing?.();
         }
       }
     });
@@ -1370,8 +1391,32 @@
     // Adapter: user-facing code keeps its existing function names. The
     // implementation lives in the isolated order-model.js module.
     const orderServices=window.__rdOrderServices;
+    const prospectOrders=window.__rdProspectOrders=window.__rdCreateProspectOrders({
+      request:(path,method,payload)=>sharedServices.withRequestDeadline(
+        signal=>dbRequest(path,method,payload,{signal}),12000,"Сервер не ответил. Повторите попытку."),
+      normalizePhone,controls,scope:()=>accessGeneration,confirm:message=>confirm(message),
+      canAccess:canReadProspects,
+      canCreateOrder:()=>ordersLoaded&&canCreateOrder(),
+      startDraft:()=>{
+        if(orderSaving||!overlay.hidden)return null;
+        openForm();
+        return orderFormDraft;
+      },
+      currentDraft:()=>orderFormDraft,
+      canOpenOrder:id=>canShowModule("orders")&&getOrders().some(o=>o.id===id&&
+        (currentRole!=="master"||o.assignedUserId===currentUser?.id)),
+      openOrder:id=>Boolean(window.__rdOrdersWorkspace?.show({orderId:id})),
+      onCancellation:(item,id)=>{
+        if(window.__rdActiveOrderDetail?.()===id)window.__rdCloseOrderDetail?.();
+        window.__rdProspects?.cancelled(item);
+      },
+      refresh:()=>{
+        window.dispatchEvent(new Event("rd:prospects-changed"));
+        return window.__rdProspects.refresh();
+      }
+    });
     const orderModel=window.__rdCreateOrdersModel({
-      statuses:STATUSES,
+      statuses:STATUSES,prospectOrders,
       dbRequest:(path,method,payload)=>dbRequest(path,method,payload),
       reloadOrders:()=>reloadOrders(),
       getOrders:()=>getOrders(),
@@ -1675,6 +1720,7 @@
         if(generation!==accessGeneration)return;
         try{await reloadOrders();}
         catch(error){if(generation===accessGeneration)reportSync(error,"saved-refund");}
+        if(generation===accessGeneration)void prospectOrders.cancelled(order.id);
       }catch(error){if(generation===accessGeneration)alert(friendlyError(error));}
       finally{if(generation===accessGeneration)button.disabled=false;}
     }
@@ -1904,7 +1950,10 @@
             if(needsTravelDecision&&travelTaken===null){select.value=state;return;}
             const next={...order,status:select.value,completedAt:select.value==="Выполнен"?
               (order.completedAt||new Date().toISOString()):null,travelTaken};
-            await persistOrder(next,{base:order,statusOnly:true});
+            const generation=accessGeneration;
+            const saved=await persistOrder(next,{base:order,statusOnly:true});
+            if(saved&&generation===accessGeneration&&state!=="Отменён"&&next.status==="Отменён")
+              void prospectOrders.cancelled(order.id);
             if(state!=="Выполнен" && next.status==="Выполнен")
               openCompletedClientDraft(order);
           }
@@ -2326,7 +2375,7 @@
     function orderQuote(recalculate=false){
       const switchingToFlush=orderServices.isDiagnostic(orderFormDraft?.original);
       if(controls.service.value!=="flush"||(editingId!==null&&!switchingToFlush)||!["owner","manager"].includes(currentRole)||
-         !window.__rdBusinessSettings.ready("pricing")||form.dataset.leadId||
+         !window.__rdBusinessSettings.ready("pricing")||
          controls.type.value==="Чугунные")return null;
       const {estimatePrice,estimateTravel}=window.__rdBusinessSettingsModel;
       const settings=window.__rdBusinessSettings.value("pricing");
@@ -2393,7 +2442,7 @@
         alert("Записанная оплата защищена. Изменение цены, отмена и возврат требуют отдельной сверки.");
         return;
       }
-      form.reset();delete form.dataset.leadPreview;delete form.dataset.leadId;formStatus.textContent="";formStatus.classList.remove("is-saving");
+      form.reset();formStatus.textContent="";formStatus.classList.remove("is-saving");
       formPaymentChoice=null;
       const advanced=document.getElementById("orderAdvanced");advanced.open=false;
       // Every authorized creator uses the same order form. Role restrictions
@@ -2460,7 +2509,8 @@
     function closeForm(force,restoreFocus=true) {
       // Запретить закрытие до завершения сохранения: результат запроса ещё неизвестен.
       if(orderSaving && force!==true)return;
-      overlay.hidden=true;window.__rdOrderAvailability?.close();form.reset();delete form.dataset.leadPreview;delete form.dataset.leadId;editingId=null;
+      overlay.hidden=true;window.__rdOrderAvailability?.close();form.reset();editingId=null;
+      void orderFormDraft?.releaseContact?.();
       orderFormDraft=null;
       releaseOrderFocus?.(restoreFocus);releaseOrderFocus=null;
       formPaymentChoice=null;formStatus.textContent="";
@@ -2495,7 +2545,6 @@
         try{await reloadOrders();}catch(error){syncError=error;}
         if(generation!==accessGeneration)return;
         closeForm(true);
-        try{await window.__rdLeadsRefresh?.();}catch(error){console.warn("Leads refresh after deletion",error);}
         alert(syncError?"Заказ удалён, но обновить список не удалось. Перезагрузите страницу.":
           "Заказ удалён.");
       }catch(error){
@@ -2566,7 +2615,7 @@
         travel_taken:"Поездка состоялась",details:"Комментарий",master:"Мастер",
         assigned_user_id:"Назначенный мастер",appointment_date:"Дата",appointment_time:"Время",status:"Статус",
         completed_at:"Дата выполнения",paid:"Оплата",payment_amount:"Сумма оплаты",payment_method:"Способ оплаты",
-        payment_received_by:"Получатель оплаты",paid_at:"Дата оплаты",paid_by:"Кто принял оплату",lead_id:"Связанный лид"};
+        payment_received_by:"Получатель оплаты",paid_at:"Дата оплаты",paid_by:"Кто принял оплату",lead_id:"Архивная связь"};
       const details=make("details","order-conflict-details");
       details.append(make("summary","","Посмотреть текущие значения"));
       const list=make("ul");
@@ -2725,7 +2774,7 @@
       const order={
         id:original?original.id:null,updatedAt:original?.updatedAt,createdAt:original?original.createdAt:now,
         legacyId:original?original.legacyId:null,
-        leadId:original?original.leadId:(status!=="Отменён"?form.dataset.leadId||null:null),
+        leadId:original?.leadId??null,
         name,phone,address:controls.address.value.trim(),clientSource:controls.source.value,
         ...orderFormService(),radiatorType:controls.type.value,radiators:controls.radiators.value,
         floorLoops:controls.loops.value,master:assignedMaster,
@@ -2758,11 +2807,13 @@
           if(paymentError)reportSync(paymentError,"order-payment-unconfirmed");
           else if(result.refreshError)reportSync(result.refreshError,"saved-payment");
         }
-        if(order.leadId)void window.__rdLeadsRefresh?.().catch(error=>console.warn("Lead refresh",error));
+        if(!original)prospectOrders.booked(draft);
         if(draft!==orderFormDraft)return;
         selectedDate=date;
         currentTab=raulCreating?"all":status==="Выполнен"?"history":status==="Отменён"?"all":"calendar";
         closeForm(true);render();
+        if(original&&original.status!=="Отменён"&&status==="Отменён")
+          void prospectOrders.cancelled(result.orderId);
         if(result.refreshError||paymentError)return;
         if(!original && order.status==="Записан")openClientDraft(order,"booking");
         else if(original && original.status!=="Выполнен" && order.status==="Выполнен")
@@ -2875,6 +2926,18 @@
          result?.user_id!==actor||result?.role!==role||!Array.isArray(result.orders))
         throw Error("Не удалось проверить доступ к отчёту.");
       return result.orders;
+    };
+    window.__rdReadProspectReport=async()=>{
+      const generation=accessGeneration,actor=currentUser?.id;
+      if(!actor||currentRole!=="owner"||!canShowModule("reports"))throw Error("Нет доступа к отчёту.");
+      const data=await sharedServices.withRequestDeadline(
+        signal=>dbRequest("rpc/rabota_prospect_report","GET",undefined,{signal}),
+        12000,"Не удалось загрузить отчёт.");
+      if(generation!==accessGeneration||actor!==currentUser?.id||currentRole!=="owner"||
+         data?.user_id!==actor||data?.role!=="owner"||
+         !["inquiries","events","orders","staff"].every(key=>Array.isArray(data[key])))
+        throw Error("Не удалось проверить доступ к отчёту.");
+      return data;
     };
     window.__rdOwnerReportOrders=()=>currentRole==="owner"?financeOrders:[];
     window.__rdOwnerReportOperations=()=>currentRole==="owner"?financeOperations:[];
@@ -3021,43 +3084,6 @@
     // The compact bell UI lives in master-notifications.js; preserve master reload/logout hooks.
     function refreshRabotaNotifications(){return window.__rdRefreshMasterNotices?.();}
 
-    // Separate bridge for lead previews, the existing order form, and owner AI navigation.
-    function prefillConsultationOrder(lead){
-      const booking=lead?.consultationBooking;
-      if(booking&&lead.priceAgreed===true&&Number.isFinite(lead.price)&&lead.price>=0&&window.__rdBusinessSettings.ready("pricing")){
-        const prices=window.__rdBusinessSettings.value("pricing"),model=window.__rdBusinessSettingsModel;
-        const fare=lead.price>=model.freeTravelThreshold(prices)?0:
-          ["Город","За городом"].includes(booking.zone)?model.estimateTravel(lead.price,booking.zone==="За городом",prices):null;
-        if(fare!==null&&fare>=0&&lead.price+fare<=10000000)setOrderTravelAmount(fare);
-        const slot=booking.preferredSlot;
-        if(slot&&window.__rdConsultationSlotAvailable?.(lead,slot,booking.zone)){
-          controls.date.value=slot.date;controls.time.value=slot.time;controls.master.value=slot.master;
-          window.__rdOrderAvailability?.refresh(getOrders());
-          controls.master.dispatchEvent(new Event("change",{bubbles:true}));
-          controls.time.dispatchEvent(new Event("change",{bubbles:true}));
-        }else if(slot){formStatus.textContent+=" Выбранное окно больше не подтверждается. Выберите время заново.";}
-        if(fare===null)formStatus.textContent+=" Стоимость дороги не согласована. Уточните перед сохранением.";
-      }
-    }
-    const leadAIBridge=window.__rdCreateLeadAIBridge({
-      getRole:()=>currentRole,getUserId:()=>currentUser?.id||null,
-      getOrders:()=>getOrders(),openForm:()=>openForm(),
-      refreshAvailability:orders=>window.__rdOrderAvailability?.refresh(orders),
-      getCurrentPage:()=>window.__rdCurrentPage,
-      form,formStatus,controls,aiChatLink:document.getElementById("aiChatLink"),
-      hostname:()=>window.location.hostname,prefillConsultation:prefillConsultationOrder
-    });
-    window.__rdLeadContext=()=>canShowModule("leads")?leadAIBridge.context():{};
-    window.__rdConsultationSchedule=()=>{
-      if(currentRole!=="owner"||!canShowModule("leads")||!canShowModule("orders")||!ordersLoaded)return {ready:false,masters:[],orders:[]};
-      return {ready:true,masters:assignableMasterNames(),masterRefs:bookingMasters(),orders:getOrders().map(o=>({
-        id:o.id,date:o.date,time:o.time,master:o.master,assignedUserId:o.assignedUserId,status:o.status,
-        serviceType:o.serviceType,serviceMinutes:o.serviceMinutes,radiators:o.radiators,floorLoops:o.floorLoops,travelAmount:o.travelAmount,travelAmountKnown:o.travelAmountKnown,
-        address:window.__rdCalendarLoad.isOutOfTown(o.address)?"за городом":"город"
-      }))};
-    };
-    window.__rdConsultationOwnerOrders=()=>currentRole==="owner"&&canShowModule("leads")&&ordersLoaded?
-      getOrders().map(o=>({leadId:o.leadId,status:o.status,paid:o.paid})):null;
     // Phone-call booking: reuse the live calendar checks and the original order editor.
     // Selection only pre-fills an unsaved order. No direct database write.
     window.__rdQuickSlotsSnapshot=()=>{
@@ -3097,14 +3123,6 @@
       openForm(order.id);
       return true;
     };
-    form.addEventListener("submit",event=>leadAIBridge.preventPreviewSubmit(event),true);
-    window.__rdLeadOpenOrder=lead=>{
-      if(!canShowModule("orders")||!canShowModule("leads"))return false;
-      const result=leadAIBridge.openLeadOrder(lead);
-      syncOrderTravelFields();
-      return result;
-    };
-
     const loginMessage=document.getElementById("authMessage");
     const resumeSessionButton=document.getElementById("resumeSession");
     const accessMessage=document.getElementById("accessMessage");
@@ -3254,6 +3272,7 @@
       const previousRow=ordersNode.firstElementChild;
       window.__rdMoneyAccess?.();
       void window.__rdReminders.refresh();
+      prospectNavigation.resume();
       // Initial master navigation can already have drawn this snapshot. On
       // re-entry the navigation may be unchanged, so still refresh old rows.
       if(currentRole==="master"&&ordersNode.firstElementChild&&ordersNode.firstElementChild!==previousRow)return;
@@ -3374,8 +3393,11 @@
             window.__rdOrdersWorkspace?.closeFilters?.();
             window.__rdQuickSlots?.close();
           }
-          if(!canShowModule("leads"))window.__rdResetLeads?.();
           if(!canShowModule("reminders"))window.__rdReminders.reset();
+          if(!canShowModule("prospects")){
+            prospectNavigation.reset();
+            if(orderFormDraft?.prospect&&!overlay.hidden)closeForm(true,false);
+          }
           window.__rdAccess?.({visibilityChanged:true});
           window.__rdMoneyAccess?.();
         }
@@ -3729,7 +3751,6 @@
         }catch(error){console.warn("Session logout",error);}
       })();
     }
-    document.getElementById("aiChatLink").addEventListener("click",event=>leadAIBridge.prepareChatLink(event));
     // The original logout routine remains the single sign-out path.
     const profileRoot=document.getElementById("rdProfile");
     const profileTrigger=document.getElementById("rdProfileTrigger");
@@ -3805,6 +3826,7 @@
         if(generation!==accessGeneration)return;
         if(currentRole==="helper"){helperWorkspace?.refresh();return;}
         void window.__rdBusinessSettings.load().catch(()=>{});
+        if(window.__rdCurrentPage!=="prospects")void prospectNavigation.refresh();
         if(foreground)window.dispatchEvent(new Event("rd:resume"));
         else void window.__rdReminders.refresh();
         if(!ordersLoaded){startInitialOrders();return;}
@@ -3842,33 +3864,34 @@
   <script src="/order-availability.js?v=20261214-services" defer></script>
   <script src="/quick-slots.js?v=20261211-booking" defer></script>
   <script src="/whatsapp-order.js?v=20261214-services" defer></script>
-  <script src="/whatsapp-client.js?v=20261214-services" defer></script>
+  <script src="/whatsapp-client.js?v=20261220-prospects" defer></script>
   <script src="/modules/order-source.js?v=20261214-order-sources" defer></script>
-  <script src="/whatsapp-settings.js?v=20261204-crm" defer></script>
+  <script src="/whatsapp-settings.js?v=20261220-prospects" defer></script>
   <script src="/modules/business-settings-view.js?v=20261214-services" defer></script>
   <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
   <script src="/modules/system-settings.js?v=20261204" defer></script>
   <script src="/settings-hub.js?v=20261214-services" defer></script>
   <script src="/profit-report.js?v=20261214-services" defer></script>
   <script src="/order-field-report-model.js?v=20261214-sources-review" defer></script>
-  <script src="/order-field-report.js?v=20261214-sources-period" defer></script>
+  <script src="/order-field-report.js?v=20261220-prospects" defer></script>
+  <script src="/modules/prospect-report.js?v=20261220-prospects" defer></script>
   <script src="/modules/order-analytics.js?v=20261204-order-analytics" defer></script>
-  <script src="/modules/analytics-workspace.js?v=20261214-order-sources" defer></script>
+  <script src="/modules/analytics-workspace.js?v=20261220-prospects" defer></script>
   <script src="/modules/finance-workspace.js?v=20261213-salary" defer></script>
   <script src="/expenses.js?v=20261212-mobile-input" defer></script>
   <script src="/growth.js?v=20261204-crm" defer></script>
-  <script src="/modules/clients.js?v=20261214-sources" defer></script>
-  <script src="/modules/dashboard.js?v=20261213-pager" defer></script>
-  <script src="/redesign.js?v=20261214-order-sources" defer></script>
-  <script src="/master-notifications.js?v=20261203-settings-hub" defer></script>
+  <script src="/modules/clients.js?v=20261220-prospects" defer></script>
+  <script src="/modules/dashboard.js?v=20261220-prospects" defer></script>
+  <script src="/redesign.js?v=20261220-prospects" defer></script>
+  <script src="/master-notifications.js?v=20261220-prospects" defer></script>
+  <script src="/modules/prospect-push.js?v=20261220-prospects" defer></script>
   <script src="/orders-list.js?v=20261214-sources" defer></script>
   <script src="/owner-parity.js?v=20261214-services" defer></script>
-  <script src="/lead-assistant.js?v=20261213-compact" defer></script>
   <script src="/orders-workspace.js?v=20261214-services" defer></script>
   <script src="/modules/helper.js?v=20261214-sources" defer></script>
-  <script src="/modules/module-swipe.js?v=20261213-salary-swipe" defer></script>
+  <script src="/modules/module-swipe.js?v=20261220-prospects" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261214-services" defer></script>
-  <script src="/money-workspace.js?v=20261214-order-sources" defer></script>
+  <script src="/money-workspace.js?v=20261220-prospects" defer></script>
 </body>
 </html>

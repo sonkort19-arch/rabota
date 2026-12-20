@@ -36,13 +36,10 @@ async function check(browser,role){
       assert.equal(await home.locator(".rd-home-analytics").count(),0);
     }
     assert.equal(await home.getByRole("button",{name:"Консультация",exact:true}).count(),0);
-    assert.equal(await page.evaluate(()=>window.__rdOpenConsultation()),false);
+    assert.equal(await page.evaluate(()=>typeof window.__rdOpenConsultation),"undefined");
     assert.equal(await page.evaluate(()=>window.__rdNavigate("leads")),false);
     await go(page,"clients");
-    await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
-    await page.getByRole("button",{name:"+ Новый лид",exact:true}).click();
-    await header.getByRole("heading",{name:"Новый лид"}).waitFor();
-    await header.getByRole("button",{name:"Назад",exact:true}).click();
+    assert.equal(await page.locator("#rdClientTabs,#rdLeadSearch,#rdClientAdd").count(),0);
     assert.equal(await header.locator("#appTitle").innerText(),"Клиенты");
 
     await go(page,"orders");
@@ -92,20 +89,13 @@ async function check(browser,role){
     await header.getByRole("button",{name:"Назад к клиентам"}).click();
     assert.equal(await header.locator("#appTitle").innerText(),"Клиенты");
     assert.equal(await clients.count(),1,"returning keeps the client search");
-    await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
-    const leadSearch=page.locator("#rdClients #rdLeads #rdLeadSearch");
-    const leads=page.locator("#laLeadList .la-lead");
-    await leads.first().waitFor();
-    assert.equal(await leads.count(),2);
-    await leadSearch.fill("8 (913) 444-55-66");
-    assert.equal(await leads.count(),1);
-    assert.match(await leads.innerText(),/Олег тестовый лид/);
-    await page.locator('#rdClientTabs [data-client-tab="clients"]').click();
+    await go(page,"prospects");
+    await page.getByRole("button",{name:"Перезвонить",exact:true}).waitFor();
+    assert.equal(await header.locator("#appTitle").innerText(),"Потенциальные клиенты");
+    await go(page,"clients");
     assert.equal(await page.locator("#rdClientSearch").inputValue(),"Тестовый заказ 17");
     assert.equal(await clients.count(),1);
-    await page.locator('#rdClientTabs [data-client-tab="leads"]').click();
-    assert.equal(await leadSearch.inputValue(),"8 (913) 444-55-66");
-    assert.equal(await leads.count(),1);
+    assert.equal(session.requests.includes("rabota_leads"),false);
     if(role==="owner"){
       await go(page,"finance");
       const finance=page.locator("#financePanel");

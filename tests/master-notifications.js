@@ -197,6 +197,12 @@ async function run(){
   assert.equal(notificationReads,expectedReads,"Other roles never call master notification endpoints");
   assert.equal(pushRequests.length,2,"Other roles never request a test notification");
   assert.equal(els.pushUnreadCount.hidden,true,"A stale master response cannot restore old data");
+  setAccess("master","master1");
+  window.__rdResetMasterNotices();
+  window.__rdProspectPush={enabled:async endpoint=>endpoint===subscription.endpoint};
+  await window.__rdDisableMasterPush();
+  assert.equal(deletes,2,"Turning off order assignments removes their server registration");
+  assert.equal(subscriptionActive,true,"A separate callback subscription must survive the master switch");
   console.log("Header bell, role scopes, unread races and push switch: PASS");
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

@@ -29,7 +29,7 @@ class Node {
 const traverse=node=>[node,...node.children.flatMap(traverse)];
 const hasClass=(node,cls)=>node.className.split(" ").includes(cls);
 function renderDashboard({orders=[],role="owner",openAssignOrder=()=>false,
- isOrdersLoaded=()=>true,canOpenOrders=()=>true,canOpenLeads=()=>true,overdueOrders=()=>[],
+ isOrdersLoaded=()=>true,canOpenOrders=()=>true,overdueOrders=()=>[],
  todayMoscow=()=>"2026-11-24",canOpenPayments=()=>true,canOpenReports=()=>true}={}){
  const calls=[];
  const stats=[];
@@ -47,7 +47,6 @@ function renderDashboard({orders=[],role="owner",openAssignOrder=()=>false,
   getControls:()=>{
    const entries=[];
    const add=(icon,title,key)=>entries.push({icon,title,description:key,action:()=>calls.push({type:key})});
-   if(role!=="master"&&canOpenLeads())add("leads","Контроль продаж","leads");
    if(role==="owner"){add("wallet","Финансы","finance");add("clients","Сотрудники","staff");}
    if(role==="master"){
     if(canOpenPayments())add("payments","Платежи","payments");
@@ -76,14 +75,14 @@ test("all roles use the same compact home geometry and no duplicate operational 
  assert.doesNotMatch(sharedStyles,/rd-owner\s+#rdHome/);
 });
 
-test("manager keeps allowed sales and history controls without owner finance or staff",()=>{
+test("manager keeps order and history controls without owner finance or staff",()=>{
  const {home,calls}=renderDashboard({role:"manager"});
  const rows=home.querySelector(".rd-home-control-rows").children;
- assert.equal(rows.length,3);
- assert.deepEqual(rows.slice(0,2).map(row=>row.attributes["aria-label"]),["Контроль заказов","Контроль продаж"]);
- assert.equal(rows[2].children[0].attributes["aria-label"],"Аналитика и история");
- rows[1].handlers.click();
- assert.deepEqual(calls,[{type:"leads"}]);
+ assert.equal(rows.length,2);
+ assert.equal(rows[0].attributes["aria-label"],"Контроль заказов");
+ assert.equal(rows[1].children[0].attributes["aria-label"],"Аналитика и история");
+ rows[0].handlers.click();
+ assert.deepEqual(calls,[{type:"orders",filter:{}}]);
 });
 
 test("master gets only permitted destinations and no assignment or owner controls",()=>{
@@ -114,7 +113,7 @@ test("owner dashboard is a compact control center without duplicate operations o
  assert.deepEqual(assigned,["needs-master"]);
  assert.deepEqual(calls,[{type:"orders",filter:{filter:"unassigned"}}]);
  for(const button of home.querySelector(".rd-home-control-rows").children)button.handlers.click();
- assert.deepEqual(calls.slice(1).map(call=>call.type),["orders","leads","finance","staff"]);
+ assert.deepEqual(calls.slice(1).map(call=>call.type),["orders","finance","staff"]);
  assert.ok(index.includes("window.__rdQuickSlotsSnapshot="));
  assert.ok(index.includes("window.__rdQuickSlotFill="));
 });
@@ -189,7 +188,7 @@ test("dashboard links overdue work to the matching order view and respects hidde
  attention.querySelector(".rd-row").handlers.click();
  assert.deepEqual(calls,[{type:"orders",filter:{filter:"overdue"}}]);
 
- const restricted=renderDashboard({role:"manager",canOpenOrders:()=>false,canOpenLeads:()=>false});
+ const restricted=renderDashboard({role:"manager",canOpenOrders:()=>false});
  assert.equal(restricted.home.querySelector(".rd-home-control-rows"),undefined);
  assert.equal(restricted.home.querySelector(".rd-home-analytics"),undefined);
  assert.ok(restricted.home.querySelector(".rd-home-metrics").children.every(metric=>metric.tag==="div"));
