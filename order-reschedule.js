@@ -10,7 +10,7 @@
     return day&&time?day+" в "+hhmm(time):"Время не указано";
   }
   function canMove(order){
-    return Boolean(root?.__rdCan?.("orders.reschedule",true)!==false&&order?.id&&order.assignedUserId&&
+    return Boolean(root?.__rdCan?.("orders.reschedule",true)!==false&&order?.id&&!order.archivedFinance&&order.assignedUserId&&
       (order.status==="Записан"||order.status==="В работе")&&!order.paid&&order.paymentAmount==null&&
       !order.paidAt&&!order.paidBy&&!order.paymentMethod&&!order.paymentReceivedBy);
   }

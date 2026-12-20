@@ -289,7 +289,19 @@
   }
   function syncMasterNavigation(initial=false){
     const nav=$("mwMasterNav");
-    const visible=[...masterModuleLabels.keys()].filter(canShowMasterModule);
+    // Phone notification controls are already available from the bell.
+    // Keep an actual settings destination if the owner enables more tools.
+    const compact=window.__rdRights?.isWalletMaster?.()&&window.__rdCan("orders.raul_workspace",false);
+    const bellOnly=compact&&window.__rdCan("settings.notifications")&&
+      !["settings.system","settings.whatsapp","settings.schedule","business.enabled"].some(key=>window.__rdCan(key));
+    const visible=[...masterModuleLabels.keys()].filter(key=>canShowMasterModule(key)&&!(key==="settings"&&bellOnly));
+    nav.classList.toggle("mw-personal-dock",Boolean(compact&&visible.length===2&&visible.includes("orders")&&visible.includes("wallet")));
+    const wallet=nav.querySelector('[data-mw-page="wallet"]');
+    if(wallet){
+      wallet.setAttribute("aria-label",window.__rdIsWalletMaster?.()?"Моя касса":"Касса Рауля");
+      const label=wallet.querySelector(":scope > span:last-of-type");
+      if(label)label.textContent=compact?"Моя касса":"Касса";
+    }
     if(masterSources&&(!visible.includes("reports")||!visible.includes("orders"))){
       masterSources.reset();masterSources=null;step="menu";
     }

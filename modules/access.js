@@ -40,11 +40,11 @@
       },
       ready:()=>current!==null,
       changed:next=>Boolean(current)!==Boolean(next)||Boolean(current&&(
-        current.user_id!==next.user_id||current.role!==next.role||current.revision!==next.revision||
+        current.work_inbox!==next.work_inbox||current.user_id!==next.user_id||current.role!==next.role||current.revision!==next.revision||
         current.wallet_master_id!==next.wallet_master_id||current.wallet_master!==next.wallet_master||
         JSON.stringify(current.rights)!==JSON.stringify(next.rights))),
       accept(row){
-        current=row?{user_id:row.user_id,role:row.role,revision:row.revision,
+        current=row?{work_inbox:row.work_inbox,user_id:row.user_id,role:row.role,revision:row.revision,
           rights:{...row.rights},wallet_master_id:row.wallet_master_id,wallet_master:row.wallet_master}:null;
       },
       reset(){current=null;},
@@ -54,6 +54,7 @@
         const ids=current?.rights?.[section+"."+kind];
         return Array.isArray(ids)?[...ids]:null;
       },
+      hasWorkInbox:()=>current?.work_inbox===true,
       isWalletMaster:()=>current?.wallet_master===true,
       walletMasterId:()=>current?.wallet_master_id||null
     });
@@ -234,6 +235,8 @@
         expand.append(title,make("span","settings-chevron","›"));
         head.append(expand,checkbox(section.label,()=>draft.read(section.enabled)===true,
           checked=>draft.write(section.enabled,checked),"staff-toggle"));
+        if(data.wallet_master&&["payments","salary","reports"].includes(section.key))
+          content.append(make("p","staff-rights-required","Включение раздела может открыть суммы за прежние периоды. Для «Моего заработка» достаточно разрешения «Начисления» в кассе."));
         if(section.note)content.append(make("p","muted",section.note));
         const disabledBy=make("p","staff-rights-required");
         group.append(head,disabledBy,content);
@@ -276,6 +279,8 @@
             note.textContent=missing.length?"Нужно включить «"+missing.join("», «")+"».":"";
           });
           row.lastChild.append(note);controls.append(row);
+          if(data.wallet_master&&id==="wallet.accruals")controls.append(make("p","muted",
+            "Открывает «Мой заработок» с 20 декабря 2026 года. Видны личные начисления, дорога, доплата на помощника и выплаты."));
           if(id==="wallet.reconcile")controls.append(make("p","muted",
             "Видны стоимость каждого заказа, дорога, скидка, доля компании, расходы, возвраты, исправления и передачи до копейки. По разнице сумм можно вычислить, сколько удержал мастер. Доступ к общей прибыли и зарплатам задаётся отдельно."));
           if(id==="wallet.receive")controls.append(make("p","muted",

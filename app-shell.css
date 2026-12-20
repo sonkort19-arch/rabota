@@ -326,6 +326,22 @@ body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button :is(.mw-icon,.rd-
   color:inherit;
   stroke-width:2;
 }
+/* Two destinations have room for visible labels without moving the safe area. */
+body.rd #mwMasterNav.mw-personal-dock > button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+}
+body.rd #mwMasterNav.mw-personal-dock > button > span:nth-child(2) {
+  position:static;
+  width:auto;
+  height:auto;
+  clip-path:none;
+  font-size:13px;
+  font-weight:650;
+  white-space:nowrap;
+}
 body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button[aria-current="page"] {
   background:rgba(69,60,158,.12);
   color:#231a60;

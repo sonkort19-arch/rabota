@@ -150,8 +150,9 @@ function makeMasterScheduleRow(order,isNext=false) {
       const priceText=total==null||total===""?
         "Стоимость не указана":(priceFormatter??=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2})).format(Number(total))+" ₽";
       const price=make("span","master-schedule-price",priceText);
-      toggle.append(workNode,meta,price);
-      if(state==="Выполнен"&&!order.paid&&!services.isFreeDiagnostic(order))
+      toggle.append(workNode,meta);
+      if(!order.archivedFinance)toggle.append(price);
+      if(state==="Выполнен"&&!order.archivedFinance&&!order.paid&&!services.isFreeDiagnostic(order))
         toggle.append(make("span","master-money-note","Оплата ещё не отмечена"));
       toggle.addEventListener("click",()=>openMasterOrderDialog(order));
       article.append(toggle);

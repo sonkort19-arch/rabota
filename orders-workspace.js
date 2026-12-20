@@ -17,7 +17,7 @@
     return rows.filter(order=>{
       if(role==="master"&&!scoped&&(!userId||order.assignedUserId!==userId))return false;
       if(master&&String(order.master||"").trim()!==master)return false;
-      if(status&&(status==="unpaid"?!(order.status==="Выполнен"&&!order.paid&&!services.isFreeDiagnostic(order)):order.status!==status))return false;
+      if(status&&(status==="unpaid"?!(!order.archivedFinance&&order.status==="Выполнен"&&!order.paid&&!services.isFreeDiagnostic(order)):order.status!==status))return false;
       if(quick==="overdue"&&!isOrderOverdue(order,now,timeMinutes))return false;
       if(["active","unassigned"].includes(quick)&&(["Выполнен","Отменён"].includes(order.status)||
         (quick==="unassigned"&&String(order.master||"").trim())))return false;

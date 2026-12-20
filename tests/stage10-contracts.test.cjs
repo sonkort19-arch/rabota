@@ -14,7 +14,7 @@ const scriptName=tag=>tag[1].split("?")[0].slice(1);
 const scripts=scriptTags.map(scriptName);
 const modules=[
  "staff-invite.js","order-notes.js","order-sync.js","order-model.js","modules/prospect-orders.js","modules/business-settings.js","booking-timeline.js","calendar-load.js","calendar-model.js",
- "finance-model.js","master-ui.js","app-services.js","modules/reminders.js","modules/prospect-navigation.js","modules/wallet.js","modules/prospects.js","order-reschedule.js","modules/access.js","modules/staff.js"
+ "finance-model.js","master-ui.js","app-services.js","modules/reminders.js","modules/prospect-navigation.js","modules/wallet.js","modules/prospects.js","order-reschedule.js","order-master-actions.js","modules/access.js","modules/staff.js"
 ];
 test("all extracted modules load before the main application",()=>{
   assert.ok(beforeInline>0);

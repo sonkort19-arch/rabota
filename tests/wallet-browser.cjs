@@ -40,9 +40,13 @@ async function session(browser,role,access,width=390){
       "calendar.enabled":role!=="helper","settings.enabled":true,"prospects.enabled":!["master","helper"].includes(role),
       "clients.enabled":!["master","helper"].includes(role),"reminders.enabled":role!=="helper","salary.enabled":role!=="helper"};
     for(const key of control.access||[])rights["wallet."+key]=true;
+    if(control.compact)Object.assign(rights,{"home.enabled":false,"salary.enabled":false,"reminders.enabled":false,
+      "settings.notifications":true,"orders.scope":"assigned","orders.raul_workspace":true});
     return route.fulfill({json:{user_id,role,revision:control.revision,rights,
       wallet_master:role==="master",wallet_master_id:"fixture-master"}});
   });
+  await page.route("**/rpc/rabota_raul_archive_v1",route=>route.fulfill({json:{user_id,orders:[]}}));
+  await page.route("**/rpc/rabota_raul_orders_v1?*",route=>route.fulfill({json:[]}));
   const receipts=new Map();
   await page.route("**/rpc/rabota_wallet_*",route=>{
     const req=route.request(),endpoint=new URL(req.url()).pathname.split("/").pop();
@@ -213,7 +217,7 @@ async function master(browser){
     await f.refresh({unreviewed:0,balance:3500000,revision:3});
     await press("Отдал деньги");
     control.next={...control.snapshot,pending:{...pending,mine:true},balance:3850000};
-    await press("Отдал деньги",modal);
+    await modal.getByRole("button",{name:/^Да, передал 35\s000,00 ₽/}).click();
     await panel.getByText("Накопилось после передачи").waitFor();
     assert.match((await panel.innerText()).replace(/\s/g,""),/\+3500,00₽/);
     assert.deepEqual(control.writes.at(-1).p_data,{amount:3500000,revision:3});
@@ -229,6 +233,121 @@ async function master(browser){
     await press("Получил",modal);
     await panel.getByText("Расчёты закрыты").waitFor();
     assert.deepEqual(control.writes.at(-1).p_data,{amount:350000,id:pending.id});
+  }finally{await f.close();}
+}
+async function statement(browser){
+  const f=await session(browser,"master",[...masterRights,"reconcile","accruals"],engine==="webkit"?360:390);
+  const {page,panel,modal,press,control}=f;
+  control.compact=true;
+  const earnings={work:500000,bonus:150000,travel:100000,earned:750000,
+    held:750000,paid:0,received:750000,due:0};
+  const order={...earnings,order_id:"local1",order_number:17,paid_at:now,status:"held",
+    service_type:"flush",receiver:"master",service:1000000,discount:0,total:1100000,transfer:350000};
+  const company={order_id:"local2",order_number:18,paid_at:now,status:"pending",
+    service_type:"diagnostic",receiver:"company",service:300000,discount:0,total:300000,transfer:0,
+    work:150000,bonus:0,travel:0,earned:150000,held:0,paid:0,received:0,due:150000};
+  const settled={...company,order_id:"local3",order_number:16,status:"paid",paid:150000,received:150000,due:0};
+  const review={order_id:"local4",order_number:19,paid_at:now,status:"review"};
+  const calls=[];
+  let deny=false,paid=false,underReview=false,refunded=false;
+  const checkWidth=async()=>assert.ok(await modal.evaluate(n=>n.scrollWidth<=n.clientWidth+1&&
+    n.getBoundingClientRect().right<=innerWidth+1));
+  try{
+    await page.clock.setFixedTime(new Date(now));
+    await page.route("**/rpc/rabota_raul_earnings_v1",route=>{
+      assert.equal(route.request().headers().authorization,"Bearer fixture-access");
+      const {p_from:from,p_to:to}=route.request().postDataJSON();
+      assert.ok(from>="2026-12-20"&&from<=to);
+      calls.push([from,to]);
+      if(deny)return route.fulfill({status:403,json:{code:"42501"}});
+      const included=to==="2026-12-22";
+      const empty={work:0,bonus:0,travel:0,earned:0,held:0,paid:0,received:0,due:0,orders:[]};
+      if(underReview)return route.fulfill({json:{from,to,...empty,orders:[review]}});
+      if(refunded)return route.fulfill({json:{from,to,...empty,orders:[
+        {...order,...empty,status:"refunded",billed_travel:100000,transfer:0}]}});
+      const payout=paid?150000:0;
+      const data={...earnings,work:800000,earned:1050000,paid:150000+payout,received:900000+payout,due:150000-payout,
+        orders:[order,{...company,status:paid?"paid":"pending",paid:payout,received:payout,due:150000-payout},settled]};
+      return route.fulfill({json:{from,to,today:"2026-12-22",...(included?data:empty)}});
+    });
+    await f.open({balance:250000,revision:4,orders:3,share:350000,costs:-100000,
+      entries:[{...sale,detail:{...sale.detail,order_number:17,manager:25000,helper:100000}},
+        ...[16,18].map((n,i)=>({...sale,id:i+2,delta:0,detail:{order_number:n,receiver:"company",total:300000}})),
+        {id:4,created_at:now,kind:"expense",delta:-100000,saldo:250000,detail:{amount:200000}}],
+      expenses:[{...expense,amount:200000,mine:true,status:"confirmed",company:100000,master:100000},
+        {...expense,id:"other",status:"confirmed",payer:"company",purpose:"Внесено компанией"}],unreviewed:0});
+    assert.doesNotMatch(await panel.innerText(),/Показатели кассы|Прибыль|Выгрузить|Журнал действий/);
+    const tabs=page.locator("#mwMasterNav button:visible");
+    const navigation=()=>tabs.evaluateAll(items=>items.map(item=>item.dataset.mwPage));
+    assert.deepEqual(await navigation(),["orders","wallet"]);
+    await f.capture("wallet-personal");
+    await press("Мой заработок");
+    await modal.getByText("История начислений").waitFor();
+    assert.deepEqual(calls.at(-1),["2026-12-20","2026-12-22"]);
+    assert.equal(await modal.getByLabel("Период").inputValue(),"month");
+    assert.match((await modal.innerText()).replace(/\s/g,""),/Начисленозапериод10500,00₽/);
+    assert.match((await modal.innerText()).replace(/\s/g,""),/Доплатанапомощника1500,00₽/);
+    assert.deepEqual(await modal.locator(".wl-order-status").allTextContents(),
+      ["Уже получил","Ожидается выплата","Расчёт закрыт"]);
+    await checkWidth();
+    await f.capture("wallet-earnings");
+    await modal.locator("summary").first().click();
+    await modal.getByText("Изменение баланса кассы").waitFor();
+    assert.match((await modal.innerText()).replace(/\s/g,""),/Изменениебалансакассы\+3500,00₽/);
+    await modal.locator("summary").first().evaluate(n=>n.scrollIntoView({block:"start"}));
+    await f.capture("wallet-order-detail");
+    await page.emulateMedia({colorScheme:"dark"});
+    await checkWidth();
+    const filter=modal.getByLabel("Период");
+    await filter.selectOption("yesterday");
+    await modal.getByText("За этот период начислений пока нет.").waitFor();
+    assert.deepEqual(calls.at(-1),["2026-12-21","2026-12-21"]);
+    await filter.selectOption("previous");
+    await modal.getByText(/Учёт начинается/).waitFor();
+    assert.equal(await modal.locator(".wl-order-status").count(),0);
+    await filter.selectOption("custom");
+    await modal.getByLabel("С даты").fill("2026-12-19");
+    await modal.getByText(/Выберите даты с/).waitFor();
+    await modal.getByLabel("С даты").fill("2026-12-20");
+    await modal.getByLabel("По дату").fill("2026-12-22");
+    await modal.getByText("История начислений").waitFor();
+    await checkWidth();
+    paid=true;
+    await f.refresh({});
+    await modal.getByText("Расчёт закрыт").nth(1).waitFor();
+    refunded=true;
+    await f.refresh({});
+    await modal.getByText("Возврат").waitFor();
+    await modal.locator("summary").first().click();
+    await modal.getByText("Дорога в исходной оплате").waitFor();
+    assert.match((await modal.innerText()).replace(/\s/g,""),/Дорогависходнойоплате1000,00₽/);
+    await press("Закрыть",modal);
+    await panel.locator(".wl-open-balance").click();
+    await modal.getByText("Операции").waitFor();
+    await modal.locator("summary").first().click();
+    await modal.getByText("Моё начисление без дороги").waitFor();
+    assert.doesNotMatch(await modal.innerText(),/менеджер|помощник|прибыль/i);
+    await press("Закрыть",modal);
+    await press("Мои расходы");
+    assert.doesNotMatch(await modal.innerText(),/Внесено компанией/);
+    assert.match(await modal.innerText(),/Расходники для промывки/);
+    await press("Закрыть",modal);
+    await press("Отдал деньги");
+    assert.match((await modal.innerText()).replace(/\s/g,""),/Заказовспоследнейпередачи3Поправкапорасходам−1000,00₽/);
+    await f.capture("wallet-send");
+    await press("Отмена",modal);
+    assert.equal(control.writes.length,0);
+    assert.deepEqual(await navigation(),["orders","wallet"]);
+    underReview=true;
+    await press("Мой заработок");
+    await modal.getByText("История начислений").waitFor();
+    assert.equal(await modal.locator(".wl-amount").innerText(),"На сверке");
+    assert.doesNotMatch(await modal.innerText(),/₽/);
+    deny=true;
+    await modal.getByLabel("Период").selectOption("today");
+    await modal.waitFor({state:"detached"});
+    assert.equal(await panel.innerText(),"");
+    assert.equal(control.writes.length,0);
   }finally{await f.close();}
 }
 async function manager(browser){
@@ -322,7 +441,7 @@ async function revoked(browser){
 (async()=>{
   const browser=await require("playwright")[engine].launch({executablePath:process.env.TEST_BROWSER_PATH});
   try{
-    for(const run of [owner,master,manager,reconciliation,helper,revoked]){
+    for(const run of [owner,master,statement,manager,reconciliation,helper,revoked]){
       await run(browser);
       console.log(engine+" wallet "+run.name+" OK");
     }
