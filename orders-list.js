@@ -142,6 +142,7 @@
     const payload=row.__rdActions??=takeActions(makeCard(order));
     const previousCreator=inside.querySelector(".rd-order-creator");
     const previousHistory=inside.querySelector(".rd-reschedule-history");
+    const previousChanges=inside.querySelector(".rd-master-changes");
     const previousHelper=inside.querySelector(".rd-helper-assignment");
     const historyOpened=!resetScroll&&Boolean(previousHistory?.open);
     inside.replaceChildren();
@@ -206,6 +207,8 @@
     }
     const history=window.__rdOrderReschedule?.createHistory(order,{opened:historyOpened});
     if(history)inside.append(history);
+    const changes=window.__rdMasterOrderActions?.history(order,previousChanges);
+    if(changes)inside.append(changes);
     if(!diagnostic){
       const helper=previousHelper?.dataset.orderId===order.id&&previousHelper.dataset.orderPaid===String(Boolean(order.paid))?previousHelper:window.__rdHelperOrderPanel?.(order);
       if(helper)inside.append(helper);

@@ -164,3 +164,56 @@
 }
 .rd-reschedule-history-list li { display: grid; gap: 3px; }
 .rd-reschedule-history-list li span { color: var(--rd-secondary); font-size: var(--rd-note-size); }
+
+/* The master's existing sheet keeps its contact shortcuts and single primary
+   action. Secondary actions stay in the scrollable part of the sheet. */
+.rd-master-order-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+.rd-master-order-actions .secondary {
+  flex: 1 1 120px;
+  min-height: var(--rd-touch-target);
+  min-width: 0;
+  border-radius: var(--rd-control-radius);
+  font-size: var(--rd-button-size);
+  padding: 8px;
+  color: var(--rd-brand);
+  background: var(--rd-soft);
+  border: 1px solid var(--rd-line);
+}
+.rd-master-order-actions [data-order-action="cancel"] {
+  flex-basis: 100%;
+  color: var(--rd-danger, #af283d);
+  border-color: transparent;
+  background: transparent;
+}
+.rd-master-order-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 14px 0 0;
+}
+.rd-master-order-fields .rd-reschedule-field[hidden] { display: none; }
+.rd-master-order-fields :is(input,textarea,select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: var(--rd-touch-target);
+  padding: 9px;
+  background: var(--rd-paper);
+  color: var(--rd-ink);
+  border: 1px solid var(--rd-line);
+  border-radius: var(--rd-control-radius);
+  font: inherit;
+  font-size: max(16px, var(--rd-input-size));
+  font-weight: 400;
+  line-height: 1.3;
+}
+.rd-master-order-fields textarea { resize: vertical; }
+.rd-master-changes { overflow-wrap: anywhere; }
