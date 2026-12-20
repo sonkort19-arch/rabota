@@ -1,7 +1,7 @@
 "use strict";
 
 (function (global) {
-  function createSystemSettings({ root, checkConnection, navigate = key => global.__rdNavigate?.(key) }) {
+  function createSystemSettings({ root, checkConnection, owner=true, navigate = key => global.__rdNavigate?.(key) }) {
     const document = root.ownerDocument;
     const browser = document.defaultView;
     const rows = new Map();
@@ -86,7 +86,8 @@
     backup.href = "https://supabase.com/dashboard/project/yedzfmibceboncrytbqz/database/backups";
     backup.target = "_blank";
     backup.rel = "noopener noreferrer";
-    root.replaceChildren(heading, summary, check, status, node("h3", "Журналы операций"), operations,
+    root.replaceChildren(heading, summary, check, status);
+    if(owner)root.append(node("h3", "Журналы операций"), operations,
       node("h3", "Резервное копирование"), backup);
     function reset() {
       const previous = activeCheck;
@@ -102,6 +103,25 @@
     return { reset, activate: updateBrowserState };
   }
 
-  if (global) global.__rdCreateSystemSettings = createSystemSettings;
+  if (global) {
+    global.__rdCreateSystemSettings = createSystemSettings;
+    global.__rdEmployeeSystemSection = () => {
+      let view;
+      return {
+        allowed:()=>global.__rdCan("settings.system"),
+        mount(root){
+          view=createSystemSettings({root,owner:false,async checkConnection(signal){
+            if(!global.__rdCan("settings.system"))return false;
+            const actor=currentUser?.id, role=currentRole;
+            if(!actor)return false;
+            const rows=await dbRequest("rabota_members?select=role&user_id=eq."+
+              encodeURIComponent(actor)+"&active=eq.true&limit=1","GET",undefined,{signal});
+            return actor===currentUser?.id&&rows[0]?.role===role&&global.__rdCan("settings.system");
+          }});
+        },
+        enter:()=>view.activate(),reset:()=>view?.reset()
+      };
+    };
+  }
   if (typeof module !== "undefined" && module.exports) module.exports = { createSystemSettings };
 })(typeof window !== "undefined" ? window : null);

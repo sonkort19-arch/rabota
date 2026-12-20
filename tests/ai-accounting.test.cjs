@@ -414,3 +414,47 @@ test("all pages share the Supabase deadline and a timed-out snapshot never reach
  assert.ok(!f.calls.some(call=>call.table==="responses"));
  assert.ok(f.calls.every(call=>call.options.signal.aborted));
 });
+
+const employeeHeaders={authorization:"Bearer synthetic-owner-token","x-rabota-access":"employee"};
+const employeeProfile={user_id:"employee",role:"manager",revision:4,rights:{"ai.enabled":true,"ai.chat":true}};
+
+test("delegated AI sends only the conversation and intersects action permissions with business settings",async t=>{
+ const f=fixture(t,{
+  settings:{revision:1,instructions:"private workflow",allow_create:true,allow_move:true},
+  proposal:{action:"create",client_name:"QA",date:"2027-01-02",time:"11:00"},
+  override:table=>table==="rabota_access_v1"?Response.json(employeeProfile):null
+ });
+ await f.run({headers:employeeHeaders});
+ assert.equal(f.response.code,200);
+ assert.equal(f.response.payload.proposal,undefined);
+ assert.match(f.response.payload.reply,/отключено/);
+ assert.deepEqual(f.calls.map(x=>x.table),["rabota_access_v1","rabota_ai_settings_snapshot","responses","rabota_access_v1"]);
+ const {request,summary}=aiContext(f);
+ assert.deepEqual(Object.keys(summary).sort(),["now","scope","timezone"]);
+ assert.equal(request.tools,undefined);
+ assert.doesNotMatch(JSON.stringify(request),/private workflow|accounting_rub|private-payout/);
+});
+
+test("delegated AI rejects a stale, incomplete or unauthorized employee profile",async t=>{
+ for(const [name,profile] of [
+  ["missing",{}],["owner",{...employeeProfile,role:"owner"}],
+  ["malformed revision",{...employeeProfile,revision:"4"}],
+  ["view only",{...employeeProfile,rights:{"ai.enabled":true}}],
+  ["disabled",{...employeeProfile,rights:{"ai.enabled":false,"ai.chat":true}}]
+ ]){
+  await t.test(name,async subtest=>{
+   const f=fixture(subtest,{override:table=>table==="rabota_access_v1"?Response.json(profile):null});
+   await f.run({headers:employeeHeaders});
+   assert.equal(f.response.code,403);
+   assert.deepEqual(f.calls.map(x=>x.table),["rabota_access_v1"]);
+  });
+ }
+ await t.test("revocation while awaiting the provider",async subtest=>{
+  let revision=4;
+  const f=fixture(subtest,{override:table=>table==="rabota_access_v1"?
+   Response.json({...employeeProfile,revision:revision++}):null});
+  await f.run({headers:employeeHeaders});
+  assert.equal(f.response.code,403);
+  assert.equal(f.response.payload.reply,undefined);
+ });
+});

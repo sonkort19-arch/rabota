@@ -16,7 +16,7 @@
 
   // Never apply creation-date or creator filters to later events. In particular,
   // conversion follows the original cohort for its entire life, including rebooking.
-  function build(data,{period="week",today,from,to,employee,source,finance={},now=Date.now()}={}){
+  function build(data,{period="week",today,from,to,employee,source,finance={},now=Date.now(),hiddenAmounts=false}={}){
     const [start,end]=bounds(period,today,from,to);
     function within(date){
       const day=moscowDay(date);
@@ -83,7 +83,7 @@
     // Same confirmed receipts, payroll, travel, expenses and reconciliation
     // policy as «Откуда узнали». Keep the complete ledger for expense matching.
     const paidInRange=orders.some(row=>row.amount>0&&row.status==="Выполнен"&&within(row.paid_at));
-    const financial=sources.build(orders,{...(paidInRange?finance:{}),owner:true,
+    const financial=sources.build(orders,{...(paidInRange?finance:{}),owner:true,hiddenAmounts,
       period:start?"custom":"all",from:start,to:end});
     rows.paid=financial.groups.flatMap(group=>group.paid);
     rows.review=financial.review??[];
@@ -157,12 +157,14 @@
     return {field,fill,value:()=>select.value};
   }
 
-  function mount(panel,{getCards,getOrders,getOperations,getPayroll,getFinanceStatus,getRaulMasterId,
+  function mount(panel,{owner=true,getCards,getOrders,getOperations,getPayroll,getFinanceStatus,getRaulMasterId,
     isActive,onRetry,onViewChange,onOpenOrder,onOpenProspect}){
     const filter=root.__rdReportPeriodPicker(changed,model);
     const employee=selector("Сотрудник","Все сотрудники",changed);
     const source=selector("Источник","Все источники",changed,true);
     const filters=node("div","psr-filters"),body=node("div","of-content");
+    const can=key=>root.__rdCan?.("reports."+key,true)!==false;
+    const profit=()=>!root.__rdRights?.ready()||owner;
     const rules=node("details","psr-rules");
     rules.append(node("summary","","Как считаются показатели"),
       node("p","","Обращения и их текущее состояние учитываются по дате добавления и автору. Клиент ожидает решения до срока обратного звонка или ответа в WhatsApp."),
@@ -277,11 +279,11 @@
       if(!data){notice("Загружаем обращения…");return;}
       const payroll=state?.ready&&!state.stale&&!state.refreshError&&!state.error?getPayroll():null;
       const ready=Array.isArray(payroll?.accounting?.receipts);
-      report=build(data,{...range,now,employee:employee.value(),source:source.value(),
+      report=build(data,{...range,now,hiddenAmounts:!can("amounts"),employee:employee.value(),source:source.value(),
         finance:ready?{orders:getOrders(),payroll,operations:getOperations(),masterId:getRaulMasterId()}:{}});
       if(selected)list();
       else summary();
-      if(!ready&&report.rows.paid.length&&(!selected||["review","profit"].includes(selected))){
+      if(profit()&&!ready&&report.rows.paid.length&&(!selected||["review","profit"].includes(selected))){
         if(state?.loading||state?.refreshing)notice("Загружаем финансы…");
         else notice("Не удалось проверить прибыль.",true);
       }
@@ -289,7 +291,7 @@
 
     function metric(key,label=labels[key],value=report.rows[key]?.length,note){
       const el=button("psr-metric","",()=>drillDown(key));
-      el.dataset.metric=key;
+      el.dataset.metric=key;el.disabled=!can("details");
       const text=node("span","",label);
       if(note)text.append(node("small","",note));
       el.append(text,node("strong","",value),root.__rdWorkspaceIcon("chevron"));
@@ -308,10 +310,12 @@
       body.append(conversion);
       section("Обращения за период",["clients","inquiries","repeated","active","waiting","overdue"]);
       section("Работа с клиентами",["attempts","booked","declined","unreachable"]);
-      section("Заказы и оплата",["orders","cancelled","paid",metric("revenue",labels.revenue,money(report.revenue)),
+      section("Заказы и оплата",["orders","cancelled","paid",
+        ...(can("amounts")?[metric("revenue",labels.revenue,money(report.revenue))]:[]),
+        ...(profit()?[
         metric("profit",labels.profit,money(report.profit),rows.review.length?
           "Учтено оплат "+rows.profit.length+" из "+rows.paid.length:null),
-        ...(rows.review.length?["review"]:[])]);
+        ...(rows.review.length?["review"]:[])]:[])]);
       if(report.missingPaymentDates)notice("Оплат без даты за всё время — "+report.missingPaymentDates+". В итогах они не учтены.");
       if(rows.declined.length)section("Причины отказов",report.reasons.map(reason=>
         metric(reason.key,refusal(reason.key),reason.items.length+" · "+percent(reason.percent))));
@@ -341,7 +345,7 @@
         const title=[card?.referenceCode,inquiry.client].filter(Boolean).join(" ");
         const hint=[(item.action?timestamp:date).format(new Date(item[stamp])),staff.get(item.actor_id||item.created_by)].filter(Boolean);
         const status=root.__rdProspectLabels?.statuses?.[inquiry.status];
-        if(isOrder)hint.push(card?(stamp==="paid_at"?"Оплата "+money(item.amount):item.status):"Карточка недоступна");
+        if(isOrder)hint.push(card?(stamp==="paid_at"&&can("amounts")?"Оплата "+money(item.amount):item.status):"Карточка недоступна");
         else if(item.action==="decline")hint.push(refusal(item.reason));
         else if(item.action)hint.push(outcome[item.action]);
         else if(status)hint.push(status);

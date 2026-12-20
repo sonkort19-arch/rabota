@@ -1,13 +1,13 @@
 /* Helper role uses the existing CRM palette, common header and shared salary cards. */
-body.rd[data-rd-role="helper"]{--rd-sidebar-width:0px;--rd-content-bottom:var(--rd-dock-height);--rd-content-max:760px}
-html.rd-app-open body.rd[data-rd-role="helper"] #rdWorkspaceBackdrop{max-width:none;inset-inline:0}
+body.rd[data-rd-role="helper"]:has(#helperScreen:not([hidden])){--rd-sidebar-width:0px;--rd-content-bottom:var(--rd-dock-height);--rd-content-max:760px}
+html.rd-app-open body.rd[data-rd-role="helper"]:has(#helperScreen:not([hidden])) #rdWorkspaceBackdrop{max-width:none;inset-inline:0}
 body.rd #helperScreen{
  box-sizing:border-box;position:fixed;inset:var(--rd-header-edge,72px) 0 var(--rd-viewport-bottom,0px);
  padding:6px max(var(--rd-workspace-gutter),var(--rd-safe-right)) var(--rd-list-end) max(var(--rd-workspace-gutter),var(--rd-safe-left));
  overflow:hidden auto;color:var(--rd-ink);font-size:var(--rd-text-size)
 }
 body.rd #helperScreen[hidden],body.rd .rd-helper-bell[hidden],body.rd .rd-helper-nav[hidden]{display:none!important}
-body.rd[data-rd-role="helper"] :is(#rdSideNav,#rdMobileNav,#mwMasterNav,#newOrderBtn,#newExpenseBtn,#masterPushPanel){display:none!important}
+body.rd[data-rd-role="helper"]:has(#helperScreen:not([hidden])) :is(#rdSideNav,#rdMobileNav,#mwMasterNav,#newOrderBtn,#newExpenseBtn,#masterPushPanel){display:none!important}
 body.rd #helperScreen .rd-helper-content{max-width:var(--rd-content-max);margin:0 auto;display:grid;gap:var(--rd-gap);min-width:0}
 body.rd .rd-helper-card,body.rd .rd-helper-assignment{
  min-width:0;padding:var(--rd-card-pad);border:1px solid var(--rd-line);border-radius:var(--rd-card-radius);
@@ -40,3 +40,6 @@ body.rd .rd-helper-assignment-body{display:grid;gap:8px;padding-top:6px;min-widt
 body.rd .rd-helper-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px}
 body.rd .rd-helper-control{min-width:0;max-width:100%;min-height:44px;border:1px solid var(--rd-line);border-radius:var(--rd-control-radius);background:var(--rd-paper);color:var(--rd-ink);padding:7px;font-size:16px}
 body.rd :is(.rd-helper-card,.rd-helper-assignment-body,.rd-helper-row) button{min-height:44px;border-radius:var(--rd-control-radius)}
+body.rd #helperScreen .rd-helper-content[hidden]{display:none!important}
+body.rd #helperScreen .rd-helper-nav.rd-helper-nav-wallet{width:min(340px,calc(100vw - 24px))}
+body.rd #helperScreen .rd-helper-nav .rd-icon{position:relative}

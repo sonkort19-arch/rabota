@@ -1,8 +1,8 @@
 /* Helper role: scoped reads, explicit participation and the existing shared payroll UI. */
 "use strict";
 (function(root){
- const roleModules=["home","orders","salary","settings"];
- const labels={home:"Главная",orders:"Заказы",salary:"Зарплата",settings:"Настройки",notices:"Уведомления"};
+ const roleModules=["home","orders","wallet","salary","settings"];
+ const labels={wallet:"Касса Рауля",home:"Главная",orders:"Заказы",salary:"Зарплата",settings:"Настройки",notices:"Уведомления"};
  const validMoney=n=>typeof n==="number"&&Number.isFinite(n)&&Number.isSafeInteger(Math.round(n*100))&&Math.abs(n*100-Math.round(n*100))<1e-5;
  const validStamp=n=>typeof n==="string"&&Number.isFinite(Date.parse(n));
  const round=n=>Math.round(n*100)/100;
@@ -78,7 +78,7 @@
  const div=(cls,...children)=>{const n=el("div",cls);n.append(...children);return n};
  const button=(title,fn,cls="secondary")=>{const b=el("button",cls,title);b.type="button";if(fn)b.addEventListener("click",fn);return b};
  const formatDate=s=>{const d=new Date(s+"T12:00:00Z");return Number.isFinite(+d)?new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeZone:"UTC"}).format(d):s};
- const paths={home:"M3 10 12 3 21 10 V21 H15 V14 H9 V21 H3 Z",orders:"M5 3 H19 V21 H5 Z M8 8 H16 M8 12 H16 M8 16 H14",salary:"M3 5 H21 V19 H3 Z M3 9 H21 M15 14 H18",settings:"M12 3 V5 M12 19 V21 M3 12 H5 M19 12 H21 M5 5 7 7 M17 17 19 19 M19 5 17 7 M7 17 5 19 M12 7 A5 5 0 1 0 12 17 A5 5 0 1 0 12 7",notices:"M18 8 A6 6 0 0 0 6 8 C6 15 3 15 3 18 H21 C21 15 18 15 18 8 M10 21 H14"};
+ const paths={wallet:"M3 9 V6 A3 3 0 0 1 6 3 H18 V6 H3 V21 H21 V6 H18 M21 12 H15 V16 H21",home:"M3 10 12 3 21 10 V21 H15 V14 H9 V21 H3 Z",orders:"M5 3 H19 V21 H5 Z M8 8 H16 M8 12 H16 M8 16 H14",salary:"M3 5 H21 V19 H3 Z M3 9 H21 M15 14 H18",settings:"M12 3 V5 M12 19 V21 M3 12 H5 M19 12 H21 M5 5 7 7 M17 17 19 19 M19 5 17 7 M7 17 5 19 M12 7 A5 5 0 1 0 12 17 A5 5 0 1 0 12 7",notices:"M18 8 A6 6 0 0 0 6 8 C6 15 3 15 3 18 H21 C21 15 18 15 18 8 M10 21 H14"};
  function icon(key){const ns="http://www.w3.org/2000/svg";const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.8");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");const p=document.createElementNS(ns,"path");p.setAttribute("d",paths[key]);svg.append(p);return svg;}
  function orderPanel(order,{request,getScope}){
    if(!uuid(order?.id))return null;
@@ -97,7 +97,7 @@
      body.replaceChildren(el("p","rd-helper-muted",state.helperId?
        (state.confirmed?"Участие подтверждено":state.reported?"Помощник отметил участие — подтвердите":"Участие не подтверждено"):
        "Без помощника. Доплата за заказ остаётся мастеру."));
-     if(state.canAssign&&state.helpers.length){
+     if(root.__rdCan?.("orders.helper",true)!==false&&state.canAssign&&state.helpers.length){
        const picker=el("select","rd-helper-control");picker.setAttribute("aria-label","Помощник заказа");
        const empty=el("option","","Выбрать помощника");empty.value="";picker.append(empty);
        for(const h of state.helpers){const op=el("option","",h.name);op.value=h.id;picker.append(op);}
@@ -108,10 +108,10 @@
        picker.addEventListener("change",()=>{assign.disabled=!picker.value||picker.value===state.helperId||loading;});
        body.append(div("rd-helper-actions",picker,assign));
      }
-     if(state.canConfirm&&!state.confirmed)body.append(button("Подтвердить участие",()=>{
+     if(root.__rdCan?.("orders.confirm_helper",true)!==false&&state.canConfirm&&!state.confirmed)body.append(button("Подтвердить участие",()=>{
        if(root.confirm("Подтвердить фактическое участие помощника в заказе?"))void change("confirm");
      },"primary"));
-     if(state.canRemove)body.append(button("Снять назначение",()=>{
+     if(root.__rdCan?.("orders.helper",true)!==false&&state.canRemove)body.append(button("Снять назначение",()=>{
        if(root.confirm("Убрать помощника из этого заказа?"))void change("remove");
      }));
      if(state.helperId)body.append(el("small","rd-helper-muted","1 500 ₽ помощнику после полной оплаты заказа; сумма вычитается из доплаты мастера."));
@@ -144,9 +144,9 @@
    return node;
  }
  const noticeLabels={assigned:"Новый заказ",removed:"Назначение снято",confirmed:"Участие подтверждено",changed:"Заказ изменён",payout:"Зарплата выплачена"};
- function mount(rootNode,{request,getScope,employeeId,name,email,hidden=[],setTitle,logout}){
+ function mount(rootNode,{request,getScope,employeeId,name,email,hidden=[],setTitle,logout,embedded=false,initial="home"}){
    const scope=getScope(),valid=()=>!disposed&&scope===getScope();
-   let disposed=false,page="home",controller=null,report=null,allowed=new Set(),busy=false;
+   let disposed=false,page=initial,controller=null,report=null,allowed=new Set(),busy=false;
    // Preview data belongs to this mount and expires after one background refresh interval.
    let schedule=null,balance=null,homeNotices=null,payrollRead=null,balanceTimer=null;
    const maxAge=30000;
@@ -189,8 +189,13 @@
    }
    const content=div("rd-helper-content"),nav=el("nav","rd-helper-nav");nav.setAttribute("aria-label","Основные разделы приложения");
    const bell=button("",()=>open("notices"),"rd-helper-bell");bell.setAttribute("aria-label","Уведомления помощника");bell.append(icon("notices"));
-   const header=document.getElementById("rdHeaderActions");header?.prepend(bell);
-   rootNode.replaceChildren(content,nav);
+   const header=document.getElementById("rdHeaderActions");
+   if(!embedded&&root.__rdCan?.("settings.notifications",true)!==false)header?.prepend(bell);
+   const wallet=embedded?null:document.getElementById("rdWallet");
+   const holder=wallet&&document.createComment("helper wallet");
+   wallet?.before(holder);
+   if(embedded)rootNode.replaceChildren(content);else rootNode.replaceChildren(content,nav);
+   if(wallet)rootNode.insertBefore(wallet,nav);
    function disposeReport(){report?.dispose?.();report=null;}
    function makeNoticeList(rows){
      const card=el("section","rd-helper-card");card.append(el("h3","","Уведомления"));
@@ -215,7 +220,7 @@
          Number.isInteger(o.floor_loops)?o.floor_loops+" контур(ов) пола":""
        ].filter(Boolean).join(" · ")),
        el("small","rd-helper-muted",o.confirmed?"Участие подтверждено":o.reported?"Участие отмечено, ожидает подтверждения":"Участие не подтверждено"));
-     if(key==="orders"&&!o.reported&&!o.confirmed&&!o.paid&&["В работе","Выполнен"].includes(o.status)){
+     if(root.__rdCan?.("orders.report_helper",true)!==false&&key==="orders"&&!o.reported&&!o.confirmed&&!o.paid&&["В работе","Выполнен"].includes(o.status)){
        const btn=button("Отметить участие",interactive?async()=>{
          if(!valid()||btn.disabled)return;btn.disabled=true;
          schedule=null;
@@ -246,6 +251,11 @@
    }
    nav.rdSwipePreview=key=>{
      if(!valid()||!allowed.has(key))return null;
+     if(key==="wallet"){
+       if(!wallet?.hidden||!root.__rdCan?.("wallet.enabled"))return null;
+       root.__rdWallet.preview();
+       return {node:wallet,scrollTop:0};
+     }
      const node=div("rd-helper-content");
      if(key==="settings")node.append(settingsCard(false));
      else if(key==="salary"){
@@ -261,33 +271,42 @@
      return {node,scrollTop:0};
    };
    function open(key){
-     if(!valid()||(key!=="notices"&&!allowed.has(key)))return;
+     if(!valid()||(key==="notices"?root.__rdCan?.("settings.notifications",true)===false:!allowed.has(key)))return;
      if(page===key&&key==="salary"&&report)return;
      if(page!==key){controller?.abort();controller=null;disposeReport();}
      page=key;setTitle(labels[key]||"Работа");
      for(const item of nav.querySelectorAll("button"))item.setAttribute("aria-current",item.dataset.page===key?"page":"false");
-     content.scrollTop=0;void refresh();
+     rootNode.scrollTop=0;content.scrollTop=0;void refresh();
    }
    function renderNav(){
+     if(embedded)return;
      nav.replaceChildren();
      for(const key of roleModules.filter(k=>allowed.has(k))){
        const b=button("",()=>open(key),"rd-helper-nav-button");b.dataset.page=key;
        b.setAttribute("aria-current",page===key?"page":"false");
-       b.append(icon(key),el("span","",labels[key]));nav.append(b);
+       if(key==="wallet")b.setAttribute("aria-label",labels[key]);
+       b.append(key==="wallet"?div("rd-icon",icon(key)):icon(key),el("span","",key==="wallet"?"Касса":labels[key]));nav.append(b);
      }
      nav.hidden=!allowed.size;
+     nav.classList.toggle("rd-helper-nav-wallet",allowed.has("wallet"));
    }
    function setPermissions(values){
      resetPayroll();schedule=homeNotices=null;
-     allowed=new Set(roleModules.filter(k=>!values.includes(k)));
+     allowed=new Set(roleModules.filter(k=>!values.includes(k)&&
+       (k!=="wallet"||wallet&&root.__rdWallet&&root.__rdCan?.("wallet.enabled"))));
      if(page!=="notices"&&!allowed.has(page))page=roleModules.find(k=>allowed.has(k))||"";
      renderNav();bell.hidden=!allowed.has("home")&&!allowed.has("orders")&&!allowed.has("salary");
      setTitle(labels[page]||"Работа");
    }
    async function refresh(){
      if(!valid())return;
-     document.body.classList.toggle("rd-orders-open",page==="orders");
-     root.__rdModuleWaves?.(page);
+     if(!embedded){
+       document.body.classList.toggle("rd-orders-open",page==="orders");
+       root.__rdModuleWaves?.(page);
+     }
+     content.hidden=page==="wallet";
+     if(wallet)root.__rdWallet?.show(page==="wallet");
+     if(content.hidden){content.replaceChildren();return;}
      // Keep the committed schedule frame in place until the live request settles.
      const preview=nav.rdSwipeCommit;
      if(preview){
@@ -325,7 +344,7 @@
        const results=await Promise.allSettled([
          request("rpc/rabota_helper_orders_v1","GET",undefined,{signal:c.signal}).then(normalizeOrders),
          home&&allowed.has("salary")?loadBalance():Promise.resolve(null),
-         home?request("rpc/rabota_helper_notices_v1","GET",undefined,{signal:c.signal}):Promise.resolve(null)
+         home&&root.__rdCan?.("settings.notifications",true)!==false?request("rpc/rabota_helper_notices_v1","GET",undefined,{signal:c.signal}):Promise.resolve(null)
        ]);
        if(!current())return;
        content.replaceChildren();
@@ -340,11 +359,20 @@
    }
    const late=()=>{if(valid()&&page==="salary"&&!report)void refresh();};
    root.addEventListener("rd:payroll-ready",late);
-   setPermissions(hidden);void refresh();
-   return {refresh,setPermissions(values){controller?.abort();controller=null;disposeReport();setPermissions(values);void refresh();},
-     dispose(){disposed=true;resetPayroll();schedule=homeNotices=null;controller?.abort();disposeReport();root.removeEventListener("rd:payroll-ready",late);bell.remove();rootNode.replaceChildren();}};
+   setPermissions(hidden);
+   if(allowed.has("wallet")&&new URLSearchParams(root.location.search).get("view")==="wallet")open("wallet");
+   else void refresh();
+   return {refresh,open,setPermissions(values){controller?.abort();controller=null;disposeReport();setPermissions(values);void refresh();},
+     dispose(){
+       if(holder){root.__rdWallet?.reset();holder.replaceWith(wallet);}
+       disposed=true;resetPayroll();schedule=homeNotices=null;controller?.abort();disposeReport();root.removeEventListener("rd:payroll-ready",late);bell.remove();rootNode.replaceChildren();}};
  }
  root.__rdHelperModel={read:readPayroll,normalizeOrders,normalizeControls};
  root.__rdCreateHelperOrderPanel=orderPanel;
+ root.__rdCompactHelper=()=>!root.__rdRights.ready()||
+   !root.__rdCan("orders.full")&&!root.__rdCan("salary.payout")&&
+   root.__rdRights.selection("salary","staff")===null&&!root.__rdCan("settings.whatsapp")&&
+   !["payments","expenses","refunds","reports","business","growth","ai","reminders","prospects"]
+     .some(key=>root.__rdCan(key+".enabled"));
  root.__rdCreateHelperWorkspace=mount;
 })(typeof window!=="undefined"?window:null);

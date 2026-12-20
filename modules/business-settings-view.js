@@ -65,6 +65,7 @@
 
   function createSection(section,{store,confirm=root.confirm.bind(root),requestId=()=>root.crypto.randomUUID()}){
     const definition=definitions[section];
+    const can=key=>root.__rdCan?.("business."+key,true)!==false;
     let status,form,fieldset,save,refresh,details,list,more;
     const inputs=new Map();
     let generation=0,base=null,busy=null,pendingWrite=null,oldest=null,historyGeneration=0;
@@ -75,9 +76,10 @@
     function setBusy(value){
       busy=value;
       const locked=Boolean(busy)||!base;
-      fieldset.disabled=locked;
+      fieldset.disabled=locked||!can("edit");
+      save.hidden=!can("edit");details.hidden=!can("history");
       for(const button of list.querySelectorAll("button"))button.disabled=locked;
-      save.disabled=locked;
+      save.disabled=locked||!can("edit");
       refresh.disabled=Boolean(busy);
       more.disabled=Boolean(busy);
     }
@@ -120,6 +122,7 @@
       return summaryList;
     }
     async function readHistory(append=false){
+      if(!can("history"))return;
       const scope=generation,historyScope=++historyGeneration;
       more.disabled=true;
       try{
@@ -133,7 +136,7 @@
           title.textContent="Версия "+row.revision+" · "+stamp;
           if(row.restored_from)title.textContent+=" · Из версии "+row.restored_from;
           entry.append(title,summary(document,row.settings));
-          if(row.revision!==base?.revision){
+          if(can("restore")&&row.revision!==base?.revision){
             const use=document.createElement("button");
             use.type="button";use.className="secondary";use.disabled=busy||!base;
             use.textContent="Восстановить версию "+row.revision;
@@ -179,6 +182,7 @@
       }
     }
     async function write(values,restoreRevision=null){
+      if(!can(restoreRevision?"restore":"edit"))return;
       if(busy||!base)return;
       if(values&&!root.__rdBusinessSettingsModel.validate(section,values)){
         msg(errorMessages[section],true);
@@ -299,6 +303,14 @@
     };
   }
   root.__rdCreateBusinessSettingsSection=createSection;
+  root.__rdBusinessSections=owner=>{
+    if(!owner&&!root.__rdRights?.ready())return {};
+    const keys={pricing:"pricing",diagnostic:"diagnostic",scheduleRules:"schedule",expenseCategories:"expenses",
+      paymentMethods:"payments",payrollRules:"payroll"};
+    return Object.fromEntries(Object.entries(keys).map(([name,key])=>[name,{
+      ...createSection(key,{store:root.__rdBusinessSettings}),allowed:()=>root.__rdCan("business."+key,owner)
+    }]));
+  };
   root.__rdCreateAccountSettingsSection=({getProfile,logout})=>{
     let name,email,role;
     return {

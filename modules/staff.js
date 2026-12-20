@@ -16,7 +16,7 @@
   ];
   const memberSections=[
     ["profile","Личные данные","Имя, телефон, электронная почта",'<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>'],
-    ["permissions","Права доступа","Доступные модули приложения",'<path d="M12 21s7-3 7-10V5l-7-2-7 2v6c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/>'],
+    ["permissions","Права доступа","Разделы, данные и действия",'<path d="M12 21s7-3 7-10V5l-7-2-7 2v6c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/>'],
     ["finance","Оплата труда","Условия, начисления и выплаты",'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M21 10h-6a2 2 0 0 0 0 4h6m-5-2h1"/>'],
     ["statistics","Рабочая статистика","Назначенные и выполненные заказы",'<path d="M4 3v17h17M8 16v-4m5 4V8m5 8V5"/>'],
     ["account","Управление аккаунтом","Должность и состояние доступа",'<circle cx="12" cy="8" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2M19 4v4m-2-2h4"/>'],
@@ -673,6 +673,20 @@
       readOnly();
     }
     function permissionsSection(target,entry,member){
+      if(member.role!=="owner"&&member.activated_at&&browser.__rdRights?.ready()){
+        const scope=getScope();
+        browser.__rdMountRightsEditor(target,{
+          member,make,button,requestId:uuid,
+          valid:()=>stillOpen(scope,entry)&&entry.tab==="permissions",
+          read:()=>rpcRead("rabota_access_v1",{p_user_id:member.user_id}),
+          save:payload=>{
+            entry.refreshDetail=true;
+            return rpc("rabota_set_access_v1",payload);
+          },
+          onSaved:()=>void loadTeam({afterWrite:true})
+        });
+        return;
+      }
       const actions={owner:"Полный доступ к CRM, управление сотрудниками и правами.",
         manager:"Работа с продажами, заказами и клиентами. Личные настройки аккаунта.",
         master:"Назначенные заказы, рабочее расписание, свои начисления и выплаты, уведомления и личные настройки.",
@@ -942,7 +956,11 @@
       if(selectedMember===id&&detailEntry){
         if(detailEntry.tab!==tab){
           detailEntry.tab=tab;
-          if(detailEntry.record&&!legacy&&!invited(row))renderMember(detailEntry,detailEntry.record);
+          if(detailEntry.refreshDetail){
+            detailEntry.refreshDetail=false;
+            detailEntry.record=null;
+            void loadMember(detailEntry);
+          }else if(detailEntry.record&&!legacy&&!invited(row))renderMember(detailEntry,detailEntry.record);
         }
         return id==="add"?"Добавить сотрудника":sectionName(tab)||nameOf(detailEntry.record?.member||row);
       }

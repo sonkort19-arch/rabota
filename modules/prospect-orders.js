@@ -6,7 +6,7 @@
     request, normalizePhone, canAccess, canCreateOrder, canOpenOrder, openOrder,
     startDraft, currentDraft, controls, scope, confirm, onCancellation, refresh
   }){
-    const canCreate=()=>canAccess()&&canCreateOrder();
+    const canCreate=()=>canAccess()&&canCreateOrder()&&root?.__rdCan?.("prospects.book",true)!==false;
     const canView=id=>canAccess()&&canOpenOrder(id);
     const match=item=>({inquiryId:item.inquiry_id,version:item.version});
     function open(item,onDismiss){
@@ -41,7 +41,7 @@
       };
       check();
       const previous=draft.prospectDecision;
-      if(!canAccess()){
+      if(!canCreate()){
         if(draft.prospect||previous?.link)throw new Error("Доступ к обращению отключён.");
         return null;
       }
