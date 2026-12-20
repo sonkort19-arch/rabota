@@ -1,0 +1,177 @@
+/* Общая касса, журнал и короткие диалоги. Цвета и размеры страницы берём из темы CRM. */
+body.rd #rdPayments {
+  width:100%; min-width:0; max-width:680px; margin:var(--rd-gap) auto;
+}
+body.rd :is(#rdPayments,.py-sheet) {
+  font:400 var(--rd-text-size)/1.35 var(--rd-font-family);
+  font-variant-numeric:tabular-nums; color:var(--rd-ink); overflow-wrap:anywhere;
+}
+body.rd :is(#rdPayments,.py-sheet) [hidden] {display:none!important}
+body.rd :is(#rdPayments,.py-sheet) :is(.py-content,.py-start,.py-actions,.py-history,.py-start-form,.py-range,.py-pockets,.py-tabs) {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:var(--rd-gap); min-width:0;
+}
+body.rd :is(.py-sheet,#rdPayments) :is(h2,h3,p) {margin:0}
+body.rd :is(.py-sheet,#rdPayments) h2 {font-size:var(--rd-title-size); font-weight:var(--rd-title-weight)}
+body.rd :where(.py-sheet,#rdPayments) button[class^="py-"] {
+  display:flex; align-items:center; justify-content:center; min-width:0; min-height:44px;
+  padding:0; gap:7px; color:inherit; border:0; background:transparent;
+  font-family:inherit; font-size:inherit; font-weight:600; line-height:1.24;
+  border-radius:var(--rd-control-radius); cursor:pointer; box-shadow:none; white-space:normal;
+}
+body.rd :is(.py-sheet,#rdPayments) button[class^="py-"]:active {opacity:.78}
+body.rd :is(.py-sheet,#rdPayments) button:disabled {opacity:.55;cursor:default}
+body.rd :is(.py-sheet,#rdPayments) :is(button,input,summary):focus-visible {
+  outline:2px solid var(--rd-focus-ring); outline-offset:-2px;
+}
+body.rd :is(.py-sheet,#rdPayments) [class^="py-"] svg {
+  display:block; flex:none; width:21px; height:21px; fill:none; stroke:currentColor;
+  stroke-linecap:round; stroke-linejoin:round; stroke-width:1.85;
+}
+body.rd #rdPayments .py-tabs {
+  grid-template-columns:.73fr 1.07fr 1.22fr .98fr; gap:2px; margin-bottom:var(--rd-gap);
+  background:var(--rd-paper); border-radius:var(--rd-card-radius); padding:4px;
+  box-shadow:var(--rd-card-shadow);
+}
+body.rd #rdPayments .py-tabs .py-tab {
+  position:relative; font-size:clamp(12px,3.32vw,15px); color:var(--rd-secondary);
+  padding:4px 1px; min-height:44px; line-height:1.16; border-radius:calc(var(--rd-card-radius) - 4px);
+}
+body.rd #rdPayments .py-tabs .py-tab[aria-current] {background:var(--rd-accent);color:#fff}
+body.rd #rdPayments .py-status:not(:empty) {
+  display:grid; gap:10px; text-align:center; color:var(--rd-secondary); margin:var(--rd-gap) 0;
+}
+body.rd #rdPayments .py-hero {
+  padding:12px; color:white; background:linear-gradient(120deg,#3045a7,#4039b3 58%,#743abd);
+  border-radius:var(--rd-card-radius); box-shadow:var(--rd-card-shadow);
+}
+body.rd #rdPayments :is(.py-pockets,.py-start-form),body.rd .py-sheet .py-range {
+  grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px;
+}
+body.rd #rdPayments .py-hero .py-balance {
+  flex-direction:column; align-items:flex-start; gap:2px; padding:10px 12px;
+  font-size:var(--rd-note-size); font-weight:500; text-align:left; color:white;
+  background:rgb(255 255 255 / 12%); border:1px solid transparent;
+}
+body.rd #rdPayments .py-hero .py-balance span {display:flex;align-items:center;gap:6px;color:#f2f4ff}
+body.rd #rdPayments .py-hero .py-balance svg {width:17px;height:17px}
+body.rd #rdPayments .py-balance strong {
+  max-width:100%; font-size:clamp(17px,5vw,23px); letter-spacing:-.02em; font-weight:750;
+}
+body.rd #rdPayments .py-pockets strong.py-large {font-size:clamp(14px,4vw,20px)}
+body.rd #rdPayments .py-hero .py-balance[aria-pressed=true]:not(.py-all) {
+  border-color:#fff; background:rgb(255 255 255 / 24%);
+}
+body.rd #rdPayments .py-hero .py-all {
+  background:transparent; padding:2px 6px 12px; width:100%; font-size:var(--rd-text-size);
+}
+body.rd #rdPayments .py-all strong {font-size:clamp(28px,8.5vw,38px); line-height:1.15}
+body.rd #rdPayments .py-all strong.py-large {font-size:clamp(24px,6.6vw,34px)}
+body.rd #rdPayments .py-actions {grid-template-columns:1.12fr 1fr .85fr;gap:8px}
+body.rd #rdPayments .py-actions .py-shortcut {
+  background:var(--rd-paper); color:var(--rd-brand); font-size:clamp(14px,3.88vw,16px);
+  box-shadow:var(--rd-card-shadow); min-height:46px; gap:4px;
+}
+body.rd #rdPayments .py-actions .py-expense,body.rd :is(.py-sheet,#rdPayments) button.py-primary {
+  background:var(--rd-accent); color:white;
+}
+body.rd #rdPayments .py-box,body.rd #rdPayments .py-summary {
+  padding:var(--rd-card-pad); background:var(--rd-paper); box-shadow:var(--rd-card-shadow);
+  border-radius:var(--rd-card-radius);
+}
+body.rd #rdPayments .py-obligations {padding-block:3px}
+body.rd #rdPayments .py-obligations .py-obligation,
+body.rd :is(#rdPayments,.py-sheet) button.py-row {
+  display:grid; width:100%; min-height:49px; grid-template-columns:auto minmax(0,1fr) auto 15px;
+  align-items:center; gap:8px; padding:9px 0; text-align:left; border-radius:0;
+  font-weight:500; font-size:var(--rd-item-size); line-height:1.25;
+}
+body.rd #rdPayments .py-obligations .py-obligation+.py-obligation {border-top:1px solid var(--rd-line)}
+body.rd :is(.py-obligations,.py-history,.py-sheet) .py-symbol {
+  width:30px; height:30px; display:grid; place-items:center;
+  color:var(--rd-brand); background:var(--rd-soft); border-radius:10px;
+}
+body.rd #rdPayments .py-symbol svg {width:18px;height:18px}
+body.rd :is(.py-sheet,#rdPayments) :is(.py-obligation,.py-row) >svg {
+  width:15px; height:15px; color:var(--rd-secondary);
+}
+body.rd :is(.py-sheet,#rdPayments) :is(.py-obligation,.py-row) strong {
+  text-align:right; max-width:min(38vw,212px); letter-spacing:-.02em;
+}
+body.rd :is(.py-sheet,#rdPayments) :is(.py-obligation,.py-row) small {
+  display:block; margin-top:3px; font-size:var(--rd-note-size); font-weight:400; color:var(--rd-secondary);
+}
+body.rd #rdPayments .py-obligation:last-child:not(button) {font-weight:600}
+body.rd #rdPayments .py-obligation:last-child:not(button):not(.py-shortage) strong {color:var(--rd-brand)}
+body.rd :is(.py-sheet,#rdPayments) :is(.py-negative,.py-error,.py-shortage strong,.py-minus strong) {color:var(--rd-danger,#bf3047)}
+body.rd #rdPayments .py-history {gap:0; margin-top:4px}
+body.rd :is(.py-sheet,#rdPayments) :is(.py-history-title,.py-sheet-top,.py-line,.py-summary summary) {
+  display:flex; justify-content:space-between; align-items:center; gap:8px;
+}
+body.rd #rdPayments .py-history-title .py-period {color:var(--rd-brand); font-size:var(--rd-item-size)}
+body.rd #rdPayments .py-history-title .py-period svg {width:16px}
+body.rd #rdPayments .py-summary {margin-top:5px; padding-block:0; font-size:var(--rd-item-size)}
+body.rd #rdPayments .py-summary summary {min-height:44px;cursor:pointer;font-weight:600;list-style:none}
+body.rd #rdPayments .py-summary summary::-webkit-details-marker {display:none}
+body.rd #rdPayments .py-summary summary strong {margin-left:auto}
+body.rd #rdPayments .py-summary summary svg {width:16px;color:var(--rd-secondary)}
+body.rd #rdPayments .py-summary[open] summary svg {transform:rotate(180deg)}
+body.rd #rdPayments .py-summary[open] {padding-bottom:8px}
+body.rd :is(.py-sheet,#rdPayments) .py-line {padding:7px 0}
+body.rd :is(.py-sheet,#rdPayments) .py-line strong {text-align:right}
+body.rd :is(.py-sheet,#rdPayments) .py-total {border-top:1px solid var(--rd-line); font-weight:650}
+body.rd :is(.py-sheet,#rdPayments) .py-date {
+  margin:16px 3px 6px; font-size:var(--rd-note-size); color:var(--rd-secondary); font-weight:500;
+}
+body.rd #rdPayments .py-history > button.py-row {
+  padding:11px var(--rd-card-pad); background:var(--rd-paper); font-weight:600;
+}
+body.rd #rdPayments .py-history > .py-date+button.py-row {border-radius:var(--rd-card-radius) var(--rd-card-radius) 0 0}
+body.rd #rdPayments .py-history > button.py-row:not(:has(+.py-row)) {border-bottom-right-radius:var(--rd-card-radius);border-bottom-left-radius:var(--rd-card-radius)}
+body.rd #rdPayments .py-history > button.py-row+.py-row {border-top:1px solid var(--rd-line)}
+body.rd :is(.py-history,.py-sheet) .py-plus :is(strong,.py-symbol) {color:var(--rd-success,#127753)}
+body.rd :is(.py-history,.py-sheet) .py-void strong {text-decoration:line-through;color:var(--rd-secondary)}
+body.rd :is(.py-history,.py-sheet,.py-start) :is(.py-empty,.py-tip,.py-range-label,p:not(.py-error)) {
+  color:var(--rd-secondary); font-size:var(--rd-item-size); line-height:1.4;
+}
+body.rd .py-history .py-empty {padding:22px 0;text-align:center}
+body.rd .py-history .py-tip {padding:8px 0 0;font-size:var(--rd-note-size)}
+body.rd .py-sheet {
+  box-sizing:border-box; width:min(100%,480px); max-width:100%; max-height:90dvh;
+  overscroll-behavior:contain; overflow:auto; background:var(--rd-paper); border:0;
+  border-radius:22px 22px 0 0; margin:auto auto 0;
+  padding:15px 18px max(20px,env(safe-area-inset-bottom));
+}
+body.rd .py-sheet::backdrop {background:rgb(11 16 41 / 42%)}
+body.rd .py-sheet .py-sheet-top {margin-bottom:10px}
+body.rd .py-sheet button.py-close {width:44px; background:var(--rd-soft)}
+body.rd .py-sheet button.py-menu-item {
+  justify-content:flex-start; width:100%; min-height:52px; border-radius:0; gap:12px;
+  text-align:left; border-bottom:1px solid var(--rd-line);
+}
+body.rd .py-sheet button.py-menu-item svg,body.rd .py-sheet .py-highlight {color:var(--rd-brand)}
+body.rd .py-sheet button.py-menu-item span {flex:1}
+body.rd .py-sheet p {margin-block:10px}
+body.rd :is(.py-sheet,#rdPayments) :is(.py-start-form,.py-range) label {
+  display:grid; gap:5px; min-width:0; font-weight:600; font-size:var(--rd-item-size);
+}
+body.rd .py-sheet .py-range {margin-top:18px}
+body.rd :is(.py-sheet,#rdPayments) :is(.py-start-form,.py-range) input {
+  box-sizing:border-box; min-width:0; width:100%; padding:9px 8px; height:46px;
+  border-radius:var(--rd-control-radius); border:1px solid var(--rd-line);
+  background:var(--rd-soft); color:var(--rd-ink); font-size:16px;
+}
+body.rd :is(.py-sheet,#rdPayments) :is(button.py-primary,button.py-secondary,button.py-danger) {
+  padding:10px; width:100%; margin-top:8px; grid-column:1/-1;
+}
+body.rd :is(.py-sheet,#rdPayments) button.py-secondary {color:var(--rd-brand); background:var(--rd-soft)}
+body.rd .py-sheet button.py-danger {color:var(--rd-danger,#bf3047); background:var(--rd-soft)}
+body.rd #rdPayments .py-start-form .py-error {grid-column:1/-1}
+body.rd :is(.py-sheet,#rdPayments) .py-error:empty {display:none}
+@media(min-width:640px) {
+  body.rd .py-sheet {margin:auto; border-radius:22px}
+}
+@media(max-width:375px) {
+  body.rd #rdPayments .py-tabs .py-tab {font-size:11.5px}
+  body.rd #rdPayments .py-hero .py-balance {padding-inline:7px}
+  body.rd #rdPayments .py-obligations .py-obligation,body.rd :is(#rdPayments,.py-sheet) button.py-row {gap:5px;font-size:14px}
+}

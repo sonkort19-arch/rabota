@@ -39,12 +39,13 @@
           "GET",undefined,{signal}),member);
       },
       ready:()=>current!==null,
+      paymentsEnabled:()=>current?.payments_api===1,
       changed:next=>Boolean(current)!==Boolean(next)||Boolean(current&&(
-        current.portrait_api!==next.portrait_api||current.work_inbox!==next.work_inbox||current.user_id!==next.user_id||current.role!==next.role||current.revision!==next.revision||
+        current.payments_api!==next.payments_api||current.portrait_api!==next.portrait_api||current.work_inbox!==next.work_inbox||current.user_id!==next.user_id||current.role!==next.role||current.revision!==next.revision||
         current.wallet_master_id!==next.wallet_master_id||current.wallet_master!==next.wallet_master||
         JSON.stringify(current.rights)!==JSON.stringify(next.rights))),
       accept(row){
-        current=row?{portrait_api:row.portrait_api,work_inbox:row.work_inbox,user_id:row.user_id,role:row.role,revision:row.revision,
+        current=row?{payments_api:row.payments_api,portrait_api:row.portrait_api,work_inbox:row.work_inbox,user_id:row.user_id,role:row.role,revision:row.revision,
           rights:{...row.rights},wallet_master_id:row.wallet_master_id,wallet_master:row.wallet_master}:null;
       },
       reset(){current=null;},

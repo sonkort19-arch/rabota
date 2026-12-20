@@ -61,6 +61,7 @@
   }
 
   function reserved(target, screen) {
+    if(target.closest("#rdPayments")||target.closest("#rdWallet")&&window.__rdPayments?.enabled())return true;
     if (target.closest(fields + ",a,label,nav,form,[inert],[role=tablist],#calendarPanel,#rdOrdersDayPicker")) return true;
     // Wide, tappable order and dashboard cards are also swipe surfaces.
     const control = target.closest("button,summary,[role=button]");

@@ -87,7 +87,7 @@ async function scenario(browser,width){
     assert.deepEqual(errors,[]);
   }finally{await context.close();}
 }
-async function fullShell(browser){
+async function fullShell(browser,paymentsEnabled=false){
   const {fixture}=require("./module-navigation-browser.cjs");
   const source=process.argv.includes("--built")?path.join(root,"dist"):root;
   const f=await fixture(browser,source,390,"manager",{height:844});
@@ -97,7 +97,8 @@ async function fullShell(browser){
   await page.route("**/rabota_members?*",route=>route.fulfill({json:[{user_id:"fixture-manager",
     role:"manager",active:true,access_api:1}]}));
   await page.route("**/rpc/rabota_access_v1*",route=>route.fulfill({json:{user_id:"fixture-manager",
-    role:"manager",revision:1,rights,wallet_master:false,wallet_master_id:"fixture-master"}}));
+    role:"manager",revision:1,rights,payments_api:paymentsEnabled?1:undefined,
+    wallet_master:false,wallet_master_id:"fixture-master"}}));
   await page.route("**/rpc/rabota_assignable_masters_v2",route=>route.fulfill({json:[
     {user_id:"fixture-master",master_name:"Мастер тестовой кассы"}]}));
   await page.route("**/rabota_orders*",route=>{
@@ -106,6 +107,10 @@ async function fullShell(browser){
     assert.equal(req.method(),"POST");
     const saved=req.postDataJSON();
     assert.equal(saved.paid,false);
+    if(paymentsEnabled){
+      assert.equal(saved.status,"Записан");
+      assert.equal(saved.completed_at,null);
+    }
     assert.equal(saved.master,"Мастер тестовой кассы");
     assert.equal(saved.price,10000);
     assert.equal(saved.radiators,5);
@@ -132,7 +137,7 @@ async function fullShell(browser){
     assert.equal(data.card,1000000);
     assert.equal(data.radiators,8);
     assert.equal(data.discount,200000);
-    Object.assign(rows[0],{paid:true,payment_amount:data.total/100,payment_method:"mixed",price:14000,
+    Object.assign(rows[0],{paid:true,status:"Выполнен",payment_amount:data.total/100,payment_method:"mixed",price:14000,
       paid_by:"fixture-manager",payment_received_by:data.receiver,radiators:data.radiators,
       updated_at:"2026-12-20T01:01:00.456789+00:00"});
     receipt={ok:true,order_id:payload.p_order_id,amount:15000,method:"mixed",receiver:"master",replayed:true};
@@ -154,6 +159,7 @@ async function fullShell(browser){
     await page.selectOption("#orderStatus","Выполнен");
     const dialog=page.locator(".rd-pay-dialog");
     await dialog.getByText(/Деньги получает Рауль/).waitFor();
+    assert.equal(await dialog.locator(".rd-pay-unpaid").isVisible(),!paymentsEnabled);
     assert.equal(await dialog.locator('[name="receiver"]').isVisible(),false);
     await dialog.getByText("Изменить данные").click();
     await dialog.locator('[name="radiators"]').fill("8");
@@ -172,6 +178,7 @@ async function fullShell(browser){
     assert.deepEqual(actions.map(op=>op.p_action),["pay","check"]);
     assert.equal(actions[0].p_request_id,actions[1].p_request_id);
     assert.equal(await page.evaluate(()=>getOrders()[0].paid),true);
+    assert.equal(await page.evaluate(()=>getOrders()[0].status),"Выполнен");
     assert.equal(await page.evaluate(()=>getOrders()[0].paymentAmount),15000);
     assert.equal(await page.evaluate(()=>getOrders()[0].paidBy),"fixture-manager");
   }finally{await f.close();}
@@ -179,7 +186,11 @@ async function fullShell(browser){
 (async()=>{
   const browser=await engine.launch({executablePath:process.env.TEST_BROWSER_PATH||
     (engine===chromium?process.env.CHROMIUM_PATH:undefined)});
-  try{for(const width of [360,390,430,1280])await scenario(browser,width);await fullShell(browser);}
+  try{
+    for(const width of [360,390,430,1280])await scenario(browser,width);
+    await fullShell(browser);
+    await fullShell(browser,true);
+  }
   finally{await browser.close();}
   console.log("PASS",engine.name(),"360,390,430,1280: price, discount, split, correction, refund, focus");
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -15,6 +15,16 @@ const managerRestrictedSections=new Set(["expenses","payments","growth","ai"]);
 const moduleRoots={expenses:"exMain",growth:"gwMain"};
 const ownerModules=new Map();
 let helperDuties=null;
+const ownerPayments=()=>window.__rdPayments?.enabled()===true;
+function myEarnings(){
+ return currentRole==="manager"&&window.__rdRights?.paymentsEnabled?.()&&window.__rdCan("salary.enabled")&&
+   (window.__rdRights.selection("salary","staff")?.includes(currentUser?.id)??true);
+}
+function pageTitle(key){
+ if(ownerPayments()&&key==="finance")return "Платежи";
+ if(myEarnings()&&key==="salary")return "Мой заработок";
+ return titles[key];
+}
 function pageKey(key){
  if(staffShell()&&key==="finance")return "payments";
  if(currentRole==="owner"&&key==="payments")return "finance";
@@ -255,12 +265,13 @@ function stats(node,items){
 const shortTitles={wallet:"Касса",prospects:"Потенциальные",reports:"Отчёты",growth:"Развитие",ai:"ИИ-чат"};
 function navButton(key,mobile){const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
  const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key==="payments"?"finance":key));
- const title=mobile?shortTitles[key]||titles[key]:titles[key];
+ const title=mobile?shortTitles[key]||pageTitle(key):pageTitle(key);
  const caption=boxText("span",title);
- if(title!==titles[key])btn.setAttribute("aria-label",titles[key]);
+ if(title!==pageTitle(key))btn.setAttribute("aria-label",pageTitle(key));
  btn.append(emblem,caption);btn.addEventListener("click",()=>navigate(key));return btn}
 const optionalManagerButtons=[];
 function appendNavButton(nav,key){
+ if(ownerPayments()&&key==="wallet")return;
  if(["refunds","wallet"].includes(key)&&!window.__rdRights?.ready())return;
  if(["assignments","notices"].includes(key)&&currentRole!=="helper")return;
  const button=navButton(key,nav.id==="rdMobileNav");
@@ -335,7 +346,7 @@ function build(){
   getControls:()=>{
    const entries=[];
    if(currentRole==="owner"){
-    entries.push({icon:"wallet",title:"Финансы",description:"Выручка, расходы и чистая прибыль",
+    entries.push({icon:"wallet",title:pageTitle("finance"),description:"Выручка, расходы и чистая прибыль",
      action:()=>currentRole==="owner"&&navigate("finance")});
     entries.push({icon:"clients",title:"Сотрудники",description:"Команда, права и рабочие показатели",
      action:()=>{if(currentRole==="owner"&&navigate("settings"))settingsHub?.openSection("staff");}});
@@ -707,13 +718,14 @@ function build(){
   if(key==="wallet")window.__rdWallet.preview();
   let cleanup;
   if(key==="salary"){
-   if(currentRole!=="manager"||!currentUser?.id||!window.__rdPayrollReport?.previewSalary)return null;
+   if(myEarnings()||currentRole!=="manager"||!currentUser?.id||!window.__rdPayrollReport?.previewSalary)return null;
    window.__rdPayrollReport.previewSalary(node,{employeeId:currentUser.id,scope:payrollScope()});
    cleanup=()=>node.replaceChildren();
   }
   if(key==="home")dashboardView.preview();
   if(key==="clients")clientsView.preview();
   if(key==="finance"){
+   if(ownerPayments())return null;
    if(!window.__rdPreviewCashbook?.())return null;
    const cash=$("financeContent"),tab=node.querySelector('[data-finance-section="finance"]');
    cash.hidden=false;tab.setAttribute("aria-current","page");
@@ -739,8 +751,15 @@ function retryOwnerProfitReport(){
    !cashbook?.ready||cashbook.stale?money?.cashbook?.():null]);
 }
 window.__rdWorkspaceIcon=uiIcon;
-function navigate(key,updateHistory=true,employeeId=null){
+function navigate(key,updateHistory=true,employeeId=null,paymentTab=null){
  key=pageKey(key);
+ const newMoney=ownerPayments()&&["finance","expenses","payroll","wallet"].includes(key);
+ if(newMoney){
+  paymentTab=key==="wallet"?"wallet":key==="payroll"?"staff":key==="expenses"?"cash":
+    paymentTab||(!updateHistory&&new URLSearchParams(location.search).get("section"))||"cash";
+  if(!updateHistory&&paymentTab==="staff")employeeId=window.history.state?.rabotaPayrollEmployee;
+  key="finance";
+ }
  const empty=key===null&&staffShell()&&defaultPage()===null;
  if(!ready||app.hidden||(!empty&&!canOpen(key)))return false;
  // History and keyboard navigation can arrive before a finger releases the borrowed panel.
@@ -748,10 +767,18 @@ function navigate(key,updateHistory=true,employeeId=null){
  const restricted=staffShell()&&managerRestrictedSections.has(key)&&!window.__rdRights.ready();
  window.__rdCloseHeaderMenus?.();
  if(key==="ai"&&!restricted){openAiChat();return true;}
- const financeSection=currentRole==="owner"&&["finance","expenses","payroll"].includes(key)?key:null;
+ const financeSection=!newMoney&&currentRole==="owner"&&["finance","expenses","payroll"].includes(key)?key:null;
  if(financeSection==="payroll"&&!updateHistory)employeeId=window.history.state?.rabotaPayrollEmployee;
- if(financeSection!=="payroll"||!window.__rdStaffPayroll?.isEmployeeId(employeeId))employeeId=null;
- if(!empty&&updateHistory&&(locationPage()!==key||
+ if(financeSection!=="payroll"&&paymentTab!=="staff"||!window.__rdStaffPayroll?.isEmployeeId(employeeId))employeeId=null;
+ if(newMoney&&updateHistory){
+  const u=new URL(window.location.href);
+  u.searchParams.set("view","payments");
+  if(paymentTab==="cash")u.searchParams.delete("section");
+  else u.searchParams.set("section",paymentTab);
+  if(u.href!==location.href||(history.state?.rabotaPayrollEmployee??null)!==employeeId)
+    history.pushState(employeeId?{rabotaPayrollEmployee:employeeId}:null,"",u);
+ }
+ if(!newMoney&&!empty&&updateHistory&&(locationPage()!==key||
     (financeSection==="payroll"&&(window.history.state?.rabotaPayrollEmployee??null)!==employeeId))){
   const url=new URL(window.location.href);
   url.searchParams.set("view",financeSection?"finance":key);
@@ -767,7 +794,7 @@ function navigate(key,updateHistory=true,employeeId=null){
  const changed=activePage!==key;
  const financeSectionChanged=Boolean(financeSection&&financeWorkspace?.activeSection()!==financeSection);
  if(changed&&activePage==="settings")settingsHub?.deactivate();
- if(changed&&activePage==="salary"){managerSalaryReport?.dispose();managerSalaryReport=null;}
+ if(changed&&activePage==="salary"){managerSalaryReport?.dispose();managerSalaryReport=null;window.__rdPaymentStaff?.reset();}
  if(!changed&&ownerModules.has(key))return true;
  // At startup "home" is only a placeholder. Reading scrollTop before the
  // first Orders view forces WebKit to lay out all the unfinished sections.
@@ -789,7 +816,7 @@ function navigate(key,updateHistory=true,employeeId=null){
  window.__rdModuleWaves?.(key);
  if($("rdNoModules"))$("rdNoModules").hidden=!empty;
  if($("rdRestrictedModule"))$("rdRestrictedModule").hidden=!restricted;
- window.__rdSetScreenHeader?.(empty?"Работа":titles[key]);
+ window.__rdSetScreenHeader?.(empty?"Работа":pageTitle(key));
  const duties=currentRole==="helper"&&(["assignments","notices"].includes(key)||
    !window.__rdCan("orders.full")&&["home","orders"].includes(key));
  const isOrders=!duties&&key==="orders",isCalendar=key==="calendar";
@@ -810,14 +837,16 @@ function navigate(key,updateHistory=true,employeeId=null){
  }
  window.__rdReminders.show(key==="reminders");
  window.__rdProspects.show(key==="prospects");
- window.__rdWallet?.show(key==="wallet");
+ if(newMoney)window.__rdPayments.show(paymentTab,employeeId);
+ else{window.__rdPayments?.reset();window.__rdWallet?.show(key==="wallet");}
  $("rdClients").hidden=key!=="clients";
  $("rdSettings").hidden=key!=="settings";
  if($("rdManagerSalary"))$("rdManagerSalary").hidden=key!=="salary";
  $("rdReports").hidden=restricted||key!=="reports";
  for(const [section,id] of Object.entries(moduleRoots))
   if(section!=="expenses"||!financeWorkspace)$(id).hidden=restricted||key!==section;
- const delegated=staffShell()&&window.__rdEmployeeFinance?.show(key,currentRole);
+ const selfSalary=key==="salary"&&myEarnings();
+ const delegated=staffShell()&&window.__rdEmployeeFinance?.show(selfSalary?"":key,currentRole);
  if(delegated&&$("rdManagerSalary"))$("rdManagerSalary").hidden=true;
  $("rdOrdersIntro").hidden=!isOrders;
  $("rdOrderStats").hidden=!isOrders;
@@ -853,6 +882,24 @@ function navigate(key,updateHistory=true,employeeId=null){
 }
 function showManagerSalary(){
  const root=$("rdManagerSalary");
+ if(root&&!root.hidden&&!app.hidden&&activePage==="salary"&&myEarnings()){
+  const actor=currentUser.id,scope=accessGeneration;
+  const active=()=>currentUser?.id===actor&&scope===accessGeneration&&activePage==="salary"&&myEarnings();
+  const refresh=()=>{
+    if(!active())return;
+    const otherStaff=window.__rdRights.selection("salary","staff")?.some(id=>id!==actor);
+    const delegated=otherStaff&&window.__rdEmployeeFinance?.visible("salary")?()=>{
+      if(!active()||!window.__rdEmployeeFinance.show("salary",currentRole))return;
+      root.hidden=true;managerSalaryReport?.dispose();managerSalaryReport=null;
+    }:null;
+    window.__rdPaymentStaff.renderSelf(root,{userId:actor,actorId:actor,request:dbRequest,delegated,
+      openOrder:canOpen("orders")?id=>openDashboardOrders({orderId:id,onDismiss:()=>navigate("salary")}):null});
+  };
+  if(!managerSalaryReport){
+    managerSalaryReport={refresh,dispose:()=>window.__rdPaymentStaff.reset()};refresh();
+  }
+  return;
+ }
  if(managerSalaryReport||!root||root.hidden||app.hidden||activePage!=="salary"||
     !staffShell()||!currentUser?.id||!canOpen("salary")||window.__rdEmployeeFinance?.visible("salary"))return;
  const actor=currentUser.id;
@@ -877,6 +924,7 @@ window.addEventListener("popstate",()=>{
  if(next!=="settings"||activePage!=="settings")navigate(next,false);
 });
 function refreshVisibleModule(){
+ window.__rdPayments?.refresh();
  if(!document.hidden&&!app.hidden)void helperDuties?.refresh();
  if(!document.hidden&&!app.hidden&&currentRole==="manager"&&activePage==="salary")void managerSalaryReport?.refresh();
  if(!document.hidden&&!app.hidden&&currentRole==="owner"){
@@ -887,6 +935,7 @@ function refreshVisibleModule(){
 }
 window.addEventListener("rd:resume",refreshVisibleModule);
 window.__rdResetOwnerModules=()=>{
+ window.__rdPayments?.reset();
  settingsHub?.deactivate();
  settingsHub?.reset();
  window.__rdEmployeeFinance?.reset();

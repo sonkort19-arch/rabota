@@ -13,7 +13,7 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
   const writeIntents=window.__rdCreateWriteIntents("expense");
   const receiptId=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const allowed=action=>window.__rdCan?.("expenses."+action,true)??true;
-  let walletExpense=null;
+  let walletExpense=null,method=null,disposeMethod=null;
   let ownerId=null,rows=null,read=null,busy=false,generation=0,choice=null;
   const currencyFormat=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2});
   const countRules=new Intl.PluralRules("ru-RU");
@@ -62,6 +62,20 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
       return option;
     });
     select.replaceChildren(...options);
+    if(window.__rdRights?.paymentsEnabled?.()){
+      const boxes=window.__rdRights.selection("expenses","cashboxes")||[];
+      const label=el("label","","Оплачено из кассы");
+      method=el("select");method.id=label.htmlFor="exMethod";
+      for(const [key,text] of [["cash","Наличные"],["card","Карта"]]){
+        if(!boxes.includes(key))continue;
+        const option=el("option","",text);option.value=key;method.append(option);
+      }
+      if(!method.options.length)method.append(el("option","","Нет доступных касс"));
+      const fields=editor("exFields");
+      const sync=()=>{label.hidden=method.hidden=!!walletExpense?.active();};
+      fields.append(label,method);fields.addEventListener("change",sync);
+      disposeMethod=()=>{fields.removeEventListener("change",sync);label.remove();method.remove();method=null;};
+    }
     walletExpense=window.__rdWallet?.linkExpense(editor("exFields"),editor("exAmount"));
     dialog.showModal();
     setStatus("");
@@ -69,6 +83,7 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
   function closeEditor(){
     walletExpense?.dispose();
     walletExpense=null;
+    disposeMethod?.();disposeMethod=null;
     if(dialog.open)dialog.close();
     form.reset();
     setEditorStatus("");
@@ -194,7 +209,7 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
   async function expenseReceipt(actor,payload,intent){
     let records;
     try{
-      records=await dbRequest("rabota_finance_operations?select=id,kind,amount,note,request_id,created_by&request_id=eq."+
+      records=await dbRequest("rabota_finance_operations?select=id,kind,amount,note,request_id,created_by"+(payload.p_payment_method?",payment_method":"")+"&request_id=eq."+
         encodeURIComponent(intent.requestId)+"&limit=1","GET");
     }catch(error){
       if(denied(error))throw error;
@@ -203,7 +218,8 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
     const entry=Array.isArray(records)?records.find(row=>row?.request_id===intent.requestId):null;
     if(!entry)return null;
     if(typeof entry.id!=="string"||!receiptId.test(entry.id)||entry.created_by!==actor||entry.kind!=="expense"||
-      Number(entry.amount)!==payload.p_amount||entry.note!==payload.p_note)
+      Number(entry.amount)!==payload.p_amount||entry.note!==payload.p_note||
+      payload.p_payment_method&&entry.payment_method!==payload.p_payment_method)
       throw Error("Реквизиты сохранённой операции расходятся. Проверьте историю расходов.");
     return entry.id;
   }
@@ -251,7 +267,10 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
       if(!receipt){
         editor("exMessage").textContent="Сохраняем…";
         submitted=true;
-        receipt=await dbRequest("rpc/rabota_record_expense_v1","POST",{...payload,p_request_id:intent.requestId});
+        const params={...payload,p_request_id:intent.requestId};
+        receipt=payload.p_payment_method
+          ?await dbRequest("rpc/rabota_record_expense_v2","POST",params)
+          :await dbRequest("rpc/rabota_record_expense_v1","POST",params);
         if(typeof receipt!=="string"||!receiptId.test(receipt))
           throw Error("Не удалось получить подтверждение расхода.");
       }
@@ -352,7 +371,10 @@ window.__rdCreateExpenses = function createExpenses({root, dbRequest, loadExpens
       }
       return;
     }
-    await saveExpense({p_amount:amount,p_note:note});
+    if(method&&!["cash","card"].includes(method.value)){
+      setEditorStatus("Нужен доступ к кассе, из которой оплачен расход.");return;
+    }
+    await saveExpense({p_amount:amount,p_note:note,...(method?{p_payment_method:method.value}:{})});
   }
   function reset(){
     generation++;

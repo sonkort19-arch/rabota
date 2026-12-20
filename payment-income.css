@@ -1,0 +1,105 @@
+/* Owner earnings and acquisition. Native disclosure controls keep the
+   overview short without hiding the origin of an amount. */
+.rd .pinc {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:var(--rd-gap);
+  width:100%;
+  color:var(--rd-ink);
+  font:500 var(--rd-text-size)/1.35 var(--rd-font-family);
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.rd .pinc * {box-sizing:border-box;min-width:0}
+.rd .pinc [hidden] {display:none!important}
+.rd .pinc :is(button,input,select,summary) {
+  min-height:var(--rd-touch-target);
+  max-width:100%;
+  border:0;
+  border-radius:var(--rd-control-radius);
+  background:none;
+  color:inherit;
+  font:inherit;
+  touch-action:manipulation;
+}
+.rd .pinc :is(button,select,summary) {cursor:pointer;font-weight:650}
+.rd .pinc :disabled {cursor:default;opacity:.3}
+.rd .pinc :focus-visible {outline:3px solid var(--rd-focus-ring);outline-offset:1px}
+.rd .pinc h3,.rd .pinc h4 {margin:0;font:750 var(--rd-title-size)/1.25 var(--rd-font-family)}
+.rd .pinc h3 {padding-block:3px}
+.rd .pinc h4 {font-size:var(--rd-item-size);margin:14px 0 5px}
+.rd .pinc-note {margin:4px 0;color:var(--rd-secondary);font:500 13px/1.35 var(--rd-font-family)}
+.rd .pinc-card,.rd .pinc-dates,.rd .pinc-nav {
+  margin:0;
+  padding:var(--rd-card-pad);
+  background:var(--rd-paper);
+  box-shadow:var(--rd-card-shadow);
+  border-radius:var(--rd-card-radius);
+}
+.rd .pinc-nav {display:grid;grid-template-columns:1fr 1.15fr;padding:3px}
+.rd .pinc-nav [aria-pressed=true] {background:var(--rd-accent);color:#fff}
+.rd .pinc-dates {padding:2px}
+.rd .pinc-range {display:grid;grid-template-columns:44px 1fr 44px}
+.rd .pinc .pinc-arrow {font-size:26px;color:var(--rd-brand)}
+.rd .pinc-toggle::after,.rd .pinc summary::after {
+  content:"";
+  display:inline-block;
+  flex:none;
+  width:7px;
+  height:7px;
+  margin:0 4px 3px 8px;
+  border:solid currentColor;
+  border-width:0 2px 2px 0;
+  transform:rotate(45deg);
+  color:var(--rd-secondary);
+}
+.rd .pinc-toggle[aria-expanded=true]::after,.rd .pinc [open]>summary::after {transform:rotate(225deg);margin-bottom:-3px}
+.rd .pinc-choose,.rd .pinc-choose form {display:flex;flex-wrap:wrap;gap:6px;padding:8px}
+.rd .pinc-choose form {width:100%;padding:0}
+.rd .pinc-choose label {flex:1 1 124px;color:var(--rd-secondary)}
+.rd .pinc-choose input {display:block;width:100%;padding:2px;font-size:16px;background:var(--rd-soft);color:var(--rd-ink)}
+.rd .pinc-choose button,.rd .pinc select {padding:0 8px;background:var(--rd-soft);color:var(--rd-brand)}
+.rd .pinc-choose button {flex-grow:1}
+.rd .pinc-choose form button {width:100%;background:var(--rd-accent);color:#fff}
+.rd .pinc .pinc-hero {display:grid;gap:3px;padding:16px;background:var(--rd-accent);color:#fff}
+.rd .pinc-hero strong {font-size:clamp(26px,7vw,34px);line-height:1.2;font-weight:800}
+.rd .pinc-hero span:last-child {font-size:13px}
+.rd .pinc-pair,.rd .pinc-top {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.rd .pinc-pair {min-height:32px;flex-wrap:wrap;column-gap:8px;row-gap:2px}
+.rd .pinc-pair strong {margin-left:auto;font-weight:730}
+.rd .pinc-top {flex-wrap:wrap}
+.rd .pinc select {margin-left:auto;font-size:15px}
+.rd .pinc .pinc-total {margin-top:5px;padding-top:8px;border-top:1px solid var(--rd-line);font-weight:750}
+.rd .pinc-subline {padding:6px 0;font-size:13px;color:var(--rd-secondary)}
+.rd .pinc details.pinc-card {padding-block:4px}
+.rd .pinc details+details {border-top:1px solid var(--rd-line)}
+.rd .pinc summary {display:flex;align-items:center;justify-content:space-between;list-style:none;padding:4px 0}
+.rd .pinc summary::-webkit-details-marker {display:none}
+.rd .pinc summary>* {flex:1 1 auto}
+.rd .pinc summary::after {margin-left:12px}
+.rd .pinc-inner {padding:0 0 10px}
+.rd .pinc-inner .pinc-inner {padding:6px 9px;border-radius:8px;background:var(--rd-soft)}
+.rd .pinc-inner h4:first-child {margin-top:3px}
+.rd .pinc .pinc-order {display:block;width:100%;padding:6px 0;text-align:left}
+.rd .pinc .pinc-order+.pinc-order {border-top:1px solid var(--rd-line);border-radius:0}
+.rd .pinc-order .pinc-pair {min-height:22px}
+.rd .pinc-order span,.rd .pinc .pinc-link {color:var(--rd-brand)}
+.rd .pinc .pinc-link {display:block;width:100%}
+.rd .pinc-chart {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-top:12px}
+.rd .pinc-month {display:grid;grid-template-rows:92px 20px;gap:7px;padding:0}
+.rd .pinc-month>span:last-child {font-size:13px;color:var(--rd-secondary)}
+.rd .pinc-month[aria-current] span:last-child {color:var(--rd-brand);font-weight:800}
+.rd .pinc-plot {position:relative;display:block}
+.rd .pinc-plot::before {content:"";position:absolute;inset:auto 0 var(--pinc-zero);height:1px;background:var(--rd-line)}
+.rd .pinc-plot span {
+  position:absolute;
+  inset-inline:22%;
+  border-radius:4px;
+  background:var(--rd-brand);
+  opacity:.64;
+}
+.rd .pinc-month[aria-current] .pinc-plot span {opacity:1}
+.rd .pinc-source {padding:5px 0}
+.rd .pinc-track {height:7px;border-radius:6px;background:var(--rd-soft)}
+.rd .pinc-track div {height:100%;border-radius:inherit;background:var(--rd-accent)}
+.rd .pinc .pinc-loss {background:#c03342}

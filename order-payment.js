@@ -38,6 +38,7 @@
   }
   if(typeof module!=="undefined"&&module.exports)module.exports={cents,split,quote};
   if(!root)return;
+  const paymentsEnabled=()=>root.__rdRights?.paymentsEnabled?.()===true;
   let cancelActive=null;
   function show(order,title,fields,setup){
     if(cancelActive)return Promise.resolve(null);
@@ -151,6 +152,7 @@
   function promptPayment(order,{complete=true,canUnpaid=true,canPay=true,info=null,correct=false}={}){
     const services=root.__rdOrderServices;
     if(services.isFreeDiagnostic(order))return Promise.resolve(complete&&canUnpaid?{kind:"unpaid"}:null);
+    if(paymentsEnabled())canUnpaid=false;
     const diagnostic=services.isDiagnostic(order);
     const title=correct?"Исправление оплаты":complete?"Завершение заказа":"Получение оплаты";
     return show(order,title,paymentFields,({$,form,confirm,warn})=>{
@@ -215,7 +217,7 @@
         breakdown.hidden=Boolean(q.error)||!info&&!diagnostic&&!base.travel;
         breakdown.textContent=description.join(" · ");
         const hint=[];
-        if(!canPay)hint.push(info?.can_pay===false?"Недостаточно прав для оплаты.":"Не удалось обновить данные платежей. Можно сохранить заказ без оплаты.");
+        if(!canPay)hint.push(info?.can_pay===false?"Недостаточно прав для оплаты.":"Не удалось обновить данные платежей. Обновите заказ.");
         else if(q.error)hint.push(q.error);
         else if(!info)hint.push("Подтвердите получение всей суммы. Чтобы изменить стоимость, сначала сохраните новую цену заказа.");
         else{
@@ -269,6 +271,16 @@
         <option value="master">Рауль</option>
         <option value="company">Компания</option>
       </select></label>
+      <label hidden>Как вернули деньги<select name="refundMethod">
+        <option value="">Выберите способ возврата</option>
+        <option value="cash">Наличные</option>
+        <option value="card">Карта</option>
+        <option value="mixed">Наличные + карта</option>
+      </select></label>
+      <div class="rd-pay-pair" id="rdRefundMixed" hidden>
+        <label>Наличными, ₽<input name="refundCash" inputmode="decimal" maxlength="11"></label>
+        <output id="rdRefundCard"></output>
+      </div>
       <label>За чей счёт<select name="allocation">
         <option value="original">По первоначальным долям</option>
         <option value="half">Пополам</option>
@@ -290,11 +302,20 @@
   function promptRefund(order,info){
     return show(order,"Полный возврат",refundFields,({$,form,confirm,warn})=>{
       const f=form.elements,total=info.total;
+      const withSplit=paymentsEnabled();
       $("#rdPaySumValue").textContent=amount(total);
-      $("#rdPayAdjust").textContent="Подтвердите только уже возвращённые клиенту деньги. Выплаченную комиссию сохраняем.";
+      $("#rdPayAdjust").textContent=info.wallet?"Подтвердите только уже возвращённые клиенту деньги. Выплаченную комиссию сохраняем.":
+        "Укажите, как компания уже вернула клиенту всю сумму.";
+      if(!info.wallet){
+        f.payer.value="company";
+        for(const field of [f.payer,f.allocation,f.manager])field.parentElement.hidden=true;
+      }
+      f.refundMethod.parentElement.hidden=!withSplit;
       f.trip.parentElement.hidden=!info.travel;
       confirm.textContent="Учесть полный возврат";
       function update(){
+        $("#rdRefundMixed").hidden=!withSplit||f.refundMethod.value!=="mixed";
+        $("#rdRefundCard").textContent="На карту — "+amount(split(total,f.refundMethod.value,f.refundCash.value)?.card);
         const other=f.allocation.value==="custom",company=cents(f.company.value);
         f.company.parentElement.hidden=!other;
         const master=$("#rdRefundMaster");
@@ -303,8 +324,15 @@
       }
       function submit(){
         if(!f.payer.value)return warn("Кто вернул деньги клиенту?",f.payer);
-        const data={payer:f.payer.value,allocation:f.allocation.value,total,reason:f.reason.value.trim(),
-          travel_taken:info.travel?f.trip.value==="yes":null,manager:f.manager.value};
+        const data={payer:f.payer.value,total,reason:f.reason.value.trim(),travel_taken:info.travel?f.trip.value==="yes":null};
+        if(info.wallet)Object.assign(data,{allocation:f.allocation.value,manager:f.manager.value});
+        if(withSplit){
+          if(!f.refundMethod.value)return warn("Выберите способ возврата.",f.refundMethod);
+          const parts=split(total,f.refundMethod.value,f.refundCash.value);
+          if(!parts)return warn("Проверьте сумму наличными. Она не может превышать сумму возврата.",f.refundCash);
+          data.refund_cash=parts.cash;
+          data.refund_card=parts.card;
+        }
         if(data.allocation==="custom"){
           data.company=cents(f.company.value);
           if(data.company==null||data.company>total)return warn("Доля компании должна быть от нуля до суммы возврата.",f.company);
@@ -317,9 +345,80 @@
       return {update,submit};
     });
   }
+  function incomePanel(order,income,{make,active}){
+    const rub=value=>(value/100).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₽";
+    const panel=make("details","rd-paid-income");
+    const title=make("summary");
+    title.append(make("span","","Мой заработок"),
+      make("strong","",income.verified?rub(income.profit):"Нужна сверка"));
+    panel.append(title);
+    const body=make("div","rd-paid-income-body");
+    const note=text=>body.append(make("small","",text));
+    const row=(label,value)=>{
+      const line=make("div","rd-paid-income-line");
+      line.append(make("span","",label),make("span","",rub(value)));
+      body.append(line);
+    };
+    const settlement=income.settlement;
+    if(income.verified){
+      row("Оплата клиента",income.revenue);
+      if(income.master)row(order.travelAmount>0?"Мастер и дорога":"Мастер",-income.master);
+      if(income.helper)row("Помощник",-income.helper);
+      if(income.manager)row("Менеджер",-income.manager);
+      if(income.expense)row("Все расходы по заказу",-income.expense);
+      row("Итого",income.profit);
+      if(income.receiver==="company")note("Оплату получила компания.");
+      else if(income.receiver!=="master")note("Получателя оплаты нужно уточнить.");
+      else if(!settlement)note("Оплату получил мастер.");
+      else{
+        note("Оплату получил Рауль.");
+        if(settlement.confirmed_at){
+          const date=new Date(settlement.confirmed_at).toLocaleString("ru-RU",{
+            timeZone:"Europe/Moscow",dateStyle:"short",timeStyle:"short"});
+          note("Учтено в передаче "+date+" МСК.");
+        }
+        if(settlement.pending!=null)note("В передаче на подтверждении · "+rub(settlement.pending));
+        if(settlement.open>0)note("К передаче от Рауля · "+rub(settlement.open));
+        if(settlement.open<0)note("В пользу Рауля · "+rub(-settlement.open));
+      }
+    }else note("Проверьте оплату и начисления по заказу. Заработок пока не рассчитан.");
+    if(typeof root.__rdPayments?.openOrderHistory==="function"){
+      const link=make("button","rd-paid-history","Открыть в «Платежах»");
+      link.type="button";
+      link.addEventListener("click",()=>{
+        if(!active()||!paymentsEnabled())return;
+        root.__rdCloseOrderDetail?.();
+        root.__rdPayments.openOrderHistory(order.id,settlement?.transfer_ids||[]);
+      });
+      body.append(link);
+    }
+    panel.append(body);
+    panel.addEventListener("toggle",()=>{
+      if(panel.open&&panel.isConnected&&active())panel.scrollIntoView({block:"nearest"});
+    });
+    return panel;
+  }
+  // Both entry points confirm the same full payment and current revision.
+  async function performPaidAction(order,action,element,options,live=options.active){
+    const {orderModel,active,owner,legacyRefund,refresh}=options;
+    const info=await orderModel.paymentInfo(order);
+    if(!live())return false;
+    if(action==="refund"? !info.can_refund : !info.wallet||!info.can_correct)
+      throw Error("Действие больше недоступно. Проверьте права и статус передачи.");
+    if(action==="refund"&&!info.wallet&&!(owner&&paymentsEnabled()))return legacyRefund(order,element,true);
+    if(info.total!==cents(order.paymentAmount))throw Error("Изменилась сумма. Обновите заказ.");
+    const data=action==="refund"?await promptRefund(order,info):
+      (await promptPayment(order,{complete:false,canUnpaid:false,info,correct:true}))?.moneyData;
+    if(!active()||!data)return false;
+    await orderModel.recordOrderMoney(order,action,data);
+    if(!active())return false;
+    await refresh(action);
+    return true;
+  }
   // Load a single order on demand, never a payroll or wallet snapshot.
   // Refresh authorization and freeze status again when opening an action.
-  function paidActions(order,container,{orderModel,make,active,notifyError,legacyRefund,refresh}){
+  function paidActions(order,container,options){
+    const {orderModel,make,active,notifyError,owner}=options;
     const panel=make("div","rd-paid-actions");
     container.append(panel);
     const live=()=>active()&&panel.isConnected;
@@ -336,25 +435,15 @@
       });
       panel.append(element);
     };
-    async function perform(action,element){
-      const info=await orderModel.paymentInfo(order);
-      if(!live())return;
-      if(action==="refund"? !info.can_refund : !info.wallet||!info.can_correct)
-        throw Error("Действие больше недоступно. Проверьте права и статус передачи.");
-      if(action==="refund"&&!info.wallet)return legacyRefund(order,element,true);
-      if(info.total!==cents(order.paymentAmount))throw Error("Изменилась сумма. Обновите заказ.");
-      const data=action==="refund"?await promptRefund(order,info):
-        (await promptPayment(order,{complete:false,canUnpaid:false,info,correct:true}))?.moneyData;
-      if(!active()||!data)return;
-      await orderModel.recordOrderMoney(order,action,data);
-      if(active())await refresh(action);
-    }
+    const perform=(action,element)=>performPaidAction(order,action,element,options,live);
     async function load(){
       const info=await orderModel.paymentInfo(order);
       if(!live())return;
       panel.replaceChildren();
+      const income=owner&&paymentsEnabled()&&info.income;
+      if(income)panel.append(incomePanel(order,income,options));
       if(info.cash>0&&info.card>0)hint("Наличные "+amount(info.cash)+" · карта "+amount(info.card));
-      if(info.wallet&&info.receiver)hint(info.receiver==="master"?"Деньги получил Рауль":"Деньги получила компания");
+      if(!income&&info.wallet&&info.receiver)hint(info.receiver==="master"?"Деньги получил Рауль":"Деньги получила компания");
       if(info.discount>0)hint("В стоимости учтена скидка "+amount(info.discount));
       if(info.wallet&&info.can_correct)button("Исправить оплату",node=>perform("correct",node));
       if(info.can_refund)button("Учесть полный возврат",node=>perform("refund",node));
@@ -366,6 +455,7 @@
     });
   }
   root.__rdPaidActions=paidActions;
+  root.__rdRunFullRefund=(order,trigger,options)=>performPaidAction(order,"refund",trigger,options);
   root.__rdPaymentPrompt=promptPayment;
   root.__rdRefundPrompt=promptRefund;
   root.__rdClosePaymentPrompt=()=>cancelActive?.();

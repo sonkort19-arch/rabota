@@ -342,7 +342,7 @@
   <link rel="stylesheet" href="/order-availability.css?v=20261220-prospects">
   <link rel="stylesheet" href="/quick-slots.css?v=20261213-details">
   <link rel="stylesheet" href="/order-reschedule.css?v=20261220-workspace">
-  <link rel="stylesheet" href="/order-payment.css?v=20261220-settlements">
+  <link rel="stylesheet" href="/order-payment.css?v=20261220-payments">
   <link rel="stylesheet" href="/master-notifications.css?v=20261220-workspace">
   <link rel="stylesheet" href="/orders-list.css?v=20261220-workspace">
   <link rel="stylesheet" href="/finance-payroll.css?v=20261220-settlements">
@@ -480,6 +480,10 @@
   <link rel="stylesheet" href="/staff.css?v=20261220-settlements">
   <link rel="stylesheet" href="/clients.css?v=20261220-prospects">
   <link rel="stylesheet" href="/reminders.css?v=20261220-prospects">
+  <link rel="stylesheet" href="/payments.css?v=20261220-payments">
+  <link rel="stylesheet" href="/payment-actions.css?v=20261220-payments">
+  <link rel="stylesheet" href="/payment-staff.css?v=20261220-payments">
+  <link rel="stylesheet" href="/payment-income.css?v=20261220-payments">
   <link rel="stylesheet" href="/wallet.css?v=20261220-workspace">
   <link rel="stylesheet" href="/prospects.css?v=20261220-prospects">
   <link rel="stylesheet" href="/order-portraits.css?v=20261220-portraits">
@@ -654,6 +658,7 @@
     </div>
   </header>
   <main id="appScreen" aria-label="CRM «Работа»" hidden>
+    <section class="rd-view" id="rdPayments" aria-label="Платежи" hidden></section>
     <section class="rd-view" id="rdWallet" aria-label="Касса" hidden></section>
 
     <section class="rd-view" id="rdProspects" aria-label="Потенциальные клиенты" hidden></section>
@@ -974,7 +979,7 @@
   <script src="/staff-invite.js?v=20261205-helper-role"></script>
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261213-performance"></script>
-  <script src="/order-model.js?v=20261220-settlements"></script>
+  <script src="/order-model.js?v=20261220-payments"></script>
   <script src="/modules/prospect-orders.js?v=20261220-settlements"></script>
   <script src="/modules/business-settings.js?v=20261220-settlements"></script>
   <script src="/booking-timeline.js?v=20261214-services"></script>
@@ -985,11 +990,11 @@
   <script src="/app-services.js?v=20261213-reminders"></script>
   <script src="/modules/reminders.js?v=20261220-settlements"></script>
   <script src="/modules/prospect-navigation.js?v=20261220-prospects"></script>
-  <script src="/modules/wallet.js?v=20261220-workspace"></script>
+  <script src="/modules/wallet.js?v=20261220-payments"></script>
   <script src="/modules/prospects.js?v=20261220-settlements"></script>
   <script src="/order-reschedule.js?v=20261220-workspace"></script>
   <script src="/order-master-actions.js?v=20261220-workspace"></script>
-  <script src="/modules/access.js?v=20261220-portraits"></script>
+  <script src="/modules/access.js?v=20261220-payments"></script>
   <script src="/modules/staff.js?v=20261220-portraits"></script>
   <script src="/modules/portrait-editor.js?v=20261220-portraits"></script>
   <script src="/modules/portraits.js?v=20261220-day-cache"></script>
@@ -1244,6 +1249,7 @@
     function resetAccountData() {
       window.__rdCancelModuleSwipe?.();
       accessGeneration++;
+      window.__rdPayments?.reset();
       window.__rdRights.reset();
       window.__rdPortraits?.reset();
       window.__rdWallet.reset();
@@ -1372,7 +1378,7 @@
         (!document.getElementById("appScreen").hidden||!document.getElementById("helperScreen").hidden)),
       actor:()=>currentUser?.id,isOwner:()=>currentRole==="owner",isMaster:()=>window.__rdIsWalletMaster(),
       can:key=>window.__rdCan("wallet."+key),
-      changed:()=>{if(currentRole==="owner"||currentRole==="master")void refreshFinance(true);}
+      changed:()=>{if(currentRole==="owner"||currentRole==="master")void refreshFinance(true);window.__rdPayments?.refresh();}
     });
     window.__rdReminders=window.__rdCreateReminders({
       root:document.getElementById("rdReminders"),make,request:dbRequest,
@@ -1819,6 +1825,8 @@
     }
     async function promptOrderPayment(order,options){
       const generation=accessGeneration,draft=orderFormDraft;
+      const requirePayment=window.__rdRights?.paymentsEnabled?.()&&!orderServices.isFreeDiagnostic(order);
+      if(requirePayment)options={...options,canUnpaid:false};
       let canPay=true,info=null;
       try{
         if(window.__rdRights?.ready()){
@@ -1841,22 +1849,41 @@
       }
       if(generation!==accessGeneration||!order.id&&draft!==orderFormDraft)return null;
       const decision=await window.__rdPaymentPrompt(order,{...options,canPay,info});
-      if(generation!==accessGeneration||!decision)return null;
+      if(generation!==accessGeneration||!decision||requirePayment&&decision.kind!=="paid")return null;
       if(decision.moneyData&&!order.id)decision.draft={master:order.master,radiators:order.radiators,
         loops:order.floorLoops,service:order.serviceType,assignedUserId:order.assignedUserId};
       return decision;
     }
-    window.__rdMountPaidActions=(order,container)=>{
-      if(!window.__rdRights?.ready()||!order.paid||order.status!=="Выполнен")return;
+    function paidActionOptions(order){
       const generation=accessGeneration;
-      window.__rdPaidActions?.(order,container,{
-        orderModel,make,active:()=>generation===accessGeneration,legacyRefund:recordOrderRefund,
+      return {
+        orderModel,make,owner:currentRole==="owner",active:()=>generation===accessGeneration,legacyRefund:recordOrderRefund,
         notifyError:error=>alert(friendlyError(error)),refresh:async action=>{
           try{await reloadOrders();}
           catch(error){if(generation===accessGeneration)reportSync(error,action==="refund"?"saved-refund":"saved-correction");}
           if(generation===accessGeneration&&action==="refund")void prospectOrders.cancelled(order.id);
         }
-      });
+      };
+    }
+    window.__rdMountPaidActions=(order,container)=>{
+      if(!window.__rdRights?.ready()||!order.paid||order.status!=="Выполнен")return;
+      window.__rdPaidActions?.(order,container,paidActionOptions(order));
+    };
+    const activeHistoryRefunds=new Set();
+    window.__rdRefundPayment=async(orderId,trigger)=>{
+      if(currentRole!=="owner"||!window.__rdRights?.paymentsEnabled?.()||activeHistoryRefunds.has(orderId))return false;
+      const order=getOrders().find(row=>row.id===orderId);
+      if(!order?.paid||order.status!=="Выполнен"||order.archivedFinance||!window.__rdRunFullRefund){
+        alert("Возврат недоступен. Обновите список заказов.");return false;
+      }
+      const options=paidActionOptions(order);
+      activeHistoryRefunds.add(orderId);
+      try{return await window.__rdRunFullRefund(order,trigger,options);}
+      catch(error){if(options.active())options.notifyError(error);return false;}
+      finally{
+        activeHistoryRefunds.delete(orderId);
+        if(options.active()&&trigger?.isConnected)trigger.focus({preventScroll:true});
+      }
     };
     // One confirmation replaces the separate "paid" toggle, without recording payouts.
     async function openPaymentForOrder(order) {
@@ -2937,8 +2964,8 @@
         paid:false,status:raulCreating?"Записан":status,details:combinedDetails,
         completedAt:raulCreating?null:(status==="Выполнен"?(original?.completedAt||now):null)
       };
-      // A paid diagnostic is completed atomically by the existing payment RPC.
-      const pendingOrder=diagnostic&&payment?
+      // Only a successful payment RPC can mark the job complete.
+      const pendingOrder=(diagnostic||window.__rdRights?.paymentsEnabled?.())&&payment?
         {...order,status:original?.status==="В работе"?"В работе":"Записан",completedAt:null}:order;
       const saveBtn=form.querySelector('button[type="submit"]');
       orderSaving=true;
@@ -2969,7 +2996,7 @@
         if(!original)prospectOrders.booked(draft);
         if(draft!==orderFormDraft)return;
         selectedDate=date;
-        currentTab=raulCreating?"all":status==="Выполнен"?"history":status==="Отменён"?"all":"calendar";
+        currentTab=raulCreating||paymentError?"all":status==="Выполнен"?"history":status==="Отменён"?"all":"calendar";
         closeForm(true);render();
         if(original&&original.status!=="Отменён"&&status==="Отменён")
           void prospectOrders.cancelled(result.orderId);
@@ -4044,7 +4071,7 @@
     },10000);
 
   </script>
-  <script src="/order-payment.js?v=20261220-settlements" defer></script>
+  <script src="/order-payment.js?v=20261220-payments" defer></script>
   <script src="/order-availability.js?v=20261214-services" defer></script>
   <script src="/quick-slots.js?v=20261211-booking" defer></script>
   <script src="/whatsapp-order.js?v=20261214-services" defer></script>
@@ -4060,20 +4087,25 @@
   <script src="/order-field-report.js?v=20261220-settlements" defer></script>
   <script src="/modules/prospect-report.js?v=20261220-settlements" defer></script>
   <script src="/modules/order-analytics.js?v=20261220-settlements" defer></script>
-  <script src="/modules/analytics-workspace.js?v=20261220-settlements" defer></script>
+  <script src="/modules/analytics-workspace.js?v=20261220-payments" defer></script>
   <script src="/modules/finance-workspace.js?v=20261220-settlements" defer></script>
-  <script src="/expenses.js?v=20261220-settlements" defer></script>
+  <script src="/expenses.js?v=20261220-payments" defer></script>
   <script src="/growth.js?v=20261220-settlements" defer></script>
   <script src="/modules/clients.js?v=20261220-portraits" defer></script>
   <script src="/modules/dashboard.js?v=20261220-prospects" defer></script>
-  <script src="/redesign.js?v=20261220-workspace" defer></script>
+  <script src="/modules/payment-history.js?v=20261220-payments" defer></script>
+  <script src="/modules/payment-actions.js?v=20261220-payments" defer></script>
+  <script src="/modules/payment-staff.js?v=20261220-payments" defer></script>
+  <script src="/modules/payment-income.js?v=20261220-payments" defer></script>
+  <script src="/modules/payments.js?v=20261220-payments" defer></script>
+  <script src="/redesign.js?v=20261220-payments" defer></script>
   <script src="/master-notifications.js?v=20261220-workspace" defer></script>
   <script src="/modules/prospect-push.js?v=20261220-settlements" defer></script>
   <script src="/orders-list.js?v=20261220-portraits" defer></script>
   <script src="/owner-parity.js?v=20261214-services" defer></script>
   <script src="/orders-workspace.js?v=20261220-workspace" defer></script>
   <script src="/modules/helper.js?v=20261220-portraits" defer></script>
-  <script src="/modules/module-swipe.js?v=20261220-prospects" defer></script>
+  <script src="/modules/module-swipe.js?v=20261220-payments" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261220-settlements" defer></script>
   <script src="/money-workspace.js?v=20261220-workspace" defer></script>
