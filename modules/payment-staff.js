@@ -7,8 +7,9 @@
   const roles={master:"Мастер",manager:"Менеджер",helper:"Помощник"};
   const labels={order:"Заказ",travel:"Дорога",minimum:"Доплата до минимума",
     assistance:"Помощь мастеру",correction:"Исправление",refund:"Возврат",
+    fixed:"За неполный месяц",opening:"Учтено до запуска кассы",
     payout:"Выплата",held:"Оставил из оплаты",reallocated:"Зачтено при расчёте"};
-  const received=new Set(["held","payout","reallocated"]);
+  const received=new Set(["held","payout","reallocated","opening"]);
   const money=new Intl.NumberFormat("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});
   const moscow=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"});
   const monthName=new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric",timeZone:"UTC"});
@@ -48,7 +49,7 @@
     const {snapshot}=s.api;
     const list=el("div","list");
     for(const person of snapshot.staff){
-      const blurb=[roles[person.role],!person.active&&"Неактивен",person.review&&"На сверке"].filter(Boolean);
+      const blurb=[roles[person.role],!person.active&&"Неактивен",person.review&&(person.holder&&!person.due?"Оплата клиента на сверке":"На сверке")].filter(Boolean);
       list.append(row(person.name,blurb.join(" · "),rub(person.due),()=>load(s,person.id)));
     }
     s.box.replaceChildren(header("К выплате сотрудникам",snapshot.salary_due),list);
@@ -79,7 +80,9 @@
     if(!items.length)list.append(note(s.paid?"За месяц нет выплат":"За месяц нет начислений"));
     appendPage(list,items,item=>{
       const title=item.kind==="order"&&item.service_type==="diagnostic"?"Диагностика":labels[item.kind]||"Начисление";
-      const detail=[item.day.slice(8)+"."+item.day.slice(5,7)];
+      const day=item.kind==="fixed"&&item.work_from?item.work_from:item.day;
+      const detail=[(item.kind==="fixed"?"С ":"")+day.slice(8)+"."+day.slice(5,7)];
+      if(item.kind==="opening")detail.push("Без списания из кассы");
       if(item.cash)detail.push("Наличные "+rub(item.cash));
       if(item.card)detail.push("Карта "+rub(item.card));
       return row(title+number(item),detail.join(" · "),rub(item.amount),
@@ -114,7 +117,10 @@
     overview.append(pair("Начислено",rub(sum(rows.filter(r=>!received.has(r.kind)),"amount"))),
       pair(d.restricted?"Доступные выплаты":"Выплачено",rub(sum(rows.filter(r=>received.has(r.kind)),"amount"))));
     if(d.restricted)overview.append(note("Часть выплат скрыта по правам доступа."));
-    if(terms?.minimum){
+    if(terms?.fixed!=null&&terms.work_from){
+      overview.append(note("Сумма за неполный месяц с "+terms.work_from.slice(8)+"."+terms.work_from.slice(5,7)+
+        " уже включает комиссии по заказам."));
+    }else if(terms?.minimum){
       overview.append(pair("Минимум",rub(terms.minimum)));
       if(terms.topup>0)overview.append(note(terms.closed?
         "Доплата "+rub(terms.topup)+" уже включена в начисления.":
@@ -139,7 +145,9 @@
     box.append(total);
     if(self&&api.delegated)box.append(button("Зарплаты сотрудников","link",()=>api.delegated()));
     if(!self){
-      if(d.review)box.append(note("Расчёт требует сверки. Выплата временно недоступна."));
+      if(d.review)box.append(note(d.holder&&!d.due?
+        "Зарплата закрыта. В кассе Рауля осталось уточнить получателя оплаты клиента.":
+        "Расчёт требует сверки. Выплата временно недоступна."));
       else if(!d.active)box.append(note("Сотрудник неактивен. Выплата недоступна."));
       else if(d.due>0){
         if(api.snapshot.started_at)box.append(button("Выплатить","pay",b=>api.payout(d.id,b)));

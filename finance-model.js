@@ -260,14 +260,31 @@
     if(!employeeId||employeeId===payroll?.masterId)return payroll;
     return payroll?.additionalMasters?.find(item=>item.masterId===employeeId)??null;
   }
+  const payrollDate=value=>typeof value==="string"&&Number.isFinite(Date.parse(value));
+  const payrollDay=value=>payrollDate(value)&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&new Date(value).toISOString().slice(0,10)===value;
+  function exactMoney(value){
+    const amount=monetaryValue(value);
+    return amount===Number(value)?amount:null;
+  }
+  // The opening credit is included in paid, never in the cash ledger.
+  function payrollOpening(data){
+    if(data.opening_paid===undefined&&data.opening_day===undefined)return {};
+    const amount=exactMoney(data.opening_paid),occurredAt=data.opening_day;
+    if(amount===0&&occurredAt===null)return {};
+    if(amount===null||amount<0||!payrollDay(occurredAt))
+      throw Error("Сервер вернул неверную начальную сверку зарплаты.");
+    return amount?{opening:{amount,occurredAt}}:{};
+  }
   // Only the extended snapshot carries these events. A correction can post
   // a negative amount in a later month. Never merge it into the original day.
   function settlementEvents(snapshot,orderIds,refundedIds,payouts){
-    if(snapshot.held_events===undefined&&snapshot.payroll_reallocations===undefined)return {};
+    const credit=payrollOpening(snapshot);
+    const noEvents=snapshot.held_events===undefined&&snapshot.payroll_reallocations===undefined;
+    if(noEvents&&snapshot.opening_paid===undefined)return {};
     const invalid=()=>{throw Error("Не сходятся удержания и выплаты сотрудника. Нужна сверка.");};
     function cents(value){
-      const amount=monetaryValue(value);
-      if(amount===null||Number(value)!==amount)invalid();
+      const amount=exactMoney(value);
+      if(amount===null)invalid();
       return Math.round(amount*100);
     }
     function history(rows,expected){
@@ -290,8 +307,16 @@
     }
     const held=cents(snapshot.held),reallocated=cents(snapshot.payroll_reallocated);
     const issued=payouts.reduce((sum,row)=>sum+cents(row.amount),0);
-    if(!Number.isSafeInteger(issued)||issued+held-reallocated!==cents(snapshot.paid))invalid();
-    return {held:held/100,reallocated:reallocated/100,
+    const total=issued+cents(credit.opening?.amount??0)+held-reallocated,paid=cents(snapshot.paid);
+    if(!Number.isSafeInteger(issued)||!Number.isSafeInteger(total)||held<0||reallocated<0)invalid();
+    // A personal statement restricted to selected tills omits both event
+    // lists and payouts from other tills. Only a lower bound is observable.
+    if(noEvents&&snapshot.payroll_projection){
+      if(total>paid)invalid();
+      return credit;
+    }
+    if(total!==paid)invalid();
+    return {...credit,held:held/100,reallocated:reallocated/100,
       heldEvents:history(snapshot.held_events,held),
       payrollReallocations:history(snapshot.payroll_reallocations,reallocated)};
   }
@@ -328,7 +353,7 @@
     const payoutIds=new Set();
     const payouts=snapshot.payouts.map(row=>{
       const {id,order_id:orderId,created_at:occurredAt,payment_method:method,note,kind}=row??{};
-      const amount=monetaryValue(row?.amount);
+      const amount=exactMoney(row?.amount);
       if(typeof id!=="string"||!id||payoutIds.has(id)||amount===null||amount<=0)
         throw Error("Сервер вернул неверную запись выплаты.");
       payoutIds.add(id);
@@ -401,7 +426,6 @@
     return normalizePayrollSnapshot(snapshot);
   }
   const isEmployeeId=id=>typeof id==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
-  const payrollDate=value=>typeof value==="string"&&Number.isFinite(Date.parse(value));
   async function readStaffPayroll(dbRequest,employeeId,{history=false,signal}={}){
     if(!isEmployeeId(employeeId))throw Error("Некорректный сотрудник.");
     const id=employeeId.toLowerCase();
@@ -455,20 +479,22 @@
        !(t.threshold1>0&&t.threshold2>t.threshold1)||!/^\d{4}-\d{2}-\d{2}$/.test(data.today??"")||
        !Array.isArray(data.accruals)||!Array.isArray(data.payouts)||!Array.isArray(data.months))
       throw Error("Сервер вернул неверные условия оплаты.");
+    const credit=payrollOpening(data);
     const ids=new Set(),paidIds=new Set(),months=new Set();
     const accruals=data.accruals.map(row=>{
-      const amount=monetaryValue(row?.amount),gross=monetaryValue(row?.gross);
+      const amount=exactMoney(row?.amount),gross=monetaryValue(row?.gross);
       if(typeof row?.id!=="string"||!row.id||ids.has(row.id)||amount===null||
+        (row.fixed!==undefined&&(row.fixed!==true||row.kind!=="minimum"))||
         !["order","refund","minimum"].includes(row.kind)||!payrollDate(row.occurred_at)||
         (row.kind==="refund"?amount>0:amount<0)||
         (row.kind!=="minimum"&&(!(gross>0)||!Number.isInteger(row.order_number)||row.order_number<=0)))
         throw Error("Сервер вернул неверное начисление менеджера.");
       ids.add(row.id);
       return {orderId:row.order_id??null,reference:row.order_number==null?"":"№"+String(row.order_number).padStart(5,"0"),
-        kind:row.kind,earned:amount,actualPaid:gross,earnedAt:row.occurred_at,...serviceInfo(row)};
+        kind:row.kind,earned:amount,actualPaid:gross,earnedAt:row.occurred_at,...(row.fixed?{fixed:true}:{}),...serviceInfo(row)};
     });
     const payouts=data.payouts.map(row=>{
-      const amount=monetaryValue(row?.amount);
+      const amount=exactMoney(row?.amount);
       if(typeof row?.id!=="string"||!row.id||paidIds.has(row.id)||!(amount>0)||
         !payrollDate(row.occurred_at)||!["cash","card"].includes(row.method)||typeof row.note!=="string")
         throw Error("Сервер вернул неверную выплату менеджера.");
@@ -477,18 +503,29 @@
     });
     const managerMonths=data.months.map(row=>{
       const minimum=monetaryValue(row?.minimum),earned=monetaryValue(row?.earned),topup=monetaryValue(row?.topup);
+      const fixed=exactMoney(row?.fixed);
       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(row?.month??"")||months.has(row.month)||
         minimum===null||minimum<0||earned===null||topup===null||topup!==Math.max(0,roundMoney(minimum-earned))||
         typeof row.closed!=="boolean"||!Number.isInteger(row.first_day)||row.first_day<1||row.first_day>28)
         throw Error("Сервер вернул неверный расчёт месяца.");
       months.add(row.month);
-      return {month:row.month,minimum,earned,topup,closed:row.closed,firstDay:row.first_day};
+      if(row.fixed!=null||row.work_from!=null){
+        if(fixed===null||fixed!==earned||fixed!==minimum||topup!==0||
+          !payrollDay(row.work_from)||!row.work_from.startsWith(row.month+"-"))
+          throw Error("Сервер вернул неверную фиксированную оплату за месяц.");
+      }
+      return {month:row.month,minimum,earned,topup,closed:row.closed,firstDay:row.first_day,
+        ...(fixed!==null?{fixed,workFrom:row.work_from}:{})};
     });
-    const earned=monetaryValue(data.earned),paid=monetaryValue(data.paid),due=monetaryValue(data.due),overpaid=monetaryValue(data.overpaid);
+    const fixedMonths=managerMonths.filter(row=>row.fixed!=null),fixedEntries=accruals.filter(row=>row.fixed);
+    if(fixedMonths.length!==fixedEntries.length||fixedMonths.length>1||fixedMonths[0]?.fixed!==fixedEntries[0]?.earned)
+      throw Error("Не сходится фиксированная оплата менеджера.");
+    const earned=exactMoney(data.earned),paid=exactMoney(data.paid),due=exactMoney(data.due),overpaid=exactMoney(data.overpaid);
+    const credited=payouts.reduce((sum,row)=>sum+Math.round(row.amount*100),Math.round((credit.opening?.amount??0)*100));
     if(earned===null||paid===null||due===null||overpaid===null||earned!==roundMoney(sumBy(accruals,row=>row.earned))||
-       paid!==roundMoney(sumBy(payouts,row=>row.amount))||due!==Math.max(0,roundMoney(earned-paid))||
+       !Number.isSafeInteger(credited)||Math.round(paid*100)!==credited||due!==Math.max(0,roundMoney(earned-paid))||
        overpaid!==Math.max(0,roundMoney(paid-earned)))throw Error("Баланс зарплаты менеджера не сходится.");
-    return {...base,active:true,ready:true,canPay:owner,earned,paid,due,overpaid,accruals,payouts,
+    return {...base,...credit,active:true,ready:true,canPay:owner,earned,paid,due,overpaid,accruals,payouts,
       managerTerms:{...t},managerMonths,today:data.today};
   }
   async function readManagerPayroll(request,employeeId,actorId,{owner=false,signal}={}){

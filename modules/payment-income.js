@@ -118,7 +118,7 @@
     // decisions to retain or revoke commission. Payouts have no effect here.
     for(const row of snapshot.manager){
       const order=orders.get(row.order_id);
-      post(dayOf(row.at_time),"manager",-units(row.amount),order?"Менеджер":"Доплата до минимума",order);
+      post(dayOf(row.at_time),"manager",-units(row.amount),order?"Менеджер":"Общие начисления менеджерам",order);
     }
     for(const row of snapshot.expenses){
       const day=dayOf(row.at_time),amount=units(row.amount);

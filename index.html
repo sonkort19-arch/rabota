@@ -985,7 +985,7 @@
   <script src="/booking-timeline.js?v=20261214-services"></script>
   <script src="/calendar-load.js?v=20261211-travel-tariffs"></script>
   <script src="/calendar-model.js?v=20261220-prospects"></script>
-  <script src="/finance-model.js?v=20261220-settlements"></script>
+  <script src="/finance-model.js?v=20261221-opening"></script>
   <script src="/master-ui.js?v=20261220-portraits"></script>
   <script src="/app-services.js?v=20261213-reminders"></script>
   <script src="/modules/reminders.js?v=20261220-settlements"></script>
@@ -3670,7 +3670,7 @@
       };
       return {
         ...base,
-        employeeName:payroll.masterName||"Рауль",earned:payroll.earned,paid:payroll.paid,due:payroll.due,held:payroll.held,reallocated:payroll.reallocated,
+        employeeName:payroll.masterName||"Рауль",earned:payroll.earned,paid:payroll.paid,due:payroll.due,held:payroll.held,reallocated:payroll.reallocated,opening:payroll.opening,
         baseEarned:payroll.baseEarned??payroll.earned,travelEarned:payroll.travelEarned??0,
         balance:payroll.balance??payroll.due,overpaid:payroll.overpaid??0,
         accruals:payroll.orders.map(describeOrder),
@@ -4095,9 +4095,9 @@
   <script src="/modules/dashboard.js?v=20261220-prospects" defer></script>
   <script src="/modules/payment-history.js?v=20261220-payments" defer></script>
   <script src="/modules/payment-actions.js?v=20261220-payments" defer></script>
-  <script src="/modules/payment-staff.js?v=20261220-payments" defer></script>
-  <script src="/modules/payment-income.js?v=20261220-payments" defer></script>
-  <script src="/modules/payments.js?v=20261220-payments" defer></script>
+  <script src="/modules/payment-staff.js?v=20261221-opening" defer></script>
+  <script src="/modules/payment-income.js?v=20261221-opening" defer></script>
+  <script src="/modules/payments.js?v=20261221-opening" defer></script>
   <script src="/redesign.js?v=20261220-payments" defer></script>
   <script src="/master-notifications.js?v=20261220-workspace" defer></script>
   <script src="/modules/prospect-push.js?v=20261220-settlements" defer></script>
@@ -4107,7 +4107,7 @@
   <script src="/modules/helper.js?v=20261220-portraits" defer></script>
   <script src="/modules/module-swipe.js?v=20261220-payments" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
-  <script src="/finance-payroll.js?v=20261220-settlements" defer></script>
+  <script src="/finance-payroll.js?v=20261221-opening" defer></script>
   <script src="/money-workspace.js?v=20261220-workspace" defer></script>
 </body>
 </html>
