@@ -37,3 +37,35 @@ for file in tests/sql/raul-*.sql; do
   fixture_psql -f "$file" >/dev/null
   echo "PASS: $file"
 done
+
+# Check the actual one-time portrait binding in the candidate migration, then
+# roll back the synthetic history and run the independent personal ACL matrix.
+portraits=sql/20261220191000_rabota_order_portraits.sql
+{
+  echo 'BEGIN;'
+  cat <<'SQL'
+CREATE SCHEMA IF NOT EXISTS vault;
+CREATE TABLE IF NOT EXISTS vault.decrypted_secrets(name text,decrypted_secret text,created_at timestamptz);
+DO $$ BEGIN IF EXISTS(SELECT FROM vault.decrypted_secrets) THEN RAISE EXCEPTION 'Unexpected webhook settings'; END IF; END $$;
+INSERT INTO public.rabota_orders(name,master,appointment_date,appointment_time,status,price,radiators,created_at)
+  SELECT 'Old '||n,'QA 2',date '2026-10-15'+n,time '11:00','В работе',9000,5,
+    timestamptz '2026-11-08T03:15:44Z'+(n-22)*interval '1 second'
+  FROM generate_series(1,26) n;
+SQL
+  sed '/^BEGIN;$/d;/^COMMIT;$/d' "$portraits"
+  cat <<'SQL'
+DO $$ BEGIN
+ IF (SELECT count(*) FROM private.rabota_portrait_legacy)<>21
+   OR (SELECT count(*) FROM public.rabota_orders WHERE created_by IS NULL)<>26
+   OR EXISTS(SELECT FROM private.rabota_portrait_legacy l JOIN public.rabota_orders o ON o.id=l.order_id
+     WHERE o.created_at>=timestamptz '2026-11-08T03:15:44Z'
+     OR l.member_id<>'00000000-0000-4000-8000-000000000001') THEN
+   RAISE EXCEPTION 'Unexpected historical portrait assignments';
+ END IF;
+END $$;
+ROLLBACK;
+SQL
+} | fixture_psql >/dev/null
+fixture_psql -f "$portraits" >/dev/null
+fixture_psql -f tests/sql/portraits.sql >/dev/null
+echo 'PASS: historical portrait binding, rollback and tests/sql/portraits.sql'
