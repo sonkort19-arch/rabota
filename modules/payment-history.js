@@ -52,8 +52,8 @@
         if(entry.data.undated)throw Error("Нужна дата движения в кассе.");
         cash+=entry.cash;card+=entry.card;
       }
-      return {...entry,day:day(entry.at_time)};
-    }).sort((a,b)=>Date.parse(b.at_time)-Date.parse(a.at_time)||
+      return {...entry,day:entry.data.paid_day||day(entry.at_time)};
+    }).sort((a,b)=>b.day.localeCompare(a.day)||Date.parse(b.at_time)-Date.parse(a.at_time)||
       Number(b.status==="active")-Number(a.status==="active")||
       Date.parse(b.data.recorded_at||b.at_time)-Date.parse(a.data.recorded_at||a.at_time));
     if(snapshot.started_at&&(cash!==snapshot.cash||card!==snapshot.card))

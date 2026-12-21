@@ -342,7 +342,7 @@
   <link rel="stylesheet" href="/order-availability.css?v=20261220-prospects">
   <link rel="stylesheet" href="/quick-slots.css?v=20261213-details">
   <link rel="stylesheet" href="/order-reschedule.css?v=20261220-workspace">
-  <link rel="stylesheet" href="/order-payment.css?v=20261220-payments">
+  <link rel="stylesheet" href="/order-payment.css?v=20261221-earn">
   <link rel="stylesheet" href="/master-notifications.css?v=20261220-workspace">
   <link rel="stylesheet" href="/orders-list.css?v=20261220-workspace">
   <link rel="stylesheet" href="/finance-payroll.css?v=20261220-settlements">
@@ -482,9 +482,10 @@
   <link rel="stylesheet" href="/reminders.css?v=20261220-prospects">
   <link rel="stylesheet" href="/payments.css?v=20261220-payments">
   <link rel="stylesheet" href="/payment-actions.css?v=20261220-payments">
-  <link rel="stylesheet" href="/payment-staff.css?v=20261220-payments">
+  <link rel="stylesheet" href="/payment-staff.css?v=20261221-earn">
+  <link rel="stylesheet" href="/payment-requests.css?v=20261221-earn">
   <link rel="stylesheet" href="/payment-income.css?v=20261220-payments">
-  <link rel="stylesheet" href="/wallet.css?v=20261220-workspace">
+  <link rel="stylesheet" href="/wallet.css?v=20261221-earn">
   <link rel="stylesheet" href="/prospects.css?v=20261220-prospects">
   <link rel="stylesheet" href="/order-portraits.css?v=20261220-portraits">
   <link rel="stylesheet" href="/profile-photo.css?v=20261220-portraits">
@@ -979,23 +980,23 @@
   <script src="/staff-invite.js?v=20261205-helper-role"></script>
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261213-performance"></script>
-  <script src="/order-model.js?v=20261220-payments"></script>
+  <script src="/order-model.js?v=20261221-earn"></script>
   <script src="/modules/prospect-orders.js?v=20261220-settlements"></script>
   <script src="/modules/business-settings.js?v=20261220-settlements"></script>
   <script src="/booking-timeline.js?v=20261214-services"></script>
   <script src="/calendar-load.js?v=20261211-travel-tariffs"></script>
   <script src="/calendar-model.js?v=20261220-prospects"></script>
-  <script src="/finance-model.js?v=20261221-opening2"></script>
+  <script src="/finance-model.js?v=20261221-earn"></script>
   <script src="/master-ui.js?v=20261220-portraits"></script>
   <script src="/app-services.js?v=20261213-reminders"></script>
   <script src="/modules/reminders.js?v=20261220-settlements"></script>
   <script src="/modules/prospect-navigation.js?v=20261220-prospects"></script>
-  <script src="/modules/wallet.js?v=20261220-payments"></script>
+  <script src="/modules/wallet.js?v=20261221-earn"></script>
   <script src="/modules/prospects.js?v=20261220-settlements"></script>
   <script src="/order-reschedule.js?v=20261220-workspace"></script>
   <script src="/order-master-actions.js?v=20261220-workspace"></script>
-  <script src="/modules/access.js?v=20261220-payments"></script>
-  <script src="/modules/staff.js?v=20261220-portraits"></script>
+  <script src="/modules/access.js?v=20261221-earn"></script>
+  <script src="/modules/staff.js?v=20261221-earn"></script>
   <script src="/modules/portrait-editor.js?v=20261220-portraits"></script>
   <script src="/modules/portraits.js?v=20261220-day-cache"></script>
   <script>
@@ -1837,6 +1838,8 @@
             if(draft!==orderFormDraft||generation!==accessGeneration)return null;
             order=draftPaymentOrder(order);
             info=draftPaymentInfo(order);
+            if(info.can_pay&&window.__rdRights.earningsEnabled?.())
+              Object.assign(info,await orderModel.draftPaymentPolicy(order));
           }
           canPay=Boolean(info.can_pay&&window.__rdCan("orders.pay"));
         }else await ensureAccounting();
@@ -4071,7 +4074,7 @@
     },10000);
 
   </script>
-  <script src="/order-payment.js?v=20261220-payments" defer></script>
+  <script src="/order-payment.js?v=20261221-earn" defer></script>
   <script src="/order-availability.js?v=20261214-services" defer></script>
   <script src="/quick-slots.js?v=20261211-booking" defer></script>
   <script src="/whatsapp-order.js?v=20261214-services" defer></script>
@@ -4093,13 +4096,15 @@
   <script src="/growth.js?v=20261220-settlements" defer></script>
   <script src="/modules/clients.js?v=20261220-portraits" defer></script>
   <script src="/modules/dashboard.js?v=20261220-prospects" defer></script>
-  <script src="/modules/payment-history.js?v=20261220-payments" defer></script>
+  <script src="/modules/payment-history.js?v=20261221-earn" defer></script>
   <script src="/modules/payment-actions.js?v=20261220-payments" defer></script>
-  <script src="/modules/payment-staff.js?v=20261221-opening" defer></script>
-  <script src="/modules/payment-income.js?v=20261221-opening" defer></script>
-  <script src="/modules/payments.js?v=20261221-opening" defer></script>
+  <script src="/modules/earn-statement.js?v=20261221-earn" defer></script>
+  <script src="/modules/payment-requests.js?v=20261221-earn" defer></script>
+  <script src="/modules/payment-staff.js?v=20261221-earn" defer></script>
+  <script src="/modules/payment-income.js?v=20261221-earn" defer></script>
+  <script src="/modules/payments.js?v=20261221-earn" defer></script>
   <script src="/redesign.js?v=20261220-payments" defer></script>
-  <script src="/master-notifications.js?v=20261220-workspace" defer></script>
+  <script src="/master-notifications.js?v=20261221-earn" defer></script>
   <script src="/modules/prospect-push.js?v=20261220-settlements" defer></script>
   <script src="/orders-list.js?v=20261220-portraits" defer></script>
   <script src="/owner-parity.js?v=20261214-services" defer></script>
@@ -4107,7 +4112,7 @@
   <script src="/modules/helper.js?v=20261220-portraits" defer></script>
   <script src="/modules/module-swipe.js?v=20261220-payments" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
-  <script src="/finance-payroll.js?v=20261221-opening" defer></script>
+  <script src="/finance-payroll.js?v=20261221-earn" defer></script>
   <script src="/money-workspace.js?v=20261220-workspace" defer></script>
 </body>
 </html>

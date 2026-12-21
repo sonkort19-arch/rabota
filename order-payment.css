@@ -113,6 +113,18 @@
 #rdPayCard{padding:10px 0 10px 4px;line-height:1.35;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 
 .rd-pay-fields label{margin:0}
+#rdPayWhen .rd-pay-when{
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;
+  font-size:var(--rd-button-size)
+}
+#rdPayWhen .rd-pay-when select{margin:0}
+#rdPayDateTime{min-width:0}
+#rdPayDateTime .rd-pay-pair{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px}
+#rdPayDateTime input{min-width:0;max-width:100%;padding-inline:6px}
+#rdPayDateTime input:disabled{opacity:1;color:var(--rd-secondary);background:var(--rd-soft)}
+#rdPayOpening{display:flex;align-items:center;gap:9px;margin-top:8px;min-height:var(--rd-touch-target)}
+#rdPayOpening input{flex:none;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--rd-brand)}
+#rdPayOpening span{font-size:var(--rd-note-size);line-height:1.35}
 
 #rdRefundMixed{align-items:end}
 #rdRefundCard{padding-block:10px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -140,3 +152,17 @@
   margin:0;padding:0;box-shadow:none;font-size:var(--rd-text-size)
 }
 .rd-paid-income :is(summary,button):focus-visible{outline:var(--rd-focus-ring);outline-offset:1px}
+
+.settings-hub .staff-payment-policy{
+  min-width:0;padding:0 12px;box-sizing:border-box;
+  background:var(--rd-soft);border-radius:var(--rd-control-radius)
+}
+.settings-hub .staff-payment-policy summary{
+  color:var(--rd-brand);font-weight:var(--rd-title-weight);cursor:pointer;
+  min-height:var(--rd-touch-target);padding-block:11px
+}
+.settings-hub .staff-payment-policy .staff-form{padding:4px 0 12px}
+.settings-hub .staff-payment-policy :is(p,label){margin:0;overflow-wrap:anywhere;line-height:1.35}
+.settings-hub .staff-payment-policy p{font-size:var(--rd-note-size)}
+.settings-hub .staff-payment-policy select{min-width:0;width:100%;text-overflow:ellipsis}
+.settings-hub .staff-payment-policy [hidden]{display:none!important}

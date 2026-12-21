@@ -404,6 +404,18 @@ function orderHasFinancialHistory(order){
         throw Error("Заказ изменился. Обновите список и откройте заказ заново.");
       return info;
     }
+    async function draftPaymentPolicy(order){
+      const session=moneyScope();
+      const policy=await moneyRequest("rabota_payment_draft_v1",{p_master:order.assignedUserId||null});
+      session.check();
+      if(typeof policy?.wallet!=="boolean"||typeof policy.can_choose!=="boolean"||
+        !["master","company"].includes(policy.receiver)||typeof policy.can_backdate!=="boolean")
+        throw Error("Не удалось проверить получателя оплаты. Обновите заказ.");
+      const {wallet,can_choose,receiver,can_backdate,backdate_days,server_now,
+        till_opened_at,wallet_started_at,can_reconcile_opening}=policy;
+      return {wallet,can_choose,receiver,can_backdate,backdate_days,server_now,
+        till_opened_at,wallet_started_at,can_reconcile_opening};
+    }
     async function confirmDraftPayment(order,decision){
       const session=moneyScope();
       // The order form first persists the appointment. Use the resulting
@@ -418,6 +430,7 @@ function orderHasFinancialHistory(order){
         saved.price!==order.price||saved.travelAmount!==order.travelAmount||
         !isDiagnostic(saved)&&(Number(saved.radiators)!==Number(order.radiators)||Number(saved.floorLoops)!==Number(order.floorLoops))||
         info.wallet!==decision.wallet||!info.can_choose&&info.receiver!==decision.moneyData.receiver||
+        decision.moneyData.paid_at&&info.can_backdate!==true||
         order.assignedUserId&&saved.assignedUserId!==order.assignedUserId)
         throw Error("Условия заказа изменились. Проверьте сумму и получателя в сохранённой карточке.");
       return recordFullPayment(saved,decision,info.receiver);
@@ -633,7 +646,7 @@ function hasConflict(date, time, master, excludeId) {
     }
 
     return {readOrder,serializeOrder,orderHasFinancialHistory,persistOrder,importUnpaidLegacyOrders,recordFullPayment,recordFullRefund,
-      paymentInfo,confirmDraftPayment,recordOrderMoney,resetPaymentAttempts,hasConflict};
+      paymentInfo,draftPaymentPolicy,confirmDraftPayment,recordOrderMoney,resetPaymentAttempts,hasConflict};
   }
 
   if(root){

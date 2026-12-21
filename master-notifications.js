@@ -27,7 +27,9 @@
   const masterId=()=>currentRole==="master"&&window.__rdCan?.("settings.notifications",true)!==false?currentUser?.id||null:null;
   const ownsAccess=(version,account)=>version===accessVersion&&account===masterId()&&Boolean(account);
   let workRows=null,workRequest=null,workRevision=0;
-  const workAccount=()=>window.__rdRights?.hasWorkInbox?.()&&window.__rdCan("orders.full")&&
+  const salaryInbox=()=>window.__rdRights?.earningsEnabled?.()&&window.__rdCan("salary.enabled")&&
+    (currentRole==="owner"||currentRole==="manager");
+  const workAccount=()=>window.__rdRights?.hasWorkInbox?.()&&(window.__rdCan("orders.full")||salaryInbox())&&
     (currentRole==="owner"||currentRole==="manager"||masterId()&&window.__rdIsWalletMaster?.())
       ?currentUser?.id:null;
 
@@ -133,15 +135,23 @@
     counter.hidden=total===0;
     bell.setAttribute("aria-label","Открыть уведомления"+(total?". Непрочитанных: "+total:""));
   }
-  // The link contains only the event ID. Open an order exclusively from
-  // this account's live inbox after CRM access and order loading succeeded.
+  function openSalary(row){
+    if(!row?.member_id||!salaryInbox())return false;
+    if(currentRole==="owner")return window.__rdNavigate?.("payments",true,row.member_id,"staff");
+    if(row.member_id===currentUser?.id)return window.__rdNavigate?.("salary");
+    return false;
+  }
+  // The link contains only the event ID. Never take the order or the
+  // member identifier from a URL, a notification payload or cached data.
   function followLink(param,rows){
     if(!window.location||!window.history||document.getElementById("appScreen")?.hidden)return;
     const url=new URL(window.location.href),event=url.searchParams.get(param);
     if(!event)return;
+    const record=rows.find(item=>String(item.id)===event);
+    if(record?.member_id&&salaryInbox()&&!window.__rdNavigate)return;
     url.searchParams.delete(param);
     window.history.replaceState(window.history.state,"",url);
-    const record=rows.find(item=>String(item.id)===event);
+    if(record?.member_id){openSalary(record);return;}
     if(record?.order_id&&window.__rdCan("orders.full"))
       window.__rdOrdersWorkspace?.show({orderId:record.order_id});
   }
@@ -153,7 +163,11 @@
     if(row.event==="expense")return row.status==="confirmed"?"Расход подтверждён":"Расход отклонён";
     return ({void:"Расход отменён",move:"Визит перенесён",cancel:"Заказ отменён",
       change:"Заказ изменён",correction:"Расчёт по заказу исправлен",
-      departure:"Скоро выезд"})[row.event]||"Уведомление";
+      departure:"Скоро выезд",earn_payday:"День выплаты",earn_request:"Запрос на выплату",
+      earn_issued:"Подтвердите получение денег",earn_adjusted:"Сумма выплаты исправлена",
+      earn_dispute:"Расхождение при получении",earn_rejected:"Заявка на выплату отклонена",
+      earn_confirmed:"Сотрудник подтвердил получение",earn_unpaid:"Оплата не отмечена",
+      earn_backdated:"Оплата внесена позже"})[row.event]||"Уведомление";
   }
   function renderWork(){
     inbox.replaceChildren();
@@ -166,15 +180,26 @@
       const card=make("div","push-notice");
       const ref=entry.order_number?" · №"+String(entry.order_number).padStart(5,"0"):"";
       card.append(make("strong","",workTitle(entry)+ref));
-      if(entry.visit_date)card.append(make("span","",
+      if(entry.event==="earn_backdated"&&entry.paid_at&&Number.isFinite(Date.parse(entry.paid_at))){
+        const time=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",day:"2-digit",
+          month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(new Date(entry.paid_at));
+        card.append(make("span","","Дата оплаты — "+time+" · МСК"));
+        if(entry.recorded_by)card.append(make("span","","Внёс оплату — "+entry.recorded_by));
+      }else if(entry.visit_date)card.append(make("span","",
         [formatDate(entry.visit_date),entry.visit_time?.slice(0,5)].filter(Boolean).join(" · ")));
+      if(Number.isSafeInteger(entry.amount)&&currentRole==="owner")
+        card.append(make("span","",(entry.event==="earn_payday"?"К выплате ":"Сумма ")+
+          (entry.amount/100).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽"));
       if(entry.reason)card.append(make("span","",entry.reason));
       const actions=make("div","push-work-actions");
-      const open=make("button","secondary",entry.order_id?"Открыть заказ":"Открыть кассу");
+      const open=make("button","secondary",entry.member_id?"Открыть выплаты":
+        entry.order_id?"Открыть заказ":"Открыть кассу");
       open.type="button";
       open.addEventListener("click",()=>{
         if(!valid()||!workRows?.includes(entry))return;
-        if(entry.order_id){
+        if(entry.member_id){
+          pop(false);openSalary(entry);
+        }else if(entry.order_id&&window.__rdCan("orders.full")){
           pop(false);
           window.__rdOrdersWorkspace?.show({orderId:entry.order_id});
         }else if(window.__rdCan("wallet.enabled")&&window.__rdIsWalletMaster?.()){

@@ -68,6 +68,8 @@
   }
   const kinds={payment:"Оплата",refund:"Возврат",correction:"Исправление",expense:"Расход",
     void:"Отмена расхода",transfer:"Передача",discount:"Скидка"};
+  const earlyDeposit=row=>row.kind==="correction"&&row.detail?.early_deposit===true;
+  const entryTitle=row=>earlyDeposit(row)?"Деньги получены ранее":kinds[row.kind]||"Операция";
   const statuses={pending:"Ожидает подтверждения",confirmed:"Подтверждено",rejected:"Отклонено",void:"Отменено"};
   const allocations={half:"Пополам",company:"За счёт компании",master:"За счёт Рауля"};
   const methods={cash:"Наличные",card:"Карта",mixed:"Наличные + карта"};
@@ -240,6 +242,8 @@
   host.__rdCreateWallet=function createWallet({root,request,withDeadline,canRead,actor,isOwner,isMaster,can,changed}){
     const intents=host.__rdCreateWriteIntents("wallet");
     const permitted=key=>canRead()&&(isOwner()||can(key));
+    const canLink=()=>isOwner()&&canRead()&&host.__rdRights?.earningsEnabled?.()===true;
+    let earlyOrders=[];
     let state=null,visible=false,generation=0,controller=null,timer,dialog=null,writing=false,subject=null;
     let message="",linked=null,stale=true;
     const unresolved=new Map();
@@ -272,6 +276,7 @@
       controller=null;
       clearTimeout(timer);
       visible=writing=false;
+      earlyOrders=[];
       unresolved.clear();
       subject=state=null;
       stale=true;
@@ -295,6 +300,7 @@
     }
     async function refresh(){
       if(!canRead()||!actor()){reset();return;}
+      if((earlyOrders.length||dialog?.earlyDeposit)&&!canLink()){reset();return;}
       if(document.hidden||controller||writing)return;
       const token=generation,user=actor(),full=visible;
       const abort=controller=new AbortController();
@@ -317,12 +323,35 @@
           // A company payout can change a statement without changing the wallet journal.
           dialog?.refreshStatement?.();
           openNotice(state);
+          if(canLink()){
+            // A missing candidate list must never block the ordinary wallet.
+            let rows=[];
+            try{
+              const out=await timedRequest("rpc/rabota_earn_links_v1",{},abort);
+              rows=list(out?.orders).filter(job=>job?.order_id&&job.version&&cents(job.amount)&&job.amount>0&&
+                list(job.receipts).length&&job.receipts.every(row=>row?.id&&cents(row.cash)&&row.cash>=0&&
+                  cents(row.card)&&row.card>=0&&row.cash+row.card===row.amount&&row.amount===job.amount));
+            }catch(error){
+              if(denied(error))throw error;
+            }
+            if(!current(token,user)||abort!==controller||!visible)return;
+            if(!canLink())rows=[];
+            if(JSON.stringify(earlyOrders)!==JSON.stringify(rows)){
+              earlyOrders=rows;
+              if(dialog?.earlyDeposit){
+                close();
+                message="Список поступлений изменился. Проверьте заказ и сумму.";
+              }
+              render();
+            }
+          }
         }
       }catch(error){
         if(!current(token,user)||abort!==controller)return;
         if(denied(error)){reset();return;}
         if(visible){
           stale=true;
+          earlyOrders=[];
           if(!dialog?.querySelector("form"))close();
           state=null;
           message="Не удалось обновить кассу. Проверьте соединение и повторите.";
@@ -350,6 +379,7 @@
         return;
       }
       visible=!!active;
+      earlyOrders=[];
       root.hidden=!visible;
       close();
       state=null;
@@ -361,6 +391,13 @@
       return refresh();
     }
     async function receipt(intent){
+      if(intent.early){
+        if(!canLink())throw Error("Доступ изменился.");
+        const found=await timedRequest("rpc/rabota_earn_links_v1",{p_request:intent.requestId});
+        if(found?.linked===false)return null;
+        if(found?.linked===true)return {id:intent.requestId,status:"confirmed"};
+        throw Error("Сервер не подтвердил связь с поступлением.");
+      }
       const payload={p_request_id:intent.requestId};
       if(intent.resolve){
         const result=await rpc("resolution_v1",payload);
@@ -375,9 +412,9 @@
       if(writing||!canRead()||!actor())throw Error("Действие недоступно.");
       if(navigator.onLine===false)throw Error("Нет связи с сервером. Запись не отправлена.");
       const token=generation,user=actor(),payload={p_action:action,p_data:data};
-      const key=action+"/"+(data.id||data.p_order_id||"");
+      const key=action+"/"+(data.id||data.p_order_id||data.p_order||"");
       function check(){
-        if(!current(token,user))throw Error("Доступ изменился.");
+        if(!current(token,user)||action==="early"&&!canLink())throw Error("Доступ изменился.");
       }
       writing=true;
       controller?.abort();
@@ -387,12 +424,16 @@
         check();
         intent=await intents.get(user,payload,{expectedKey:unresolved.get(key)?.key});
         intent.resolve=action==="resolve";
+        intent.early=action==="early";
         check();
         if(intent.reused)result=await receipt(intent);
         check();
         if(!result?.id){
           submitted=true;
-          if(intent.resolve){
+          if(intent.early){
+            const linked=await timedRequest("rpc/rabota_earn_link_v1",{...data,p_request:intent.requestId},null,22000);
+            if(linked?.linked===true)result={id:intent.requestId,status:"confirmed"};
+          }else if(intent.resolve){
             const resolved=await rpc("resolve_v1",{...data,p_request_id:intent.requestId},null,22000);
             if(resolved?.ok&&resolved.request_id===intent.requestId&&resolved.receiver===data.p_receiver)
               result={id:intent.requestId,status:"confirmed"};
@@ -464,6 +505,7 @@
       form.addEventListener("submit",async event=>{
         event.preventDefault();
         if(node.busy||dialog!==node||!canRead())return;
+        if(action==="early"&&!canLink()){reset();return;}
         node.busy=cancel.disabled=save.disabled=true;
         error.textContent="";
         const token=generation,user=actor();
@@ -474,7 +516,9 @@
           save.textContent="Сохраняем…";
           const receipt=await submit(action,data);
           if(!current(token,user)||dialog!==node)return;
-          message=action==="expense"&&receipt.status==="pending"?"Расход отправлен на проверку.":
+          if(action==="early")earlyOrders=[];
+          message=action==="early"?"Деньги учтены. Повторного зачисления нет.":
+            action==="expense"&&receipt.status==="pending"?"Расход отправлен на проверку.":
             action==="send"||action==="reverse"?"Передача ожидает подтверждения.":
             action==="reject"?"Передача отклонена.":"Операция сохранена.";
           close();
@@ -662,6 +706,7 @@
     }
     function entryDetail(container,row){
       const d=row.detail||{};
+      if(d.backdated===true||row.backdated===true)container.append(note("Оплата внесена позже"));
       if(d.purpose)container.append(note(d.purpose));
       if(d.order_number)container.append(line("Заказ","№ "+d.order_number));
       if(d.direction)container.append(note(direction(d)));
@@ -710,7 +755,7 @@
     }
     function entryRow(row,amount=row.delta){
       const d=row.detail||{};
-      const node=details((kinds[row.kind]||"Операция")+(d.order_number?" № "+d.order_number:""),amount);
+      const node=details(entryTitle(row)+(d.order_number?" № "+d.order_number:""),amount);
       onExpand(node,()=>{
         node.append(note(stamp(row.created_at)));
         entryDetail(node,row);
@@ -722,10 +767,11 @@
       moneyLine(container,"На начало",opening);
       const grouped=new Map();
       for(const row of rows){
-        const kind=row.kind==="transfer"?row.detail?.direction:row.kind;
+        const kind=earlyDeposit(row)?"early":row.kind==="transfer"?row.detail?.direction:row.kind;
         if(cents(row.delta))grouped.set(kind,(grouped.get(kind)||0)+row.delta);
       }
-      const subtitles={payment:"Доли компании по заказам",to_company:"Передано компании",to_master:"Передано Раулю"};
+      const subtitles={payment:"Доли компании по заказам",to_company:"Передано компании",to_master:"Передано Раулю",
+        early:"Деньги получены ранее"};
       for(const [kind,value] of grouped)
         moneyLine(container,subtitles[kind]||kinds[kind]||"Другие изменения",value,true);
       if(cents(closing))container.append(line("Итого",format(closing),"wl-total"));
@@ -871,6 +917,20 @@
       const modal=sheet("Мой заработок",()=>!allowed());
       if(!modal)return;
       const {node,body}=modal,calendar=host.__rdProfitReportModel;
+      if(host.__rdRights?.earningsEnabled?.()&&host.__rdEarnStatement){
+        const who=actor(),epoch=generation;
+        const panel=document.createElement("section");panel.className="pys-staff";body.append(panel);
+        const api=host.__rdEarnStatement.render(panel,{
+          id:who,master:true,today:calendar.moscowDay(new Date()),request,
+          current:()=>current(epoch,who)&&node===dialog&&allowed(),denied:()=>close(),
+          balance:()=>state?.balance,openOrder:host.__rdCan?.("orders.full")?orderId=>{
+            if(node!==dialog||!allowed())return;
+            close();host.__rdOrdersWorkspace?.show({orderId});
+          }:null
+        });
+        node.cancelRead=api.dispose;node.refreshStatement=api.refresh;
+        return;
+      }
       const user=actor(),token=generation,period=select(periods,"month");
       const dates=box("wl-pair"),from=el("input"),to=el("input");
       const rows=box("wl-stack"),status=note("");
@@ -983,7 +1043,7 @@
       if(permitted("profit"))body.append(line("Прибыль",cents(data.profit)?format(data.profit):"На сверке"));
       if(permitted("accruals")&&!isMaster()){
         body.append(title("Начисления"));
-        const rows=list(data.accruals??data.entries).filter(row=>["payment","correction","refund"].includes(row.kind));
+        const rows=list(data.accruals??data.entries).filter(row=>!earlyDeposit(row)&&["payment","correction","refund"].includes(row.kind));
         if(!rows.length)body.append(note("Начислений пока нет."));
         appendRows(body,rows,row=>entryRow(row,row.detail?.master));
       }
@@ -1008,7 +1068,7 @@
       if(permitted("reconcile")){
         for(const row of list(data.entries)){
           const d=row.detail||{};
-          rows.push([stamp(row.created_at),kinds[row.kind],d.order_number,row.delta,row.saldo,d.total??d.amount,d.cash,d.card]);
+          rows.push([stamp(row.created_at),entryTitle(row),d.order_number,row.delta,row.saldo,d.total??d.amount,d.cash,d.card]);
         }
       }else{
         if(permitted("balance"))rows.push(["","Остаток","","",data.balance]);
@@ -1019,7 +1079,7 @@
         if(permitted("discounts"))for(const row of list(data.discounts))
           rows.push([stamp(row.created_at),"Скидка",row.detail?.order_number,"","",row.detail?.discount]);
         if(permitted("corrections"))for(const row of list(data.corrections))
-          rows.push([stamp(row.created_at),"Исправление",row.detail?.order_number,row.delta,"",row.detail?.total]);
+          rows.push([stamp(row.created_at),entryTitle(row),row.detail?.order_number,row.delta,"",row.detail?.total]);
       }
       const link=el("a");
       link.download="Касса Рауля.csv";
@@ -1107,6 +1167,61 @@
           };
         }
       });
+    }
+    function linkEarlyDeposit(){
+      if(!canLink()||!visible||stale||!earlyOrders.length)return;
+      const orders=earlyOrders,revision=state.revision;
+      actionDialog({
+        name:"Деньги уже получил",action:"early",label:"Связать с поступлением",
+        invalid:fresh=>!canLink()||orders!==earlyOrders||fresh.revision!==revision,
+        build(fields){
+          const options=Object.fromEntries(orders.map(order=>[order.order_id,
+            "№ "+order.order_number+" · "+format(order.amount)]));
+          const order=select(orders.length===1?options:{"":"Выберите заказ",...options});
+          const receipt=select({}),reason=inputMessage("Причина");
+          order.required=receipt.required=true;
+          reason.node.minLength=3;
+          const info=box("wl-stack"),breakdown=box("wl-stack wl-breakdown");
+          const receiptField=field("Поступление в кассу",receipt);
+          const selected=()=>orders.find(job=>job.order_id===order.value);
+          const selectedReceipt=()=>selected()?.receipts.find(row=>row.id===receipt.value);
+          function showReceiptInfo(){
+            breakdown.replaceChildren();
+            const row=selectedReceipt();
+            if(!row)return;
+            breakdown.append(note(row.title||"Поступление"),note(stamp(row.at_time)));
+            moneyLine(breakdown,"Уже в кассе",row.amount);
+            paymentBreakdown(breakdown,row);
+            breakdown.append(note("К передаче станет меньше на "+format(row.amount)+". Остатки на карте и наличными не изменятся."));
+          }
+          function showOrder(){
+            info.replaceChildren();
+            const job=selected();
+            receipt.disabled=receiptField.hidden=!job;
+            receipt.replaceChildren(new Option("Выберите поступление",""));
+            if(job){
+              info.append(note("Оплата клиента · "+stamp(job.paid_at)));
+              moneyLine(info,"Доля компании",job.amount);
+              for(const row of job.receipts)receipt.add(new Option(stamp(row.at_time)+" · "+(row.title||"Поступление"),row.id));
+            }
+            showReceiptInfo();
+          }
+          order.onchange=showOrder;
+          receipt.onchange=showReceiptInfo;
+          fields.append(note("Выберите ранее внесённые деньги по этому заказу. Зачислять их повторно не нужно."),
+            field("Заказ",order),info,receiptField,breakdown,reason.label);
+          showOrder();
+          return ()=>{
+            const job=selected(),row=selectedReceipt(),text=reason.node.value.trim();
+            if(!canLink()||orders!==earlyOrders||!visible||stale||state?.revision!==revision)
+              throw Error("Данные изменились. Обновите кассу и заново выберите поступление.");
+            if(!job||!row||row.amount!==job.amount)throw Error("Выберите заказ и поступление на ту же сумму.");
+            if(text.length<3)throw Error("Укажите причину, минимум 3 символа.");
+            return {p_order:job.order_id,p_version:job.version,p_receipt:row.id,p_reason:text};
+          };
+        }
+      });
+      if(dialog)dialog.earlyDeposit=true;
     }
     function issueList(rows){
       const issues=details("Требуют сверки · "+rows.length);
@@ -1248,6 +1363,7 @@
       if(permitted("expense_add"))scope.append(button("Добавить расход",openExpense,"wl-add"));
       if(isMaster()&&permitted("accruals"))link("Мой заработок","salary",myEarnings);
       if(permitted("reconcile"))link("Сверка баланса","reports",()=>history(data,true));
+      if(canLink()&&earlyOrders.length)link("Деньги уже получил","cash",linkEarlyDeposit);
       if(isMaster()&&permitted("expenses"))link("Мои расходы","expenses",()=>myExpenses(data));
       if(["transfers","expenses","discounts","corrections","receipts"].some(permitted)||list(data.notices).length)
         link("История операций","history",()=>history(data,false));

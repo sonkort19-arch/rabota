@@ -673,6 +673,114 @@
       }
       readOnly();
     }
+    function paymentPolicySection(target,entry,member){
+      if(!browser.__rdRights?.earningsEnabled?.()||member.status!=="active")return;
+      const scope=getScope(),master=member.role==="master";
+      const section=make("details","staff-payment-policy");
+      section.append(make("summary","","Приём оплаты"));
+      target.prepend(section);
+      const valid=()=>stillOpen(scope,entry)&&entry.tab==="permissions"&&section.isConnected;
+      const {form,fields,message}=formSection(section);
+      const modes=[
+        ["master","Всегда получает мастер"],["company","Всегда получает компания"],
+        ["choice","Выбирать при каждой оплате"]
+      ];
+      const receiver=master?select(fields,"Кто получает деньги по заказам мастера",modes):null;
+      const mode=value=>master&&value.receiver_configured===false?"legacy":value.receiver;
+      const legacyHint=make("p","muted","Пока действует прежний порядок. Если оплату отмечает мастер, деньги у него. В остальных случаях деньги у компании.");
+      legacyHint.hidden=true;
+      if(master)fields.append(legacyHint);
+      if(master)fields.append(make("p","muted","Выбор доступен только с правом указывать получателя. Прежние оплаты не изменятся."));
+      const toggle=make("label","staff-toggle"),backdate=make("input");
+      backdate.type="checkbox";
+      toggle.append(make("span","","Указывать оплату задним числом"),backdate);
+      fields.append(toggle,make("p","muted","До 7 дней назад по Москве. Действует только с правом отмечать оплату заказа."));
+      const save=submitButton(form,"Сохранить приём оплаты");
+      const reload=button("Обновить условия",()=>void load());
+      form.append(reload);
+      const audit=make("details","staff-audit");
+      audit.hidden=true;section.append(audit);
+      let policy=null,pending=null,busy=false;
+      function changes(){
+        const data={};
+        if(receiver&&receiver.value!==mode(policy))data.receiver=receiver.value;
+        if(backdate.checked!==policy.backdate)data.backdate=backdate.checked;
+        return data;
+      }
+      function sync(){
+        fields.hidden=save.hidden=!policy;
+        fields.disabled=busy;
+        save.disabled=busy||!policy||!Object.keys(changes()).length;
+        reload.disabled=busy;
+        legacyHint.hidden=receiver?.value!=="legacy";
+      }
+      function accept(next){
+        if(!Number.isSafeInteger(next?.revision)||next.revision<0||typeof next.backdate!=="boolean"||
+          receiver&&!["master","company","choice"].includes(next.receiver))
+          throw Error("Сервер не подтвердил условия.");
+        policy=next;
+        if(receiver){
+          receiver.querySelector('[value="legacy"]')?.remove();
+          if(mode(next)==="legacy"){
+            const option=make("option","","По прежним правилам");
+            option.value="legacy";option.disabled=true;receiver.prepend(option);
+          }
+          receiver.value=mode(next);
+        }
+        backdate.checked=next.backdate;
+        const history=make("ul");
+        for(const row of Array.isArray(next.audit)?next.audit:[]){
+          const item=make("li");
+          const label=master&&(modes.find(([key])=>key===mode(row))?.[1]||"По прежним правилам");
+          item.append(make("strong","",[when(row.at),row.by].filter(Boolean).join(" · ")),
+            make("p","",[label,row.backdate?"Прошедшая дата разрешена":"Только текущая дата"].filter(Boolean).join(" · ")));
+          history.append(item);
+        }
+        audit.hidden=!history.children.length;
+        audit.replaceChildren(make("summary","","История изменений"),history);
+        pending=null;
+      }
+      async function load(){
+        if(!valid()||busy)return;
+        busy=true;reload.hidden=true;sync();showNotice(message,"Загружаем условия…");
+        try{
+          const next=await rpc("rabota_payment_policy_v1",{p_member:member.user_id});
+          if(!valid())return;
+          accept(next);showNotice(message,"");
+        }catch{
+          if(!valid())return;
+          showNotice(message,"Не удалось проверить условия. Обновите данные.");
+          reload.hidden=false;
+        }finally{busy=false;if(valid())sync();}
+      }
+      fields.addEventListener("change",()=>{showNotice(message,"");sync();});
+      section.addEventListener("toggle",()=>{if(section.open&&!policy)void load();});
+      form.addEventListener("submit",async event=>{
+        event.preventDefault();
+        if(!valid()||busy||!policy||save.disabled)return;
+        const data=changes(),key=JSON.stringify(data);
+        if(!Object.keys(data).length)return;
+        if(pending?.key!==key)pending={key,id:uuid()};
+        busy=true;sync();showNotice(message,"Сохраняем…");
+        try{
+          const next=await rpc("rabota_payment_policy_v1",{p_member:member.user_id,p_revision:policy.revision,
+            p_request:pending.id,p_data:data});
+          if(!valid())return;
+          if(next?.revision!==policy.revision+1||Object.entries(data).some(([key,value])=>next[key]!==value)||
+            data.receiver&&next.receiver_configured===false){
+            reload.hidden=false;
+            showNotice(message,"Условия изменились. Обновите данные и проверьте настройки.");
+            return;
+          }
+          accept(next);reload.hidden=true;showNotice(message,"Условия приёма оплаты сохранены.");
+        }catch{
+          if(!valid())return;
+          reload.hidden=false;
+          showNotice(message,"Сервер не подтвердил сохранение. Повторите с теми же условиями или обновите данные.");
+        }finally{busy=false;if(valid())sync();}
+      });
+      reload.hidden=true;sync();
+    }
     function permissionsSection(target,entry,member){
       if(member.role!=="owner"&&member.activated_at&&browser.__rdRights?.ready()){
         const scope=getScope();
@@ -686,6 +794,7 @@
           },
           onSaved:()=>void loadTeam({afterWrite:true})
         });
+        paymentPolicySection(target,entry,member);
         return;
       }
       const actions={owner:"Полный доступ к CRM, управление сотрудниками и правами.",
@@ -716,6 +825,8 @@
         const scope=getScope();
         status.hidden=true;
         const actor=()=>browser.__rdManagerPayrollActor?.();
+        browser.__rdPaymentRequests?.vacation(target,{member:member.user_id,actor:actor(),request:rpc,
+          valid:()=>stillOpen(scope,entry)&&entry.tab==="finance"});
         browser.__rdPayrollReport.mountManagerSettings(target,{employeeId:member.user_id,
           valid:()=>stillOpen(scope,entry),
           load:(id,signal)=>browser.__rdManagerPayroll.read(dbRequest,id,actor(),{owner:true,signal}),

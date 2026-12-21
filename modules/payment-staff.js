@@ -45,7 +45,13 @@
     if(onClick)body.append(el("span","arrow","›"));
     return body;
   }
+  function disposeStatement(s){
+    s?.statement?.dispose();
+    if(s){s.statement=null;s.sequence=(s.sequence||0)+1;}
+    root.__rdPaymentRequests?.reset();
+  }
   function directory(s){
+    disposeStatement(s);
     const {snapshot}=s.api;
     const list=el("div","list");
     for(const person of snapshot.staff){
@@ -171,18 +177,59 @@
     bar.append(select);
     box.append(bar,body);period(s,body);
   }
+  function earnings(s){
+    const {api,box,data:d,self}=s;
+    const actions=el("div","period"),current=()=>s===state&&s.data===d;
+    box.replaceChildren();
+    if(!self)box.append(back(s),el("h3","name",d.name));
+    let legacyPayout=null;
+    if(self&&api.delegated)actions.append(button("Зарплаты сотрудников","link",()=>api.delegated()));
+    if(!self){
+      if(d.holder)actions.append(button("Касса Рауля","link",()=>api.wallet()));
+      if(d.review)actions.append(note(d.holder&&!d.due?"Зарплата закрыта. В кассе осталось уточнить оплату.":"Расчёт требует сверки."));
+      else if(!d.active)actions.append(note("Сотрудник неактивен."));
+      else if(!d.holder&&d.due>0&&api.snapshot.started_at){
+        legacyPayout=button("Выплатить","pay",b=>api.payout(d.id,b));
+        actions.append(legacyPayout);
+      }
+    }
+    const refresh=async()=>{
+      if(!current())return;
+      if(!self&&api.refresh)return api.refresh();
+      return load(s,s.id);
+    };
+    s.statement=root.__rdEarnStatement.render(box,{
+      ...api,actions,detail:d,master:d.holder,today:d.today,id:d.id,current,
+      balance:()=>api.snapshot?.wallet_balance,
+      denied:()=>{if(current())reset();},
+      renderLog(host,rows){
+        const log=el("details","detail"),body=el("section","events");
+        log.append(el("summary","","История начислений и выплат"),body);
+        host.replaceChildren(log);events(s,body,rows);
+      }
+    });
+    if(!d.holder&&d.active){
+      const requests=el("div","period");
+      actions.prepend(requests);
+      root.__rdPaymentRequests?.render(requests,{...api,detail:d,self,refresh,legacyPayout});
+    }
+  }
   async function load(s,id){
+    disposeStatement(s);
+    const sequence=s.sequence;
     s.id=id;
     s.box.replaceChildren(note("Загружаем расчёт…"));
     try{
       const data=await s.api.request("rpc/rabota_payment_staff_v1","POST",{p_member:id});
-      if(state!==s)return;
+      if(state!==s||sequence!==s.sequence)return;
       if(!data?.id||data.id!==(s.self?s.api.actorId:id)||!Array.isArray(data.history)||
         (s.self&&data.role!=="manager"))throw Error("Некорректная выписка");
       s.data=data;
-      details(s);
+      if(root.__rdRights?.earningsEnabled?.()&&root.__rdEarnStatement&&
+        (data.holder||data.role==="manager"&&data.configured!==false))earnings(s);
+      else details(s);
     }catch(error){
-      if(state!==s)return;
+      if(state!==s||sequence!==s.sequence)return;
       const denied=error?.code==="42501"||[401,403].includes(error?.status);
       s.box.replaceChildren(note(denied?"Нет доступа к расчёту.":"Не удалось загрузить расчёт."));
       if(!s.self&&!denied)s.box.append(back(s));
@@ -190,6 +237,7 @@
     }
   }
   function reset(){
+    disposeStatement(state);
     if(state)state.box.remove();
     state=null;
   }

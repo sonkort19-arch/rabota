@@ -39,6 +39,70 @@
   if(typeof module!=="undefined"&&module.exports)module.exports={cents,split,quote};
   if(!root)return;
   const paymentsEnabled=()=>root.__rdRights?.paymentsEnabled?.()===true;
+  // Use Moscow dates from the payment RPC, even when the device is travelling.
+  // "Сейчас" deliberately sends no timestamp. The server stamps the payment.
+  function paymentTime(form,info,warn){
+    const {payWhen,paidDay,paidTime,receiver,opening}=form.elements;
+    const days=info?.backdate_days,start=Date.parse(info?.server_now);
+    if(info?.can_backdate!==true||!Number.isFinite(start)||!(days===null||days===7)){
+      return ()=>({});
+    }
+    const startTick=performance.now();
+    const now=()=>start+Math.max(0,performance.now()-startTick);
+    const moscowDay=(ms,offset=0)=>new Date(ms+10800000+offset*86400000).toISOString().slice(0,10);
+    const dateTime=form.querySelector("#rdPayDateTime"),note=form.querySelector("#rdPayDateNote");
+    const verification=form.querySelector("#rdPayOpening"),warning=form.querySelector("#rdPayEarly");
+    const timestamp=()=>paidDay.value+"T"+paidTime.value+":00+03:00";
+    const needsVerification=()=>{
+      if(payWhen.value==="now"||!paidDay.value||!paidTime.value)return false;
+      const at=Date.parse(timestamp());
+      return receiver.value==="company"&&at<Date.parse(info.till_opened_at)||
+        info.wallet&&at<Date.parse(info.wallet_started_at);
+    };
+    const checkOpening=()=>{
+      const early=needsVerification();
+      verification.hidden=!early||info.can_reconcile_opening!==true;
+      warning.hidden=!early||!verification.hidden;
+      opening.checked=false;
+      verification.querySelector("span").textContent=receiver.value==="company"?
+        "Эти деньги уже учтены в начальном остатке кассы":"Я уже получил долю компании до начала учёта";
+    };
+    form.addEventListener("input",event=>{if(event.target!==opening)checkOpening();});
+    const sync=()=>{
+      const current=now(),yesterday=payWhen.value==="yesterday";
+      dateTime.hidden=payWhen.value==="now";
+      paidDay.max=moscowDay(current);
+      if(days!==null)paidDay.min=moscowDay(current,-days);
+      paidDay.value=yesterday?moscowDay(current,-1):"";
+      paidDay.disabled=yesterday||dateTime.hidden;
+      paidTime.disabled=dateTime.hidden;
+      paidTime.value="";
+      checkOpening();
+      note.textContent=days===null?"Укажите время получения денег по Москве.":
+        "Можно выбрать сегодня или один из предыдущих 7 дней. Время московское.";
+      if(!dateTime.hidden)dateTime.scrollIntoView({block:"nearest"});
+    };
+    payWhen.addEventListener("change",sync);
+    form.querySelector("#rdPayWhen").hidden=false;
+    sync();
+    return ()=>{
+      if(payWhen.value==="now")return {};
+      const current=now(),day=paidDay.value,time=paidTime.value;
+      if(payWhen.value==="yesterday"&&day!==moscowDay(current,-1))
+        return warn("Сменился день. Выберите дату оплаты заново.",payWhen);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>moscowDay(current)||
+         days!==null&&day<moscowDay(current,-days))
+        return warn("Проверьте дату получения денег.",paidDay);
+      if(!/^\d{2}:\d{2}$/.test(time))return warn("Укажите время получения денег.",paidTime);
+      const paid_at=timestamp(),stamp=Date.parse(paid_at);
+      if(!Number.isFinite(stamp)||stamp>current)
+        return warn("Укажите фактическое время оплаты. Оно не может быть в будущем.",paidTime);
+      if(!needsVerification())return {paid_at};
+      if(info.can_reconcile_opening!==true)return warn(warning.textContent,payWhen);
+      if(!opening.checked)return warn("Подтвердите, что расчёт уже учтён.",opening);
+      return {paid_at,before_opening:true};
+    };
+  }
   let cancelActive=null;
   function show(order,title,fields,setup){
     if(cancelActive)return Promise.resolve(null);
@@ -133,7 +197,23 @@
       <label hidden>Комментарий к скидке<input name="comment" maxlength="240"></label>
     </div>
     <div class="rd-pay-fields" id="rdPayReceiver" hidden>
-      <label>Деньги получил<select name="receiver"><option value="master">Рауль</option><option value="company">Компания</option></select></label>
+      <label>Деньги получил<select name="receiver"><option value="master">Мастер</option><option value="company">Компания</option></select></label>
+    </div>
+    <div class="rd-pay-fields" id="rdPayWhen" hidden>
+      <label class="rd-pay-when">Когда оплатили<select name="payWhen">
+        <option value="now">Сейчас</option>
+        <option value="yesterday">Вчера</option>
+        <option value="date">Выбрать дату и время</option>
+      </select></label>
+      <div id="rdPayDateTime" hidden>
+        <div class="rd-pay-pair">
+          <label>Дата<input type="date" name="paidDay"></label>
+          <label>Время, МСК<input type="time" name="paidTime"></label>
+        </div>
+        <p id="rdPayDateNote" class="rd-pay-adjust"></p>
+        <p id="rdPayEarly" class="rd-pay-adjust" hidden>Оплату до начала учёта может внести только владелец.</p>
+        <label id="rdPayOpening" hidden><input type="checkbox" name="opening"><span></span></label>
+      </div>
     </div>
     <fieldset><legend>Способ оплаты</legend>
       <div class="rd-pay-methods">
@@ -173,8 +253,11 @@
       const initial=prior?$('input[value="'+prior+'"]'):$('input[name="rdPayMethod"]');
       if(initial)initial.checked=true;
       if(info)$('input[value="card"] + span')?.replaceChildren("Карта");
+      const master=info?.wallet?"Рауль":order.master?.trim()||"мастер";
+      f.receiver.options[0].textContent=master;
       f.receiver.value=info?.receiver??"company";
       $("#rdPayReceiver").hidden=!info?.can_choose||correct;
+      const when=paymentTime(form,canPay&&!correct?info:null,warn);
       const details=$("#rdPayDetails"),edit=$(".rd-pay-change");
       edit.hidden=!editable||correct;
       edit.onclick=()=>{
@@ -226,7 +309,7 @@
             const list=estimate(q.radiators,q.loops);
             if(list!=null&&cents(list)!==q.list)hint.push("По прайсу "+fmt(list)+". Сохранена согласованная цена.");
           }
-          if(!info.can_choose||correct)hint.push("Деньги получает "+(info.receiver==="company"?"компания":info.wallet?"Рауль":"мастер")+".");
+          if(!info.can_choose||correct)hint.push("Деньги получает "+(info.receiver==="company"?"компания":master)+".");
         }
         $("#rdPayAdjust").textContent=hint.join(" ");
         f.discountReason.parentElement.hidden=!(cents(f.discount.value)>0);
@@ -250,6 +333,8 @@
         if(!parts)return warn("Введите наличные от нуля до итоговой суммы с точностью до копейки.",f.cash);
         const result={kind:"paid",amount:q.total/100,method:parts.cash===0?"card":parts.card===0?"cash":"mixed"};
         if(!info)return result;
+        const time=when();
+        if(!time)return;
         const reason=correct?f.reason.value.trim():null;
         if(correct&&!reason)return warn("Укажите причину исправления.",f.reason);
         const {radiators,loops,service,travel,discount,total}=q;
@@ -257,7 +342,7 @@
         if(correct&&total===info.total&&parts.cash===info.cash&&parts.card===info.card&&!q.changed&&discount===info.discount&&travel===base.travel)
           return warn("Сумма, объём и разбивка остались прежними.");
         return {...result,wallet:info.wallet,moneyData:{
-          radiators,loops,service,travel,discount,discount_reason:discountReason,comment,total,...parts,receiver,reason
+          radiators,loops,service,travel,discount,discount_reason:discountReason,comment,total,...parts,receiver,reason,...time
         }};
       }
       return {update,submit,unpaid:complete&&canUnpaid&&!correct};
@@ -372,6 +457,13 @@
       else if(!settlement)note("Оплату получил мастер.");
       else{
         note("Оплату получил Рауль.");
+        if(settlement.prior_day){
+          const day=settlement.prior_day.split("-").reverse().join(".");
+          const marked=new Date(settlement.registered_at).toLocaleString("ru-RU",{
+            timeZone:"Europe/Moscow",dateStyle:"short",timeStyle:"short"});
+          note("Деньги получены "+day+". Расчёт закрыт до открытия кассы.");
+          note("Оплату отметили "+marked+" МСК.");
+        }
         if(settlement.confirmed_at){
           const date=new Date(settlement.confirmed_at).toLocaleString("ru-RU",{
             timeZone:"Europe/Moscow",dateStyle:"short",timeStyle:"short"});
@@ -442,6 +534,11 @@
       panel.replaceChildren();
       const income=owner&&paymentsEnabled()&&info.income;
       if(income)panel.append(incomePanel(order,income,options));
+      if(info.backdated===true&&Number.isFinite(Date.parse(info.paid_at))&&Number.isFinite(Date.parse(info.recorded_at))){
+        const stamp=new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",dateStyle:"short",timeStyle:"short"});
+        hint("Клиент оплатил "+stamp.format(new Date(info.paid_at))+" МСК. Внесено в CRM "+
+          stamp.format(new Date(info.recorded_at))+" МСК.");
+      }
       if(info.cash>0&&info.card>0)hint("Наличные "+amount(info.cash)+" · карта "+amount(info.card));
       if(!income&&info.wallet&&info.receiver)hint(info.receiver==="master"?"Деньги получил Рауль":"Деньги получила компания");
       if(info.discount>0)hint("В стоимости учтена скидка "+amount(info.discount));

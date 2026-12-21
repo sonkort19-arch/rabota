@@ -151,7 +151,7 @@
   function context(s){
     return {snapshot:s.snapshot,actorId:s.user,orders:getOrders(),section:s.section,employeeId:s.employeeId,
       request:(...args)=>request(s,...args),action:(kind,data)=>action(s,kind,data),
-      wallet:()=>go(s,"wallet"),openOrder:id=>openOrder(s,id),
+      refresh:()=>load(s,{force:true}),wallet:()=>go(s,"wallet"),openOrder:id=>openOrder(s,id),
       payout:(id,trigger)=>edit(s,"payout",{member_id:id},trigger),
       raulExpense:()=>{check(s);go(s,"wallet");root.__rdWallet.openExpense();}};
   }
@@ -298,7 +298,8 @@
   }
   function details(s,row){
     const d=sheet(title(s,row)),data=row.data;
-    d.append(el("p","",data.undated?"Дата оплаты не указана":stamp(row.at_time)));
+    d.append(el("p","",data.paid_day?"Оплачено "+dateLabel.format(new Date(data.paid_day))+" · Время не указано":
+      data.undated?"Дата оплаты не указана":stamp(row.at_time)));
     if(row.status==="void")d.append(el("strong","py-negative","Операция отменена"));
     if(data.before_start)d.append(el("p","","До начала учёта. В текущие остатки не входит."));
     if(data.cash_effect===false){
@@ -312,6 +313,7 @@
     const actor=data.actor_name||s.snapshot.staff.find(p=>p.id===row.actor)?.name;
     if(actor)d.append(line("Записал",actor));
     const recorded=data.recorded_at||data.created_at;
+    if(data.paid_day)d.append(line("Закрыли в приложении",stamp(row.at_time)));
     if(recorded&&stamp(recorded)!==stamp(row.at_time))d.append(line("Время записи",stamp(recorded)));
     if(data.voided_at)d.append(line("Отменено",stamp(data.voided_at)));
     if(data.source){
@@ -354,7 +356,7 @@
       const item=el("span","py-row-name",title(s,row));
       const method=data.undated?"Способ не указан":outside?data.review?"Уточнить получателя":data.receiver==="master"?"У мастера":"Вне кассы":
         row.cash&&row.card?"Наличные и карта":row.cash?"Наличные":"Карта";
-      item.append(el("small","",[data.undated?"Без даты":timeLabel.format(new Date(row.at_time)),method,
+      item.append(el("small","",[data.paid_day?"Получено ранее":data.undated?"Без даты":timeLabel.format(new Date(row.at_time)),method,
         voided?"Отменено":archived?"До старта":""].filter(Boolean).join(" · ")));
       const display=outside?rub(data.customer_amount??data.amount??data.profit_expense):!amount&&row.kind==="transfer"?rub(Math.abs(row.card)):signed(amount);
       r.append(mark,item,el("strong","",display),icon("next"));rootNode.append(r);

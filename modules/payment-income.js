@@ -81,7 +81,7 @@
         if(row.paid||row.revenue)undated.push(order);
         continue;
       }
-      const revenue=units(row.revenue),paid=dayOf(row.paid_at);
+      const revenue=units(row.revenue),paid=row.paid_day||dayOf(row.paid_at);
       ensure(revenue>0&&(row.status==="Выполнен"||row.refunded_at));
       order.paid=paid;
       order.paymentTime=Date.parse(row.paid_at);

@@ -483,15 +483,19 @@
     const ids=new Set(),paidIds=new Set(),months=new Set();
     const accruals=data.accruals.map(row=>{
       const amount=exactMoney(row?.amount),gross=monetaryValue(row?.gross);
+      const hidden=row?.hidden===true;
       if(typeof row?.id!=="string"||!row.id||ids.has(row.id)||amount===null||
+        (hidden&&(owner||actorId!==expectedId||!/^hidden:\d+$/.test(row.id)||row.kind==="minimum"||
+          row.order_id!=null||row.order_number!=null||row.service_type!=null||row.gross!=null))||
         (row.fixed!==undefined&&(row.fixed!==true||row.kind!=="minimum"))||
         !["order","refund","minimum"].includes(row.kind)||!payrollDate(row.occurred_at)||
         (row.kind==="refund"?amount>0:amount<0)||
-        (row.kind!=="minimum"&&(!(gross>0)||!Number.isInteger(row.order_number)||row.order_number<=0)))
+        (!hidden&&row.kind!=="minimum"&&(!(gross>0)||!Number.isInteger(row.order_number)||row.order_number<=0)))
         throw Error("Сервер вернул неверное начисление менеджера.");
       ids.add(row.id);
       return {orderId:row.order_id??null,reference:row.order_number==null?"":"№"+String(row.order_number).padStart(5,"0"),
-        kind:row.kind,earned:amount,actualPaid:gross,earnedAt:row.occurred_at,...(row.fixed?{fixed:true}:{}),...serviceInfo(row)};
+        kind:row.kind,earned:amount,actualPaid:gross,earnedAt:row.occurred_at,...(row.fixed?{fixed:true}:{}),
+        ...(hidden?{hidden:true}:{}),...(row.kind==="minimum"&&row.id.startsWith("guarantee:")?{guarantee:true}:{}),...serviceInfo(row)};
     });
     const payouts=data.payouts.map(row=>{
       const amount=exactMoney(row?.amount);
@@ -514,7 +518,11 @@
           !payrollDay(row.work_from)||!row.work_from.startsWith(row.month+"-"))
           throw Error("Сервер вернул неверную фиксированную оплату за месяц.");
       }
+      if(row.guarantee!=null&&(minimum!==exactMoney(row.guarantee)||fixed!==null||
+        !Number.isInteger(row.unpaid_days)||row.unpaid_days<0||row.unpaid_days>31||
+        typeof row.daily!=="boolean"))throw Error("Проверьте расчёт гарантии.");
       return {month:row.month,minimum,earned,topup,closed:row.closed,firstDay:row.first_day,
+        ...(row.guarantee!=null?{guarantee:minimum,daily:row.daily,unpaid:row.unpaid_days}:{}),
         ...(fixed!==null?{fixed,workFrom:row.work_from}:{})};
     });
     const fixedMonths=managerMonths.filter(row=>row.fixed!=null),fixedEntries=accruals.filter(row=>row.fixed);
