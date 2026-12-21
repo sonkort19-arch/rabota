@@ -69,7 +69,10 @@ node scripts/payments-migration.cjs | payments_psql >/dev/null
 node scripts/opening-migration.cjs | sed 's/^COMMIT;$/ROLLBACK;/' | payments_psql >/dev/null
 [[ "$(payments_psql -c "SELECT to_regclass('private.rabota_payroll_baseline') IS NULL")" == t ]]
 node scripts/opening-migration.cjs | payments_psql >/dev/null
-for suite in tests/sql/payment-*.sql tests/sql/opening-*.sql; do
+node scripts/earn-migration.cjs | sed 's/^COMMIT;$/ROLLBACK;/' | payments_psql >/dev/null
+[[ "$(payments_psql -c "SELECT to_regclass('private.rabota_prior_receipts') IS NULL")" == t ]]
+node scripts/earn-migration.cjs | payments_psql >/dev/null
+for suite in tests/sql/payment-*.sql tests/sql/opening-*.sql tests/sql/earn-*.sql; do
   payments_psql -f "$suite" >/dev/null
   echo "PASS: $suite"
 done
