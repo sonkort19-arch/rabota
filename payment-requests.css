@@ -1,0 +1,111 @@
+/* Inline in the salary statement and the employee's compensation settings. */
+body.rd :is(.pqr-wrap,.pqr-vacation),
+body.rd :is(.pqr-wrap,.pqr-vacation) * {
+  box-sizing:border-box;
+  min-width:0;
+}
+body.rd :is(.pqr-wrap,.pqr-vacation) [hidden],
+body.rd .pqr-vacation[hidden],
+body.rd .pqr-error:empty,
+body.rd .pqr-content:empty {display:none!important}
+body.rd :is(.pqr-wrap,.pqr-vacation) {
+  max-width:100%;
+  color:var(--rd-ink);
+  overflow-wrap:anywhere;
+  font:400 var(--rd-text-size)/1.4 var(--rd-font-family);
+  font-variant-numeric:tabular-nums;
+}
+body.rd :is(.pqr-wrap,.pqr-content,.pqr-fields,.pqr-item,.pqr-payment,.pqr-error) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:9px;
+}
+body.rd .pqr-panel {
+  margin:0;
+  padding:var(--rd-card-pad);
+  background:var(--rd-paper);
+  border:0;
+  border-radius:var(--rd-card-radius);
+  box-shadow:var(--rd-card-shadow);
+}
+body.rd .pqr-wrap :is(section,form).pqr-panel {
+  display:grid;grid-template-columns:100%;gap:10px;
+}
+body.rd details.pqr-panel {padding-block:3px}
+body.rd details.pqr-panel[open] {padding-bottom:var(--rd-card-pad)}
+body.rd details.pqr-panel>summary {
+  color:var(--rd-brand);
+  line-height:var(--rd-touch-target);
+  font-weight:650;
+  cursor:pointer;
+}
+body.rd .pqr-item {
+  padding-top:10px;
+  border-top:1px solid var(--rd-line);
+  gap:4px;
+}
+body.rd .pqr-item+.pqr-item {margin-top:12px}
+body.rd .pqr-payment {
+  border-inline-start:2px solid var(--rd-line);
+  margin:4px 0 0;
+  padding-inline-start:10px;
+  gap:3px;
+}
+body.rd .pqr-line {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:4px 12px;
+}
+body.rd .pqr-line strong {font-weight:var(--rd-title-weight)}
+body.rd .pqr-note {color:var(--rd-secondary);font-size:var(--rd-note-size)}
+body.rd .pqr-error {font-size:var(--rd-note-size);color:var(--rd-danger,#b33a3a)}
+body.rd :is(.pqr-wrap,.pqr-vacation) .pqr-field {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:4px;
+  margin:0;
+  color:var(--rd-secondary);
+  font-weight:550;
+  font-size:var(--rd-note-size);
+}
+body.rd :is(.pqr-wrap,.pqr-vacation) :is(input,select) {
+  width:100%;
+  max-width:100%;
+  margin:0;
+  padding:8px 10px;
+  min-height:var(--rd-touch-target);
+  border:1px solid var(--rd-line);
+  border-radius:var(--rd-control-radius);
+  color:var(--rd-ink);
+  background:var(--rd-paper);
+  font:500 max(16px,var(--rd-input-size))/1.3 var(--rd-font-family);
+}
+body.rd :is(.pqr-wrap,.pqr-vacation) :is(button,input,select,summary):focus-visible {
+  outline:2px solid var(--rd-focus-ring);outline-offset:1px;
+}
+body.rd :is(.pqr-wrap,.pqr-vacation) button:is(.pqr-primary,.pqr-secondary) {
+  width:100%;
+  min-height:var(--rd-touch-target);
+  border:0;
+  border-radius:var(--rd-control-radius);
+  padding:10px;
+  margin:0;
+  font:650 var(--rd-text-size)/1.3 var(--rd-font-family);
+  white-space:normal;
+  box-shadow:none;
+  cursor:pointer;
+}
+body.rd :is(.pqr-wrap,.pqr-vacation) button.pqr-primary {
+  background:var(--rd-accent);
+  color:#fff;
+}
+body.rd :is(.pqr-wrap,.pqr-vacation) button.pqr-secondary {
+  color:var(--rd-brand);
+  background:transparent;
+}
+body.rd :is(.pqr-wrap,.pqr-vacation) button:disabled {opacity:.55;cursor:default}
+body.rd :is(.pqr-wrap,.pqr-vacation) :is(button,input,select) {
+  scroll-margin-block:90px calc(110px + env(safe-area-inset-bottom,0px));
+}

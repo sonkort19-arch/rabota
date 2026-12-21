@@ -338,6 +338,15 @@
        el("p","fp-hint","За первый месяц согласована фиксированная сумма. Начисления за заказы уже входят в неё."));
      return section;
    }
+   if(value?.guarantee!=null){
+     const section=el("section","fp-guarantee");
+     const detail=(label,amount)=>div("fp-forecast-detail",el("span","",label),el("strong","",displayMoney(amount)));
+     section.append(div("fp-forecast-head",icon("growth"),el("h3","","Начислено за месяц"),
+       el("strong","fp-forecast-value",displayMoney(Math.round((value.earned+value.topup)*100)/100))),
+       div("fp-forecast-details",detail("Бонусы",value.earned),detail("Доплата до гарантии",value.topup)),
+       el("p","fp-hint","Гарантия "+displayMoney(value.guarantee)+(value.unpaid?" · Дней без оплаты "+value.unpaid:"")));
+     return section;
+   }
    if(!value||value.minimum<=0)return null;
    const progress=el("progress","fp-guarantee-progress");
    progress.max=value.minimum;
@@ -456,8 +465,10 @@
        return amount==null?service:service+" на "+displayMoney(amount);
      }
      collect(m.accruals,"earnedAt",item=>({
-       title:item.fixed?"Оплата за первый месяц":item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Корректировка · "+orderTitle(item):orderTitle(item),
-       detail:item.fixed?"Фиксированная сумма":item.kind==="minimum"?"Автоматическое закрытие месяца":
+       title:item.hidden?(item.kind==="refund"?"Корректировка бонуса":"Бонус за заказ"):
+         item.fixed?"Оплата за первый месяц":item.kind==="minimum"?"Доплата до минимума":item.kind==="refund"?"Корректировка · "+orderTitle(item):orderTitle(item),
+       detail:item.hidden?"Сведения о заказе скрыты":item.guarantee?"Доплата с учётом бонусов":
+         item.fixed?"Фиксированная сумма":item.kind==="minimum"?"Автоматическое закрытие месяца":
          item.kind==="refund"?"Изменение начисления по заказу":
          serviceDetail(item),
        amount:item.earned
@@ -718,7 +729,7 @@
    const form=el("form","fp-manager-form");form.hidden=true;
    const fields=[["threshold1","Первый порог заказа, ₽"],["threshold2","Второй порог заказа, ₽"],
      ["fee1","Вознаграждение ниже первого порога, ₽"],["fee2","Вознаграждение между порогами, ₽"],
-     ["fee3","Вознаграждение от второго порога, ₽"],["minimum","Гарантированный минимум, ₽"],["first_day","Первый день выплаты"]];
+     ["fee3","Вознаграждение от второго порога, ₽"],["minimum","Гарантированный минимум, ₽"],["first_day","Первый день напоминания о выплате"]];
    const inputs=new Map();
    for(const [key,label] of fields){
      const row=el("label","fp-label",label),input=el("input","fp-input");
@@ -726,7 +737,7 @@
      input.max=key==="first_day"?"28":"10000000";input.step=key==="first_day"?"1":"0.01";input.required=true;
      input.setAttribute("aria-label",label);row.append(input);form.append(row);inputs.set(key,input);
    }
-   form.append(el("p","fp-hint","Вторая выплата — последний день месяца. Новые ставки действуют на будущие оплаты; минимум и дата первой выплаты — со следующего месяца, кроме первого подключения."));
+   form.append(el("p","fp-hint","Выплачивать можно в любой день. Второе напоминание приходит в конце месяца, если осталась сумма к выплате. Новые ставки действуют на будущие оплаты. Минимум и день напоминания меняются со следующего месяца."));
    const submit=el("button","fp-primary","Сохранить условия");submit.type="submit";form.append(submit);
    const retry=button("Повторить загрузку","secondary",read);retry.hidden=true;
    card.append(status,form,retry);root.append(card);

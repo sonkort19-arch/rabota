@@ -72,3 +72,22 @@ body.rd .pys-staff .pys-row+.pys-row {border-top:1px solid var(--rd-line)}
 body.rd .pys-row .pys-caption {flex:1}
 body.rd .pys-row .pys-arrow {font-size:21px;color:var(--rd-secondary)}
 body.rd .pys-row .pys-money {max-width:48%;text-align:right}
+
+/* Earnings also run inside the wallet's mobile bottom sheet. */
+body.rd .pys-staff :is(.pys-note,.pys-period):empty {display:none}
+body.rd .pys-staff .pys-dates:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body.rd .pys-staff .pys-date {display:grid;gap:4px;color:var(--rd-secondary);font:inherit}
+body.rd .pys-staff .pys-input {width:100%;max-width:100%;min-height:44px;background:var(--rd-paper);border:1px solid var(--rd-line);border-radius:var(--rd-control-radius);padding:4px 8px;color:var(--rd-ink);font:inherit}
+body.rd .pys-staff .pys-job+.pys-job {border-top:1px solid var(--rd-line)}
+body.rd .pys-staff .pys-job-head {display:flex;align-items:center;gap:9px;min-height:68px;padding:12px 0;color:var(--rd-ink);list-style:none}
+body.rd .pys-staff .pys-job-head::-webkit-details-marker {display:none}
+body.rd .pys-job-head::after {content:"";flex:none;width:7px;height:7px;margin:0 3px;border-right:2px solid var(--rd-secondary);border-bottom:2px solid var(--rd-secondary);transform:rotate(-45deg)}
+body.rd .pys-job[open] .pys-job-head::after {transform:rotate(45deg)}
+body.rd .pys-staff .pys-job-info {display:grid;flex:1;gap:3px;line-height:1.28}
+body.rd .pys-staff .pys-job-head .pys-money {max-width:43%;text-align:right}
+body.rd .pys-staff .pys-photo {display:none}
+body.rd .pys-staff .pys-photo.has-order-portrait {display:block;flex:0 0 34px;aspect-ratio:1;border-radius:50%;background:var(--order-portrait) center/cover no-repeat}
+body.rd .pys-staff .pys-warning {font-size:var(--rd-note-size);font-weight:650;color:#994006;background:#ffecd5;justify-self:start;padding:4px 7px;border-radius:7px}
+body.rd .pys-staff .pys-breakdown {display:grid;gap:8px;padding:3px 0 13px}
+body.rd .pys-staff .pys-breakdown .pys-link {padding:8px}
+body.rd .pys-staff .pys-detail .pys-events {padding-bottom:10px}
