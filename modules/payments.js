@@ -452,8 +452,8 @@
     try{
       const data=await request(s,"rpc/rabota_payments_v1","GET",undefined,{signal:controller.signal});
       if(!valid(s)||s.controller!==controller)return;
-      const snap=model.verify(data);
-      const changed=!s.snapshot||JSON.stringify(s.snapshot)!==JSON.stringify(snap);
+      const snap=model.verify(data,force?null:s.snapshot);
+      const changed=snap!==s.snapshot;
       s.status.replaceChildren();s.stale=false;
       s.snapshot=snap;
       if(changed||force)draw(s);

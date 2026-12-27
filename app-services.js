@@ -159,6 +159,136 @@
       throw error;
     }finally{clearTimeout(timer);}
   }
+  // Local and opt-in. Route names and phases are closed sets: no request URL,
+  // database contents, user identifier or error text can enter the samples.
+  const bundle=/\/crm-core-([a-f0-9]{20})\.js(?:\?|$)/.exec(root?.document?.currentScript?.src||"")?.[1];
+  const moduleNames=new Set(["startup","home","orders","calendar","clients","prospects","reminders",
+    "wallet","finance","payments","salary","payroll","reports","settings","expenses","growth","ai","helper","staff"]);
+  const phases=new Set(["open","ready","save","render","input","sync","auth","read","write","shared"]);
+  const skip=()=>{};
+  function createDiagnostics(now){
+    let enabled=false,generation=0;
+    const groups=new Map();
+    function clear(){generation++;groups.clear();}
+    function start(name,phase){
+      if(!enabled||!phases.has(phase))return skip;
+      const key=(moduleNames.has(name)?name:"other")+"."+phase;
+      const since=now(),epoch=generation;
+      let done=false;
+      return (outcome="ok",bytes)=>{
+        if(done||epoch!==generation)return;
+        done=true;
+        let data=groups.get(key);
+        if(!data){
+          data={calls:0,errors:0,aborted:0,knownBytes:0,knownSizes:0,samples:[]};
+          groups.set(key,data);
+        }
+        data.samples[data.calls++%128]=Math.max(0,now()-since);
+        if(outcome==="aborted")data.aborted++;
+        if(outcome==="error")data.errors++;
+        if(Number.isSafeInteger(bytes)&&bytes>=0){data.knownBytes+=bytes;data.knownSizes++;}
+      };
+    }
+    function snapshot(){
+      const metrics={};
+      for(const [key,{samples,...counts}] of groups){
+        const sorted=samples.slice().sort((a,b)=>a-b);
+        const percentile=p=>Math.round(sorted[Math.ceil(sorted.length*p)-1]);
+        metrics[key]={...counts,windowSize:sorted.length,p50Ms:percentile(.5),p95Ms:percentile(.95)};
+      }
+      return {enabled,bundle:bundle||"source",metrics};
+    }
+    return Object.freeze({enable(value){enabled=value===true;if(!enabled)clear();},start,clear,snapshot});
+  }
+  const aborted=()=>new DOMException("Запрос отменён.","AbortError");
+  // Only short, explicitly shareable GETs enter this coordinator. Requests are
+  // shared until settlement, never cached. Every subscriber owns its deadline.
+  function createReadQueue(getScope,getSession,send,diagnostics,getModule){
+    const pending=new Set();
+    let backgroundCount=0,epoch=0,draining=false;
+    function settle(job,error,value){
+      if(!pending.delete(job))return;
+      if(job.started&&job.background)backgroundCount--;
+      let first=true;
+      for(const listener of job.listeners){
+        listener.cleanup();
+        try{
+          if(error)throw error;
+          if(job.scope!==getScope())throw aborted();
+          if(job.total!==undefined)listener.onCount?.(job.total);
+          // Keep the original API's independent JSON values, even when a
+          // consumer modifies a row or sorts a list in place.
+          listener.resolve(first?value:typeof structuredClone==="function"
+            ?structuredClone(value):JSON.parse(JSON.stringify(value)));
+          first=false;
+        }catch(reason){listener.reject(reason);}
+      }
+      job.listeners.clear();
+      drain();
+    }
+    function drain(){
+      if(draining)return;
+      draining=true;
+      try{
+        for(const job of pending){
+          if(job.started||job.background&&backgroundCount>=2)continue;
+          if(job.scope!==getScope()){settle(job,aborted());continue;}
+          job.started=true;
+          if(job.background)backgroundCount++;
+          send(job.path,"GET",undefined,{
+            signal:job.controller.signal,priority:job.background?"background":"user",
+            onCount:job.counted?count=>{job.total=count;}:undefined
+          }).then(value=>settle(job,null,value),error=>settle(job,error));
+        }
+      }finally{draining=false;}
+    }
+    function read(path,{signal,onCount,priority}){
+      const scope=getScope(),session=getSession(),background=priority==="background";
+      if(signal.aborted)return Promise.reject(aborted());
+      let job;
+      for(const candidate of pending){
+        if(candidate.path===path&&candidate.scope===scope&&candidate.session===session&&
+           candidate.epoch===epoch&&candidate.counted===Boolean(onCount)){
+          job=candidate;
+          if(!background&&!job.started)job.background=false;
+          diagnostics.start(getModule(),"shared")();
+          break;
+        }
+      }
+      if(!job){
+        job={scope,session,path,epoch,counted:Boolean(onCount),background,
+          controller:new AbortController(),listeners:new Set(),started:false};
+        pending.add(job);
+      }
+      return new Promise((resolve,reject)=>{
+        const cleanup=()=>signal.removeEventListener("abort",cancel);
+        const listener={resolve,reject,onCount,cleanup};
+        function cancel(){
+          cleanup();
+          job.listeners.delete(listener);
+          reject(aborted());
+          if(!job.listeners.size){
+            job.controller.abort();
+            settle(job,aborted());
+          }
+        }
+        signal.addEventListener("abort",cancel,{once:true});
+        job.listeners.add(listener);
+        drain();
+      });
+    }
+    function reset(){
+      epoch++;
+      draining=true;
+      try{
+        for(const job of pending){
+          job.controller.abort();
+          settle(job,aborted());
+        }
+      }finally{draining=false;}
+    }
+    return {read,reset,invalidate(){epoch++;}};
+  }
   function createSharedServices(deps){
     if(!deps||typeof deps.url!=="string"||!deps.url.startsWith("https://")||
       typeof deps.key!=="string"||
@@ -172,8 +302,55 @@
     const getSession=deps.getSession;
     const ensureSession=deps.ensureSession;
     const getScope=deps.getScope||(()=>null);
+    const now=deps.now||(()=>performance.now());
+    const diagnostics=createDiagnostics(now);
+    if(root)root.__rdPerformance=diagnostics;
+    const getModule=deps.getModule||(()=>root?.__rdCurrentPage||
+      (root?.location?.pathname==="/ai.html"?"ai":"startup"));
+    const reads=createReadQueue(getScope,getSession,sendDbRequest,diagnostics,getModule);
+    let busy=0,slow=0,fast=0,economy=false;
+    // A few adjacent portrait IDs can ride on the request for visible IDs.
+    // This exception must not start another request while the network is busy.
+    function canPreload({piggyback=false}={}){
+      return (!busy||piggyback===true)&&!economy&&!root?.document?.hidden&&root?.navigator?.onLine!==false&&
+        !root?.navigator?.connection?.saveData;
+    }
+    function resetReads(){
+      slow=fast=0;economy=false;
+      reads.reset();
+      diagnostics.clear();
+    }
+    async function measured(phase,work,observe=false){
+      const end=diagnostics.start(getModule(),phase);
+      const scope=getScope(),since=observe?now():0;
+      let bytes;
+      busy++;
+      try{
+        const result=await work(response=>{
+          const length=response.headers?.get?.("content-length");
+          if(length!=null)bytes=Number(length);
+        });
+        if(observe&&scope===getScope()){
+          const ms=now()-since;
+          slow=ms>800?slow+1:0;
+          fast=ms<400?fast+1:0;
+          if(slow>=3)economy=true;
+          if(fast>=5)economy=false;
+        }
+        end("ok",bytes);
+        return result;
+      }catch(error){
+        const cancelled=error?.name==="AbortError";
+        end(cancelled?"aborted":"error",bytes);
+        if(observe&&!cancelled&&scope===getScope()){fast=0;economy=true;}
+        throw error;
+      }finally{busy--;}
+    }
 
-    async function authRequest(path,method,payload,authenticated,{session=getSession(),signal}={}){
+    function authRequest(path,method,payload,authenticated,options){
+      return measured("auth",size=>sendAuth(path,method,payload,authenticated,options,size));
+    }
+    async function sendAuth(path,method,payload,authenticated,{session=getSession(),signal}={},size){
       const headers={apikey:SUPABASE_KEY,"Content-Type":"application/json"};
       if(authenticated&&session&&session.access_token)
         headers.Authorization="Bearer "+session.access_token;
@@ -181,6 +358,7 @@
         method:method||"GET",headers,body:payload?JSON.stringify(payload):undefined,
         ...(signal?{signal}:{})
       });
+      size(response);
       const value=await response.json().catch(()=>({}));
       if(!response.ok){
         const error=new Error(value?.msg||value?.error_description||value?.message||value?.error||"Ошибка авторизации");
@@ -189,10 +367,27 @@
       }
       return value;
     }
-    async function dbRequest(path,method,payload,{signal,onCount,keepalive}={}){
-      if(method==="GET"&&!signal)return withRequestDeadline(
-        deadline=>dbRequest(path,method,payload,{signal:deadline,onCount}),12000,"Сервер не ответил. Повторите попытку."
+    async function dbRequest(path,method,payload,options={}){
+      if(method!=="GET"){
+        // A post-write reader must not join an earlier snapshot, even after
+        // losing the response. Writes are never queued, merged or retried.
+        reads.invalidate();
+        try{return await sendDbRequest(path,method,payload,options);}
+        finally{reads.invalidate();}
+      }
+      if(!options.signal)return withRequestDeadline(
+        signal=>dbRequest(path,method,payload,{...options,signal}),12000,"Сервер не ответил. Повторите попытку."
       );
+      if(options.coalesce===true&&!options.keepalive&&!options.fresh&&payload===undefined&&deps.getScope)
+        return reads.read(path,options);
+      return sendDbRequest(path,method,payload,options);
+    }
+    function sendDbRequest(path,method,payload,options){
+      const read=method==="GET";
+      return measured(read?"read":"write",size=>sendDb(path,method,payload,options,size),
+        read&&options.priority!=="background");
+    }
+    async function sendDb(path,method,payload,{signal,onCount,keepalive,priority,fresh},size){
       const scope=getScope();
       if(signal?.aborted)throw new DOMException("Запрос отменён.","AbortError");
       await ensureSession();
@@ -206,9 +401,12 @@
       else if(onCount)headers.Prefer="count=exact";
       const response=await requestFetch(SUPABASE_URL+"/rest/v1/"+path,{
         method,headers,body:payload===undefined?undefined:JSON.stringify(payload),
+        ...(method==="GET"&&fresh?{cache:"no-store"}:{}),
+        ...(method==="GET"&&priority==="background"?{priority:"low"}:{}),
         ...(keepalive?{keepalive:true}:{}),
         ...(signal?{signal}:{})
       });
+      size(response);
       const value=await response.json().catch(()=>null);
       if(scope!==getScope())throw new Error("Сеанс изменился. Повторите действие.");
       if(!response.ok){
@@ -230,7 +428,8 @@
       });
       if(!response.ok)throw new Error("Не удалось отключить подписку на уведомления.");
     }
-    return {authRequest,dbRequest,removePushSubscription,withRequestDeadline,phoneForDisplay,normalizePhone,friendlyError,sameAuthSession,authTokenSubject};
+    return {authRequest,dbRequest,removePushSubscription,withRequestDeadline,phoneForDisplay,
+      normalizePhone,friendlyError,sameAuthSession,authTokenSubject,diagnostics,canPreload,resetReads};
   }
   if(root){
     root.__rdCreateSharedServices=createSharedServices;

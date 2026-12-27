@@ -37,14 +37,30 @@
     const closing=Object.values(stats).reduce((a,b)=>a+b,0);
     return {start,end,rows,stats,valid,partial:valid&&start<=openingDay,closing};
   }
-  function verify(snapshot){
+  // Compare parsed JSON, including fields added by future versions of the RPC.
+  // Deep or unfamiliar structures trigger a redraw rather than a false match.
+  function sameData(a,b,depth=0){
+    if(a===b)return true;
+    if(depth>32||!a||!b||typeof a!=="object"||typeof b!=="object")return false;
+    if(Array.isArray(a)){
+      if(!Array.isArray(b)||a.length!==b.length)return false;
+      for(let i=0;i<a.length;i++)if(!sameData(a[i],b[i],depth+1))return false;
+      return true;
+    }
+    if(Array.isArray(b))return false;
+    const keys=Object.keys(a);
+    if(keys.length!==Object.keys(b).length)return false;
+    for(const key of keys)if(!Object.hasOwn(b,key)||!sameData(a[key],b[key],depth+1))return false;
+    return true;
+  }
+  function verify(snapshot,previous){
     const money=[snapshot?.cash,snapshot?.card,snapshot?.initial_cash,snapshot?.initial_card,snapshot?.salary_due];
     if(snapshot?.verified!==true||!Array.isArray(snapshot.staff)||!Array.isArray(snapshot.categories)||
        !Array.isArray(snapshot.rows)||!integer(snapshot.salary_due)||snapshot.salary_due<0||
        snapshot.started_at&&(money.some(v=>!integer(v)||v<0)||!Number.isFinite(Date.parse(snapshot.started_at))))
       throw Error("Сервер не подтвердил остатки. Обновите платежи.");
     let cash=snapshot.initial_cash,card=snapshot.initial_card;
-    const rows=snapshot.rows.map(entry=>{
+    const rows=snapshot.rows.map((entry,i)=>{
       if(!integer(entry.cash)||!integer(entry.card)||!entry.data||!entry.id||
          !["active","void"].includes(entry.status)||!Number.isFinite(Date.parse(entry.at_time)))
         throw Error("Не удалось проверить историю операций.");
@@ -52,13 +68,21 @@
         if(entry.data.undated)throw Error("Нужна дата движения в кассе.");
         cash+=entry.cash;card+=entry.card;
       }
-      return {...entry,day:entry.data.paid_day||day(entry.at_time)};
-    }).sort((a,b)=>b.day.localeCompare(a.day)||Date.parse(b.at_time)-Date.parse(a.at_time)||
-      Number(b.status==="active")-Number(a.status==="active")||
-      Date.parse(b.data.recorded_at||b.at_time)-Date.parse(a.data.recorded_at||a.at_time));
+      const prior=previous?.rows[i];
+      // Reuse only the derived Moscow date, never a paid_day override.
+      const date=entry.data.paid_day||(prior&&prior.at_time===entry.at_time&&!prior.data.paid_day
+        ?prior.day:day(entry.at_time));
+      return {...entry,day:date};
+    });
     if(snapshot.started_at&&(cash!==snapshot.cash||card!==snapshot.card))
       throw Error("Операции и остатки расходятся. Обновите платежи.");
-    return {...snapshot,rows,free:snapshot.started_at?cash+card-snapshot.salary_due:null};
+    const next={...snapshot,rows,free:snapshot.started_at?cash+card-snapshot.salary_due:null};
+    // Only reuse a previous, already ordered snapshot after full verification.
+    if(previous&&sameData(previous,next))return previous;
+    rows.sort((a,b)=>b.day.localeCompare(a.day)||Date.parse(b.at_time)-Date.parse(a.at_time)||
+      Number(b.status==="active")-Number(a.status==="active")||
+      Date.parse(b.data.recorded_at||b.at_time)-Date.parse(a.data.recorded_at||a.at_time));
+    return previous&&sameData(previous,next)?previous:next;
   }
   function cents(input){
     const v=input.trim().replace(",",".");
