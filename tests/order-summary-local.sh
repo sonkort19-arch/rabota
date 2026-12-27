@@ -46,7 +46,7 @@ CREATE POLICY own_orders ON public.rabota_orders FOR SELECT TO authenticated
 CREATE POLICY manager_orders ON public.rabota_orders FOR SELECT TO authenticated
   USING ((SELECT auth.uid()) = 'eeeeeeee-0000-4000-8000-000000000003'::uuid);
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, service_role;
-\i sql/20261227000100_rabota_order_summary.sql
+\i sql/20261227224930_rabota_order_summary_v1.sql
 
 DO $$
 DECLARE
