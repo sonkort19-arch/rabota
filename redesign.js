@@ -127,6 +127,13 @@ function uiIcon(name,extra=""){
 }
 let activePage="home",ready=false,lastOrderKey="",rdSearchTerm="",builtRole=null,calendarMode="week",calendarMaster="",calendarStatus="",calendarHideDone=false,calendarOpened=false;
 let clientsView=null,dashboardView=null,settingsHub=null,financeWorkspace=null,analyticsWorkspace=null,managerSalaryReport=null;
+let dashboardRevision=null,dashboardScope=null;
+function drawDashboard(){
+ if(!dashboardView||activePage!=="home")return;
+ dashboardView.draw();
+ dashboardRevision=window.__rdOrdersRevision;
+ dashboardScope=accessGeneration;
+}
 const payrollScope=()=>currentRole+":"+String(currentUser?.id??"")+":"+accessGeneration;
 function writeManagerSalary(intent){
  if(currentRole!=="owner")return Promise.reject(Error("Выплата доступна владельцу."));
@@ -722,8 +729,11 @@ function build(){
    window.__rdPayrollReport.previewSalary(node,{employeeId:currentUser.id,scope:payrollScope()});
    cleanup=()=>node.replaceChildren();
   }
-  if(key==="home")dashboardView.preview();
-  if(key==="clients")clientsView.preview();
+  // A cancelled swipe must never group the whole directory or recompute
+  // dashboard statistics. Cold views use the same titled panel as other tabs.
+  if(key==="home"&&(!home.childElementCount||dashboardScope!==accessGeneration||
+     dashboardRevision!==window.__rdOrdersRevision||home.dataset.date!==todayMoscow()))return null;
+  if(key==="clients"&&!clientsView.canPreview?.())return null;
   if(key==="finance"){
    if(ownerPayments())return null;
    if(!window.__rdPreviewCashbook?.())return null;
@@ -762,6 +772,7 @@ function navigate(key,updateHistory=true,employeeId=null,paymentTab=null){
  }
  const empty=key===null&&staffShell()&&defaultPage()===null;
  if(!ready||app.hidden||(!empty&&!canOpen(key)))return false;
+ const finishOpen=window.__rdPerformance?.start(key,"open");
  // History and keyboard navigation can arrive before a finger releases the borrowed panel.
  window.__rdCancelModuleSwipe?.();
  const restricted=staffShell()&&managerRestrictedSections.has(key)&&!window.__rdRights.ready();
@@ -869,7 +880,7 @@ function navigate(key,updateHistory=true,employeeId=null,paymentTab=null){
   currentTab=requestedCalendar||isCalendar?"calendar":window.__rdOrdersWorkspace?.currentMode()||"calendar";
   if(isOrders)restoreOrderFilters(currentTab);
   render(); // Legacy render triggers __rdRefresh, which rebuilds the selected view.
- }else if(key==="home"&&!duties){dashboardView?.draw();}
+ }else if(key==="home"&&!duties){drawDashboard();}
  else if(key==="clients")clientsView?.draw();
  else if(key==="reports")analyticsWorkspace?.activate(new URLSearchParams(window.location.search).get("section"));
  else if(key==="salary"&&staffShell()&&!delegated)showManagerSalary();
@@ -878,6 +889,7 @@ function navigate(key,updateHistory=true,employeeId=null,paymentTab=null){
  restoreVerticalScroll(changed||financeSectionChanged?sectionScroll.get(financeSection||key)||0:0);
  if(key==="settings")settingsHub?.activate();
  if(dismissedCashbook)$("appTitle").focus({preventScroll:true});
+ finishOpen?.();
  return true;
 }
 function showManagerSalary(){
@@ -945,6 +957,7 @@ window.__rdResetOwnerModules=()=>{
  window.__rdCloseHeaderMenus?.();
  for(const module of ownerModules.values())module.reset();
  dashboardView?.reset();
+ dashboardScope=dashboardRevision=null;
  analyticsWorkspace?.reset();
  financeWorkspace?.reset();
  managerSalaryReport?.dispose();managerSalaryReport=null;
@@ -978,9 +991,17 @@ function openDashboardOrders({filter="",orderId=null,date="",onDismiss}={}){
 }
 function customerAmount(order){return window.__rdOrderCustomerTotal(order);}
 
+let lastSummaryRevision=null;
 function drawOrderSummary(){
  if(!ready)return;
- const el=$("rdOrderStats");el.replaceChildren();
+ const el=$("rdOrderStats");
+ const revision=[accessGeneration,currentRole,window.__rdOrdersRevision||0].join("/");
+ if(lastSummaryRevision===revision&&el.firstElementChild){
+  syncSummaryButtons();syncOrderFiltersButton();
+  return;
+ }
+ lastSummaryRevision=revision;
+ el.replaceChildren();
  const active=getOrders().filter(o=>!["Отменён","Выполнен"].includes(o.status));
  const inProgress=active.filter(o=>o.status==="В работе");
  // Payment is due only for completed, unpaid jobs; booked jobs are not debts.
@@ -1297,6 +1318,7 @@ function filterCards(){
  window.__rdOwnerParitySync?.();
 }
 window.__rdAccess=({visibilityChanged=false}={})=>{
+ if(visibilityChanged)dashboardScope=null;
  if(builtRole&&builtRole!==currentRole){
   // The old navigation must stay hidden even when the new document is slow.
   showScreen("startupScreen");
@@ -1320,7 +1342,7 @@ window.__rdAccess=({visibilityChanged=false}={})=>{
    navigate(defaultPage(),false);
    $("appTitle").focus({preventScroll:true});
   }
-  else if(activePage==="home")dashboardView?.draw();
+  else if(activePage==="home")drawDashboard();
   else if(activePage==="clients")clientsView?.draw();
   else if(activePage==="settings")settingsHub?.activate();
  }
@@ -1336,7 +1358,7 @@ window.__rdAccess=({visibilityChanged=false}={})=>{
 window.__rdQuickSlotsRefresh=()=>dashboardView?.refreshSlots();
 window.__rdRefresh=()=>{
  if(!ready)return;
- if(activePage==="home")dashboardView?.draw();
+ if(activePage==="home")drawDashboard();
  if(activePage==="calendar")drawCalendar();
  if(activePage==="clients")clientsView?.draw();
  if(activePage==="orders"){drawOrderSummary();filterCards();}

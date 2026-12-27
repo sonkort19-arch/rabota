@@ -1,9 +1,12 @@
 "use strict";
 (function(root){
  const clean=value=>String(value??"").trim().replace(/\s+/gu," ");
- const normalize=value=>clean(value).toLocaleLowerCase("ru");
+ // Russian uses the default Unicode lowercase mapping. Avoid resolving a
+ // locale three times per order and once again for every typed character.
+ const normalize=value=>clean(value).toLowerCase();
  const orderKey=order=>String(order.date||order.createdAt||"")+" "+String(order.time||"");
  const compareOrders=(a,b)=>orderKey(b).localeCompare(orderKey(a));
+ const compareClients=(a,b)=>b.last.localeCompare(a.last)||a.name.localeCompare(b.name,"ru");
  const pageSize=60;
 
  function buildClientIndex(orders,normalizePhone){
@@ -27,16 +30,47 @@
    if((order.date||"")>group.last)group.last=order.date;
   }
   for(const group of groups.values()){
+   if(group.items.length===1){
+    const [order]=group.items;
+    group.name=clean(order.name);
+    group.phone=clean(order.phone);
+    group.address=clean(order.address);
+    continue;
+   }
    group.items.sort(compareOrders);
    group.name=clean(group.items.find(order=>clean(order.name))?.name);
    group.phone=clean(group.items.find(order=>clean(order.phone))?.phone);
    group.address=clean(group.items.find(order=>clean(order.address))?.address);
-   if(group.items.length>1){
-    group.phones=[...new Set(group.phones)];
-    group.search=[...new Set(group.search)];
-   }
+   group.phones=[...new Set(group.phones)];
+   group.search=[...new Set(group.search)];
   }
-  return {groups,suggested:[...groups.values()].sort((a,b)=>b.last.localeCompare(a.last)||a.name.localeCompare(b.name,"ru"))};
+  return {groups,suggested:[...groups.values()].sort(compareClients)};
+ }
+ // Immutable snapshots share unchanged rows. Rebuild only one customer's
+ // visits for an ordinary edit. Membership changes use the full projection.
+ function updateClientIndex(orders,previous,index,normalizePhone){
+  const rebuild=()=>buildClientIndex(orders,normalizePhone);
+  if(!index||previous?.length!==orders.length)return rebuild();
+  let edited;
+  for(let i=0;i<orders.length;i++){
+   if(orders[i]===previous[i])continue;
+   if(edited||orders[i].id!==previous[i].id)return rebuild();
+   edited=previous[i];
+  }
+  if(!edited)return index;
+  const key=buildClientIndex([edited],normalizePhone).suggested[0].key;
+  const old=index.groups.get(key);
+  if(!old?.items.includes(edited))return rebuild();
+  // Read in original order so duplicate IDs and visits tied on time retain
+  // the same precedence as in a fresh build.
+  const ids=new Set(old.items.map(item=>item.id));
+  const changed=buildClientIndex(orders.filter(item=>ids.has(item.id)),normalizePhone);
+  const current=changed.groups.get(key);
+  if(!current||changed.groups.size!==1)return rebuild();
+  const groups=new Map(index.groups).set(key,current);
+  const suggested=current.last===old.last&&current.name===old.name?
+    index.suggested.map(item=>item===old?current:item):[...groups.values()].sort(compareClients);
+  return {groups,suggested};
  }
  function clientMatcher(query,normalizePhone){
   const term=normalize(query);
@@ -205,19 +239,22 @@
    if(value!=null)line.lastChild.append(" ",textNode("b",value));
    return line;
   }
-  function clientCard(group){
+  function openHistory(key){
+   return ()=>{
+    clientListScroll=verticalScrollPosition();
+    selectedClientKey=key;
+    draw();
+    restoreVerticalScroll(0);
+    focusHeaderBack();
+   };
+  }
+  function clientCard(group,showHistory){
     const card=makeNode("article","rd-client");
     const avatar=makeNode("span","rd-client-avatar");
     avatar.append(uiIcon("clients"));
-    const history=button("История",()=>{
-     clientListScroll=verticalScrollPosition();
-     selectedClientKey=group.key;
-     draw();
-     restoreVerticalScroll(0);
-     focusHeaderBack();
-    },"rd-client-open");
+    const history=button("История",openHistory(group.key),"rd-client-open");
     history.prepend(uiIcon("history"));history.append(uiIcon("chevron"));
-    card.append(avatar,textNode("strong",group.name||"Без имени"),...(root?.__rdCan?.("clients.history",true)===false?[]:[history]),
+    card.append(avatar,textNode("strong",group.name||"Без имени"),...(showHistory?[history]:[]),
       detail("phone",group.phone||"Телефон не указан"));
     if(group.address)card.append(detail("pin",group.address));
     const footer=makeNode("footer");
@@ -226,15 +263,26 @@
     card.append(footer);
     return card;
   }
-  function renderList(values){
-   // Only retain the previous page. New order snapshots create new group
-   // objects, so a reused card and its history handler always refer to the same data.
+  function renderList(values,showHistory){
+   // Keep at most one page. History handlers resolve the key against the
+   // current index, never a captured order from a previous snapshot.
    const cards=new Map();
-   for(const group of values.slice(page*pageSize,(page+1)*pageSize))
-    cards.set(group,lastRender?.cards?.get(group)??clientCard(group));
-   const nodes=[...cards.values()];
-   if(nodes.length!==clientsList.childElementCount||nodes.some((card,i)=>clientsList.children[i]!==card))
-    clientsList.replaceChildren(...nodes);
+   const nodes=new Set();
+   for(const group of values.slice(page*pageSize,(page+1)*pageSize)){
+    const old=lastRender?.showHistory===showHistory&&lastRender.cards?.get(group.key);
+    const same=old&&old.name===group.name&&old.phone===group.phone&&old.address===group.address&&
+      old.last===group.last&&old.count===group.items.length;
+    const row=same?old:{name:group.name,phone:group.phone,address:group.address,last:group.last,
+      count:group.items.length,node:clientCard(group,showHistory)};
+    cards.set(group.key,row);
+    nodes.add(row.node);
+   }
+   for(const child of [...clientsList.children])if(!nodes.has(child))child.remove();
+   let before=clientsList.firstElementChild;
+   for(const node of nodes){
+    if(node!==before)clientsList.insertBefore(node,before);
+    else before=before.nextElementSibling;
+   }
    const pages=Math.ceil(values.length/pageSize);
    if(pages<2)return cards;
    const change=offset=>{
@@ -249,23 +297,28 @@
    return cards;
   }
   function draw(){
-   if(isActive())renderClients(true);
+   if(isActive())renderClients();
   }
   function getClientIndex(){
    const orders=getOrders();
    if(orders!==clientOrders||!clientIndex){
+    clientIndex=updateClientIndex(orders,clientOrders,clientIndex,normalizePhone);
     clientOrders=orders;
-    clientIndex=buildClientIndex(orders,normalizePhone);
    }
    return clientIndex;
   }
-  function renderClients(active=false){
-   const selected=getClientIndex().groups.get(root?.__rdCan?.("clients.history",true)===false?null:selectedClientKey);
-   if(active){
-    if(selected)setHeader(selected.name||"Карточка клиента",closeClientHistory,"Назад к клиентам");
-    else setHeader(title);
-   }
-   const local=clientsInput.value,global=active?getSearch():"",showOrderActions=canOpenOrder();
+  const historyAllowed=()=>root?.__rdCan?.("clients.history",true)!==false;
+  function canPreview(){
+   return Boolean(lastRender&&clientOrders===getOrders()&&lastRender.loaded===hasLoadedOrders()&&
+    lastRender.showHistory===historyAllowed()&&lastRender.showOrderActions===canOpenOrder()&&
+    !lastRender.global&&(quick!=="recent"||lastRender.today===todayMoscow()));
+  }
+  function renderClients(){
+   const showHistory=historyAllowed();
+   const selected=getClientIndex().groups.get(showHistory?selectedClientKey:null);
+   if(selected)setHeader(selected.name||"Карточка клиента",closeClientHistory,"Назад к клиентам");
+   else setHeader(title);
+   const local=clientsInput.value,global=getSearch(),showOrderActions=canOpenOrder();
    const loaded=hasLoadedOrders();
    const filtersState={quick,count:count.value,withPhone:withPhone.checked};
    const today=quick==="recent"?todayMoscow():"";
@@ -273,7 +326,7 @@
    const sameFilter=lastRender?.index===clientIndex&&lastRender.local===local&&lastRender.global===global&&
      lastRender.today===today&&lastRender.quick===quick&&lastRender.count===count.value&&lastRender.withPhone===withPhone.checked;
    if(sameFilter&&lastRender.selected===selected&&lastRender.page===page&&lastRender.loaded===loaded&&
-      lastRender.showOrderActions===showOrderActions)return;
+      lastRender.showOrderActions===showOrderActions&&lastRender.showHistory===showHistory)return;
    let values,cards;
    clientHistory.replaceChildren();pager.replaceChildren();pager.hidden=true;
    clientsList.hidden=clientsToolbar.hidden=Boolean(selected);clientHistory.hidden=!selected;
@@ -296,12 +349,12 @@
     summary.append("Все клиенты ",total);
     page=Math.min(page,Math.max(0,Math.ceil(values.length/pageSize)-1));
     if(!values.length)clientsList.replaceChildren(textNode("div","Клиенты не найдены","rd-empty"));
-    else cards=renderList(values);
+    else cards=renderList(values,showHistory);
    }
-   lastRender={index:clientIndex,selected,local,global,page,showOrderActions,loaded,today,values,cards,...filtersState};
+   lastRender={index:clientIndex,selected,local,global,page,showOrderActions,showHistory,loaded,today,values,cards,...filtersState};
   }
-  return {draw,preview:renderClients,reset};
+  return {draw,canPreview,reset};
  }
  if(root)root.__rdCreateClientsView=createClientsView;
- if(typeof module!=="undefined"&&module.exports)module.exports={buildClientIndex,matchClient,filterClients,summarizeConfirmedOrders,recentStart,matchesFilters};
+ if(typeof module!=="undefined"&&module.exports)module.exports={buildClientIndex,updateClientIndex,matchClient,filterClients,summarizeConfirmedOrders,recentStart,matchesFilters};
 })(typeof window!=="undefined"?window:null);

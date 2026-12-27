@@ -151,6 +151,22 @@
     waves?.seek(progress);
   }
 
+  // Input still owns axis detection, velocity and preventDefault. Each display
+  // frame consumes just the latest position, even on high-rate touch devices.
+  function queueDrag(g, progress) {
+    g.pending = progress;
+    if (g.dragFrame != null) return;
+    g.dragFrame = requestAnimationFrame(() => {
+      g.dragFrame = null;
+      if (gesture !== g || g.settling || !g.next || reduced.matches) return;
+      if (!g.preview) {
+        if (!valid(g)) return finish();
+        mount(g);
+      }
+      if (g.preview && g.pending !== g.progress) paint(g, g.pending);
+    });
+  }
+
   function unmount(g, commit = false) {
     if (!g.preview) return;
     const {view, panel, outgoing, marker, start, end, heading} = g.preview;
@@ -175,6 +191,7 @@
     if (!g) return;
     gesture = null;
     cancelAnimationFrame(g.frame);
+    if (g.dragFrame != null) cancelAnimationFrame(g.dragFrame);
     const preview = g.preview;
     commit = commit && valid(g);
     unmount(g, commit);
@@ -250,12 +267,10 @@
       unmount(g);
       g.direction = direction;
       g.next = direction && g.buttons[g.index + direction];
-      if (g.next && !reduced.matches) {
-        if (!valid(g)) return false;
-        mount(g);
-      }
+      g.progress = null;
     }
-    if (g.preview) paint(g, Math.min(1, Math.abs(dx) / g.rect.width));
+    if (g.next && !reduced.matches && event.type === "touchmove")
+      queueDrag(g, Math.min(1, Math.abs(dx) / g.rect.width));
     return true;
   }
 

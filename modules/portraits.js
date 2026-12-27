@@ -5,6 +5,9 @@
   const uuid=value=>typeof value==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
   const selector="[data-portrait-order]";
   const batchSize=150; // Maximum number of order IDs accepted by rabota_portraits_v1.
+  // 900 × 330 RGBA is the editor's banner size. The speculative cache may
+  // use up to 8 MiB of estimated decoded pixels. Displayed cards take priority.
+  const warmLimit=Math.floor(8*1024*1024/(900*330*4));
   let session=null;
   function paint(node,url){
     if(url)node.style.setProperty("--order-portrait",'url("'+url+'")');
@@ -43,6 +46,7 @@
     clearTimeout(s.timer);
     clearTimeout(s.avatarFallback);
     clearInterval(s.interval);
+    s.reveal?.disconnect();
     s.button?.remove();
     root.__rdPortraitEditor?.close();
     clearImages(s);
@@ -66,7 +70,19 @@
     clearTimeout(s.avatarFallback);
     const first=!s.days;
     s.days=new Map();
-    for(const order of orders)if(uuid(order.id))s.days.set(order.id,Date.parse(order.date));
+    // Index each distinct ISO day only once per confirmed snapshot. Neither a
+    // periodic lookup nor a calendar jump should copy and sort all order IDs.
+    const groups=new Map();
+    for(const order of orders)if(uuid(order.id)){
+      let group=groups.get(order.date);
+      if(!group){
+        group={day:Date.parse(order.date),ids:[]};
+        groups.set(order.date,group);
+      }
+      s.days.set(order.id,group.day);
+      if(group.ids.length<batchSize)group.ids.push(order.id);
+    }
+    s.calendar=[...groups.values()].filter(g=>Number.isFinite(g.day)).sort((a,b)=>a.day-b.day);
     s.day=Date.parse(date);
     for(const id of s.recent)if(!s.days.has(id))s.recent.delete(id);
     let removed=false;
@@ -97,28 +113,46 @@
     }
     if(!s.orders.has(id))refresh(s);
   }
-  function targets(s){
-    const ids=new Set();
+  function displayed(s){
+    const ids=new Set(),hidden=new Set();
+    s.reveal?.disconnect();
     for(const node of document.querySelectorAll(selector)){
+      const container=node.closest?.("[hidden]");
+      if(container){hidden.add(container);continue;}
       const id=node.dataset.portraitOrder;
       if(allowed(s,id))ids.add(id);
     }
-    if(!s.days||ids.size>=batchSize)return ids;
+    // Tabs and collapsed groups may reuse cards without calling card() again.
+    // Observe just the hidden containers, not the entire document or scroll.
+    for(const node of hidden)s.reveal?.observe(node,{attributeFilter:["hidden"]});
+    return ids;
+  }
+  function targets(s,visible){
+    if(!s.days||!visible.size||visible.size>=batchSize||root.__rdCanPreload?.({piggyback:true})===false)return visible;
+    const ids=new Set(visible);
     // Fill unused space in the same RPC. Keep room for recently visited
     // cards when jumping between distant dates in a large archive.
-    const anchor=s.days.get(ids.values().next().value)||s.day;
+    const active=s.days.get(ids.values().next().value);
+    const anchor=Number.isFinite(active)?active:s.day;
     for(const id of [...s.recent].reverse()){
       ids.add(id);
       if(ids.size>=batchSize)return ids;
     }
-    const nearby=[...s.days.keys()];
-    if(nearby.length>batchSize){
-      const distance=id=>Number.isFinite(s.days.get(id))?Math.abs(s.days.get(id)-anchor):Infinity;
-      nearby.sort((a,b)=>distance(a)-distance(b));
+    if(!Number.isFinite(anchor))return ids;
+    const days=s.calendar;
+    let right=0,end=days.length;
+    while(right<end){
+      const mid=Math.floor((right+end)/2);
+      if(days[mid].day<anchor)right=mid+1;else end=mid;
     }
-    for(const id of nearby){
-      ids.add(id);
-      if(ids.size>=batchSize)break;
+    let left=right-1;
+    while(left>=0||right<days.length){
+      const earlier=left>=0&&(right===days.length||anchor-days[left].day<=days[right].day-anchor);
+      const group=earlier?days[left--]:days[right++];
+      for(const id of group.ids){
+        ids.add(id);
+        if(ids.size>=batchSize)return ids;
+      }
     }
     return ids;
   }
@@ -139,11 +173,20 @@
     s.loading=true;s.repeat=false;
     const force=s.force,epoch=s.epoch;
     s.force=false;
-    const wanted=targets(s);
-    const ids=[...wanted].filter(id=>force||!s.orders.has(id));
+    const visible=displayed(s),wanted=targets(s,visible);
+    const needed=force||[...visible].some(id=>!s.orders.has(id));
+    const ids=needed?[...wanted].filter(id=>force||!s.orders.has(id)):[];
     // Drop old bindings before yielding. Newly rendered cards can then
     // schedule a fresh lookup even while a previous day's RPC is in flight.
+    const retained=new Set();
     for(const id of s.orders.keys())if(!wanted.has(id))s.orders.delete(id);
+    function retain(id,key){
+      if(!key)return true;
+      if(!visible.has(id)&&!retained.has(key)&&retained.size>=warmLimit)return false;
+      retained.add(key);
+      return true;
+    }
+    if(!force)for(const id of wanted)if(!retain(id,s.orders.get(id)))s.orders.delete(id);
     try{
       if(!ids.length&&!force){paintVisible(s);return;}
       for(let offset=0;offset<ids.length||(!offset&&force);offset+=batchSize){
@@ -163,7 +206,12 @@
           return key;
         }
         s.avatar=obtain(data.avatar,"avatar");
-        for(const id of batch)if(allowed(s,id))s.orders.set(id,obtain(data.orders[id],"banner"));
+        for(const id of batch)if(allowed(s,id)){
+          const key=data.orders[id];
+          // A skipped prefetch must still be looked up when the card appears.
+          if(!retain(id,key))s.orders.delete(id);
+          else s.orders.set(id,obtain(key,"banner"));
+        }
         paintVisible(s);
       }
     }catch{
@@ -223,6 +271,9 @@
     reset();
     const s=session={id:access.user_id,owner:access.role==="owner",request,
       epoch:0,orders:new Map(),urls:new Map(),recent:new Set()};
+    if(root.MutationObserver)s.reveal=new root.MutationObserver(changes=>{
+      if(changes.some(change=>!change.target.hidden&&change.target.isConnected))refresh(s);
+    });
     s.button=button(null,document.getElementById("rdProfileName").textContent);
     document.getElementById("logoutBtn").before(s.button);
     // With a full schedule, fetch the avatar and nearby days together as
