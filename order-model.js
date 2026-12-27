@@ -10,7 +10,7 @@
     code(orderNumber){
       if(orderNumber==null||orderNumber==="")return "";
       const number=Number(orderNumber);
-      if(!Number.isSafeInteger(number)||number<1||number>99999)return "";
+      if(!Number.isSafeInteger(number)||number<1||number>99999999)return "";
       return "№"+String(number).padStart(5,"0");
     },
     normalize(query){
@@ -283,7 +283,7 @@ function orderHasFinancialHistory(order){
       if(rejected&&receipt===null)throw error;
       throw new Error("Сохранение заказа не подтверждено. Повторите сохранение с теми же данными после восстановления связи.",{cause:error});
     }
-    async function updateOrder(order,{base,statusOnly,beforeWrite,resolution}){
+    async function updateOrder(order,{base,statusOnly,beforeWrite,resolution,receipt}){
       const id=order.id,path="rabota_orders?id=eq."+encodeURIComponent(id);
       const snapshot=base?serializeOrder(base):null;
       const data=serializeOrder(order);
@@ -298,7 +298,13 @@ function orderHasFinancialHistory(order){
           throw new Error("Нет версии заказа. Обновите список и откройте заказ заново.");
         const version=expected===null?"is.null":"eq."+encodeURIComponent(expected);
         const rows=await dbRequest(path+"&updated_at="+version,"PATCH",fields);
-        if(Array.isArray(rows)&&rows.length===1&&rows[0]?.id===id)return true;
+        if(Array.isArray(rows)&&rows.length===1&&rows[0]?.id===id){
+          // Only the original conditional PATCH can replace this exact local version.
+          // Rebased edits need a full reconciliation with the concurrently changed row.
+          if(base&&expected===base.updatedAt&&Object.keys(fields).every(key=>Object.hasOwn(rows[0],key)))
+            receipt.row=rows[0];
+          return true;
+        }
         if(Array.isArray(rows)&&!rows.length)return false;
         throw new Error("Не удалось подтвердить изменение заказа. Проверьте его в списке.");
       };
@@ -338,14 +344,22 @@ function orderHasFinancialHistory(order){
       return id;
     }
     async function persistOrder(order,{refresh=true,statusOnly=false,attempt,beforeWrite,base,resolution,createChoice}={}) {
+      const scope=getScope(),receipt={};
       let orderId;
       if(order.id){
-        orderId=await updateOrder(order,{base,statusOnly,beforeWrite,resolution});
+        orderId=await updateOrder(order,{base,statusOnly,beforeWrite,resolution,receipt});
       }else{
         orderId=await createOrder(serializeOrder(order),{attempt,beforeWrite,createChoice});
       }
       if(!orderId)return null;
-      if(!refresh)return {orderId,refreshError:null};
+      if(!refresh||scope!==getScope())return {orderId,refreshError:null};
+      if(receipt.row&&!statusOnly&&deps.acceptEdit){
+        try{
+          if(deps.acceptEdit(receipt.row,base,scope))return {orderId,refreshError:null};
+        }catch{
+          // The write is confirmed even if local application failed. Re-read only.
+        }
+      }
       // A rejected read after an acknowledged write can only fail the refresh.
       try{
         await reloadOrders();

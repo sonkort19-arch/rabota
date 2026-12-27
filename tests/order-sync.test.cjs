@@ -63,7 +63,7 @@ test("invalid metadata response cannot be treated as unchanged",async()=>{
 });
 test("index.html wires background reads without weakening deliberate full refresh",()=>{
   const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
-  assert.match(html,/src="\/order-sync\.js\?v=20261213-performance"/);
+  assert.match(html,/src="\/order-sync\.js\?v=20261227-performance"/);
   assert.match(html,/select=id,updated_at&order=id\.asc/);
   assert.match(html,/select=\*&order=created_at\.desc,id\.desc&limit=/);
   assert.match(html,/async function reloadOrders\(\{background=false\}=\{\}\)/);

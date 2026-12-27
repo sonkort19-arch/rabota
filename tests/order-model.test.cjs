@@ -42,7 +42,10 @@ test("order reference uses assigned five-digit database number, never UUID",()=>
   assert.equal(orderReference.code(46),"№00046");
   assert.equal(orderReference.code(1047),"№01047");
   assert.equal(orderReference.code(99999),"№99999");
-  for(const bad of [null,undefined,"",0,-1,100000,"bad","9d202814-33aa-4fb6-8aa3-003284bcf2d1"])
+  assert.equal(orderReference.code(100000),"№100000");
+  assert.equal(orderReference.code(1000000),"№1000000");
+  assert.equal(orderReference.code(99999999),"№99999999");
+  for(const bad of [null,undefined,"",0,-1,100000000,"bad","9d202814-33aa-4fb6-8aa3-003284bcf2d1"])
     assert.equal(orderReference.code(bad),"",String(bad));
   assert.equal(orderReference.normalize("  № 01047 "),"01047");
   assert.equal(orderReference.normalize("  #1047 "),"1047");
