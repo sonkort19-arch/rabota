@@ -429,7 +429,7 @@
       if(!response.ok)throw new Error("Не удалось отключить подписку на уведомления.");
     }
     return {authRequest,dbRequest,removePushSubscription,withRequestDeadline,phoneForDisplay,
-      normalizePhone,friendlyError,sameAuthSession,authTokenSubject,diagnostics,canPreload,resetReads};
+      normalizePhone,friendlyError,sameAuthSession,authTokenSubject,diagnostics,canPreload,resetReads,invalidateReads:reads.invalidate};
   }
   if(root){
     root.__rdCreateSharedServices=createSharedServices;

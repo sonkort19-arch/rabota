@@ -1375,7 +1375,8 @@
         path="rpc/rabota_raul_orders_v1"+path.slice("rabota_orders".length);
       // Share only pure reads of the same view. Access, payment and
       // conflict recovery requests always keep their own freshness boundary.
-      if(method==="GET"&&/^rpc\/rabota_(?:assignable_masters(?:_v2)?|business_settings_v1|reminders|order_sources_v1|prospect_report)(?:\?|$)/.test(path))
+      // Reports also depend on a specific order revision, even at the same URL.
+      if(method==="GET"&&/^rpc\/rabota_(?:assignable_masters(?:_v2)?|business_settings_v1|reminders)(?:\?|$)/.test(path))
         options={coalesce:true,...options};
       return sharedServices.dbRequest(path,method,payload,options);
     }
@@ -1560,6 +1561,7 @@
       if(Object.keys(base).some(key=>next[key]!==base[key]&&
           (!Object.hasOwn(editable,key)||!Object.hasOwn(row,editable[key]))))return false;
       if(!window.__rdOrderSync.acceptEdit(row,base))return false;
+      sharedServices.invalidateReads();
       cloudOrders=cloudOrders.slice();
       cloudOrders[i]=next;
       window.__rdOrdersRevision=(window.__rdOrdersRevision||0)+1;
@@ -1662,6 +1664,7 @@
             markFinanceStale({orders:false});
         }
         window.__rdCancelModuleSwipe?.();
+        sharedServices.invalidateReads();
         cloudOrders=incoming;
         window.__rdPortraits?.syncOrders?.(incoming,selectedDate);
         if(ordersLoaded){void window.__rdReminders.refresh();void window.__rdWallet.refresh();}

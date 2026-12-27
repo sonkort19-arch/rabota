@@ -99,7 +99,13 @@ async function sample(browser,source,baseline=false){
 (async()=>{
   const browser=await require("playwright")[engine].launch({executablePath:process.env.TEST_BROWSER_PATH});
   try{
-    if(process.env.BASELINE_ROOT)await sample(browser,path.resolve(process.env.BASELINE_ROOT),true);
-    await sample(browser,root);
+    const repeats=Number(process.env.BENCH_RUNS||1);
+    assert.ok(Number.isInteger(repeats)&&repeats>0&&repeats<=30);
+    for(let i=0;i<repeats;i++){
+      const before=()=>sample(browser,path.resolve(process.env.BASELINE_ROOT),true);
+      if(process.env.BASELINE_ROOT&&i%2===0)await before();
+      await sample(browser,root);
+      if(process.env.BASELINE_ROOT&&i%2===1)await before();
+    }
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

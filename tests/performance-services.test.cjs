@@ -164,3 +164,13 @@ test("optional work pauses on activity, sustained slow responses or errors and r
   f.api.resetReads();
   assert.equal(f.api.canPreload(),true);
 });
+test("an externally changed snapshot separates identical requests while existing readers finish",async()=>{
+  const f=fixture(),before=f.read("reminders");
+  f.api.invalidateReads();
+  const after=f.read("reminders");
+  await tick();
+  assert.equal(f.requests.length,2);
+  f.requests[1].resolve([2]);
+  f.requests[0].resolve([1]);
+  assert.deepEqual(await Promise.all([before,after]),[[1],[2]]);
+});
