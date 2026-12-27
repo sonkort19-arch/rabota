@@ -2,6 +2,56 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const wa=require("../whatsapp-order.js");
+const {createOrderSync}=require("../order-sync.js");
+
+function scheduleSource(changes={}){
+ const date="2026-12-01",signal=new AbortController().signal;
+ return {date,signal,allowed:()=>true,sync:createOrderSync(),
+   readOrder:row=>({id:row.id,date:row.appointment_date}),...changes};
+}
+const job=(id,date="2026-12-01")=>({id:String(id),appointment_date:date,
+ appointment_time:"11:00",status:"Записан",master:"Рауль",details:null,updated_at:"v1"});
+
+test("manual sharing reads a complete, paginated day without advancing the order sync cursor",async()=>{
+ const rows=Array.from({length:2350},(_,i)=>job(i)),calls=[];
+ const deps=scheduleSource({request:async(path,method,payload,options)=>{
+   const params=new URLSearchParams(path.split("?")[1]);
+   assert.equal(method,"GET");assert.equal(payload,undefined);
+   assert.equal(options.fresh,true);assert.equal(options.signal,deps.signal);
+   assert.equal(params.get("appointment_date"),"eq."+deps.date);
+   assert.equal(params.get("order"),"id.asc");
+   const offset=Number(params.get("offset")),limit=Number(params.get("limit"));
+   calls.push(offset);options.onCount(rows.length);return rows.slice(offset,offset+limit);
+ }});
+ deps.sync.rememberFull([job("older")]);
+ const orders=await wa.readSchedule(deps);
+ assert.deepEqual(orders.map(row=>row.id),rows.map(row=>row.id));
+ assert.deepEqual(calls,[0,999,1998]);
+ assert.equal(await deps.sync.isUnchanged(async()=>[job("older")]),true);
+});
+test("sharing rejects unverified counts, duplicate IDs, wrong dates and missing comments",async()=>{
+ for(const [count,rows] of [[undefined,[job(1)]],[2,[job(1)]],[2,[job(1),job(1)]],
+   [1,[job(1,"2027-01-01")]],[1,[{id:"1",appointment_date:"2026-12-01",status:"Записан"}]]]){
+  await assert.rejects(wa.readSchedule(scheduleSource({request:async(path,method,payload,options)=>{
+    if(count!==undefined)options.onCount(count);
+    return rows;
+  }})));
+ }
+});
+test("sharing refuses an order moved a second time and never substitutes an outdated job",async()=>{
+ const original={id:"42",date:"2026-12-01"};
+ let count=0;
+ await assert.rejects(wa.readSchedule(scheduleSource({order:original,
+  request:async(path,method,payload,options)=>{
+   count++;
+   if(count===1){options.onCount(0);return [];}
+   if(count===2){assert.match(path,/&id=eq\.42&limit=1/);return [job("42","2026-12-02")];}
+   assert.match(path,/&appointment_date=eq\.2026-12-02&/);
+   options.onCount(1);return [job("other","2026-12-02")];
+  }
+ })),/проверить все записи/);
+ assert.equal(count,3);
+});
 test("master draft for a diagnostic itemizes road-only payment without wash parameters",()=>{
  const order={serviceType:"diagnostic",master:"Рауль",name:"Клиент",price:0,travelAmount:500,radiators:3,floorLoops:2};
  const message=wa.singleDraft(order);

@@ -69,6 +69,43 @@
   function tomorrowMoscow(now=new Date()){
     return dateInMoscow(new Date(now.getTime()+86400000));
   }
+  // Keep the original day-level review (including legacy spellings of Raul's
+  // name). Use the same RLS-backed order reads and pagination as the calendar.
+  async function readSchedule({order,date,request,readOrder,sync,signal,allowed}){
+    const active=()=>allowed()&&!signal.aborted;
+    const invalid=()=>new Error("Не удалось проверить все записи за выбранную дату.");
+    const columns="id,updated_at,master,assigned_user_id,appointment_date,appointment_time,status,"+
+      "name,phone,address,details,radiators,floor_loops,service_type,service_minutes,price,travel_amount";
+    async function readDay(day){
+      const filter=day?"eq."+encodeURIComponent(day):"is.null";
+      let total;
+      const rows=await sync.readFull((offset,limit,countPage)=>request(
+        "rabota_orders?select="+columns+"&appointment_date="+filter+"&order=id.asc&limit="+limit+"&offset="+offset,
+        "GET",undefined,{signal,fresh:true,onCount:count=>{
+          if(total!==undefined&&count!==total)throw invalid();
+          total=count;countPage?.(count);
+        }}),active);
+      if(!active())return null;
+      // An incomplete day could suppress a collision warning. Never use an
+      // unverified response or cached list as a substitute.
+      if(!rows||rows.length!==total||rows.some(row=>!row.status||!("details" in row)||
+         row.appointment_date!==(day||null)))throw invalid();
+      return rows.map(readOrder);
+    }
+    const items=await readDay(date);
+    if(!order||!items||items.some(item=>item.id===order.id))return items;
+    // The card may have moved since it was opened. Locate it by primary key
+    // and repeat the entire check on its new day, including nearby visits.
+    const lookup=await request("rabota_orders?select=id,appointment_date&id=eq."+
+      encodeURIComponent(order.id)+"&limit=1","GET",undefined,{signal,fresh:true});
+    if(!active())return null;
+    if(!Array.isArray(lookup)||lookup.length>1)throw invalid();
+    if(!lookup.length)return [];
+    if(lookup[0]?.id!==order.id||!("appointment_date" in lookup[0]))throw invalid();
+    const moved=await readDay(lookup[0].appointment_date);
+    if(moved&&!moved.some(item=>item.id===order.id))throw invalid();
+    return moved;
+  }
   function displayDate(value){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(clean(value)))return "не указана";
     const [year,month,day]=String(value).split("-");
@@ -308,7 +345,7 @@
     const notice="\n\nПроверь, что это номер РАУЛЯ. Открыть черновик в WhatsApp? Сообщение отправляется вручную.";
     return !!root.confirm?.(heading+assignment+risks+notice);
   }
-  function shareOne(order,orders=[]){
+  function shareOne(order,orders=[],allowed=()=>true){
     if(!isRaul(order)){root.alert?.("Этот заказ не отмечен за Раулем.");return false;}
     if(!notesModuleReady())return false;
     if(hasLegacyNote(order)){
@@ -318,11 +355,12 @@
     const phone=savedPhone()||configurePhone();
     if(!phone)return false;
     const report=compactReview([order],orders);
-    if(!confirmShare(phone,[order],report,{date:order.date,scope:"1 заказ"}))return false;
+    if(!confirmShare(phone,[order],report,{date:order.date,scope:"1 заказ"})||!allowed())return false;
     return openDraft(singleDraft(order,{preliminary:report.requiresAgreement}),phone);
   }
-  function shareTomorrow(orders){
-    const items=tomorrowOrders(orders);
+  function shareTomorrow(orders,allowed=()=>true){
+    const now=new Date(),date=tomorrowMoscow(now);
+    const items=tomorrowOrders(orders,now);
     if(!items.length){root.alert?.("На завтра у Рауля нет предстоящих заказов.");return false;}
     if(!notesModuleReady())return false;
     const legacy=items.filter(hasLegacyNote);
@@ -337,11 +375,15 @@
     const phone=savedPhone()||configurePhone();
     if(!phone)return false;
     const report=compactReview(items,orders);
-    if(!confirmShare(phone,items,report,{date:tomorrowMoscow(),scope:items.length+" заказ(ов)"}))return false;
+    if(!confirmShare(phone,items,report,{date,scope:items.length+" заказ(ов)"})||!allowed())return false;
+    if(date!==tomorrowMoscow()){
+      root.alert?.("В Москве наступил новый день. Проверьте расписание ещё раз.");
+      return false;
+    }
     const flagged=report.reviews.filter(r=>r.requiresAgreement).map(r=>r.order.id);
-    return openDraft(dailyDraft(orders,new Date(),{preliminaryIds:flagged}),phone);
+    return openDraft(dailyDraft(orders,now,{preliminaryIds:flagged}),phone);
   }
-  return {normalizePhone,isRaul,tomorrowMoscow,tomorrowOrders,displayDate,singleDraft,
+  return {normalizePhone,isRaul,tomorrowMoscow,tomorrowOrders,readSchedule,displayDate,singleDraft,
     dailyDraft,reviewOrder,reviewWarnings,compactReview,recipientLabel,notesForMaster,whatsappURL,shareOne,shareTomorrow,configurePhone,savedPhone,
     masterTemplates,masterTemplateTokens,validateTemplates,getTemplates,saveTemplates};
 });
