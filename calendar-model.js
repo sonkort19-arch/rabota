@@ -5,6 +5,7 @@
   const weekday=new Intl.DateTimeFormat("ru-RU",{weekday:"short"});
   const fullDate=new Intl.DateTimeFormat("ru-RU");
   const monthName=new Intl.DateTimeFormat("ru-RU",{month:"long"});
+  const EXTEND_DAYS=28,MAX_STRIP_DAYS=140;
   function localDate(date){
     return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");
   }
@@ -37,7 +38,6 @@
   function createNativeDateStrip(options){
     const {element:weekDays,createTile,paintTile,getSelectedDate,isEnabled=()=>true,
       isActive=()=>true,onViewport=()=>{}}=options;
-    const EXTEND_DAYS=28,MAX_STRIP_DAYS=140;
     let stripStart=null,stripEnd=null,stripReady=false,stripTarget=null;
     let stripTargetAction=false,stripWidth=0,stripUnit=0;
     let stripViewportDate=null,stripViewportFraction=0,extending=false;
@@ -264,6 +264,9 @@
         load=stripAvailability.day(date,{earliestMinute});
       }
       const info={hasOrders,load};
+      // Bound the derived labels just like the scrolling tiles. All source
+      // orders stay indexed, including visits outside the visible range.
+      if(stripDayData.size>=MAX_STRIP_DAYS+EXTEND_DAYS)stripDayData.delete(stripDayData.keys().next().value);
       stripDayData.set(date,info);
       return info;
     }
@@ -400,7 +403,14 @@
       nativeStrip.bind();
 
     }
-    return {renderCalendar,bindNavigation,restoreStrip:nativeStrip.restoreViewport,reset};
+    // Distinguish an empty date in this snapshot from an invalidated index.
+    // Always return a copy so a consumer cannot sort the calendar's own bucket.
+    function ordersForDay(date){
+      if(!date||!stripOrdersRef||stripOrdersRef!==getOrders()||
+        stripRevision!==(deps.getOrdersRevision?.()??null))return null;
+      return stripOrdersByDate.get(date)?.slice()??[];
+    }
+    return {renderCalendar,bindNavigation,restoreStrip:nativeStrip.restoreViewport,ordersForDay,reset};
   }
   if(root){
     root.__rdCalendarUtils={localDate,parseDate,addDays,formatDate,weekDates,canPrefillSlot,createNativeDateStrip};

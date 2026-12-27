@@ -15,7 +15,7 @@
 
   let orders=[],editingId=null,visible=false,viewYear=null,viewMonth=null;
   let getAssigneeId=()=>null,isReady=()=>true,getService=()=>({});
-  let plan=null,planSource=null,canPlan=false;
+  let plan=null,planSource=null,prepare=null,visitSource=null,canPlan=false;
   let renderedDate=null,renderedMonth=null,weekViewport=null;
 
   const masterKey=value=>String(value||"").trim().toLocaleLowerCase("ru");
@@ -47,12 +47,20 @@
   function updatePlan(){
     const draft=readDraft(),{master,assignedUserId}=draft;
     const rules=timeline.schedule(),ready=isReady();
-    const source=[orders,editingId,masterKey(master),assignedUserId,draft.address,draft.travelAmount,
-      draft.radiators,draft.floorLoops,draft.serviceType,timeline.workMinutes(draft,rules),rules,ready];
+    const visitKey=[orders,window.__rdOrdersRevision,editingId,masterKey(master),assignedUserId,rules,ready,
+      window.__rdBusinessSettings?.value("diagnostic")?.durationMinutes];
+    canPlan=Boolean(master)&&ready;
+    if(!visitSource||!visitKey.every((value,i)=>value===visitSource[i])){
+      prepare=timeline.prepareDraft(canPlan?orders:[],draft,{rules,excludeId:editingId});
+      visitSource=visitKey;
+    }
+    // A changed street does not affect timing until the route crosses the town
+    // boundary. Keep the actual address in the form for saving, not in this key.
+    const source=[prepare,timeline.isOutOfTown(draft.address),draft.travelAmount,
+      draft.radiators,draft.floorLoops,draft.serviceType,timeline.workMinutes(draft,rules)];
     if(planSource&&source.every((value,i)=>value===planSource[i]))return false;
     planSource=source;
-    canPlan=Boolean(master)&&ready;
-    plan=timeline.createSchedule(canPlan?orders:[],draft,{rules,excludeId:editingId});
+    plan=prepare(draft);
     setLiveText(travelTime,"Поездка · "+durationLabel(timeline.tripMinutes(draft,rules)));
     return true;
   }
@@ -329,7 +337,7 @@
       getService=options.getService||(()=>({}));
       orders=Array.isArray(rows)?rows:[];
       editingId=id==null?null:String(id);
-      nativeWeek?.reset();weekViewport=null;planSource=null;
+      nativeWeek?.reset();weekViewport=null;planSource=null;visitSource=null;
       visible=true;
       setMonthFromDate(dayInput.value);
       setExpanded(false);
@@ -346,8 +354,8 @@
     },
     close(){
       visible=false;
-      getService=()=>({});
-      nativeWeek?.reset();weekViewport=null;plan=null;planSource=null;canPlan=false;
+      getService=()=>({});getAssigneeId=()=>null;
+      nativeWeek?.reset();weekViewport=null;plan=null;planSource=null;prepare=null;visitSource=null;canPlan=false;
       if(weekMonth)weekMonth.textContent="";
       editingId=null;
       setLiveText(travelTime,"");

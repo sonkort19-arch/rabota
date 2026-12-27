@@ -47,8 +47,9 @@
   function createPlanner({masters,masterRefs=[],orders,draft={},rules,now=new Date()}){
     const engine=timeline(),clock=moscowClock(now),names=normalizeMasterNames(masters);
     const refs=new Map(masterRefs.map(ref=>[ref.master,ref.assignedUserId]));
-    const plans=new Map(names.map(master=>[master,engine.createSchedule(orders,
-      {...draft,master,assignedUserId:refs.get(master)},{rules})]));
+    const drafts=names.map(master=>({...draft,master,assignedUserId:refs.get(master)}));
+    const schedules=engine.createSchedules(orders,drafts,{rules});
+    const plans=new Map(names.map((master,i)=>[master,schedules[i]]));
     function day(date,master){
       if(engine.appointmentMinute(date,"00:00")===null)return null;
       return plans.get(master)?.day(date,{earliestMinute:earliestMinute(date,clock)})??null;

@@ -86,13 +86,17 @@
   }
   function calendarOrders(rows){
     if(!isActive())return rows;
-    const key=[currentRole,currentUser?.id||"",state.master,window.__rdOrdersRevision||0].join("|");
+    const scoped=Boolean(window.__rdRights?.ready());
+    const key=[currentRole,currentUser?.id||"",scoped,state.master,window.__rdOrdersRevision||0].join("|");
     if(sourceCache?.rows===rows&&sourceCache.key===key)return sourceCache.filtered;
-    const filtered=rows.filter(order=>(currentRole!=="master"||window.__rdRights?.ready()||order.assignedUserId===currentUser?.id)&&
+    const filtered=rows.filter(order=>(currentRole!=="master"||scoped||order.assignedUserId===currentUser?.id)&&
       (!state.master||String(order.master||"").trim()===state.master));
     sourceCache={rows,key,filtered};return filtered;
   }
   function filterOrders(rows){
+    // Only the day view is restricted to this date. All existing role, status
+    // and search checks still run, including for cancelled and completed rows.
+    if(currentTab==="calendar"&&sourceCache?.rows===rows)rows=calendarModule.ordersForDay(selectedDate)??rows;
     return filterOrderRows(rows,{
       role:currentRole,scoped:window.__rdRights?.ready(),userId:currentUser?.id,master:state.master,status:state.status,quick:state.quick,
       date:currentTab!=="calendar"&&!state.searchOpen?state.date:"",query:state.query,
@@ -210,9 +214,9 @@
   }
   // Only reuse a rendered list belonging to the current session. Search is
   // restored on exit, so its transient results must never appear on return.
-  let previewReady=false;
+  let previewReady=false,previewRevision;
   function preview(){
-    if(!previewReady||!$("ordersArea")?.hidden||window.__rdCanShowModule?.("orders")===false)return null;
+    if(!previewReady||previewRevision!==window.__rdOrdersRevision||!$("ordersArea")?.hidden||window.__rdCanShowModule?.("orders")===false)return null;
     const screen=$("appScreen");
     const reveal=[$("owSearchToggle"),$("ordersArea").querySelector(".list-head"),$("orders")];
     if(currentMode()==="calendar")reveal.push($("calendarPanel"));
@@ -322,9 +326,22 @@
       nextOrder=null;return;
     }
     const now=masterClock();
-    nextOrder=calendarOrders(getOrders()).filter(order=>order.status==="Записан"&&
-      (order.date>now.date||(order.date===now.date&&masterTimeMinutes(order.time)>=now.minutes)))
-      .sort((a,b)=>String(a.date||"").localeCompare(String(b.date||""))||String(a.time||"").localeCompare(String(b.time||"")))[0]||null;
+    const candidates=calendarOrders(getOrders());
+    // The shortcut uses only the nearest day. Reuse it across empty-day taps.
+    if(sourceCache?.filtered===candidates&&sourceCache.nextAt===now.date+"T"+now.minutes){
+      nextOrder=sourceCache.nextOrder;
+      return;
+    }
+    nextOrder=null;
+    for(const order of candidates){
+      if(order.status!=="Записан"||
+        !(order.date>now.date||order.date===now.date&&masterTimeMinutes(order.time)>=now.minutes))continue;
+      if(!nextOrder||order.date<nextOrder.date)nextOrder=order;
+    }
+    if(sourceCache?.filtered===candidates){
+      sourceCache.nextAt=now.date+"T"+now.minutes;
+      sourceCache.nextOrder=nextOrder;
+    }
   }
   function renderCancelled(rows,createCard){
     if(!rows.length)return;
@@ -352,6 +369,7 @@
     }
     mount();beforeRender();
     previewReady=!state.searchOpen;
+    previewRevision=window.__rdOrdersRevision;
     $("owSearchToggle").hidden=state.searchOpen;$("owSearchToggle").setAttribute("aria-expanded",String(state.searchOpen));
     $("owSearch").hidden=!state.searchOpen;$("owViewSwitch").hidden=state.searchOpen;
     for(const tab of $("owViewSwitch").querySelectorAll("button")){

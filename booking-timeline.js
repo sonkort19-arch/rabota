@@ -2,6 +2,9 @@
 "use strict";
 (function(root){
   const MINUTES_PER_DAY=24*60;
+  // The date strip holds up to 140 days, sometimes requested both at opening
+  // time and at the current minute. Leave room for a separate month grid.
+  const MAX_DAY_RESULTS=2*140+31;
   const settings=root?.__rdBusinessSettingsModel??require("./modules/business-settings.js");
   const {isDiagnostic}=root?.__rdOrderServices??require("./order-model.js").orderServices;
   const schedule=()=>root?.__rdBusinessSettings?.value("schedule")??settings.defaults.schedule;
@@ -150,10 +153,91 @@
     return allowed;
   }
 
-  function createSchedule(orders,draft={},options={}){
-    const {rules=schedule(),excludeId,existingOrder=false}=options;
-    const diagnostic=isDiagnostic(draft);
+  // Partition a single authorized snapshot in source order. If both sides have
+  // an ID, only IDs may match. A legacy row can match multiple same-name masters.
+  function createSchedules(orders,drafts,{rules=schedule()}={}){
+    if(drafts.length<=1)return drafts.map(draft=>createSchedule(orders,draft,{rules}));
+    const ids=new Map(),legacy=new Map(),names=new Map(),unscoped=[];
+    function register(map,key,bucket){
+      if(!map.has(key))map.set(key,[]);
+      map.get(key).push(bucket);
+    }
+    const buckets=drafts.map(draft=>{
+      const bucket=[],name=masterKey(draft.master);
+      if(draft.assignedUserId){
+        register(ids,draft.assignedUserId,bucket);
+        if(name)register(legacy,name,bucket);
+      }else if(name)register(names,name,bucket);
+      else unscoped.push(bucket);
+      return bucket;
+    });
+    function append(targets,row){
+      if(targets)for(const bucket of targets)bucket.push(row);
+    }
+    for(const row of Array.isArray(orders)?orders:[]){
+      if(!row||row.status==="Отменён")continue;
+      const id=row.assignedUserId;
+      if(id)append(ids.get(id),row);
+      if(!id||names.size){
+        const name=masterKey(row.master);
+        if(!id)append(legacy.get(name),row);
+        if(names.size)append(names.get(name),row);
+      }
+      if(unscoped.length)append(unscoped,row);
+    }
+    return buckets.map((rows,i)=>calculateSchedule(visitIndex(rows,rules),drafts[i],{rules}));
+  }
+
+  // This index belongs to one master, snapshot, rules revision and edit session.
+  // It contains earlier and later dates as both can constrain the selected day.
+  function visitIndex(rows,rules){
+    const byDay=new Map(),active=[];
+    for(const row of rows){
+      if(row.status==="Отменён")continue;
+      const date=row.date;
+      let info=byDay.get(date);
+      if(!info){
+        const number=dayNumber(date);
+        if(!Number.isFinite(number))continue;
+        info={offset:number*MINUTES_PER_DAY,blocks:[],exactStarts:[],missingTime:0,unknownVolume:false,activeCount:0,completedCount:0};
+        byDay.set(date,info);
+      }
+      const start=minute(row.time);
+      if(start!==null)info.exactStarts.push(start);
+      if(row.status==="Выполнен"){
+        info.completedCount++;
+        continue;
+      }
+      info.activeCount++;
+      if(!isDiagnostic(row)&&!(quantity(row.radiators)||quantity(row.floorLoops)))info.unknownVolume=true;
+      if(start===null){
+        info.missingTime++;
+        continue;
+      }
+      const offset=info.offset,end=start+workMinutes(row,rules);
+      const block={id:row.id,date:row.date,name:String(row.name||"Клиент"),address:row.address,serviceType:row.serviceType,
+        route:route(row,rules),start,end,arrival:offset+start,finish:offset+end};
+      active.push(block);
+      info.blocks.push(block);
+    }
+    active.sort((a,b)=>a.arrival-b.arrival);
+    return {byDay,active,index:indexBlocks(active)};
+  }
+
+  function prepareDraft(orders,master,{rules=schedule(),excludeId}={}){
     const original=excludeId==null?null:orders?.find(row=>String(row?.id)===String(excludeId));
+    const visits=visitIndex(forMaster(orders,master,excludeId),rules);
+    return (draft,options={})=>calculateSchedule(visits,draft,{...options,rules,original});
+  }
+
+  function createSchedule(orders,draft={},options={}){
+    return prepareDraft(orders,draft,options)(draft,options);
+  }
+
+  function calculateSchedule(visits,draft,options){
+    const {byDay,active,index}=visits;
+    const {rules,original,existingOrder=false}=options;
+    const diagnostic=isDiagnostic(draft);
     const changingService=original&&(original.serviceType??"flush")!==(draft.serviceType??"flush");
     const r=quantity(draft.radiators),f=quantity(draft.floorLoops);
     const general=!diagnostic&&!existingOrder&&(r===null||f===null||r+f===0);
@@ -168,35 +252,7 @@
     const lastArrival=arrivalLimit(duration);
     const arrivalHint=lastArrival<startOfDay?"Работы не помещаются в рабочий день.":
       "Время прибытия с "+rules.start+" до "+format(lastArrival)+".";
-    const byDay=new Map(),active=[];
-    for(const row of forMaster(orders,draft,excludeId)){
-      if(row.status==="Отменён")continue;
-      const number=dayNumber(row.date);
-      if(!Number.isFinite(number))continue;
-      if(!byDay.has(row.date))byDay.set(row.date,{blocks:[],exactStarts:[],missingTime:0,unknownVolume:false,activeCount:0,completedCount:0});
-      const info=byDay.get(row.date),start=minute(row.time);
-      if(start!==null)info.exactStarts.push(start);
-      if(row.status==="Выполнен"){
-        info.completedCount++;
-        continue;
-      }
-      info.activeCount++;
-      if(!isDiagnostic(row)&&!(quantity(row.radiators)||quantity(row.floorLoops)))info.unknownVolume=true;
-      if(start===null){
-        info.missingTime++;
-        continue;
-      }
-      const offset=number*MINUTES_PER_DAY,end=start+workMinutes(row,rules);
-      const block={id:row.id,date:row.date,name:String(row.name||"Клиент"),address:row.address,serviceType:row.serviceType,
-        route:route(row,rules),start,end,arrival:offset+start,finish:offset+end};
-      active.push(block);
-      info.blocks.push(block);
-    }
-    active.sort((a,b)=>a.arrival-b.arrival);
-    const index=indexBlocks(active),days=new Map();
-    // An advisory wash-only overlap can hide a diagnostic visit farther along
-    // the timeline. Check the nearest protected visits independently in that case.
-    let diagnosticIndex;
+    const days=new Map();
     function overlapAt(source,at){
       const insertion=lowerBound(source.blocks,at);
       const before=previousBlock(source,insertion,destination,rules),after=source.blocks[insertion];
@@ -238,15 +294,14 @@
       if(incomplete)label+=". Оценка неполная";
       label+=available?". Можно записать с "+earliest:". Нет подходящего времени";
 
-      function nextAfter(at,end){
+      function nextAfter(at){
         const cityDuration=workMinutes(nextVisit,rules);
         const firstPossible=at+duration+legMinutes(destination,city,rules);
         const finalPossible=offset+Math.min(arrivalLimit(cityDuration),closeOfDay-cityDuration);
         if(firstPossible>finalPossible)return null;
-        const inserted={arrival:at,finish:offset+end,route:destination};
-        const insertion=lowerBound(active,at);
-        const nextIndex=indexBlocks([...active.slice(0,insertion),inserted,...active.slice(insertion)]);
-        const next=buildWindows(nextIndex,firstPossible,finalPossible,cityDuration,city,rules,maxTravel)
+        // The proposed visit ends before the search interval. Its only constraint
+        // on the next arrival (including the trip) is already in firstPossible.
+        const next=buildWindows(index,firstPossible,finalPossible,cityDuration,city,rules,maxTravel)
           .map(window=>({start:window.start-offset,end:window.end-offset}));
         const nextWindow=excludeStarts(next,exactStarts)[0];
         return nextWindow?format(nextWindow.start):null;
@@ -269,12 +324,14 @@
         if(diagnostic)blocking=!selected;
         else if(changingService)blocking=!usable||conflict;
         else if(overlap){
-          diagnosticIndex??=indexBlocks(active.filter(isDiagnostic));
-          blocking=Boolean(overlapAt(diagnosticIndex,at));
+          // A wash-only overlap can hide a protected diagnostic farther along.
+          // Keep this second index only if needed, once per prepared snapshot.
+          visits.diagnosticIndex??=indexBlocks(active.filter(isDiagnostic));
+          blocking=Boolean(overlapAt(visits.diagnosticIndex,at));
         }
         return {available:selected,blocking,conflict,exactConflict,overlap,arrivalOutsideHours,afterClosing,outsideHours,
           arrivalHint,
-          duration,end,next:selected?nextAfter(at,end):null,alternative:selected?null:earliest};
+          duration,end,next:selected?nextAfter(at):null,alternative:selected?null:earliest};
       }
 
       const blocks=[...spills,...dayBlocks].map(block=>({
@@ -286,6 +343,7 @@
       const result={date,level,available,earliest,windows,duration,general,diagnostic,check,label,blocks,existingOverrun,incomplete,
         activeCount,completedCount,count:activeCount||completedCount,
         workMinutes:occupiedWork,travelMinutes:occupiedTravel,minutes:occupiedWork+occupiedTravel};
+      if(days.size>=MAX_DAY_RESULTS)days.delete(days.keys().next().value);
       days.set(key,result);
       return result;
     }
@@ -298,7 +356,7 @@
   }
 
   const api={schedule,minute,quantity,format,appointmentMinute,isOutOfTown,travelMinutes,tripMinutes,transitionMinutes,
-    workMinutes,forMaster,createSchedule,analyzeDay};
+    workMinutes,forMaster,prepareDraft,createSchedule,createSchedules,analyzeDay};
   if(root)root.__rdBookingTimeline=api;
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
 })(typeof window!=="undefined"?window:null);

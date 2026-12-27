@@ -19,8 +19,8 @@
   function createCalendar(orders,{rules=timeline.schedule(),masters,countAllOrders=false}={}){
     const rows=Array.isArray(orders)?orders:[];
     const scope=masterList(rows,masters);
-    const plans=(scope.length?scope:[{}]).map(master=>timeline.createSchedule(rows,
-      typeof master==="string"?{master}:master,{rules}));
+    const drafts=(scope.length?scope:[{}]).map(master=>typeof master==="string"?{master}:master);
+    const plans=timeline.createSchedules(rows,drafts,{rules});
     const counts=new Map();
     if(countAllOrders)for(const row of rows){
       if(!row?.date||row.status==="Отменён")continue;
