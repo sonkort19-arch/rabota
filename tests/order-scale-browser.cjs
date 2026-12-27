@@ -47,7 +47,7 @@ async function sample(browser,source,size){
     assert.equal(await page.locator("#rdClientCount").textContent(),"("+size+")");
     assert.deepEqual(await page.evaluate(()=>getOrders().map(order=>order.id)),orders.slice(0,size).map(order=>order.id));
     if(source===current){
-      assert.equal(counts,size>1000?1:0);
+      assert.equal(counts,1);
       assert.equal(peak,size>3000?3:1);
     }
     await page.locator("#rdClientSearch").fill(String(79000000000+size-1));

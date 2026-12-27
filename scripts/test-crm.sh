@@ -17,7 +17,7 @@ case "${1:-}" in
       *) echo 'TEST_BROWSER must be chromium or webkit' >&2; exit 2 ;;
     esac
     export TEST_BROWSER_PATH="${TEST_BROWSER_PATH:-$(node -p 'require("playwright")[process.env.TEST_BROWSER].executablePath()')}"
-    suites=(startup-schedule-browser.cjs responsive-layout.cjs mobile-nav-stability.cjs
+    suites=(startup-schedule-browser.cjs gesture-cache-browser.cjs order-update-browser.cjs whatsapp-raul-browser.cjs responsive-layout.cjs mobile-nav-stability.cjs
       module-navigation-browser.cjs reminders-browser.cjs business-settings-browser.cjs master-dense-layout.cjs unified-orders-browser.cjs
       order-reschedule-browser.cjs diagnostic-order-browser.cjs order-field-report-browser.cjs order-sources-sync-browser.cjs
       travel-surcharge-browser.cjs prospects-browser.cjs prospect-orders-browser.cjs prospect-report-browser.cjs prospect-push-browser.cjs prospects-mobile.cjs
@@ -28,7 +28,7 @@ case "${1:-}" in
       ai-stability-browser.cjs pwa-shell-browser.cjs staff-invite-browser.cjs staff-management-browser.cjs)
     if [[ "$TEST_BROWSER" == chromium ]]; then
       export CHROMIUM_PATH="$TEST_BROWSER_PATH"
-      suites+=(calendar-date-width.cjs order-filters-mobile.cjs whatsapp-raul-browser.cjs ui-smoke-v2.js)
+      suites+=(calendar-date-width.cjs order-filters-mobile.cjs ui-smoke-v2.js)
     fi
     result=0
     for suite in "${suites[@]}"; do
@@ -44,6 +44,7 @@ case "${1:-}" in
     bash tests/cash-payroll-reservation-local.sh
     bash tests/payroll-v3-local.sh
     bash tests/module-permissions-local.sh
+    bash tests/order-summary-local.sh
     bash tests/staff-lifecycle-local.sh
     bash tests/prospects-local.sh
     if [[ -n "${RABOTA_PAYMENT_TEMPLATE:-}" ]]; then bash tests/payments-local.sh; fi

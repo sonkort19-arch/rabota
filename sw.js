@@ -1,4 +1,4 @@
-/* Individual earnings and payment history. Static application shell and Web Push. Account data always uses the network. */
+/* Performance update with versioned assets. Static application shell and Web Push. Account data always uses the network. */
 "use strict";
 const origin=self.location.origin;
 const shellUrl=origin+"/";

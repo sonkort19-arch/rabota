@@ -979,16 +979,16 @@
        dependent scripts. Its early preload preserves parallel downloading. -->
   <script src="/staff-invite.js?v=20261205-helper-role"></script>
   <script src="/order-notes.js?v=20261111-notes1"></script>
-  <script src="/order-sync.js?v=20261213-performance"></script>
-  <script src="/order-model.js?v=20261221-earn"></script>
+  <script src="/order-sync.js?v=20261227-performance"></script>
+  <script src="/order-model.js?v=20261227-performance"></script>
   <script src="/modules/prospect-orders.js?v=20261220-settlements"></script>
   <script src="/modules/business-settings.js?v=20261220-settlements"></script>
-  <script src="/booking-timeline.js?v=20261214-services"></script>
-  <script src="/calendar-load.js?v=20261211-travel-tariffs"></script>
-  <script src="/calendar-model.js?v=20261220-prospects"></script>
+  <script src="/booking-timeline.js?v=20261227-performance"></script>
+  <script src="/calendar-load.js?v=20261227-performance"></script>
+  <script src="/calendar-model.js?v=20261227-performance"></script>
   <script src="/finance-model.js?v=20261221-earn"></script>
   <script src="/master-ui.js?v=20261220-portraits"></script>
-  <script src="/app-services.js?v=20261213-reminders"></script>
+  <script src="/app-services.js?v=20261227-performance"></script>
   <script src="/modules/reminders.js?v=20261220-settlements"></script>
   <script src="/modules/prospect-navigation.js?v=20261220-prospects"></script>
   <script src="/modules/wallet.js?v=20261221-earn"></script>
@@ -998,7 +998,7 @@
   <script src="/modules/access.js?v=20261221-earn"></script>
   <script src="/modules/staff.js?v=20261221-earn"></script>
   <script src="/modules/portrait-editor.js?v=20261220-portraits"></script>
-  <script src="/modules/portraits.js?v=20261220-day-cache"></script>
+  <script src="/modules/portraits.js?v=20261227-performance"></script>
   <script>
 
     "use strict";
@@ -1248,6 +1248,7 @@
       session=next;
     }
     function resetAccountData() {
+      sharedServices.resetReads();
       window.__rdCancelModuleSwipe?.();
       accessGeneration++;
       window.__rdPayments?.reset();
@@ -1332,6 +1333,7 @@
       ensureSession:()=>ensureSession(),
       fetch:(url,options)=>fetch(url,options)
     });
+    window.__rdCanPreload=sharedServices.canPreload;
     async function authRequest(path,method,payload,authenticated,options){
       return sharedServices.authRequest(path,method,payload,authenticated,options);
     }
@@ -1371,6 +1373,10 @@
       if(method==="GET"&&currentRole==="master"&&window.__rdCan?.("orders.raul_workspace",false)&&
           path.startsWith("rabota_orders?"))
         path="rpc/rabota_raul_orders_v1"+path.slice("rabota_orders".length);
+      // Share only pure reads of the same view. Access, payment and
+      // conflict recovery requests always keep their own freshness boundary.
+      if(method==="GET"&&/^rpc\/rabota_(?:assignable_masters(?:_v2)?|business_settings_v1|reminders|order_sources_v1|prospect_report)(?:\?|$)/.test(path))
+        options={coalesce:true,...options};
       return sharedServices.dbRequest(path,method,payload,options);
     }
     window.__rdWallet=window.__rdCreateWallet({
@@ -1471,6 +1477,7 @@
         signal=>dbRequest("rpc/"+name,"POST",payload,{signal}),12000,"Сервер не ответил. Проверьте заказ."),
       dbRequest:(path,method,payload)=>dbRequest(path,method,payload),
       reloadOrders:()=>reloadOrders(),
+      acceptEdit:acceptConfirmedEdit,
       getOrders:()=>getOrders(),
       getCurrentUserId:()=>currentUser?.id||null,
       getScope:()=>accessGeneration,
@@ -1533,6 +1540,42 @@
             :"Не удалось обновить заявки. Расписание может быть устаревшим."):
         "";
     }
+    function acceptConfirmedEdit(row,base,generation){
+      // A scoped/archived projection or a partial response must be re-read through
+      // its authoritative path. Never merge an unconfirmed draft into the model.
+      if(generation!==accessGeneration||!ordersLoaded||!["owner","manager"].includes(currentRole)||
+          !base||base.archivedFinance||row.id!==base.id||!row.created_at||row.created_at!==base.createdAt||
+          !["name","phone","address","master","assigned_user_id","appointment_date","appointment_time",
+            "price","status"].every(key=>Object.hasOwn(row,key)))return false;
+      const i=cloudOrders.findIndex(order=>order.id===base.id);
+      if(i<0||cloudOrders[i]!==base)return false;
+      const next=readOrder(row);
+      // A POST/trigger may affect other rows or accounting. Use the existing
+      // reconciliation path if any omitted or sensitive attribute could change.
+      const editable={name:"name",phone:"phone",address:"address",clientSource:"client_source",
+        radiatorType:"radiator_type",radiators:"radiators",floorLoops:"floor_loops",details:"details",
+        updatedAt:"updated_at"};
+      // A different assignment can change visibility. Changes to time, price,
+      // status or service can also affect other records. Reconcile all of them.
+      if(Object.keys(base).some(key=>next[key]!==base[key]&&
+          (!Object.hasOwn(editable,key)||!Object.hasOwn(row,editable[key]))))return false;
+      if(!window.__rdOrderSync.acceptEdit(row,base))return false;
+      cloudOrders=cloudOrders.slice();
+      cloudOrders[i]=next;
+      window.__rdOrdersRevision=(window.__rdOrdersRevision||0)+1;
+      if(currentRole==="owner")markFinanceStale({orders:false});
+      // The form already renders once when it closes. Let that frame paint
+      // before refreshing dependent views, even on a slow connection.
+      setTimeout(()=>{
+        if(generation!==accessGeneration||!ordersLoaded)return;
+        window.__rdPortraits?.syncOrders?.(cloudOrders,selectedDate);
+        window.__rdOrderAvailability?.refresh(cloudOrders);
+        void window.__rdReminders.refresh();
+        if(currentRole==="owner")void refreshFinance();
+        window.dispatchEvent(new Event("rd:orders-synced"));
+      },0);
+      return true;
+    }
     function loadOrderData(background=false,{signal}={}) {
       if(window.__rdRights.ready()&&!window.__rdCan("orders.full")){
         cloudOrders=[];ordersLoaded=true;
@@ -1541,9 +1584,19 @@
       }
       const sync=window.__rdOrderSync;
       async function read(isCurrent,signal){
-        // Read compact headers during polling. Explicit reads reconcile all orders.
-        const unchanged=background&&ordersLoaded&&await sync.isUnchanged((offset,limit)=>
-          dbRequest("rabota_orders?select=id,updated_at&order=id.asc&limit="+limit+"&offset="+offset,"GET",undefined,{signal}),
+        const actor=currentUser?.id;
+        // The master's private projection and archive have independent
+        // permissions. Their checks continue through their own endpoints.
+        const holder=currentRole==="master"&&window.__rdCan("orders.raul_workspace",false);
+        const quiet={signal,priority:"background",fresh:true};
+        const poll=background&&ordersLoaded;
+        const summary=poll&&!holder?await sync.probe(actor,
+          ()=>dbRequest("rpc/rabota_order_summary_v1","GET",undefined,quiet),
+          ids=>dbRequest("rabota_orders?select=*&id=in.("+ids.join(",")+")","GET",undefined,quiet),
+          isCurrent):null;
+        if(!isCurrent()||signal.aborted)return;
+        const unchanged=summary===true||summary===null&&poll&&await sync.isUnchanged((offset,limit)=>
+          dbRequest("rabota_orders?select=id,updated_at&order=id.asc&limit="+limit+"&offset="+offset,"GET",undefined,quiet),
           isCurrent
         );
         if(!isCurrent()||signal.aborted)return;
@@ -1551,16 +1604,30 @@
           window.__rdQuickSlotsRefresh?.();
           return;
         }
-        // Full orders and the holder's read-only archive use different RLS paths.
-        // Never put the archive in the change cursor for editable orders.
-        const holder=currentRole==="master"&&window.__rdCan("orders.raul_workspace",false);
-        const actor=currentUser?.id;
-        const [items,archive]=await Promise.all([sync.readFull((offset,limit,onCount)=>
-          dbRequest("rabota_orders?select=*&order=created_at.desc,id.desc&limit="+limit+"&offset="+offset,"GET",undefined,{signal,onCount}),
-          isCurrent
-        ),holder?dbRequest("rpc/rabota_raul_archive_v1","GET",undefined,{signal}):null]);
-        if(!isCurrent()||signal.aborted||actor!==currentUser?.id)return;
-        const incoming=items.map(readOrder);
+        let items,archive,incoming;
+        if(Array.isArray(summary)){
+          const delta=new Map(summary.map(row=>[row.id,row]));
+          const candidate=cloudOrders.map(old=>{
+            const row=delta.get(old.id);
+            if(!row||row.created_at!==old.createdAt)return old;
+            delta.delete(old.id);
+            return readOrder(row);
+          });
+          if(!delta.size){
+            incoming=candidate;
+            sync.acceptDelta(summary);
+          }
+        }
+        if(!incoming){
+          // Full orders and the holder's read-only archive use different RLS paths.
+          // Never put the archive in the change cursor for editable orders.
+          [items,archive]=await Promise.all([sync.readFull((offset,limit,onCount)=>
+            dbRequest("rabota_orders?select=*&order=created_at.desc,id.desc&limit="+limit+"&offset="+offset,"GET",undefined,{signal,onCount,fresh:true}),
+            isCurrent,{countFirst:true}
+          ),holder?dbRequest("rpc/rabota_raul_archive_v1","GET",undefined,{signal,fresh:true}):null]);
+          if(!isCurrent()||signal.aborted||actor!==currentUser?.id)return;
+          incoming=items.map(readOrder);
+        }
         if(holder){
           if(!archive||archive.user_id!==actor||!Array.isArray(archive.orders))
             throw Error("Не удалось проверить архив заказов.");
@@ -1573,8 +1640,17 @@
             incoming.push({...readOrder(row),archivedFinance:true});
           }
         }
-        sync.rememberFull(items);
-        const changed=!ordersLoaded || JSON.stringify(incoming)!==JSON.stringify(cloudOrders);
+        if(items)sync.rememberFull(items);
+        // readOrder produces flat records. Preserve unchanged object identities
+        // for the search index without serializing both archives on the UI thread.
+        let changed=!ordersLoaded||incoming.length!==cloudOrders.length;
+        for(let i=0;i<incoming.length;i++){
+          const old=cloudOrders[i],next=incoming[i];
+          if(old===next)continue;
+          if(old&&old.id===next.id&&old.archivedFinance===next.archivedFinance&&
+            Object.keys(next).every(key=>old[key]===next[key]))incoming[i]=old;
+          else changed=true;
+        }
         if(!changed){
           window.__rdQuickSlotsRefresh?.();
           return;
@@ -1585,16 +1661,17 @@
           if(incoming.some(order=>effectiveTravel(order)!==(previous.get(order.id)??0)))
             markFinanceStale({orders:false});
         }
+        window.__rdCancelModuleSwipe?.();
         cloudOrders=incoming;
         window.__rdPortraits?.syncOrders?.(incoming,selectedDate);
         if(ordersLoaded){void window.__rdReminders.refresh();void window.__rdWallet.refresh();}
         ordersLoaded=true;
         document.getElementById("newOrderBtn").disabled=false;
+        window.__rdOrdersRevision=(window.__rdOrdersRevision||0)+1;
         window.__rdOrderAvailability?.refresh(incoming);
         const activeToggle=currentRole==="master"&&document.activeElement?.classList?.contains("master-schedule-toggle")
           ?document.activeElement:null;
         const focusedMasterOrderId=activeToggle?.closest(".master-schedule-card")?.dataset.orderId;
-        window.__rdOrdersRevision=(window.__rdOrdersRevision||0)+1;
         // On cold startup build the role's visible workspace only after the full snapshot.
         if(!document.getElementById("appScreen").hidden)render();
         if(focusedMasterOrderId){
@@ -1604,9 +1681,20 @@
         }
         updateImportButton();
       }
-      return sync.runRead(background,async isCurrent=>{
-        if(signal)await read(isCurrent,signal);
-        else await sharedServices.withRequestDeadline(deadline=>read(isCurrent,deadline),6000,"Расписание пока не загрузилось.");
+      return sync.runRead(background,async (isCurrent,superseded)=>{
+        async function run(deadline){
+          const cancel=new AbortController(),abort=()=>cancel.abort();
+          if(deadline.aborted||superseded.aborted)abort();
+          deadline.addEventListener("abort",abort);
+          superseded.addEventListener("abort",abort);
+          try{await read(isCurrent,cancel.signal);}
+          finally{
+            deadline.removeEventListener("abort",abort);
+            superseded.removeEventListener("abort",abort);
+          }
+        }
+        if(signal)await run(signal);
+        else await sharedServices.withRequestDeadline(run,6000,"Расписание пока не загрузилось.");
         if(isCurrent())window.dispatchEvent(new Event("rd:orders-synced"));
       });
     }
@@ -1630,16 +1718,29 @@
       if(window.__rdOrdersWorkspace?.isActive())window.__rdOrdersWorkspace.refreshOverview();
     }
     function getOrders() {return cloudOrders;}
-    // Recheck the authoritative order list before sharing a technician schedule.
-    // This is read-only; never share stale locally cached assignments.
+    // Review needs the selected day (including possible collisions), not the
+    // order archive. Never publish this partial response to the main order store.
     let raulShareBusy=false;
-    async function freshOrdersForRaulWhatsApp(){
-      const generation=accessGeneration;
+    async function freshOrdersForRaulWhatsApp(order=null){
+      const generation=accessGeneration,actor=currentUser?.id,role=currentRole;
+      const allowed=()=>Boolean(actor&&actor===currentUser?.id&&generation===accessGeneration&&
+        role===currentRole&&["owner","manager"].includes(role)&&canShowModule("orders")&&
+        window.__rdCan("orders.full",true)&&(order||window.__rdCan("settings.whatsapp",true)));
+      if(!allowed()||!window.__rdWhatsApp)return null;
       try {
-        await loadOrderData();
-        return generation===accessGeneration?getOrders():null;
+        const date=order?order.date:window.__rdWhatsApp.tomorrowMoscow();
+        const orders=await sharedServices.withRequestDeadline(signal=>window.__rdWhatsApp.readSchedule({
+          order,date,request:dbRequest,readOrder,sync:window.__rdOrderSync,signal,allowed
+        }),6000,"Расписание пока не загрузилось.");
+        if(!orders||!allowed())return null;
+        if(!order&&date!==window.__rdWhatsApp.tomorrowMoscow()){
+          alert("В Москве наступил новый день. Проверьте расписание ещё раз.");
+          return null;
+        }
+        return {orders,allowed};
       }
       catch(error){
+        if(!allowed())return null;
         alert("Не удалось проверить актуальное расписание. Обновите CRM и попробуйте снова.");
         console.warn("Raul WhatsApp refresh",error);
         return null;
@@ -1649,16 +1750,20 @@
       if(!["owner","manager"].includes(currentRole)||raulShareBusy)return false;
       raulShareBusy=true;
       try{
-        const orders=await freshOrdersForRaulWhatsApp();
-        return orders?Boolean(window.__rdWhatsApp?.shareTomorrow(orders)):false;
+        const snapshot=await freshOrdersForRaulWhatsApp();
+        return snapshot?.allowed()?Boolean(window.__rdWhatsApp?.shareTomorrow(snapshot.orders,snapshot.allowed)):false;
       }finally{raulShareBusy=false;}
     };
     function orderHasFinancialHistory(order){return orderModel.orderHasFinancialHistory(order);}
     async function persistOrder(order,options) {
       const generation=accessGeneration;
-      const result=await orderModel.persistOrder(order,options);
-      if(generation===accessGeneration&&result?.refreshError)reportSync(result.refreshError,"saved-order");
-      return result;
+      const finish=sharedServices.diagnostics.start("orders","save");
+      try{
+        const result=await orderModel.persistOrder(order,options);
+        if(generation===accessGeneration&&result?.refreshError)reportSync(result.refreshError,"saved-order");
+        finish(result?.refreshError?"error":result?"ok":"aborted");
+        return result;
+      }catch(error){finish("error");throw error;}
     }
     function hasConflict(date,time,master,excludeId) {
       return orderModel.hasConflict(date,time,master,excludeId);
@@ -1712,9 +1817,9 @@
     function readAssignableMasters(){
       if(!window.__rdCan("orders.assign",["owner","manager"].includes(currentRole))||!canShowModule("orders"))return Promise.resolve();
       if(assignableMasterRead)return assignableMasterRead;
-      const generation=accessGeneration;
+      const generation=accessGeneration,previous=assignableMasters;
       const request=sharedServices.withRequestDeadline(
-        signal=>dbRequest(window.__rdRights?.ready()?"rpc/rabota_assignable_masters_v2":"rpc/rabota_assignable_masters","GET",undefined,{signal}),
+        signal=>dbRequest(window.__rdRights?.ready()?"rpc/rabota_assignable_masters_v2":"rpc/rabota_assignable_masters","GET",undefined,{signal,priority:ordersLoaded&&overlay.hidden?"background":"user"}),
         6000,"Список исполнителей не загрузился. Повторите попытку."
       ).then(rows=>{
         if(!Array.isArray(rows)||rows.some(row=>typeof row?.master_name!=="string"))
@@ -1735,6 +1840,9 @@
       }).finally(()=>{
         if(request!==assignableMasterRead)return;
         assignableMasterRead=null;
+        if(previous?.names&&assignableMasters?.names&&previous.names.length===assignableMasters.names.length&&
+          previous.names.every((name,i)=>name===assignableMasters.names[i]&&
+            previous.ids?.get(bookingMasterKey(name))===assignableMasters.ids?.get(bookingMasterKey(name))))return;
         updateMasters();
         if(ordersLoaded&&!document.getElementById("ordersArea").hidden)renderCalendar();
         window.__rdQuickSlotsRefresh?.();
@@ -2009,11 +2117,12 @@
           raulShareBusy=true;
           sendRaul.disabled=true;
           try{
-            const orders=await freshOrdersForRaulWhatsApp();
-            if(!orders)return;
+            const snapshot=await freshOrdersForRaulWhatsApp(order);
+            if(!snapshot?.allowed())return;
+            const {orders,allowed}=snapshot;
             const current=orders.find(item=>String(item.id)===String(order.id));
             if(!current){alert("Заказ не найден. Обновите список перед отправкой.");return;}
-            window.__rdWhatsApp?.shareOne(current,orders);
+            window.__rdWhatsApp?.shareOne(current,orders,allowed);
           }finally{raulShareBusy=false;sendRaul.disabled=false;}
         });
         actions.append(sendRaul);
@@ -2433,7 +2542,9 @@
       document.getElementById("orderCount").textContent=!ordersLoaded?"—":
         unified?masterOrderCount(displayedCount):displayedCount+" шт.";
       const pageRows=unified?workspace.pageList(shown,masterOrderDialogId||window.__rdActiveOrderDetail?.()):shown;
-      ordersNode.replaceChildren();
+      const patchRows=unified&&ordersLoaded&&currentRole!=="master"&&pageRows.length>0&&
+        typeof window.__rdOpenOrderDetail==="function";
+      if(!patchRows)ordersNode.replaceChildren();
       renderMasterOverview(currentTab==="calendar"&&currentRole==="master"?
         masterWorkingOrders().filter(o=>o.assignedUserId===currentUser?.id):[]);
       if(!ordersLoaded){
@@ -2447,6 +2558,7 @@
       else {
         ordersNode.removeAttribute("aria-busy");
         if(!shown.length)ordersNode.append(make("div","empty",currentTab==="history"?"Выполненных заказов нет":"Заказов нет"));
+        else if(patchRows)reconcileOrderCards(pageRows);
         else pageRows.forEach(o=>ordersNode.append(makeCompactOwnerOrder(o,unified)));
       }
       if(cancelledForDay.length)workspace.renderCancelled(cancelledForDay,
@@ -2456,10 +2568,28 @@
       refreshMasterOrderDialog();
       window.__rdRefresh?.();
     }
+    function reconcileOrderCards(rows){
+      // Only reuse visible, lazy rows in this account. The model preserves
+      // object identity for unchanged orders. A changed row gets new handlers.
+      const current=new Map();
+      for(const node of Array.from(ordersNode.children)){
+        if(node.__rdOrder&&node.__rdCompactScope===accessGeneration)current.set(node.__rdOrder,node);
+        else node.remove();
+      }
+      const keep=new Set(rows);
+      for(const [order,node] of current)if(!keep.has(order))node.remove();
+      let cursor=ordersNode.firstElementChild;
+      for(const order of rows){
+        const node=current.get(order)||makeCompactOwnerOrder(order,true);
+        if(node!==cursor)ordersNode.insertBefore(node,cursor);
+        else cursor=cursor.nextElementSibling;
+      }
+    }
     function makeCompactOwnerOrder(order,unified){
       // The shared list only needs a row. Its controls are built when the detail sheet opens.
       const lazy=unified&&typeof window.__rdOpenOrderDetail==="function";
       const card=lazy?make("article","order-card"):makeCard(order);
+      if(lazy)card.__rdCompactScope=accessGeneration;
       window.__rdDecorateOrder?.(card,order);
       card.dataset.search=[order.name,order.phone,order.address,order.master,order.referenceCode||"",order.id||""].join(" ").toLocaleLowerCase("ru");
       card.dataset.date=order.date||"";card.dataset.master=order.master||"";
@@ -3176,7 +3306,8 @@
     }
     const financeReader=window.__rdCreateFinanceReader({
       load:loadFinance,
-      equal:(previous,next)=>JSON.stringify(previous)===JSON.stringify(next),
+      equal:({orders:oldOrders,...before},{orders:newOrders,...after})=>
+        oldOrders===newOrders&&JSON.stringify(before)===JSON.stringify(after),
       onUpdate:(state,phase)=>{
         if(phase==="settle")verifyPayrollOnOpen=financeUsedCachedPayroll=false;
         const changed=state.revision!==financeUiRevision;
@@ -3500,6 +3631,7 @@
         fail({code:"OFFLINE"});
         return;
       }
+      const finishStartup=sharedServices.diagnostics.start("startup","ready");
       const startupOrders=loadOrderData();
       initialOrderRead=startupOrders;
       financeStartupOrders=startupOrders;
@@ -3518,7 +3650,8 @@
         if(!ordersLoaded){fail(Error("Расписание не подтверждено."));return;}
         reportSync(null);
         if(cold)openLoadedWorkspace(generation);
-      }).catch(fail).finally(()=>{
+        finishStartup();
+      }).catch(error=>{finishStartup("error");fail(error);}).finally(()=>{
         clearTimeout(notice);
         if(initialOrderRead===startupOrders){
           initialOrderRead=null;
@@ -4041,8 +4174,14 @@
         if(currentRole==="owner"&&window.__rdCurrentPage==="settings")void window.__rdLoadTeam();
         void readAssignableMasters().catch(()=>{});
         await reloadOrders({background:true});
-      })().catch(error=>{
-        if(generation===accessGeneration)reportSync(error);
+      })().catch(async error=>{
+        if(generation!==accessGeneration)return;
+        reportSync(error);
+        if([401,403].includes(error?.status)||error?.code==="42501"){
+          accessRetry=true;
+          window.__rdCancelModuleSwipe?.();
+          await checkAccess({foreground:true});
+        }
       }).finally(()=>{
         if(backgroundSync===pending)backgroundSync=null;
       });
@@ -4075,9 +4214,9 @@
 
   </script>
   <script src="/order-payment.js?v=20261221-earn" defer></script>
-  <script src="/order-availability.js?v=20261214-services" defer></script>
-  <script src="/quick-slots.js?v=20261211-booking" defer></script>
-  <script src="/whatsapp-order.js?v=20261214-services" defer></script>
+  <script src="/order-availability.js?v=20261227-performance" defer></script>
+  <script src="/quick-slots.js?v=20261227-performance" defer></script>
+  <script src="/whatsapp-order.js?v=20261227-performance" defer></script>
   <script src="/whatsapp-client.js?v=20261220-prospects" defer></script>
   <script src="/modules/order-source.js?v=20261214-order-sources" defer></script>
   <script src="/whatsapp-settings.js?v=20261220-prospects" defer></script>
@@ -4094,25 +4233,25 @@
   <script src="/modules/finance-workspace.js?v=20261220-settlements" defer></script>
   <script src="/expenses.js?v=20261220-payments" defer></script>
   <script src="/growth.js?v=20261220-settlements" defer></script>
-  <script src="/modules/clients.js?v=20261220-portraits" defer></script>
+  <script src="/modules/clients.js?v=20261227-performance" defer></script>
   <script src="/modules/dashboard.js?v=20261220-prospects" defer></script>
-  <script src="/modules/payment-history.js?v=20261221-earn" defer></script>
+  <script src="/modules/payment-history.js?v=20261227-performance" defer></script>
   <script src="/modules/payment-actions.js?v=20261220-payments" defer></script>
   <script src="/modules/earn-statement.js?v=20261221-earn" defer></script>
   <script src="/modules/payment-requests.js?v=20261221-earn" defer></script>
   <script src="/modules/payment-staff.js?v=20261221-earn" defer></script>
   <script src="/modules/payment-income.js?v=20261221-earn" defer></script>
-  <script src="/modules/payments.js?v=20261221-earn" defer></script>
-  <script src="/redesign.js?v=20261220-payments" defer></script>
+  <script src="/modules/payments.js?v=20261227-performance" defer></script>
+  <script src="/redesign.js?v=20261227-performance" defer></script>
   <script src="/master-notifications.js?v=20261221-earn" defer></script>
   <script src="/modules/prospect-push.js?v=20261220-settlements" defer></script>
   <script src="/orders-list.js?v=20261220-portraits" defer></script>
   <script src="/owner-parity.js?v=20261214-services" defer></script>
-  <script src="/orders-workspace.js?v=20261220-workspace" defer></script>
+  <script src="/orders-workspace.js?v=20261227-performance" defer></script>
   <script src="/modules/helper.js?v=20261220-portraits" defer></script>
-  <script src="/modules/module-swipe.js?v=20261220-payments" defer></script>
+  <script src="/modules/module-swipe.js?v=20261227-performance" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261221-earn" defer></script>
-  <script src="/money-workspace.js?v=20261220-workspace" defer></script>
+  <script src="/money-workspace.js?v=20261227-performance" defer></script>
 </body>
 </html>
