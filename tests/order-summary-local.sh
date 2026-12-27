@@ -171,6 +171,34 @@ END;
 $$;
 RESET ROLE;
 ALTER TABLE public.rabota_orders ENABLE ROW LEVEL SECURITY;
+SQL
+
+# Rehearse restore and compatibility in a second database on this temporary socket.
+pg_dump -h "$cluster" -p 5432 -U postgres -Fc -f "$cluster/fixture.dump" postgres
+createdb -h "$cluster" -p 5432 -U postgres recovered
+pg_restore -h "$cluster" -p 5432 -U postgres --exit-on-error -d recovered "$cluster/fixture.dump"
+psql -X -qAt -h "$cluster" -p 5432 -U postgres -d recovered -v ON_ERROR_STOP=1 <<'SQL'
+SET plpgsql.check_asserts = on;
+SET ROLE authenticated;
+SET request.jwt.claim.sub = 'eeeeeeee-0000-4000-8000-000000000001';
+DO $$
+BEGIN
+  ASSERT public.rabota_order_summary_v1()->>'version' = '6a6f5871a22574042e56fb14da66f5ccb0ed5b543ac681a114c884372829b6da';
+  ASSERT NOT has_function_privilege('anon','public.rabota_order_summary_v1()','EXECUTE');
+END;
+$$;
+RESET ROLE;
+DROP FUNCTION public.rabota_order_summary_v1();
+SET ROLE authenticated;
+SELECT 1 / ((SELECT count(id) FROM public.rabota_orders) = 1)::int;
+RESET ROLE;
+\i sql/20261227224930_rabota_order_summary_v1.sql
+SET ROLE authenticated;
+SELECT 1 / ((public.rabota_order_summary_v1()->>'total')::int = 1)::int;
+\echo restored RLS, legacy reads and reinstallation passed
+SQL
+
+db <<'SQL'
 TRUNCATE public.rabota_orders;
 
 CREATE FUNCTION public.check_summary_size(expected integer) RETURNS text LANGUAGE plpgsql AS $$
@@ -191,7 +219,7 @@ $$;
 SQL
 
 previous=0
-for size in 0 1 1000 10000 100000 1000000; do
+for size in 0 1 100 999 1000 1001 10000 10001 99999 100000 100001 1000000; do
   db -v size="$size" -v previous="$previous" <<'SQL'
 SET plpgsql.check_asserts = on;
 INSERT INTO public.rabota_orders (id,updated_at,assigned_user_id)
