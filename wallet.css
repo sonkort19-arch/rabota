@@ -216,7 +216,9 @@ body.rd .wl-link .wl-toggle {display:flex;align-items:center;gap:8px;min-height:
 body.rd .wl-link .wl-toggle input[type=checkbox] {
   flex:none;appearance:auto;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--rd-brand);
 }
-body.rd :is([data-page="wallet"],[data-mw-page="wallet"]) :is(.rd-icon,.mw-icon) {position:relative}
+/* The owner's wallet counter moves to Payments. Anchor it to the icon in both docks. */
+body.rd :is([data-page="finance"],[data-page="wallet"],[data-mw-page="wallet"]) :is(.rd-icon,.mw-icon) {position:relative}
+body.rd [data-payment-tab="wallet"] > .rd-reminder-badge {right:0}
 
 /* Personal statement shares the CRM's vocabulary and surfaces. */
 body.rd .wl-personal .wl-link-btn {
