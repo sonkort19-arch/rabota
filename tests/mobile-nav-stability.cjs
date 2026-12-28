@@ -157,6 +157,81 @@ async function assertOrderPages(page,label,expected){
  assert.equal(await next.isDisabled(),true,label+": navigation ends on the last page");
  assert.deepEqual(seen.sort(),expected.map(order=>order.id).sort(),label+": every expected order appears exactly once");
 }
+async function assertDockMotion(page,scroller,scrollHeight){
+ const dock=page.locator("#rdMobileNav");
+ const compact=()=>dock.evaluate(nav=>nav.hasAttribute("data-rd-compact"));
+ const opened=()=>page.waitForSelector("#rdMobileNav:not([data-rd-motion])",{timeout:3000});
+ const move=delta=>scroller.evaluate(async (node,delta)=>{
+  node.dispatchEvent(new WheelEvent("wheel",{bubbles:true,deltaY:delta}));
+  node.scrollTop+=delta;
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ },delta);
+ const folded=()=>page.waitForFunction(()=>{
+  const nav=document.querySelector("#rdMobileNav[data-rd-compact]");
+  return nav&&Math.abs(nav.getBoundingClientRect().width-50)<.1;
+ },null,{timeout:3000});
+ const initial=await dock.boundingBox();
+ assert.ok(initial.width>200);
+ await page.evaluate(()=>window.__rdViewportScroll.restore(0));
+ for(const dy of [12,12,15])await move(dy);
+ assert.equal(await compact(),false,"39px of slow scrolling keeps all modules visible");
+ await move(1);
+ await folded();
+ const checkCircle=async()=>{
+  const info=await dock.evaluate(nav=>{
+   const box=nav.getBoundingClientRect(),item=nav.querySelector('[aria-current="page"]');
+   const glyph=item.querySelector("svg").getBoundingClientRect();
+   return {x:box.x,y:box.y,height:box.height,module:item.dataset.page,
+    iconCenter:glyph.left+glyph.width/2,width:glyph.width,
+    blocked:nav.contains(document.elementFromPoint(innerWidth/2,box.y+25))};
+  });
+  assert.equal(info.module,"orders");
+  assert.equal(info.blocked,false,"the former dock area belongs to the page");
+  assert.ok(Math.abs(info.x-16)<1&&Math.abs(info.y-initial.y)<1&&info.height===50,JSON.stringify(info));
+  assert.ok(Math.abs(info.iconCenter-41)<1&&info.width===23,JSON.stringify(info));
+ };
+ await checkCircle();
+ await dock.click();
+ await opened();
+ assert.deepEqual(await dock.boundingBox(),initial);
+ assert.deepEqual(await scroller.evaluate(n=>[n.scrollTop,n.scrollHeight]),[40,scrollHeight]);
+ assert.equal(await dock.locator('[aria-current="page"]').getAttribute("data-page"),"orders");
+ await move(150);
+ await move(-19);
+ assert.equal(await compact(),true);
+ await move(-1);
+ assert.equal(await compact(),false,"20px up reverses an unfinished collapse");
+ await move(45);
+ await folded();
+ await move(-25);
+ await opened();
+ await page.evaluate(()=>window.__rdViewportScroll.restore(400));
+ await move(1);
+ assert.equal(await compact(),false,"restoration during momentum does not count as a gesture");
+ // A horizontal smooth scroll may still be settling when the page moves.
+ await scroller.evaluate(node=>{
+  const nav=document.getElementById("rdMobileNav");
+  const send=(type,y)=>{
+   const point={identifier:1,clientX:180,clientY:y};
+   node.dispatchEvent(Object.assign(new Event(type,{bubbles:true,cancelable:true}),
+    {touches:type==="touchend"?[]:[point],changedTouches:[point]}));
+  };
+  nav.scrollTo({left:nav.scrollWidth,behavior:"smooth"});
+  send("touchstart",420);
+  send("touchmove",320);
+  node.scrollTop+=100;
+  send("touchend",320);
+ });
+ await folded();
+ await checkCircle();
+ const size=page.viewportSize();
+ await page.setViewportSize({...size,height:size.height-60});
+ assert.equal(await compact(),true,"address bar resize preserves the compact dock");
+ await page.setViewportSize(size);
+ await page.evaluate(()=>window.__rdViewportScroll.restore(0));
+ await opened();
+}
+
 async function runOne(browser,label,device){
  const {page,context,writes,errors}=await setup(browser,device);
  try{
@@ -165,6 +240,7 @@ async function runOne(browser,label,device){
   const scroller=page.locator("#appScreen");
   const metrics=await scroller.evaluate(node=>({scrollHeight:node.scrollHeight,viewport:node.clientHeight}));
   assert.ok(metrics.scrollHeight>metrics.viewport+700,label+": has long scrollable orders list");
+  if(device.viewport.width===390)await assertDockMotion(page,scroller,metrics.scrollHeight);
   for(const fraction of [0,.15,.5,1,.25,1,0]){
    await scroller.evaluate((node,v)=>node.scrollTo({top:(node.scrollHeight-node.clientHeight)*v,behavior:"instant"}),fraction);
    await page.waitForTimeout(70);
