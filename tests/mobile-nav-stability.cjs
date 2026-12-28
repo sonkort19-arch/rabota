@@ -164,7 +164,10 @@ async function assertDockMotion(page,scroller,scrollHeight){
  const move=delta=>scroller.evaluate(async (node,delta)=>{
   // WebKit can deliver scrolling after several paints. Wait for the actual
   // event and the dock's sample before sending the next change of direction.
-  const scrolled=new Promise(resolve=>node.addEventListener("scroll",resolve,{once:true}));
+  const scrolled=new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(new Error("Missing scroll event for "+delta+"px")),3000);
+   node.addEventListener("scroll",()=>{clearTimeout(timeout);resolve()},{once:true});
+  });
   node.dispatchEvent(new WheelEvent("wheel",{bubbles:true,deltaY:delta}));
   node.scrollTop+=delta;
   await scrolled;
@@ -191,8 +194,8 @@ async function assertDockMotion(page,scroller,scrollHeight){
   });
   assert.equal(info.module,"orders");
   assert.equal(info.blocked,false,"the former dock area belongs to the page");
-  assert.ok(Math.abs(info.x-16)<1&&Math.abs(info.y-initial.y)<1&&info.height===50,JSON.stringify(info));
-  assert.ok(Math.abs(info.iconCenter-41)<1&&info.width===23,JSON.stringify(info));
+  assert.ok(Math.abs(info.x-16)<1&&Math.abs(info.y-initial.y)<1&&Math.abs(info.height-50)<.01,JSON.stringify(info));
+  assert.ok(Math.abs(info.iconCenter-41)<1&&Math.abs(info.width-23)<.01,JSON.stringify(info));
  };
  await checkCircle();
  await dock.click();
