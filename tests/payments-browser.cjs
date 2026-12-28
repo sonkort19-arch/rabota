@@ -24,6 +24,7 @@ async function run(browser){
     switch(url.pathname.split("/").at(-1)){
       case "user":return json({id:actor,email:"qa@example.invalid"});
       case "rabota_members":return json([{user_id:actor,active:true,access_api:1,role:"owner",blocked_at:null,archived_at:null}]);
+      case "rabota_wallet_v1":return json({count:1});
       case "rabota_access_v1":return json({user_id:actor,role:"owner",revision:1,rights:{},payments_api:1});
       case "rabota_payment_action_v1":{
         const data=req.postDataJSON();
@@ -64,10 +65,22 @@ async function run(browser){
     assert.equal(await clean(box.locator(".py-obligation:last-child strong")),"52849₽");
     assert.equal(await box.locator(".py-tab").count(),4);
     assert.equal(await page.locator('[data-page="wallet"]:visible').count(),0);
-    for(const width of [320,360,375,390,430,1140]){
+    await page.evaluate(()=>window.__rdWallet.refresh());
+    const badge=page.locator('#rdMobileNav [data-page="finance"] .rd-reminder-badge');
+    await badge.waitFor();
+    assert.equal(await badge.innerText(),"1");
+    for(const width of [320,360,375,390,393,430,1140]){
       await page.setViewportSize({width,height:820});
       await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
       assert.ok(await box.evaluate(el=>el.clientWidth>=280&&el.scrollWidth<=el.clientWidth+1),String(width));
+      if(width<=430){
+        // The dock clips overflow to allow horizontal swiping. Include the white ring.
+        assert.ok(await badge.evaluate(node=>{
+          const b=node.getBoundingClientRect(),tab=node.closest("button").getBoundingClientRect();
+          return b.width>0&&b.height>0&&b.top>=tab.top+1.5&&b.bottom<=tab.bottom-1.5&&
+            b.left>=tab.left+1.5&&b.right<=tab.right-1.5;
+        }),"Payment counter must fit inside the mobile tab at "+width);
+      }
     }
     await box.locator(".py-card").click();
     assert.equal(await box.locator(".py-row:visible").count(),1);
