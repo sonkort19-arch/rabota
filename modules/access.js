@@ -13,6 +13,8 @@
   const describe=value=>Array.isArray(value)?value.join(", ")||"Ничего":
     typeof value==="boolean"?(value?"Да":"Нет"):scopeNames[value]||value||"По должности";
   const validMap=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+  // The retired section may still be present in older permission snapshots.
+  const retired=key=>key==="ai"||key.startsWith("ai.");
   function checked(row,member,editor=false){
     if(row?.user_id!==member.user_id||row.role!==member.role||!Number.isSafeInteger(row.revision)||
        row.revision<0||!validMap(row.rights)||editor&&(!validMap(row.overrides)||!validMap(row.defaults)||
@@ -23,6 +25,7 @@
   function createAccess(){
     let current=null;
     const can=(key,fallback=false)=>{
+      if(retired(key))return false;
       if(!current)return Boolean(fallback);
       if(current.role==="owner")return true;
       return current.rights[key]===true&&current.rights[key.split(".")[0]+".enabled"]===true;
@@ -66,6 +69,8 @@
   function createDraft(snapshot){
     const labels=new Map(),needs=new Map();
     const defaults=snapshot.defaults,overrides={...snapshot.overrides};
+    // Keep historical audit labels and round-trip saved overrides unchanged.
+    const legacy=snapshot.catalog.some(section=>retired(section.key));
     const catalog=snapshot.catalog.map(section=>{
       const enabled=section.key+".enabled";
       labels.set(enabled,section.label);
@@ -85,13 +90,16 @@
         labels.set(id,action.label);
         needs.set(id,[enabled,...(action.requires||[])]);
       }
-      return {...section,enabled,actions};
-    });
+      const note=legacy&&section.key==="settings"?
+        "Аккаунт и выход доступны всегда. Роли и права доступа меняет только владелец.":section.note;
+      return {...section,enabled,actions,note};
+    }).filter(section=>!retired(section.key));
     const read=key=>Object.hasOwn(overrides,key)?overrides[key]:defaults[key];
-    const can=(key,path=[])=>read(key)===true&&!path.includes(key)&&
+    const can=(key,path=[])=>!retired(key)&&read(key)===true&&!path.includes(key)&&
       (needs.get(key)||[]).every(parent=>can(parent,path.concat(key)));
     const missing=key=>(needs.get(key)||[]).filter(parent=>!can(parent)).map(parent=>labels.get(parent)||parent);
     function write(key,value){
+      if(retired(key))return;
       if(equal(value,defaults[key]))delete overrides[key];
       else overrides[key]=value;
     }

@@ -3,6 +3,17 @@
   "installCommand": "npm ci --prefix scripts --ignore-scripts --no-audit --no-fund",
   "buildCommand": "node scripts/build-shell.cjs",
   "outputDirectory": "dist",
+  "routes": [
+    {
+      "src": "^/ai\\.html$",
+      "methods": ["GET","HEAD"],
+      "transforms": [
+        {"type":"request.query","op":"delete","target":{"key":{"inc":["draft","from","view"]}}}
+      ],
+      "headers": {"Location":"/","Cache-Control":"no-store","Referrer-Policy":"no-referrer"},
+      "status": 302
+    }
+  ],
   "headers": [
     {
       "source": "/crm-:name([a-z0-9]+)-:hash([0-9a-f]{20}).:ext(js|css)",

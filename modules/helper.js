@@ -373,7 +373,7 @@
  root.__rdCompactHelper=()=>!root.__rdRights.ready()||
    !root.__rdCan("orders.full")&&!root.__rdCan("salary.payout")&&
    root.__rdRights.selection("salary","staff")===null&&!root.__rdCan("settings.whatsapp")&&
-   !["payments","expenses","refunds","reports","business","growth","ai","reminders","prospects"]
+   !["payments","expenses","refunds","reports","business","growth","reminders","prospects"]
      .some(key=>root.__rdCan(key+".enabled"));
  root.__rdCreateHelperWorkspace=mount;
 })(typeof window!=="undefined"?window:null);

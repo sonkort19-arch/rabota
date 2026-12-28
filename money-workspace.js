@@ -19,7 +19,7 @@
     ["reports","Отчёты","reports"],["salary","Зарплата","salary"],
     ["reminders","Напоминания","reminders"],["settings","Настройки","settings"]];
   const extraModules=[["refunds","Возвраты","payments"],["home","Главная","home"],["clients","Клиенты","clients"],
-    ["expenses","Расходы","expenses"],["growth","Развитие MOBA","growth"],["ai","ИИ-чат","ai"]];
+    ["expenses","Расходы","expenses"],["growth","Развитие MOBA","growth"]];
   const masterNavigation=[masterModules[0],["prospects","Потенциальные клиенты","prospects"],
     ["wallet","Касса Рауля","wallet"],...masterModules.slice(1),...extraModules];
   const masterModuleLabels=new Map(masterNavigation);
@@ -61,7 +61,6 @@
       clients:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
       expenses:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M7 9h10M7 13h8M7 16h6"/>',
       growth:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
-      ai:'<path d="m12 2 2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2Z"/>',
       alert:'<path d="M12 3 2 21h20L12 3ZM12 9v5m0 3h.01"/>',
       check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
       settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
@@ -332,7 +331,6 @@
   }
   function showMasterPage(which,restore){
     if(which==="day"&&!window.__rdCan("calendar.enabled",true))which="orders";
-    if(which==="ai"&&window.__rdCan("ai.enabled")){window.location.assign("/ai.html");return;}
     const reports=$("mwMasterReports"),payments=$("mwMasterPayments"),
       settings=$("mwMasterSettings"),orders=$("ordersArea"),finance=$("financePanel");
     if(!reports||!payments||!orders||!finance)return;

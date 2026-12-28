@@ -190,7 +190,10 @@ self.addEventListener("fetch",event=>{
  const request=event.request;
  if(request.method!=="GET"||request.headers.has("authorization")||request.headers.has("range"))return;
  const url=new URL(request.url);
- if(request.mode==="navigate"&&appDocument(url)){
+ if(request.mode==="navigate"&&url.origin===origin&&url.pathname==="/ai.html"){
+  // Discard the old bookmark's query, which may contain a private draft.
+  event.respondWith(Response.redirect(shellUrl,302));
+ }else if(request.mode==="navigate"&&appDocument(url)){
   navigate(event);
  }else if(["script","style"].includes(request.destination)&&appAsset(url)){
   event.respondWith(loadAsset(request,url));

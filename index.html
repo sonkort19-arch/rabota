@@ -83,7 +83,6 @@
     .day.active {background:#2166e7;border-color:#2166e7;color:white}
     .day.active .weekday {color:#e9f0ff}
     .day.has-orders:not(.active) {border-color:#a8c0fb;background:#eff4ff}
-    .ai-chat-entry {display:block;margin:0 0 14px;text-align:center;text-decoration:none;padding:13px 15px}
     .tabs {display:flex;gap:5px;padding:5px;background:#e9edf5;border-radius:13px;margin:22px 0 15px}
     .tab {border:0;flex:1;padding:12px 5px;border-radius:10px;background:transparent;color:#526074;font-weight:700}
     .tab.active {color:#1e55bf;background:white;box-shadow:0 2px 7px #15233712}
@@ -332,9 +331,9 @@
       html[data-rd-android-launch] .rd-startup-flow{opacity:0}
     }
   </style>
-  <link rel="stylesheet" href="/redesign.css?v=20261220-workspace">
+  <link rel="stylesheet" href="/redesign.css?v=20261228-navigation">
   <link rel="stylesheet" href="/light-theme.css?v=20261213-details">
-  <link rel="stylesheet" href="/ui-theme.css?v=20261213-details">
+  <link rel="stylesheet" href="/ui-theme.css?v=20261228-navigation">
   <link rel="stylesheet" href="/polished-v2.css?v=20261213-clients">
   <link rel="stylesheet" href="/calendar-v3.css?v=20261126-pwa">
   <link rel="stylesheet" href="/orders-polish.css?v=20261126-pwa">
@@ -671,7 +670,6 @@
     <section class="panel" id="rdRestrictedModule" aria-labelledby="appTitle" hidden>
       <p>По вашей роли данные этого раздела недоступны.</p>
     </section>
-    <a id="aiChatLink" class="secondary ai-chat-entry" href="/ai.html" hidden>✦ Открыть ИИ-чат</a>
     <div class="sync-note" id="syncStatus" hidden>
       <span id="syncStatusMessage" role="status"></span>
       <button class="secondary" id="retryOrderSync" type="button" hidden>Повторить загрузку расписания</button>
@@ -988,14 +986,14 @@
   <script src="/calendar-model.js?v=20261227-performance"></script>
   <script src="/finance-model.js?v=20261221-earn"></script>
   <script src="/master-ui.js?v=20261220-portraits"></script>
-  <script src="/app-services.js?v=20261227-performance"></script>
+  <script src="/app-services.js?v=20261228-navigation"></script>
   <script src="/modules/reminders.js?v=20261220-settlements"></script>
   <script src="/modules/prospect-navigation.js?v=20261220-prospects"></script>
   <script src="/modules/wallet.js?v=20261221-earn"></script>
   <script src="/modules/prospects.js?v=20261220-settlements"></script>
   <script src="/order-reschedule.js?v=20261220-workspace"></script>
   <script src="/order-master-actions.js?v=20261220-workspace"></script>
-  <script src="/modules/access.js?v=20261221-earn"></script>
+  <script src="/modules/access.js?v=20261228-navigation"></script>
   <script src="/modules/staff.js?v=20261221-earn"></script>
   <script src="/modules/portrait-editor.js?v=20261220-portraits"></script>
   <script src="/modules/portraits.js?v=20261227-performance"></script>
@@ -1050,7 +1048,7 @@
     let helperWorkspace=null;
     const employeeModuleLabels={home:"Главная",prospects:"Потенциальные клиенты",orders:"Заказы и календарь",
       clients:"Клиенты",expenses:"Расходы",payments:"Платежи",reports:"Отчёты",
-      growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-чат"};
+      growth:"Развитие MOBA",settings:"Настройки"};
     const defaultEmployeeModuleKeys={manager:["home","prospects","orders","clients","settings"],
       master:["orders","payments","reports","settings"]};
     window.__rdModuleVisibility={optionsFor(role){
@@ -1063,6 +1061,7 @@
     let assignableMasters=null,assignableMasterRead=null;
     const employeeModuleAliases={calendar:"orders",day:"orders",finance:"payments"};
     const canShowModule=key=>{
+      if(key==="ai")return false;
       if(window.__rdRights.ready()){
         const module=key==="day"?"calendar":key==="finance"?"payments":key==="payroll"?"salary":key;
         return window.__rdCan(module+".enabled");
@@ -3763,7 +3762,6 @@
       createButton.hidden=!canCreateOrder();
       createButton.disabled=!ordersLoaded;
       document.getElementById("masterPushPanel").hidden=currentRole==="master"&&(!canShowModule("orders")||!window.__rdCan("settings.notifications",true));
-      document.getElementById("aiChatLink").hidden=!window.__rdCan("ai.enabled",currentRole==="owner");
       if (currentRole==="master") { currentTab="calendar"; selectedDate=masterClock().date; masterFollowsToday=true; }
       document.getElementById("financePanel").hidden=true;
       showStartupSchedule();
@@ -4224,9 +4222,8 @@
   <script src="/modules/order-source.js?v=20261214-order-sources" defer></script>
   <script src="/whatsapp-settings.js?v=20261220-prospects" defer></script>
   <script src="/modules/business-settings-view.js?v=20261220-portraits" defer></script>
-  <script src="/modules/ai-settings.js?v=20261204-ai-settings-back" defer></script>
   <script src="/modules/system-settings.js?v=20261220-settlements" defer></script>
-  <script src="/settings-hub.js?v=20261214-services" defer></script>
+  <script src="/settings-hub.js?v=20261228-navigation" defer></script>
   <script src="/profit-report.js?v=20261220-settlements" defer></script>
   <script src="/order-field-report-model.js?v=20261220-settlements" defer></script>
   <script src="/order-field-report.js?v=20261220-settlements" defer></script>
@@ -4245,16 +4242,16 @@
   <script src="/modules/payment-staff.js?v=20261221-earn" defer></script>
   <script src="/modules/payment-income.js?v=20261221-earn" defer></script>
   <script src="/modules/payments.js?v=20261227-performance" defer></script>
-  <script src="/redesign.js?v=20261227-performance" defer></script>
+  <script src="/redesign.js?v=20261228-navigation" defer></script>
   <script src="/master-notifications.js?v=20261221-earn" defer></script>
   <script src="/modules/prospect-push.js?v=20261220-settlements" defer></script>
   <script src="/orders-list.js?v=20261220-portraits" defer></script>
   <script src="/owner-parity.js?v=20261214-services" defer></script>
   <script src="/orders-workspace.js?v=20261227-performance" defer></script>
-  <script src="/modules/helper.js?v=20261220-portraits" defer></script>
+  <script src="/modules/helper.js?v=20261228-navigation" defer></script>
   <script src="/modules/module-swipe.js?v=20261227-performance" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261221-earn" defer></script>
-  <script src="/money-workspace.js?v=20261227-performance" defer></script>
+  <script src="/money-workspace.js?v=20261228-navigation" defer></script>
 </body>
 </html>

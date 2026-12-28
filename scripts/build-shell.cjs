@@ -64,14 +64,17 @@ function build(output) {
   if (!core || !workspace || styles!==3 || (html.match(/<script src="/g)||[]).length!==5) throw Error("Unexpected shell structure");
   // This branch's Vercel Preview may be used only with intercepted QA traffic.
   // Never send a real credential, change or Push registration to the shared project.
-  if(process.env.VERCEL_ENV==="preview"&&["codex/settlements-access","codex/raul-workspace","codex/order-portraits","codex/portrait-day-cache","codex/simple-payments","codex/payroll-opening-reconciliation","codex/earnings-and-settlements"].includes(process.env.VERCEL_GIT_COMMIT_REF)){
+  if(process.env.VERCEL_ENV==="preview"&&["codex/settlements-access","codex/raul-workspace","codex/order-portraits","codex/portrait-day-cache","codex/simple-payments","codex/payroll-opening-reconciliation","codex/earnings-and-settlements","codex/remove-ai-20261228"].includes(process.env.VERCEL_GIT_COMMIT_REF)){
     const isolate=source=>source.replaceAll("https://yedzfmibceboncrytbqz.supabase.co","https://rabota-qa.invalid")
       .replace(/sb_publishable_[a-zA-Z0-9_-]+/g,"synthetic-preview-only");
     html=isolate(html);
-    const ai=path.join(output,"ai.html");
-    fs.writeFileSync(ai,isolate(fs.readFileSync(ai,"utf8")));
   }
   fs.writeFileSync(path.join(output,"index.html"),html);
 }
-if(require.main===module)build(path.join(root,"dist"));
+if(require.main===module){
+  // A repeated build must not publish removed pages or obsolete bundles.
+  const output=path.join(root,"dist");
+  fs.rmSync(output,{recursive:true,force:true});
+  build(output);
+}
 module.exports=build;

@@ -75,7 +75,6 @@ body.rd .rd-event.is-cancel{border-color:#784857;background:#402632;opacity:.7}
 body.rd .rd-event strong{display:block;font-size:12px;color:#99c3ff}
 body.rd .rd-event span{display:block;color:#acbbcf;margin-top:4px}
 body.rd #viewSwitch{display:none!important}
-body.rd #aiChatLink{display:none!important}
 body.rd #ordersArea> #newOrderBtn{max-width:250px;width:100%;margin:0 0 18px}
 body.rd #ordersArea>.tabs{margin-top:18px}
 body.rd #calendarPanel{margin-top:10px}

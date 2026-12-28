@@ -163,7 +163,7 @@
   // database contents, user identifier or error text can enter the samples.
   const bundle=/\/crm-core-([a-f0-9]{20})\.js(?:\?|$)/.exec(root?.document?.currentScript?.src||"")?.[1];
   const moduleNames=new Set(["startup","home","orders","calendar","clients","prospects","reminders",
-    "wallet","finance","payments","salary","payroll","reports","settings","expenses","growth","ai","helper","staff"]);
+    "wallet","finance","payments","salary","payroll","reports","settings","expenses","growth","helper","staff"]);
   const phases=new Set(["open","ready","save","render","input","sync","auth","read","write","shared"]);
   const skip=()=>{};
   function createDiagnostics(now){
@@ -305,8 +305,7 @@
     const now=deps.now||(()=>performance.now());
     const diagnostics=createDiagnostics(now);
     if(root)root.__rdPerformance=diagnostics;
-    const getModule=deps.getModule||(()=>root?.__rdCurrentPage||
-      (root?.location?.pathname==="/ai.html"?"ai":"startup"));
+    const getModule=deps.getModule||(()=>root?.__rdCurrentPage||"startup");
     const reads=createReadQueue(getScope,getSession,sendDbRequest,diagnostics,getModule);
     let busy=0,slow=0,fast=0,economy=false;
     // A few adjacent portrait IDs can ride on the request for visible IDs.

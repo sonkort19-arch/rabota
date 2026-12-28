@@ -8,10 +8,10 @@ body.classList.add("rd");
 const $=id=>document.getElementById(id);
 const makeNode=(tag,className,text)=>{const n=document.createElement(tag);if(className)n.className=className;if(text!=null)n.textContent=String(text);return n};
 const staffShell=()=>currentRole==="manager"||currentRole==="helper"&&window.__rdRights?.ready();
-const sections=["home","orders","expenses","calendar","clients","prospects","wallet","reminders","finance","reports","growth","settings","ai"];
+const sections=["home","orders","expenses","calendar","clients","prospects","wallet","reminders","finance","reports","growth","settings"];
 const managerSections=sections.map(key=>key==="finance"?"payments":key).concat("salary","refunds","assignments","notices");
-const titles={assignments:"Мои назначения",notices:"Уведомления",refunds:"Возвраты",wallet:"Касса Рауля",home:"Главная",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",prospects:"Потенциальные клиенты",reminders:"Напоминания",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",ai:"ИИ-помощник",salary:"Зарплата"};
-const managerRestrictedSections=new Set(["expenses","payments","growth","ai"]);
+const titles={assignments:"Мои назначения",notices:"Уведомления",refunds:"Возвраты",wallet:"Касса Рауля",home:"Главная",orders:"Заказы",expenses:"Расходы",calendar:"Календарь",clients:"Клиенты",prospects:"Потенциальные клиенты",reminders:"Напоминания",finance:"Финансы",payments:"Платежи",reports:"Аналитика и отчёты",growth:"Развитие MOBA",settings:"Настройки",salary:"Зарплата"};
+const managerRestrictedSections=new Set(["expenses","payments","growth"]);
 const moduleRoots={expenses:"exMain",growth:"gwMain"};
 const ownerModules=new Map();
 let helperDuties=null;
@@ -52,15 +52,8 @@ function locationPage(){
  let key=pageKey(query.get("view"));
  const financeSection=query.get("section");
  if(key==="finance"&&["payroll","expenses"].includes(financeSection))key=financeSection;
- return (key!=="ai"||currentRole==="manager")&&canOpen(key)?key:defaultPage();
+ return canOpen(key)?key:defaultPage();
 }
-function aiChatUrl(draft){
- const query=new URLSearchParams({from:sections.includes(activePage)?activePage:"home"});
- if(draft)query.set("draft",draft);
- return "/ai.html?"+query.toString();
-}
-function openAiChat(draft){if(canOpen("ai"))window.location.assign(aiChatUrl(draft));}
-$("aiChatLink").addEventListener("click",event=>{event.currentTarget.href=aiChatUrl();});
 /* Consistent, accessible outline icons: no third-party library and no remote assets. */
 const iconPaths={
  prospects:'<circle cx="9.5" cy="6.8" r="4"/><path d="M2.5 21v-1a7 7 0 0 1 8.5-6.8"/><circle cx="17.3" cy="16.9" r="5.1"/><path d="M17.3 14.3v2.9l1.9 1"/>',
@@ -78,7 +71,6 @@ const iconPaths={
  clients:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
  finance:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M16 15h3"/>',
  reports:'<path d="M4 20V11h4v9M10 20V4h4v16M16 20v-7h4v7M3 21h18"/>',
- ai:'<path d="m12 2 1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9L12 2ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>',
  settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
  growth:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
  search:'<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>',
@@ -269,7 +261,7 @@ function stats(node,items){
  });
  node.append(wrap);
 }
-const shortTitles={wallet:"Касса",prospects:"Потенциальные",reports:"Отчёты",growth:"Развитие",ai:"ИИ-чат"};
+const shortTitles={wallet:"Касса",prospects:"Потенциальные",reports:"Отчёты",growth:"Развитие"};
 function navButton(key,mobile){const btn=makeNode("button","rd-nav-btn");btn.type="button";btn.dataset.page=key;
  const emblem=makeNode("span","rd-icon");emblem.append(uiIcon(key==="payments"?"finance":key));
  const title=mobile?shortTitles[key]||pageTitle(key):pageTitle(key);
@@ -626,7 +618,6 @@ function build(){
     enter:()=>void window.__rdLoadTeam().then(()=>settingsHub.activate()),
     member:(id,section)=>window.__rdShowSettingsMember(id,section)
    },
-   ...(window.__rdAISettingsSection?{aiRules:window.__rdAISettingsSection(window.__rdSettingsConnection)}:{}),
    ...(window.__rdCreateSystemSettings?{system:{
     mount(root){
      systemSettings=window.__rdCreateSystemSettings({root,async checkConnection(signal){
@@ -777,7 +768,6 @@ function navigate(key,updateHistory=true,employeeId=null,paymentTab=null){
  window.__rdCancelModuleSwipe?.();
  const restricted=staffShell()&&managerRestrictedSections.has(key)&&!window.__rdRights.ready();
  window.__rdCloseHeaderMenus?.();
- if(key==="ai"&&!restricted){openAiChat();return true;}
  const financeSection=!newMoney&&currentRole==="owner"&&["finance","expenses","payroll"].includes(key)?key:null;
  if(financeSection==="payroll"&&!updateHistory)employeeId=window.history.state?.rabotaPayrollEmployee;
  if(financeSection!=="payroll"&&paymentTab!=="staff"||!window.__rdStaffPayroll?.isEmployeeId(employeeId))employeeId=null;
