@@ -157,22 +157,37 @@ async function assertOrderPages(page,label,expected){
  assert.equal(await next.isDisabled(),true,label+": navigation ends on the last page");
  assert.deepEqual(seen.sort(),expected.map(order=>order.id).sort(),label+": every expected order appears exactly once");
 }
-async function assertDockMotion(page,scroller,scrollHeight){
+async function assertDockMotion(page,scroller,scrollHeight,hasTouch){
  const dock=page.locator("#rdMobileNav");
  const compact=()=>dock.evaluate(nav=>nav.hasAttribute("data-rd-compact"));
  const opened=()=>page.waitForSelector("#rdMobileNav:not([data-rd-motion])",{timeout:3000});
- const move=delta=>scroller.evaluate(async (node,delta)=>{
+ const move=(delta,options={})=>scroller.evaluate(async (node,{delta,touch,delay,restore,align})=>{
+  const send=(type,y)=>{
+   const point={identifier:1,clientX:180,clientY:y};
+   node.dispatchEvent(Object.assign(new Event(type,{bubbles:true,cancelable:true}),
+    {touches:type==="touchend"?[]:[point],changedTouches:[point]}));
+  };
+  if(align){
+   const nav=document.getElementById("rdMobileNav");
+   nav.scrollTo({left:nav.scrollWidth,behavior:"smooth"});
+  }
+  if(touch){
+   send("touchstart",420);
+   send("touchmove",420-delta);
+  }else node.dispatchEvent(new WheelEvent("wheel",{bubbles:true,deltaY:delta}));
+  if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
   // WebKit can deliver scrolling after several paints. Wait for the actual
   // event and the dock's sample before sending the next change of direction.
   const scrolled=new Promise((resolve,reject)=>{
    const timeout=setTimeout(()=>reject(new Error("Missing scroll event for "+delta+"px")),3000);
    node.addEventListener("scroll",()=>{clearTimeout(timeout);resolve()},{once:true});
   });
-  node.dispatchEvent(new WheelEvent("wheel",{bubbles:true,deltaY:delta}));
-  node.scrollTop+=delta;
+  if(restore)window.__rdViewportScroll.restore(node.scrollTop+delta);
+  else node.scrollTop+=delta;
+  if(touch)send("touchend",420-delta);
   await scrolled;
   await new Promise(resolve=>requestAnimationFrame(resolve));
- },delta);
+ },{delta,...options});
  const folded=()=>page.waitForFunction(()=>{
   const nav=document.querySelector("#rdMobileNav[data-rd-compact]");
   return nav&&Math.abs(nav.getBoundingClientRect().width-50)<.1;
@@ -212,23 +227,44 @@ async function assertDockMotion(page,scroller,scrollHeight){
  await folded();
  await move(-25);
  await opened();
+ if(hasTouch){
+  await move(36,{touch:true});
+  await move(6,{touch:true});
+  assert.equal(await compact(),false,"separate finger gestures have independent thresholds");
+  await move(100,{restore:true});
+  assert.equal(await compact(),false,"restoration cancels pending wheel input before collapse");
+  await move(45,{delay:420});
+  await folded();
+  await move(-100,{restore:true});
+  assert.equal(await compact(),true,"restoration away from the top cannot expand the dock");
+  await move(-25);
+  await opened();
+  await move(36);
+  await page.waitForTimeout(480);
+  await move(6);
+  assert.equal(await compact(),false,"wheel distance expires between separate bursts");
+
+  // The selected module can be outside the strip after a manual pan.
+  const selectionVisible=()=>dock.evaluate(nav=>{
+   const bar=nav.getBoundingClientRect();
+   const icon=nav.querySelector('[aria-current="page"] svg').getBoundingClientRect();
+   return icon.left>=bar.left&&icon.right<=bar.right;
+  });
+  await dock.evaluate(nav=>nav.scrollTo({left:nav.scrollWidth,behavior:"instant"}));
+  assert.equal(await selectionVisible(),false,"selection starts beyond the edge");
+  await move(100,{touch:true});
+  await folded();
+  await checkCircle();
+  await dock.tap();
+  await opened();
+  assert.equal(await selectionVisible(),true,"opening reveals the current module");
+  assert.equal(await dock.locator('[aria-current="page"]').getAttribute("data-page"),"orders");
+ }
  await page.evaluate(()=>window.__rdViewportScroll.restore(400));
  await move(1);
  assert.equal(await compact(),false,"restoration during momentum does not count as a gesture");
  // A horizontal smooth scroll may still be settling when the page moves.
- await scroller.evaluate(node=>{
-  const nav=document.getElementById("rdMobileNav");
-  const send=(type,y)=>{
-   const point={identifier:1,clientX:180,clientY:y};
-   node.dispatchEvent(Object.assign(new Event(type,{bubbles:true,cancelable:true}),
-    {touches:type==="touchend"?[]:[point],changedTouches:[point]}));
-  };
-  nav.scrollTo({left:nav.scrollWidth,behavior:"smooth"});
-  send("touchstart",420);
-  send("touchmove",320);
-  node.scrollTop+=100;
-  send("touchend",320);
- });
+ await move(100,{touch:true,align:true});
  await folded();
  await checkCircle();
  const size=page.viewportSize();
@@ -247,7 +283,7 @@ async function runOne(browser,label,device){
   const scroller=page.locator("#appScreen");
   const metrics=await scroller.evaluate(node=>({scrollHeight:node.scrollHeight,viewport:node.clientHeight}));
   assert.ok(metrics.scrollHeight>metrics.viewport+700,label+": has long scrollable orders list");
-  if(device.viewport.width===390)await assertDockMotion(page,scroller,metrics.scrollHeight);
+  if(device.viewport.width===390)await assertDockMotion(page,scroller,metrics.scrollHeight,device.hasTouch);
   for(const fraction of [0,.15,.5,1,.25,1,0]){
    await scroller.evaluate((node,v)=>node.scrollTo({top:(node.scrollHeight-node.clientHeight)*v,behavior:"instant"}),fraction);
    await page.waitForTimeout(70);
