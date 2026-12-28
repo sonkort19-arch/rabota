@@ -162,9 +162,13 @@ async function assertDockMotion(page,scroller,scrollHeight){
  const compact=()=>dock.evaluate(nav=>nav.hasAttribute("data-rd-compact"));
  const opened=()=>page.waitForSelector("#rdMobileNav:not([data-rd-motion])",{timeout:3000});
  const move=delta=>scroller.evaluate(async (node,delta)=>{
+  // WebKit can deliver scrolling after several paints. Wait for the actual
+  // event and the dock's sample before sending the next change of direction.
+  const scrolled=new Promise(resolve=>node.addEventListener("scroll",resolve,{once:true}));
   node.dispatchEvent(new WheelEvent("wheel",{bubbles:true,deltaY:delta}));
   node.scrollTop+=delta;
-  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  await scrolled;
+  await new Promise(resolve=>requestAnimationFrame(resolve));
  },delta);
  const folded=()=>page.waitForFunction(()=>{
   const nav=document.querySelector("#rdMobileNav[data-rd-compact]");
