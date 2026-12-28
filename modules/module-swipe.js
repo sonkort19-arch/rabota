@@ -23,6 +23,7 @@
   }
 
   function align(dock, smooth = false) {
+    if (dock.hasAttribute("data-rd-motion")) return;
     const selected = dock.querySelector('[aria-current="page"]');
     if (!selected || !visible(selected)) return;
     const left = dockOffset(dock, selected);
@@ -40,6 +41,7 @@
     for (const button of nav.querySelectorAll("[data-page], [data-mw-page]"))
       button.setAttribute("aria-current", button === selected ? "page" : "false");
     if (!nav.matches("#rdMobileNav,#mwMasterNav")) return;
+    if (selected !== previous && nav.hasAttribute("data-rd-motion")) window.__rdMobileDock?.reset();
     if (!observed.has(nav)) {
       observed.add(nav);
       resized?.observe(nav);
@@ -126,10 +128,11 @@
     const on = tint(active), off = tint(next);
     // Keep both endpoints painted, including the frame at exactly 100%.
     const timing = {duration:1000, fill:"both"};
-    const effects = [active.animate([on,off], timing), next.animate([off,on], timing)];
+    const folding = dock.hasAttribute("data-rd-motion");
+    const effects = folding ? [] : [active.animate([on,off], timing), next.animate([off,on], timing)];
     for (const effect of effects) effect.pause();
     const waves = window.__rdSwipeWaves?.();
-    const start = dock.scrollLeft, end = dockOffset(dock, next);
+    const start = dock.scrollLeft, end = folding ? start : dockOffset(dock, next);
     // The title follows the dominant tab. Route and permissions change only on commit.
     const title = key === "salary" || page(active) === "salary" ? document.getElementById("appTitle") : null;
     const heading = title && {title, from:title.textContent, to:next.getAttribute("aria-label") || next.textContent.trim()};

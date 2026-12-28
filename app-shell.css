@@ -529,6 +529,47 @@ body.rd #rdOrderSearch {margin:0 0 8px}
 body.rd #rdCalendarIntro {margin:0 0 8px}
 
 @media (max-width:790px), (pointer:coarse) and (orientation:landscape) and (max-height:500px) {
+  /* Only the floating glass changes its bounds. The fixed grid tracks keep
+     the original horizontal offset and leave the workspace padding alone. */
+  body.rd :is(#rdMobileNav,#mwMasterNav,.rd-helper-nav)[data-rd-motion] {
+    --rd-fold-time:280ms cubic-bezier(.22,.72,.24,1);
+    contain:layout size;
+    grid-auto-columns:var(--rd-fold-slot);
+    overflow:hidden;
+    scroll-snap-type:none;
+    transition:width var(--rd-fold-time), transform var(--rd-fold-time);
+  }
+  body.rd :is(#rdMobileNav,#mwMasterNav,.rd-helper-nav)[data-rd-motion][data-rd-compact] {
+    width:var(--rd-dock-bar);
+    transform:translateX(calc(16px + var(--rd-safe-left) - var(--rd-fold-x)));
+    touch-action:manipulation;
+  }
+  body.rd nav[data-rd-motion] > button,
+  body.rd nav[data-rd-motion] .mw-icon,
+  body.rd nav[data-rd-motion] .rd-reminder-badge,
+  body.rd nav[data-rd-motion].mw-personal-dock > button > span:nth-child(2) {
+    transition:transform var(--rd-fold-time),opacity 150ms ease-out,visibility 150ms;
+  }
+  body.rd nav[data-rd-compact] > button:not([aria-current="page"]),
+  body.rd nav[data-rd-compact].mw-personal-dock > button > span:nth-child(2) {
+    opacity:0;
+    visibility:hidden;
+    pointer-events:none;
+  }
+  body.rd nav[data-rd-motion] > button[aria-current="page"] {z-index:1}
+  body.rd nav[data-rd-compact] > button {
+    transform:translateX(var(--rd-fold-shift));
+  }
+  body.rd nav[data-rd-compact] .rd-reminder-badge {
+    transform:translate(-2px,2px) scale(.9);
+  }
+  body.rd nav[data-rd-compact].mw-personal-dock > button[aria-current="page"] .mw-icon {
+    transform:translateX(var(--rd-fold-glyph));
+  }
+  @media (prefers-reduced-motion:reduce) {
+    body.rd nav[data-rd-motion], body.rd nav[data-rd-motion] * {transition:none!important}
+  }
+
   body.rd[data-rd-role] {
     --rd-screen-gutter:12px;
     --rd-workspace-gutter:clamp(12px,4.44vw,20px);
