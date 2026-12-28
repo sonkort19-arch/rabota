@@ -529,20 +529,27 @@ body.rd #rdOrderSearch {margin:0 0 8px}
 body.rd #rdCalendarIntro {margin:0 0 8px}
 
 @media (max-width:790px), (pointer:coarse) and (orientation:landscape) and (max-height:500px) {
-  /* Only the floating glass changes its bounds. The fixed grid tracks keep
-     the original horizontal offset and leave the workspace padding alone. */
+  /* Keep the tracks and the glass at full width while moving. The rounded
+     clip also excludes the uncovered part of the list from hit testing. */
   body.rd :is(#rdMobileNav,#mwMasterNav,.rd-helper-nav)[data-rd-motion] {
-    --rd-fold-time:280ms cubic-bezier(.22,.72,.24,1);
+    --rd-fold-time:280ms cubic-bezier(.22,.78,.28,1.1);
     contain:layout size;
     grid-auto-columns:var(--rd-fold-slot);
     overflow:hidden;
     scroll-snap-type:none;
-    transition:width var(--rd-fold-time), transform var(--rd-fold-time);
+    clip-path:inset(0 0 0 0 round 25px);
+    transition:clip-path 280ms cubic-bezier(.22,.78,.28,1), transform var(--rd-fold-time);
   }
   body.rd :is(#rdMobileNav,#mwMasterNav,.rd-helper-nav)[data-rd-motion][data-rd-compact] {
-    width:var(--rd-dock-bar);
-    transform:translateX(calc(16px + var(--rd-safe-left) - var(--rd-fold-x)));
+    clip-path:inset(0 calc(100% - var(--rd-dock-bar)) 0 0 round 25px);
+    transform:translateX(calc(16px + var(--rd-safe-left) - var(--rd-fold-x) + (100% - var(--rd-dock-bar)) / 2));
     touch-action:manipulation;
+  }
+  /* At rest the actual bounds, shadow and focus target are circular. */
+  body.rd :is(#rdMobileNav,#mwMasterNav,.rd-helper-nav)[data-rd-motion][data-rd-circle] {
+    transition:none;
+    clip-path:none;
+    width:var(--rd-dock-bar);
   }
   body.rd nav[data-rd-motion] > button,
   body.rd nav[data-rd-motion] .mw-icon,
@@ -557,6 +564,9 @@ body.rd #rdCalendarIntro {margin:0 0 8px}
     pointer-events:none;
   }
   body.rd nav[data-rd-motion] > button[aria-current="page"] {z-index:1}
+  body.rd nav[data-rd-motion]:not([data-rd-compact]) > button {
+    transform:translateX(var(--rd-fold-return,0px));
+  }
   body.rd nav[data-rd-compact] > button {
     transform:translateX(var(--rd-fold-shift));
   }

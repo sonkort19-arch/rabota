@@ -9,11 +9,13 @@
   const passive = {passive:true, capture:true};
   const down = 40, up = 20;
   let motion = null, finger = null, frame = 0, momentum = 0;
+  let awaitingScroll = false;
   let last = 0, distance = 0, scroller = null, width = innerWidth;
 
   function stop() {
     cancelAnimationFrame(frame);
     frame = momentum = distance = 0;
+    awaitingScroll = false;
     finger = scroller = null;
   }
 
@@ -33,8 +35,9 @@
     observer.disconnect();
     label(motion, false);
     nav.removeAttribute("data-rd-compact");
+    nav.removeAttribute("data-rd-circle");
     nav.removeAttribute("data-rd-motion");
-    for (const key of ["slot", "x", "shift", "glyph"]) nav.style.removeProperty("--rd-fold-" + key);
+    for (const key of ["slot", "x", "shift", "glyph", "return"]) nav.style.removeProperty("--rd-fold-" + key);
     motion = null;
   }
 
@@ -43,13 +46,39 @@
     release();
   }
 
+  function animate(compact) {
+    const state = motion;
+    const {nav, reveal} = state;
+    clearTimeout(state.timer);
+    // Prime the mask only at rest. Mid-flight reversals start from the exact
+    // interpolated frame, without resetting any running transition.
+    if (state.compact == null || nav.hasAttribute("data-rd-circle")) {
+      nav.removeAttribute("data-rd-circle");
+      if (!reduced.matches) void nav.offsetWidth;
+    }
+    if (!compact && reveal) nav.style.setProperty("--rd-fold-return", reveal.shift + "px");
+    state.compact = compact;
+    label(state, compact);
+    nav.toggleAttribute("data-rd-compact", compact);
+
+    function finish() {
+      if (motion !== state || state.compact !== compact) return;
+      clearTimeout(state.timer);
+      if (compact) nav.setAttribute("data-rd-circle", "");
+      else {
+        release();
+        if (reveal) nav.scrollTo({left:reveal.left, behavior:"instant"});
+      }
+    }
+    if (reduced.matches) return finish();
+    // A canceled transition belongs to the previous direction.
+    const slide = nav.getAnimations?.().find(a => a.transitionProperty === "transform");
+    state.timer = setTimeout(finish, 360);
+    slide?.finished.then(finish, () => {});
+  }
+
   function expand() {
-    if (!motion?.compact) return;
-    motion.compact = false;
-    label(motion, false);
-    motion.nav.removeAttribute("data-rd-compact");
-    if (reduced.matches) release();
-    else motion.timer = setTimeout(release, 340);
+    if (motion?.compact) animate(false);
   }
 
   function collapse(screen) {
@@ -67,6 +96,14 @@
       if (!item.width || !box.width) return;
       const icon = button.firstElementChild.getBoundingClientRect();
       const center = item.left + item.width / 2;
+      // Preserve a manually scrolled strip unless it hides the selection.
+      // Animate to its snap point and commit scrollLeft only after opening.
+      let reveal;
+      if (item.left < box.left || item.right > box.right) {
+        const left = Math.max(0, Math.min(nav.scrollWidth - nav.clientWidth,
+          nav.scrollLeft + center - box.left - box.width / 2));
+        reveal = {left, shift:nav.scrollLeft - left};
+      }
       const name = button.getAttribute("aria-label");
       const action = "Раскрыть меню · " + (name || button.lastElementChild.textContent.trim());
       const observer = new MutationObserver(records => {
@@ -78,17 +115,14 @@
       });
       observer.observe(nav, {subtree:true, childList:true, attributeOldValue:true,
         attributeFilter:["hidden","disabled","aria-current","aria-label"]});
-      motion = {screen, nav, button, observer, name, action};
+      motion = {screen, nav, button, observer, name, action, reveal};
       nav.style.setProperty("--rd-fold-slot", item.width + "px");
       nav.style.setProperty("--rd-fold-x", box.left + (box.width - box.height) / 2 + "px");
       nav.style.setProperty("--rd-fold-shift", box.left + box.height / 2 - center + "px");
       nav.style.setProperty("--rd-fold-glyph", center - icon.left - icon.width / 2 + "px");
       nav.setAttribute("data-rd-motion", "");
     }
-    clearTimeout(motion.timer);
-    motion.compact = true;
-    label(motion, true);
-    motion.nav.setAttribute("data-rd-compact", "");
+    animate(true);
   }
 
   // Scroll events alone cannot distinguish restoration from finger momentum.
@@ -101,17 +135,14 @@
   }
 
   function begin(node) {
-    if (node !== scroller) {
-      stop();
-      scroller = node;
-    }
-    if (!momentum) last = Math.max(0, Math.min(node.scrollTop, node.scrollHeight - node.clientHeight));
+    stop();
+    scroller = node;
+    last = Math.max(0, Math.min(node.scrollTop, node.scrollHeight - node.clientHeight));
   }
 
   document.addEventListener("touchstart", event => {
     const node = event.touches.length === 1 && workspace(event);
     if (!node) return stop();
-    momentum = 0;
     begin(node);
     const {clientX:x, clientY:y} = event.touches[0];
     finger = {x, y};
@@ -125,6 +156,7 @@
     if (Math.max(dx,dy) < 5) return;
     if (dx >= dy) return stop();
     finger.vertical = true;
+    awaitingScroll = true;
   }, passive);
   function lift() {
     if (finger?.vertical) momentum = performance.now() + 220;
@@ -135,9 +167,9 @@
   document.addEventListener("wheel", event => {
     const node = workspace(event);
     if (!node || event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return stop();
-    if (performance.now() > momentum) momentum = 0;
-    begin(node);
-    momentum = performance.now() + 180;
+    if (node !== scroller || finger || performance.now() > momentum) begin(node);
+    awaitingScroll = true;
+    momentum = performance.now() + 300;
   }, passive);
 
   function sample() {
@@ -154,7 +186,7 @@
       return expand();
     }
     if (!delta) return;
-    if (!finger) momentum = performance.now() + 180;
+    if (!finger) momentum = Math.max(momentum, performance.now() + 180);
     if (delta * distance < 0) distance = 0;
     distance += delta;
     if (distance >= down || distance <= -up) {
@@ -169,11 +201,14 @@
       if (motion?.screen === event.target && event.target.scrollTop <= 1) expand();
       return;
     }
-    if (!finger?.vertical && performance.now() > momentum) {
+    // A busy browser can dispatch the first scroll long after the input.
+    // The inertia timeout only applies once that first event was consumed.
+    if (!awaitingScroll && !finger?.vertical && performance.now() > momentum) {
       if (event.target.scrollTop <= 1) expand();
       distance = 0;
       return;
     }
+    awaitingScroll = false;
     if (!frame) frame = requestAnimationFrame(sample);
   }
 
