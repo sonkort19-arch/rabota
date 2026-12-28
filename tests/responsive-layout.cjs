@@ -50,8 +50,6 @@ async function setup(browser,device,role='owner'){
   if(u.pathname.endsWith('/rabota_orders'))value=orders;
   if(u.pathname.endsWith('/rpc/rabota_payroll_snapshot_v3'))value=payrollSnapshot(role);
   if(u.pathname.endsWith('/rabota_finance_operations'))value=[{id:'op',kind:'expense',amount:123,created_at:today+'T10:00:00Z',note:long}];
-  if(u.pathname.endsWith('/rabota_ai_chats'))value=[{id:'chat',title:long,updated_at:today}];
-  if(u.pathname.endsWith('/rabota_ai_messages'))value=[{id:'m',role:'assistant',content:long,created_at:today}];
   return route.fulfill({contentType:'application/json',body:JSON.stringify(value)});
  });
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
@@ -239,34 +237,6 @@ async function verifyWorkspaceScroll(page,label){
  assert.ok(save&&save.y>=0&&save.y+save.height<=320,'save reachable in short viewport');
  results.push(await scan(page,'landscape order-form'));
  await page.locator('#orderOverlay .close').click();
- await page.goto('https://crm.test/ai.html');await page.locator('#layout').waitFor({state:'visible'});
- // WebKit can start the drawer transition on a later frame after a resize.
- // Measure the closed mobile drawer or the visible desktop sidebar only once settled.
- const sidebar=page.locator('#layout aside');
- async function resizeChat(width,height){
-  await page.setViewportSize({width,height});
-  await sidebar.waitFor({state:width<=760?'hidden':'visible'});
- }
- for(const width of [320,375,390,600,760,768,800,1024,1440]){
-  await resizeChat(width,600);
-  await page.locator('#newChat').evaluate(e=>e.click());results.push(await scan(page,'ai-empty'));
-  await page.evaluate(()=>document.querySelector('.chat-open').click());await page.locator('.bubble').waitFor();results.push(await scan(page,'ai-chat'));
-  if(width<=760){
-   await page.locator('#menu').click();
-   await page.waitForFunction(()=>document.body.classList.contains('menu-open')&&
-    document.querySelector('#layout aside').getBoundingClientRect().left>=-1);
-   results.push(await scan(page,'ai-menu'));
-   await page.locator('#scrim').click({position:{x:width-5,y:100}});
-   await sidebar.waitFor({state:'hidden'});
-  }
- }
- await resizeChat(320,360);
- await page.evaluate(()=>setPendingDraft({action:'create',name:'Тестовый клиент',date:'2026-11-01',time:'10:00',master:'Рауль',phone:'79990000001',address:'Тестовый адрес '.repeat(30)}));
- await page.locator('.composer-wrap').evaluate(e=>e.scrollTop=e.scrollHeight);
- const composer=await page.locator('#composer').boundingBox();
- assert.ok(composer&&composer.y>=0&&composer.y+composer.height<=360,'composer reachable with proposal');
- results.push(await scan(page,'ai-proposal short viewport'));
- if(screenshots)await page.screenshot({path:path.join(screenshots,'ai-proposal-320.png')});
  // Test phone input sizes, menu hit targets and form scrolling in mobile Chromium.
  for(const profile of ['iPhone 13','Pixel 7']){
   let dockStyle;

@@ -167,6 +167,11 @@ async function verify(browserType, executablePath) {
     assert.deepEqual(await fetchPrivate(page), { status: 200, payload: { account: "synthetic-only" } });
     assert.equal((await snapshot(page)).urls.some(url => url.includes("/api/")), false);
 
+    await page.goto(origin + "/ai.html?from=orders&draft=private-fixture");
+    await assertRelease(page, 1);
+    assert.equal(page.url(), origin + "/");
+    assert.equal(state.requests.some(request => request.path === "/ai.html"), false);
+
     state.document = "error";
     const requestsBeforeFallback = state.requests.length;
     await page.goto(origin + "/?view=offline-fallback");

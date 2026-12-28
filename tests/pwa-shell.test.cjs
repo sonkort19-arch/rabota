@@ -209,9 +209,26 @@ test("first controlled offline navigation offers a retry if no complete shell wa
  assert.match(await response.text(),/href="">Повторить загрузку/);
 });
 
+test("retired chat bookmarks return to the CRM without forwarding the draft",async()=>{
+ const env=worker();
+ const bookmark="/ai.html?from=orders&draft=private-fixture&view=ai";
+ const redirect=await env.request(bookmark).response;
+ assert.equal(redirect.status,302);
+ assert.equal(redirect.headers.get("location"),shellUrl);
+ assert.equal(env.request("https://external.invalid"+bookmark).response,undefined);
+ assert.equal(env.request(bookmark,{mode:"cors"}).response,undefined);
+ assert.equal(env.request("/api/ai-chat",{method:"POST"}).response,undefined);
+ assert.equal(env.requests.length,0);
+ const rule=JSON.parse(read("vercel.json")).routes.find(r=>new RegExp(r.src).test("/ai.html"));
+ assert.equal(rule.status,302);
+ assert.equal(rule.headers.Location,"/");
+ assert.equal(new RegExp(rule.src).test("/api/ai-chat"),false);
+ assert.ok(rule.transforms.some(t=>t.type==="request.query"&&t.op==="delete"&&t.target.key.inc.includes("draft")));
+});
+
 test("push focuses a matching open workspace without overwriting drafts or opening off-origin",async()=>{
  const env=worker();
- env.windows=["/ai.html","/?view=reports","/?view=orders"];
+ env.windows=["/expenses.html","/?view=reports","/?view=orders"];
  const notification=url=>({close(){},data:{url}});
  await env.dispatch("notificationclick",{notification:notification("/")}).done;
  await env.dispatch("notificationclick",{notification:notification("https://external.invalid/")}).done;

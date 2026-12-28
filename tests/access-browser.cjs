@@ -26,7 +26,7 @@ function readMembership(url,user_id,role,queries){
 async function run(browser){
   const context=await browser.newContext({viewport:{width:390,height:850},serviceWorkers:"block"});
   const errors=[],saves=[],queries=[],subjects=[];
-  let revision=1,overrides={"orders.edit":false};
+  let revision=1,overrides={"orders.edit":false,"ai.enabled":true,"ai.chat":true};
   const subject={user_id:manager,role:"manager",active:true,status:"active",kind:"member",
     full_name:"Менеджер · тест",email:"test@example.invalid",activated_at:stamp,revision};
   const read=()=>({...subject,catalog,defaults,overrides,rights:{...defaults,...overrides},revision,
@@ -80,6 +80,8 @@ async function run(browser){
     const expand=()=>form.locator('[aria-controls="staff-rights-wallet"]').click();
     const save=()=>btn("Сохранить права").click();
     assert.equal(await wallet.isChecked(),false);
+    assert.equal(await form.locator("#staff-rights-ai").count(),0);
+    assert.doesNotMatch(await form.textContent(),/ИИ/);
     assert.ok(queries.length>0&&queries.every(columns=>columns.includes("access_api")));
     assert.ok(subjects.some(([method,id])=>method==="GET"&&id===owner));
     assert.ok(subjects.some(([method,id])=>method==="GET"&&id===manager));
@@ -103,7 +105,7 @@ async function run(browser){
     await page.getByText(/Сохранение не подтверждено/).waitFor();
     await save();
     await page.getByText("Права сохранены.").waitFor();
-    assert.deepEqual(overrides,{"orders.edit":false,"wallet.enabled":true,"wallet.receive":true});
+    assert.deepEqual(overrides,{"orders.edit":false,"ai.enabled":true,"ai.chat":true,"wallet.enabled":true,"wallet.receive":true});
     await expand();
     await btn("Только просмотр").click();
     assert.equal(await receive.isChecked(),false);
@@ -126,7 +128,7 @@ async function delegated(browser,role,full=true){
     "expenses.enabled":true,"expenses.create":false,"payments.enabled":true,"payments.create":true,
     "payments.staff":[manager],"payments.cashboxes":["card"],"salary.enabled":true,
     "salary.payout":true,"salary.staff":[employee],"salary.cashboxes":["cash"],
-    "business.enabled":true,"business.pricing":true,"settings.system":true};
+    "business.enabled":true,"business.pricing":true,"settings.system":true,"ai.enabled":true,"ai.chat":true};
   await context.route("**/*",route=>{
     const req=route.request(),url=new URL(req.url());
     if(url.origin===origin){
@@ -161,8 +163,10 @@ async function delegated(browser,role,full=true){
     access_token:"fixture-access",refresh_token:"fixture-refresh",expires_at:4102444800})));
   const click=key=>page.locator('#rdMobileNav [data-page="'+key+'"]').click();
   try{
-    await page.goto(origin+"/?view=orders");
+    await page.goto(origin+(role==="helper"?"/?view=ai":"/?view=orders"));
     await page.locator(full?"#ordersArea":"#rdAssignments").waitFor({state:"visible"});
+    assert.equal(await page.locator('#aiChatLink,[data-page="ai"]').count(),0);
+    assert.equal(await page.evaluate(()=>window.__rdNavigate("ai")),false);
     assert.equal(await page.locator("#newOrderBtn").isVisible(),false);
     await click("settings");
     assert.equal(await page.locator('#rdSettings [data-settings-page="staff"]').isVisible(),false);

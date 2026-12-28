@@ -753,7 +753,8 @@ async function ownerSavesEmployeeModules(browser) {
     const save = editor.getByRole("button", {name: "Сохранить", exact: true});
     const saved = editor.getByText("Настройки сохранены.", {exact: true});
     await reports.waitFor();
-    assert.equal(await editor.getByRole("checkbox").count(), 10);
+    assert.equal(await editor.getByRole("checkbox").count(), 9);
+    assert.equal(await editor.getByRole("checkbox", {name: /ИИ/}).count(), 0);
     assert.equal(await reports.isChecked(), true);
     assert.equal(await payments.isChecked(), true);
     assert.equal(await expenses.isChecked(), false);
@@ -874,7 +875,7 @@ async function masterModuleVisibilityIsRechecked(browser) {
 
 async function managerCanSeeEnabledExtrasWithoutOwnerAccess(browser) {
   const extras = new Map([["finance", "Платежи"], ["reports", "Аналитика и отчёты"], ["expenses", "Расходы"],
-    ["growth", "Развитие MOBA"], ["ai", "ИИ-помощник"]]);
+    ["growth", "Развитие MOBA"]]);
   const s = await session(browser, {role: "manager", view: "finance",
     shownModules: ["payments", "reports", "expenses", "growth", "ai"]});
   try {
@@ -885,7 +886,8 @@ async function managerCanSeeEnabledExtrasWithoutOwnerAccess(browser) {
     assert.equal(await page.locator("#appTitle").innerText(), "Платежи");
     const dock=page.locator("#rdMobileNav");
     await assertDock(page, "manager", "payments", ["orders", "home", "clients", "prospects", "salary", "reminders", "expenses",
-      "payments", "reports", "growth", "settings", "ai"]);
+      "payments", "reports", "growth", "settings"]);
+    assert.equal(await page.evaluate(()=>window.__rdNavigate("ai")),false,"legacy grants cannot restore retired modules");
     await dock.locator('[data-page="expenses"]').click();
     assert.equal(await page.locator("#appTitle").innerText(), "Расходы");
     for (const [key,label] of extras) {
@@ -917,7 +919,7 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
     const dock = page.locator("#mwMasterNav");
     const restricted = page.locator("#rdRestrictedModule");
     await assertDock(page, "master", "orders", ["orders", "prospects", "payments", "reports", "salary", "reminders", "settings",
-      "home", "clients", "ai"]);
+      "home", "clients"]);
     await dock.locator('[data-mw-page="home"]').click();
     const home=page.locator("#rdHome");
     await home.waitFor();
@@ -943,11 +945,11 @@ async function masterCanSeeEnabledExtrasWithRoleBoundaries(browser) {
     await dock.locator('[data-mw-page="prospects"]').click();
     await page.getByRole("button",{name:"Перезвонить",exact:true}).waitFor();
     assert.equal(await restricted.isVisible(),false);
-    await dock.locator('[data-mw-page="ai"]').click();
-    await restricted.waitFor();
-    assert.equal(await page.locator("#appTitle").innerText(),"ИИ-чат");
-    await page.evaluate(() => window.__rdMasterNavigate("expenses"));
-    assert.equal(await page.locator("#appTitle").innerText(), "ИИ-чат", "unselected extras are denied");
+    for (const key of ["ai","expenses"]) {
+      await page.evaluate(key => window.__rdMasterNavigate(key),key);
+      assert.equal(await page.locator("#rdProspects").isVisible(),true,"retired or denied modules stay closed");
+      assert.equal(await restricted.isVisible(),false);
+    }
     assert.equal(s.requests.includes("rabota_leads"), false);
     assert.deepEqual(s.documents, ["/"]);
   } finally { await s.close(); }

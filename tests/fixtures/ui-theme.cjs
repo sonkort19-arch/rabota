@@ -16,8 +16,6 @@ async function assertUiTheme(page, role, view) {
     reschedule: [["#rdRescheduleTitle", 18, 750], [".rd-reschedule-customer", 15, 750]],
     expenseForm: [["#exDialogTitle", 18, 750], ["#exAmount", 16], ["#exSave", 14, 750]],
     plan: [[".gw-editor h3", 16, 750], [".gw-editor-field", 14, 650], [".gw-editor-field input", 16]],
-    chat: [["#conversationTitle", 18, 750], ["#input", 16], [".hint", 12]],
-    proposal: [["#proposalTitle", 16, 750], ["#proposalDetails", 14], ["#confirmOrder", 14, 750]],
     expenses: [["#exHistoryTitle", 16, 750], [".ex-filter", 14], [".ex-summary-top", 12]],
     growth: [["#gwLoadStatus", 14], [".gw-hero-caption", 12]],
     settings: [[".settings-group-title", 16, 750], [".settings-row-copy strong", 15, 750], [".settings-row-description", 12]],
@@ -44,8 +42,6 @@ async function assertUiTheme(page, role, view) {
     history: ".rd-history-row button",
     orderForm: "#closeOrderBtn",
     expenseForm: "#exClose, #exSave",
-    chat: "#menu, #mic, #attachPhoto, #send",
-    proposal: "#confirmOrder, #cancelOrder",
   }[view];
   const errors = await page.evaluate(({ samples, tabs, targets }) => {
     const errors = [];

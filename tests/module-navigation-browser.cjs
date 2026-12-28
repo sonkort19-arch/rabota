@@ -43,7 +43,7 @@ const sectionsByRole = {
   master: ["payments", "reports", "salary", "reminders", "settings", "orders"],
 };
 const dockTabs = {
-  owner:["home","orders","finance","clients","prospects","reminders","reports","growth","settings","ai"],
+  owner:["home","orders","finance","clients","prospects","reminders","reports","growth","settings"],
   manager:["orders","home","clients","prospects","salary","reminders","settings"],
   master:["orders","payments","reports","salary","reminders","settings"],
 };
@@ -275,10 +275,6 @@ async function fixture(browser, source, width, role, {safeArea = null, standalon
           const {price,durationMinutes}=defaults.diagnostic;
           json.diagnostic={revision:1,settings:role==="owner"?defaults.diagnostic:{price,durationMinutes}};
         }
-      }
-      if (endpoint === "rabota_ai_settings_snapshot") {
-        assert.equal(role, "owner");
-        json = {revision:0, instructions:"", allow_create:true, allow_move:true, history:[]};
       }
       if (bucket === "rabota_order_notifications" && role === "master") json = [notification];
       if (["expenses", "operations"].includes(bucket)) {
@@ -1254,14 +1250,12 @@ async function managerSalarySwipe(browser) {
 }
 
 async function moduleSwipes(browser) {
-  for (const [role, items, hiddenModules = [], shownModules = []] of [
+  for (const [role, tabs, hiddenModules = [], shownModules = []] of [
     ...Object.entries(dockTabs),
     ["manager", ["orders","clients","prospects","salary","reminders","settings"], ["home"]],
     ["manager", ["orders","home","clients","prospects","salary","reminders","reports","settings"], [], ["reports"]],
     ["master", ["orders","prospects",...dockTabs.master.slice(1),"home","clients"], [], ["prospects","home","clients"]],
   ]) {
-    // The owner's final AI button opens a separate document.
-    const tabs = items.filter(key => key !== "ai");
     const f = await fixture(browser, root, 390, role, {standalone:true, hiddenModules, shownModules});
     const {page} = f;
     try {
@@ -1269,7 +1263,7 @@ async function moduleSwipes(browser) {
       await switchSection(page, role, "orders");
       const nav = page.locator(role === "master" ? "#mwMasterNav" : "#rdMobileNav");
       assert.equal(await page.locator("#rdMobileMoreBtn,#rdMobileMoreSheet,#mwMasterMoreBtn,#mwMasterMoreSheet").count(), 0);
-      await assertDock(page, role, "orders", items);
+      await assertDock(page, role, "orders", tabs);
       async function swipe(dx, expected, {target="#appScreen", ...options} = {}) {
         await swipeOn(page.locator(target).first(), dx, options);
         assert.equal(await nav.locator('[aria-current="page"]').evaluate(node => node.dataset.page || node.dataset.mwPage),
@@ -1305,23 +1299,13 @@ async function moduleSwipes(browser) {
         await swipe(-120, tab);
         await assertDockCentered(nav);
       }
-      if (!items.includes("ai")) await swipe(-120, tabs.at(-1));
+      await swipe(-120, tabs.at(-1), {cancel:true});
+      await swipe(-120, tabs.at(-1));
       for (const tab of tabs.slice(0,-1).reverse()) {
         await swipe(120, tab);
         await assertDockCentered(nav);
       }
-      assert.equal(f.documents.length, 1);
-      if (role === "owner") {
-        await switchSection(page, role, "settings");
-        await swipe(-120, "settings", {cancel:true});
-        assert.equal(f.documents.length, 1, "cancelled swipes stay in the CRM");
-        await swipeOn(page.locator("#appScreen"), -120);
-        await page.waitForURL(origin + "/ai.html?from=settings");
-        assert.equal(f.documents.length, 2, "one confirmed swipe opens the separate chat once");
-        await page.locator("#crmBack").click();
-        await nav.locator('[data-page="settings"][aria-current="page"]').waitFor();
-        await assertDockCentered(nav);
-      }
+      assert.equal(f.documents.length, 1, "swiping beyond either edge never leaves the CRM");
       assert.deepEqual(f.writes, []);
     } finally { await f.close(); }
   }
@@ -1733,6 +1717,22 @@ async function legacyLinks(browser) {
   for (const role of roles) {
     const s = await fixture(browser, root, 390, role);
     try {
+      const {page} = s;
+      const retiredRequests = [];
+      page.on("request", request => {
+        const {pathname, hostname} = new URL(request.url());
+        if (hostname === "api.openai.com" || /\/(ai\.html|api\/ai-chat|modules\/ai-settings\.js|rabota_ai_)/.test(pathname))
+          retiredRequests.push(pathname);
+      });
+      await page.goto(origin + "/?view=ai");
+      await page.locator("#ordersArea").waitFor();
+      await assertDock(page, role, "orders");
+      await switchSection(page, role, "settings");
+      assert.equal(await page.locator('#aiChatLink,[data-page="ai"],[data-mw-page="ai"],[data-settings-page="aiRules"],[data-settings-panel="aiRules"]').count(), 0);
+      await page.waitForLoadState("networkidle");
+      assert.deepEqual(retiredRequests, [], role + ": old bookmarks never load the assistant");
+      assert.deepEqual(s.documents, ["/?view=ai"]);
+      assert.deepEqual(s.writes, []);
       for (const [legacy, view, selector] of [
         ["/expenses.html", "expenses", "#exList .ex-item"], ["/growth.html", "growth", "#gwContent .gw-task"],
       ]) {
@@ -2074,7 +2074,7 @@ async function settingsHubLayout(browser) {
   const screenshotDirectory = process.env.RABOTA_SETTINGS_SCREENSHOTS;
   if (screenshotDirectory) mkdirSync(screenshotDirectory, {recursive:true});
   const expectedPages = {
-    owner:["account","aiRules","diagnostic","expenseCategories","paymentMethods","payrollRules","pricing","schedule","scheduleRules","staff","system","whatsapp"],
+    owner:["account","diagnostic","expenseCategories","paymentMethods","payrollRules","pricing","schedule","scheduleRules","staff","system","whatsapp"],
     manager:["account","schedule","whatsapp"],
     master:["account","notifications","whatsapp"],
   };
@@ -2136,8 +2136,6 @@ async function settingsHubLayout(browser) {
           const entry = settings.locator(`[data-settings-page="${subsection}"]`);
           const panel = settings.locator(`[data-settings-panel="${subsection}"]`);
           const stableDocument = await page.evaluate(() => window.fixtureDocument);
-          const loadingAI = subsection === "aiRules" ? deferred() : null;
-          if (loadingAI) f.state.gates.set("rabota_ai_settings_snapshot", loadingAI);
           await entry.click();
           await panel.waitFor();
           assert.equal(await panels.count(), 1);
@@ -2145,16 +2143,7 @@ async function settingsHubLayout(browser) {
           assert.equal(await back.isVisible(), true);
           await assertFits(subsection);
 
-          if (loadingAI) {
-            await panel.getByText("Загружаем настройки…").waitFor();
-            await back.click();
-            await entry.waitFor();
-            assert.equal(await panel.isVisible(), false, "Back works while the settings read is pending");
-            f.state.gates.delete("rabota_ai_settings_snapshot");
-            loadingAI.release();
-            await entry.click();
-            await panel.getByText("Настройки загружены. Версия 0.").waitFor();
-          } else if (subsection === "diagnostic") {
+          if (subsection === "diagnostic") {
             await panel.getByText("Текущая версия 1.").waitFor();
             assert.equal(await panel.locator("input:enabled").count(),4);
             await assertFits(subsection);
@@ -2230,6 +2219,7 @@ async function settingsHubLayout(browser) {
             "Back returns focus to the entry row");
           assert.equal(await page.evaluate(() => window.fixtureDocument), stableDocument);
         }
+        assert.equal(f.requests.some(endpoint => endpoint.startsWith("rabota_ai_")), false);
         assert.deepEqual(f.writes, [], "viewing settings sends no data writes");
       } finally { await f.close(); }
     }
@@ -2495,7 +2485,7 @@ async function ownerPayrollOverview(browser){
     }finally{await f.close();}
   }
 }
-module.exports = { fixture, go, dockTabs, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, managerSalarySwipe, assertContinuousSwipe, swipeOn, modalFocus, clientFilters, archivedLeadLinks, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview, payrollReopen, assertPayrollReopen };
+module.exports = { fixture, go, dockTabs, legacyLinks, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, managerSalarySwipe, assertContinuousSwipe, swipeOn, modalFocus, clientFilters, archivedLeadLinks, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview, payrollReopen, assertPayrollReopen };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,

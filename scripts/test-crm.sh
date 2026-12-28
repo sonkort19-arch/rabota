@@ -25,7 +25,7 @@ case "${1:-}" in
       access-browser.cjs wallet-browser.cjs order-money-browser.cjs order-master-actions-browser.cjs raul-notifications-browser.cjs portraits-browser.cjs portrait-editor-browser.cjs
       earn-link-browser.cjs earn-requests-browser.cjs earn-statement-browser.cjs earn-time-browser.cjs
       payment-actions-browser.cjs payment-staff-browser.cjs payment-orders-browser.cjs payment-income-browser.cjs payments-browser.cjs
-      ai-stability-browser.cjs pwa-shell-browser.cjs staff-invite-browser.cjs staff-management-browser.cjs)
+      pwa-shell-browser.cjs staff-invite-browser.cjs staff-management-browser.cjs)
     if [[ "$TEST_BROWSER" == chromium ]]; then
       export CHROMIUM_PATH="$TEST_BROWSER_PATH"
       suites+=(calendar-date-width.cjs order-filters-mobile.cjs ui-smoke-v2.js)

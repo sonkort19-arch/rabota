@@ -34,6 +34,26 @@ test("isolated permissions, deny on missing schema after activation, no identity
   assert.equal(access.ready(),false);
   assert.equal(access.can("wallet.receive"),false);
 });
+test("legacy AI grants cannot restore the retired module or change unrelated access",()=>{
+  const legacy={"ai.enabled":true,"ai.chat":true};
+  const snapshot={...base,rights:{...base.rights,...legacy},overrides:{...base.overrides,...legacy}};
+  const access=createAccess();
+  assert.equal(access.can("ai.enabled",true),false);
+  for(const role of ["owner","manager","master","helper"]){
+    access.accept({...snapshot,role});
+    assert.equal(access.can("ai.enabled"),false);
+    assert.equal(access.can("ai.chat"),false);
+    assert.equal(access.can("orders.enabled"),true);
+  }
+  const draft=createDraft(snapshot);
+  assert.ok(catalog.some(section=>section.key==="ai"),"fixture includes legacy entries");
+  assert.equal(draft.catalog.some(section=>section.key==="ai"),false);
+  assert.equal(draft.can("ai.chat"),false);
+  draft.write("ai.enabled",false);
+  assert.equal(draft.changed(),false);
+  draft.write("orders.edit",true);
+  assert.deepEqual(draft.overrides,legacy);
+});
 test("presets replace only wallet actions and never grant rejection, history or company finance",()=>{
   const draft=createDraft(checked(base,employee,true));
   assert.equal(draft.changed(),false);

@@ -61,8 +61,6 @@ async function setup(browser,device){
    value=server.orders;
   }
   if(u.pathname.endsWith("/rabota_finance_operations"))value=[];
-  if(u.pathname.endsWith("/rabota_ai_chats"))value=[];
-  if(u.pathname.endsWith("/rabota_ai_messages"))value=[];
   return route.fulfill({contentType:"application/json",body:JSON.stringify(value)});
  });
  await mockAccountingSnapshot(context);

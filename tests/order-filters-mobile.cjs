@@ -45,8 +45,6 @@ async function setup(browser,device){
   if(u.pathname.endsWith("/rabota_members"))value=u.searchParams.has("user_id")?[members[0]]:u.searchParams.get("role")==="eq.master"?[members[1]]:members;
   if(u.pathname.endsWith("/rabota_orders"))value=orders;
   if(u.pathname.endsWith("/rabota_finance_operations"))value=[];
-  if(u.pathname.endsWith("/rabota_ai_chats"))value=[];
-  if(u.pathname.endsWith("/rabota_ai_messages"))value=[];
   return route.fulfill({contentType:"application/json",body:JSON.stringify(value)});
  });
  await mockAccountingSnapshot(context);

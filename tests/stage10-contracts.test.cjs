@@ -32,28 +32,10 @@ test("all external JavaScript and stylesheets exist in the current branch",()=>{
   assert.ok(css.length>=20);
   for(const name of [...scripts,...css])assert.ok(fs.existsSync(path.join(root,name)),name);
 });
-test("standalone AI page and server endpoint still exist",()=>{
-  assert.ok(fs.existsSync(path.join(root,"ai.html")));
-  assert.ok(fs.existsSync(path.join(root,"api","ai-chat.js")));
-  assert.match(read("ai.html"),/rabota_ai_prepare_order_v2/);
-  assert.match(read("ai.html"),/rabota_ai_confirm_order_v2/);
-  assert.match(read("api/ai-chat.js"),/\/v1\/responses/);
-});
-test("the AI entry point has an acyclic local module dependency graph",()=>{
-  const visited=new Set();
-  function visit(file,importers){
-    assert.ok(!importers.includes(file),[...importers,file].join(" -> "));
-    if(visited.has(file))return;
-    visited.add(file);
-    const imports=read(file).matchAll(/\brequire\(["'](\.[^"']+)["']\)/g);
-    for(const [,target] of imports){
-      const resolved=path.posix.normalize(path.posix.join(path.posix.dirname(file),target));
-      visit(resolved,[...importers,file]);
-    }
-  }
-  visit("api/ai-chat.js",[]);
-  for(const file of ["server/ai-supabase.js","server/ai-snapshot.js","finance-model.js"])
-    assert.ok(visited.has(file),file);
+test("retired chat has no standalone client, styles, settings or server handlers",()=>{
+  for(const name of ["ai.html","polished-chat-v2.css","modules/ai-settings.js","api/ai-chat.js",
+    "server/ai-supabase.js","server/ai-snapshot.js"])
+    assert.equal(fs.existsSync(path.join(root,name)),false,name);
 });
 test("the client, team and dashboard factories receive their state from the shell",()=>{
   for(const name of ["clients","staff","dashboard"]){
@@ -88,7 +70,7 @@ test("payment, refund and master actions use current server-side RPCs",()=>{
   assert.doesNotMatch(finance,/fetch\(/);
 });
 test("public client never embeds secret role keys or dangerous runtime code",()=>{
-  const frontend=[html,...modules.map(read),read("ai.html")].join("\n");
+  const frontend=[html,...scripts.map(read)].join("\n");
   assert.doesNotMatch(frontend,/SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY|sk_(?:test|live)_[a-zA-Z0-9]+/);
   assert.doesNotMatch(frontend,/\beval\s*\(/);
 });
@@ -98,8 +80,8 @@ test("service worker does not cache order JSON or payment data",()=>{
   vm.runInNewContext(read("sw.js"),{URL,self:{location:{origin},addEventListener:(name,handler)=>listeners.set(name,handler)}});
   assert.ok(listeners.has("push"));
   for(const [url,method,mode,destination,authorized] of [
-    [origin+"/api/ai-chat","GET","same-origin","",false],
-    [origin+"/api/ai-chat","POST","same-origin","",false],
+    [origin+"/api/app-version","GET","same-origin","",false],
+    [origin+"/api/app-version","POST","same-origin","",false],
     ["https://db.example.test/rest/v1/rabota_orders","GET","cors","",true],
     ["https://db.example.test/rest/v1/rpc/rabota_record_order_payment","POST","cors","",true],
     [origin+"/private.js","GET","same-origin","script",true]
@@ -108,9 +90,8 @@ test("service worker does not cache order JSON or payment data",()=>{
       respondWith:()=>assert.fail("Worker intercepted "+url),waitUntil:()=>assert.fail("Worker cached "+url)});
   }
 });
-test("archived lead preview cannot write, AI still requires a separate confirmation",()=>{
+test("archived lead preview cannot write",()=>{
   assert.doesNotMatch(html,/lead-ai-bridge|lead-assistant|__rdLeadOpenOrder/);
-  assert.match(read("ai.html"),/rabota_ai_confirm_order_v2/);
 });
 test("main application JavaScript and extracted modules parse",()=>{
   const inline=html.split("<script>\n").at(-1).split("</script>")[0];
