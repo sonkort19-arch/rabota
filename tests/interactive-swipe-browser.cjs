@@ -133,7 +133,45 @@ async function sampleTimeline(hz) {
   return samples;
 }
 
+// A fast drag can deliver a final small delta in touchend. The last painted
+// frame is already on screen. Do not spend the entire next frame on 0–4 px
+// and then accelerate again. Use an artificial clock to isolate the handoff.
+function flickHandoff({hz,tail}) {
+  const {start,move,end,offset} = window.swipeTest;
+  const nativeFrame = window.requestAnimationFrame;
+  let tick;
+  const interval = 1000/hz;
+  try {
+    window.requestAnimationFrame = cb => { tick = cb; return 0; };
+    start(300);
+    move(201,65);
+    tick(1000);
+    move(201-1380/hz,interval);
+    tick(1000+interval);
+    const before = offset();
+    end(201-1380/hz-tail,interval/2);
+    const atRelease = offset();
+    const steps = [];
+    for (let i=2, x=before;i<=6;i++) {
+      tick(1000+i*interval);
+      const current = offset();
+      steps.push(current-x);
+      x = current;
+    }
+    return {before,atRelease,steps};
+  } finally {
+    window.requestAnimationFrame = nativeFrame;
+    window.__rdCancelModuleSwipe();
+  }
+}
+
 async function regression({page, state, requests}) {
+  for (const hz of [60,120]) for (const tail of [0,4]) {
+    const {before,atRelease,steps} = await page.evaluate(flickHandoff,{hz,tail});
+    assert.ok(Math.abs(atRelease-before-tail)<.1);
+    assert.ok(steps[0]>1000/hz && steps[0]<2000/hz,JSON.stringify({hz,tail,steps}));
+    assert.ok(steps.every((v,i)=>v>0 && (!i||v<steps[i-1]+.5)),JSON.stringify(steps));
+  }
   const sixty = await page.evaluate(sampleTimeline,60);
   const fast = await page.evaluate(sampleTimeline,120);
   assert.equal(sixty[0],210);
