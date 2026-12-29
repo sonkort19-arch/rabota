@@ -116,11 +116,14 @@
   function pageList(rows,activeOrderId){
     listRows=currentTab==="all"?rows:null;
     listDayCounts=null;
-    if(!listRows)return rows;
-    const activeIndex=activeOrderId?rows.findIndex(order=>String(order.id)===activeOrderId):-1;
     const lastPage=Math.max(0,Math.ceil(rows.length/LIST_PAGE_SIZE)-1);
-    state.listPage=activeIndex>=0?Math.floor(activeIndex/LIST_PAGE_SIZE):Math.min(state.listPage,lastPage);
-    if(!lastPage)return rows;
+    if(listRows){
+      const activeIndex=activeOrderId?rows.findIndex(order=>String(order.id)===activeOrderId):-1;
+      state.listPage=activeIndex>=0?Math.floor(activeIndex/LIST_PAGE_SIZE):Math.min(state.listPage,lastPage);
+    }
+    const now=masterClock();
+    rendered=state.searchOpen?null:{orders:new WeakSet([getOrders()]),key:currentView(),date:now.date,minute:now.minutes};
+    if(!listRows||!lastPage)return rows;
     listDayCounts=new Map();
     for(const order of rows){
       const date=order.date||"";
@@ -214,9 +217,21 @@
   }
   // Only reuse a rendered list belonging to the current session. Search is
   // restored on exit, so its transient results must never appear on return.
-  let previewReady=false,previewRevision;
+  let rendered=null;
+  function currentView(){
+    return JSON.stringify([accessGeneration,currentRole,currentUser?.id,window.__rdOrdersRevision,
+      currentMode(),selectedDate,state.master,state.status,state.quick,state.date,state.listPage]);
+  }
+  function reusable(now){
+    return !state.searchOpen&&rendered&&rendered.date===now.date&&rendered.orders.has(getOrders())&&
+      rendered.key===currentView()&&window.__rdCanShowModule?.("orders")!==false;
+  }
+  function canResumeList(){
+    const now=masterClock();
+    return currentRole!=="master"&&currentTab==="all"&&listRows&&reusable(now)&&rendered.minute===now.minutes;
+  }
   function preview(){
-    if(!previewReady||previewRevision!==window.__rdOrdersRevision||!$("ordersArea")?.hidden||window.__rdCanShowModule?.("orders")===false)return null;
+    if(!$("ordersArea")?.hidden||!reusable(masterClock()))return null;
     const screen=$("appScreen");
     const reveal=[$("owSearchToggle"),$("ordersArea").querySelector(".list-head"),$("orders")];
     if(currentMode()==="calendar")reveal.push($("calendarPanel"));
@@ -234,7 +249,7 @@
     };
   }
   function resetForAccount(){
-    previewReady=false;
+    rendered=null;
     closeFilters();
     Object.assign(state,initialState);
     cancelledOpen.clear();
@@ -368,8 +383,6 @@
       return;
     }
     mount();beforeRender();
-    previewReady=!state.searchOpen;
-    previewRevision=window.__rdOrdersRevision;
     $("owSearchToggle").hidden=state.searchOpen;$("owSearchToggle").setAttribute("aria-expanded",String(state.searchOpen));
     $("owSearch").hidden=!state.searchOpen;$("owViewSwitch").hidden=state.searchOpen;
     for(const tab of $("owViewSwitch").querySelectorAll("button")){
@@ -431,14 +444,17 @@
     }
     return Boolean(window.__rdOpenOrderDetail?.(String(orderId),onDismiss));
   }
-  window.__rdOrdersWorkspace={isActive,currentMode,preview,beforeRender,filterOrders,calendarOrders,
+  window.__rdOrdersWorkspace={isActive,currentMode,preview,canResumeList,beforeRender,filterOrders,calendarOrders,
     pageList,listPosition,revealOrder,renderListPages,dayCounts:()=>listDayCounts,
     selectMode,show,refresh,refreshOverview:refreshNext,renderCancelled,closeFilters,resetForAccount,
     overdueOrders,status:()=>state.status,master:()=>state.master};
   const previousRefresh=window.__rdRefresh;
   window.__rdRefresh=(...args)=>{const value=previousRefresh?.(...args);refresh();return value;};
   const previousAccess=window.__rdAccess;
-  window.__rdAccess=(...args)=>{const value=previousAccess?.(...args);refresh();return value;};
+  window.__rdAccess=(...args)=>{
+    if(args[0]?.visibilityChanged)rendered=null;
+    const value=previousAccess?.(...args);refresh();return value;
+  };
   refresh();
   if(isActive())render();
 })();

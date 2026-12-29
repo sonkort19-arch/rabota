@@ -282,6 +282,7 @@
       stale=true;
       message="";
       root.hidden=true;
+      root.inert=false;
       root.replaceChildren();
       badge(0);
     }
@@ -307,6 +308,7 @@
       try{
         if(navigator.onLine===false)throw Error("Нет связи");
         const response=await rpc("v1",{p_count:!full},abort);
+        if(full)await host.__rdAfterSwipe?.();
         if(!current(token,user)||abort!==controller)return;
         if(!cents(response?.count)||response.count<0)throw Error("Ошибка снимка кассы.");
         badge(response.count);
@@ -368,7 +370,8 @@
       return refresh();
     }
     function preview(){
-      if(canRead()&&!state)root.replaceChildren(note("Загружаем кассу…"));
+      if(!canRead()||subject&&subject!==actor()){reset();return;}
+      if(!state&&!root.inert)root.replaceChildren(note("Загружаем кассу…"));
     }
     function show(active){
       if(!canRead()){reset();return;}
@@ -382,11 +385,14 @@
       earlyOrders=[];
       root.hidden=!visible;
       close();
+      // Only the owner's payment tab may keep the previous rendering. No
+      // financial state is reused and its controls stay inert until refresh.
+      if(!visible)root.inert=!!((root.inert||state&&!stale)&&isOwner()&&host.__rdPayments?.enabled());
       state=null;
       stale=true;
       controller?.abort();
       controller=null;
-      if(!visible){root.replaceChildren();schedule();return;}
+      if(!visible){if(!root.inert)root.replaceChildren();schedule();return;}
       preview();
       return refresh();
     }
@@ -1321,6 +1327,7 @@
     }
     function render(){
       if(!visible||!canRead())return;
+      root.inert=false;
       const data=state,screen=box("wl-screen wl-stack");
       if(message){
         const status=el("p",stale?"wl-error":"wl-status",message);

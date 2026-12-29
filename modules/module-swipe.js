@@ -23,7 +23,7 @@
   }
 
   function align(dock, smooth = false) {
-    if (dock.hasAttribute("data-rd-motion")) return;
+    if (dock.hasAttribute("data-rd-motion") || dock.hasAttribute("data-rd-tracking")) return;
     const selected = dock.querySelector('[aria-current="page"]');
     if (!selected || !visible(selected)) return;
     const left = dockOffset(dock, selected);
@@ -46,13 +46,14 @@
       observed.add(nav);
       resized?.observe(nav);
       new MutationObserver(records => {
-        if (records.some(r => r.target === nav || r.target.hidden !== (r.oldValue !== null))) align(nav);
+        if (records.some(r => r.type === "attributes" ? r.target.hidden !== (r.oldValue !== null) :
+            r.target === nav && [...r.addedNodes,...r.removedNodes].some(node => node.matches?.("button")))) align(nav);
       }).observe(nav, {childList:true, subtree:true, attributeFilter:["hidden"], attributeOldValue:true});
       nav.addEventListener("click", event => {
         if (event.target.closest('[aria-current="page"]')) align(nav, true);
       }, true);
     }
-    if (selected !== previous) align(nav, !!previous);
+    if (selected !== previous && !nav.rdSwipeAligned) align(nav, !!previous);
   };
 
   function blocked() {
@@ -62,12 +63,12 @@
       Array.from(document.querySelectorAll(blockers)).some(node => !node.closest("[data-rd-swipe-preview]") && visible(node));
   }
 
-  function reserved(target, screen) {
-    if(target.closest("#rdPayments")||target.closest("#rdWallet")&&window.__rdPayments?.enabled())return true;
+  function reserved(target, screen, internal) {
+    if (!internal && window.__rdPayments?.enabled() && target.closest("#rdPayments,#rdWallet")) return true;
     if (target.closest(fields + ",a,label,nav,form,[inert],[role=tablist],#calendarPanel,#rdOrdersDayPicker")) return true;
     // Wide, tappable order and dashboard cards are also swipe surfaces.
     const control = target.closest("button,summary,[role=button]");
-    if (control && !control.matches(".rd-list-toggle,.master-schedule-toggle,.rd-home-metric,.rd-home-control-row,.rd-row")) return true;
+    if (!internal && control && !control.matches(".rd-list-toggle,.master-schedule-toggle,.rd-home-metric,.rd-home-control-row,.rd-row")) return true;
     for (let node = target; node && node !== screen; node = node.parentElement) {
       if (node.scrollWidth > node.clientWidth + 1 && /^(auto|scroll)$/.test(getComputedStyle(node).overflowX)) return true;
     }
@@ -82,21 +83,57 @@
   }
 
   function valid(g) {
-    return !g.screen.hidden && g.scope === scope() && current(g.active) &&
-      tabs()[g.index + g.direction] === g.next && !blocked();
+    if (g.screen.hidden || g.scope !== scope() || blocked()) return false;
+    if (g.internal) return g.payment.valid() && current(g.active) && visible(g.next) && !g.next.disabled;
+    return current(g.active) && tabs()[g.index + g.direction] === g.next;
   }
 
-  function tint(button) {
-    const {backgroundColor, color} = getComputedStyle(button);
-    return {backgroundColor, color};
+  // The moving pill lives in the scrollable strip, in the same coordinate
+  // system as the buttons. Never measure its position during a frame.
+  function highlight(active, next, dock, crossfade) {
+    const on = getComputedStyle(active), off = getComputedStyle(next);
+    const color = on.color, idle = off.color;
+    const timing = {duration:1000, fill:"both"};
+    const effects = [];
+    if (crossfade) {
+      const selected = {color, backgroundColor:on.backgroundColor};
+      const normal = {color:idle, backgroundColor:off.backgroundColor};
+      effects.push(active.animate([selected,normal], timing), next.animate([normal,selected], timing));
+    } else {
+      const pill = document.createElement("span");
+      pill.className = "rd-swipe-pill";
+      pill.setAttribute("aria-hidden","true");
+      const x = active.offsetLeft, width = active.offsetWidth;
+      const dx = next.offsetLeft - x;
+      Object.assign(pill.style, {left:x+"px", top:active.offsetTop+"px", width:width+"px",
+        height:active.offsetHeight+"px", backgroundColor:on.backgroundColor});
+      // Scrub one shared timeline for the icon and the selected surface.
+      const track = [{color,backgroundColor:on.backgroundColor},
+        {color,backgroundColor:off.backgroundColor,offset:.001},{color:idle,backgroundColor:off.backgroundColor}];
+      const scale = next.offsetWidth / width;
+      dock.append(pill);
+      effects.push(active.animate(track,timing), next.animate(track,{...timing,direction:"reverse"}),
+        pill.animate([{transform:"none",opacity:0},{offset:.001,opacity:1},{offset:.999,opacity:1},
+          {transform:"translate3d("+dx+"px,0,0) scaleX("+scale+")",opacity:0}],timing));
+    }
+    for (const effect of effects) effect.pause();
+    return effects;
   }
 
   function mount(g) {
-    const {screen, active, next, dock, rect} = g;
-    const key = page(next);
-    const outgoing = Array.from(screen.children).filter(el => !el.matches("nav") && visible(el));
-    let view = dock.rdSwipePreview?.(key);
-    if (key === "salary" && !view) return; // The deferred salary module has not loaded yet.
+    const {screen, active, next, dock, rect, internal, payment} = g;
+    const key = internal ? payment.key(next) : page(next);
+    const outgoing = internal ? payment.outgoing :
+      Array.from(screen.children).filter(el => !el.matches("nav") && visible(el));
+    const refold = !internal && window.__rdMobileDock?.beginSwipe(dock);
+    const folding = dock.hasAttribute("data-rd-motion");
+    const start = dock.scrollLeft, end = folding || internal ? start : dockOffset(dock, next);
+    const title = internal ? null : document.getElementById("appTitle");
+    const heading = title && {title, from:title.textContent, key,
+      to:next.getAttribute("aria-label") || next.lastElementChild?.textContent.trim() || next.textContent.trim()};
+    // Sample the strip before moving a potentially large list into the DOM.
+    const effects = highlight(active, next, dock, internal || folding);
+    let view = internal ? payment.preview(key) : dock.rdSwipePreview?.(key);
     if (view?.node.id === "ordersArea") {
       const orders = window.__rdOrdersWorkspace?.preview();
       view = orders ? {...view, ...orders} : null;
@@ -121,22 +158,15 @@
       loading.classList.add("rd-swipe-loading");
       panel.append(loading);
     }
-    screen.dataset.rdSwiping = "";
-    screen.append(panel);
+    screen.dataset.rdSwiping = internal ? "payments" : "module";
+    if (view?.mount) view.mount(panel);
+    else screen.append(panel);
     view?.restore?.();
-    panel.scrollTop = view?.scrollTop || 0;
-    const on = tint(active), off = tint(next);
-    // Keep both endpoints painted, including the frame at exactly 100%.
-    const timing = {duration:1000, fill:"both"};
-    const folding = dock.hasAttribute("data-rd-motion");
-    const effects = folding ? [] : [active.animate([on,off], timing), next.animate([off,on], timing)];
-    for (const effect of effects) effect.pause();
-    const waves = window.__rdSwipeWaves?.();
-    const start = dock.scrollLeft, end = folding ? start : dockOffset(dock, next);
-    // The title follows the dominant tab. Route and permissions change only on commit.
-    const title = key === "salary" || page(active) === "salary" ? document.getElementById("appTitle") : null;
-    const heading = title && {title, from:title.textContent, to:next.getAttribute("aria-label") || next.textContent.trim()};
-    g.preview = {view, panel, outgoing, marker, effects, waves, start, end, heading};
+    if (view?.scrollTop) panel.scrollTop = view.scrollTop;
+    else panel.dataset.rdSwipeTop = "";
+    dock.dataset.rdTracking = "";
+    const waves = internal ? null : window.__rdSwipeWaves?.();
+    g.preview = {view, refold, folding, panel, outgoing, marker, effects, waves, start, end, heading};
   }
 
   function paint(g, progress) {
@@ -144,7 +174,12 @@
     const {panel, outgoing, effects, waves, start, end, heading} = g.preview;
     if (heading) {
       const text = progress >= .5 ? heading.to : heading.from;
-      if (heading.title.textContent !== text) heading.title.textContent = text;
+      if (heading.title.textContent !== text) {
+        heading.title.textContent = text;
+        g.active.toggleAttribute("data-rd-deselected", progress >= .5);
+        g.next.toggleAttribute("data-rd-selected", progress >= .5);
+        heading.title.dataset.rdDestination = progress >= .5 ? heading.key : page(g.active);
+      }
     }
     if (start !== end) g.dock.scrollLeft = start + (end - start) * progress;
     const distance = g.rect.width * g.direction;
@@ -154,32 +189,24 @@
     waves?.seek(progress);
   }
 
-  // Input still owns axis detection, velocity and preventDefault. Each display
-  // frame consumes just the latest position, even on high-rate touch devices.
-  function queueDrag(g, progress) {
-    g.pending = progress;
-    if (g.dragFrame != null) return;
-    g.dragFrame = requestAnimationFrame(() => {
-      g.dragFrame = null;
-      if (gesture !== g || g.settling || !g.next || reduced.matches) return;
-      if (!g.preview) {
-        if (!valid(g)) return finish();
-        mount(g);
-      }
-      if (g.preview && g.pending !== g.progress) paint(g, g.pending);
-    });
-  }
-
   function unmount(g, commit = false) {
     if (!g.preview) return;
     const {view, panel, outgoing, marker, start, end, heading} = g.preview;
-    if (heading && current(g.active) && heading.title.textContent === heading.to) heading.title.textContent = heading.from;
+    if (heading) {
+      delete heading.title.dataset.rdDestination;
+      delete g.active.dataset.rdDeselected;
+      delete g.next.dataset.rdSelected;
+      if (!commit && current(g.active) && heading.title.textContent === heading.to) heading.title.textContent = heading.from;
+    }
+    delete g.dock.dataset.rdTracking;
+    g.dock.querySelector(".rd-swipe-pill")?.remove();
     if (start !== end) g.dock.scrollLeft = commit ? end : start;
     for (const el of outgoing) el.style.removeProperty("translate");
     if (marker.parentNode) marker.replaceWith(view.node);
     view?.cleanup?.();
     panel.remove();
     delete g.screen.dataset.rdSwiping;
+    if (!commit && g.preview.refold) g.preview.refold();
     g.preview = null;
   }
 
@@ -193,37 +220,71 @@
     const g = gesture;
     if (!g) return;
     gesture = null;
+    g.resume?.();
     cancelAnimationFrame(g.frame);
-    if (g.dragFrame != null) cancelAnimationFrame(g.dragFrame);
+
     const preview = g.preview;
     commit = commit && valid(g);
     unmount(g, commit);
     try {
       if (!commit) return;
       const view = preview?.view;
+      if (g.internal) return g.payment.commit(g.payment.key(g.next), view);
+      g.dock.rdSwipeFromScroll = g.scroll;
+      g.dock.rdSwipeAligned = preview && !preview.folding;
       if (view) g.dock.rdSwipeCommit = view.node;
       g.next.click();
       if (current(g.next)) view?.restore?.();
       else if (preview) g.dock.scrollLeft = preview.start;
     } finally {
-      delete g.dock.rdSwipeCommit;
+      if (g.dock) {
+        delete g.dock.rdSwipeFromScroll;
+        delete g.dock.rdSwipeAligned;
+        delete g.dock.rdSwipeCommit;
+      }
       // Hand the colors back to CSS only after the dock has updated aria-current.
       releaseEffects(preview);
     }
   }
 
-  function settle(commit) {
+  // Every input updates the logical offset. The release flush is synchronous:
+  // changedTouches can be the first (or the only) sample for this frame.
+  function draw(g) {
+    g.frame = 0;
+    if (g !== gesture || !g.next || reduced.matches) return;
+    if (!g.preview) {
+      if (!valid(g)) return finish();
+      mount(g);
+    }
+    if (g.pending !== g.progress) paint(g, g.pending);
+  }
+
+  function settle(commit, speed = 0) {
     const g = gesture;
-    if (!g?.preview || reduced.matches) return finish(commit);
+    if (!g?.next || reduced.matches) return finish(commit);
+    cancelAnimationFrame(g.frame);
+    draw(g);
+    if (gesture !== g) return;
     g.settling = true;
     g.commit = commit;
     const from = g.progress, to = commit ? 1 : 0;
-    const start = performance.now(), duration = 145 + Math.abs(to - from) * 115;
+    const remaining = Math.abs(to - from) * g.rect.width;
+    if (remaining < .5) return finish(commit);
+    // Monotone cubic Hermite. Match release velocity where possible and
+    // arrive at rest. Limit the initial tangent so it never overshoots.
+    const velocity = Math.max(0, commit ? speed : -speed);
+    const duration = Math.max(90, Math.min(150 + 135 * remaining / g.rect.width,
+      3 * remaining / Math.max(velocity,.01)));
+    const tangent = Math.min(3, Math.max(1.35, velocity * duration / remaining));
+    // A cold mount can take a frame. Start the clock on the first display
+    // tick so even a coalesced flick presents its final touch position.
+    let start;
     function tick(now) {
-      if (gesture !== g) return;
-      const t = Math.max(0, (now - start) / duration);
+      if (gesture !== g || !g.settling) return;
+      start ??= now;
+      const t = (now - start) / duration;
       if (t >= 1) return finish(commit);
-      paint(g, to + (from - to) * (1 - t) ** 3);
+      if (t > 0) paint(g, to + (from - to) * (1 - t) ** 2 * (1 + (2 - tangent) * t));
       g.frame = requestAnimationFrame(tick);
     }
     g.frame = requestAnimationFrame(tick);
@@ -236,66 +297,106 @@
   }, true);
 
   document.addEventListener("touchstart", event => {
-    finish(gesture?.commit);
     const screen = event.target.closest?.("#appScreen,#helperScreen");
-    if (!screen || event.touches.length !== 1 || dismissingMenu || event.defaultPrevented) return;
+    if (event.touches.length !== 1) return finish();
+    if (!screen || dismissingMenu || event.defaultPrevented) return;
     const {identifier, clientX:x, clientY:y} = event.touches[0];
+    const payment = window.__rdPayments?.swipeContext?.(event.target);
     // Reserve both edges for native history gestures.
-    if (x < 28 || x > innerWidth - 28 || reserved(event.target, screen) || blocked()) return;
+    if (x < 28 || x > innerWidth - 28 || reserved(event.target, screen, payment) || blocked()) return;
+    const sample = {identifier, x, y, start:event.timeStamp, scroll:screen.scrollTop,
+      lastX:x, lastTime:event.timeStamp, speed:0, locked:false};
+    const g = gesture;
+    if (g?.settling && g.screen === screen && valid(g)) {
+      cancelAnimationFrame(g.frame);
+      Object.assign(g, sample, {frame:0, settling:false, interrupted:true, pending:g.progress,
+        origin:-g.direction * g.progress * g.rect.width});
+      return;
+    }
+    finish();
     const buttons = tabs(), index = buttons.findIndex(current);
-    if (index < 0 || buttons.length < 2) return;
-    const active = buttons[index];
-    gesture = {identifier, x, y, start:event.timeStamp, screen, scroll:screen.scrollTop,
-      buttons, index, active, dock:active.closest("nav"), rect:screen.getBoundingClientRect(),
-      scope:scope(), lastX:x, lastTime:event.timeStamp, speed:0};
+    if ((index < 0 || buttons.length < 2) && !payment) return;
+    gesture = {...sample, screen, global:{buttons,index,dock:buttons[index]?.closest("nav")},
+      payment, scope:scope(), origin:0, frame:0};
   }, passive);
 
-  function track(event, finger) {
-    const g = gesture;
+  function track(g, event, finger) {
     if (!finger || finger.identifier !== g.identifier || event.defaultPrevented ||
-        Math.abs(g.screen.scrollTop - g.scroll) > 2) return false;
+        !Number.isFinite(finger.clientX)) return false;
     const dx = finger.clientX - g.x, dy = Math.abs(finger.clientY - g.y);
-    if (!g.direction && dy >= 10 && Math.abs(dx) <= dy * 2) return false;
-    const dt = event.timeStamp - g.lastTime;
+    if (!g.locked) {
+      if (Math.abs(g.screen.scrollTop - g.scroll) > 2 || dy >= 8 && Math.abs(dx) <= dy * 1.4) return false;
+      if (Math.abs(dx) < 8) return true;
+      g.locked = true;
+      g.interrupted = false;
+      g.rect ||= g.screen.getBoundingClientRect();
+      window.__rdMobileDock?.stop();
+    }
+    const dt = event.timeStamp - g.lastTime, delta = finger.clientX - g.lastX;
     if (dt > 95) g.speed = 0;
-    else if (dt > 0 && finger.clientX !== g.lastX) g.speed = (finger.clientX - g.lastX) / dt;
-    if (finger.clientX !== g.lastX) {
+    else if (dt > 0 && delta) {
+      const velocity = delta / dt;
+      // Filter jitter without carrying momentum through a reversal.
+      g.speed = velocity * g.speed > 0 ? .35 * g.speed + .65 * velocity : velocity;
+    }
+    if (delta) {
       g.lastX = finger.clientX;
       g.lastTime = event.timeStamp;
     }
-    const direction = -Math.sign(dx);
-    if (!g.direction && Math.abs(dx) < 10) return true;
+    const offset = g.origin + dx;
+    const direction = -Math.sign(offset);
     if (direction !== g.direction) {
       releaseEffects(g.preview);
       unmount(g);
-      g.direction = direction;
-      g.next = direction && g.buttons[g.index + direction];
-      g.progress = null;
+      const p = g.payment;
+      g.internal = !!(p && p.buttons[p.index + direction]);
+      const {buttons,index,dock} = g.internal ? p : g.global;
+      Object.assign(g, {direction, index, dock, active:buttons[index],
+        next:index >= 0 && direction && buttons[index + direction], progress:null});
     }
-    if (g.next && !reduced.matches && event.type === "touchmove")
-      queueDrag(g, Math.min(1, Math.abs(dx) / g.rect.width));
+    g.pending = Math.min(1, Math.abs(offset) / g.rect.width);
     return true;
   }
 
+  function abort(g) {
+    if (g.interrupted) settle(g.commit);
+    else finish();
+  }
+
   document.addEventListener("touchmove", event => {
-    // Chromium can deliver a coalesced move from the previous swipe late.
-    if (!gesture || gesture.settling || event.timeStamp < gesture.start) return;
-    if (event.touches.length !== 1 || !track(event, event.touches[0])) return finish();
-    // Once locked horizontally, prevent a simultaneous browser history swipe.
-    if (gesture.next && event.cancelable) event.preventDefault();
+    const g = gesture;
+    if (!g || g.settling || event.timeStamp < g.start) return;
+    if (event.touches.length !== 1 || !track(g, event, event.touches[0])) return abort(g);
+    if (!g.locked || !g.next) return;
+    if (event.cancelable) event.preventDefault();
+    if (!reduced.matches && !g.frame) g.frame = requestAnimationFrame(() => draw(g));
   }, {passive:false});
 
   document.addEventListener("touchend", event => {
     const g = gesture;
-    if (!g || g.settling) return;
-    if (event.touches.length || !track(event, event.changedTouches[0]) || !g.next) return finish();
-    const distance = Math.abs(g.lastX - g.x), speed = -g.direction * g.speed;
-    const commit = speed > -.45 && (distance >= g.rect.width * .3 || (distance >= 32 && speed >= .55));
-    if ((g.preview || commit) && event.cancelable) event.preventDefault();
-    settle(commit && valid(g));
+    if (!g || g.settling || event.timeStamp < g.start) return;
+    const finger = event.changedTouches?.[0];
+    if (event.touches.length || event.defaultPrevented) return abort(g);
+    if (finger && Number.isFinite(finger.clientX)) {
+      if (!track(g, event, finger)) return abort(g);
+    } else if (event.timeStamp - g.lastTime > 95) g.speed = 0;
+    if (g.interrupted && event.cancelable) event.preventDefault();
+    if (!g.locked || !g.next) return abort(g);
+    const distance = g.pending * g.rect.width, speed = -g.direction * g.speed;
+    const commit = speed > -.45 && (g.pending >= .35 || (distance >= 28 && speed >= .55));
+    if (event.cancelable) event.preventDefault();
+    settle(commit, speed);
   }, {passive:false});
-  document.addEventListener("touchcancel", () => { if (!gesture?.settling) settle(false); }, passive);
+  document.addEventListener("touchcancel", () => {
+    if (gesture && !gesture.settling) settle(false);
+  }, passive);
   const cancel = () => finish();
+  window.__rdModuleSwipeActive = () => !!gesture;
+  window.__rdAfterSwipe = () => {
+    const g = gesture;
+    if (g?.locked || g?.interrupted) return g.done ||= new Promise(resolve => { g.resume = resolve; });
+  };
+  reduced.addEventListener("change", cancel);
   window.__rdCancelModuleSwipe = cancel;
   window.addEventListener("pagehide", cancel);
   window.addEventListener("resize", cancel);

@@ -34,7 +34,7 @@
   }
   let page="day",step="menu",masterReady=false,masterProfitReport=null,masterPayrollReport=null,masterSources=null;
   let masterHomeView,masterClientsView,masterSettingsHub,masterSalaryReport,delegatedReports;
-  let masterHomeRevision=null;
+  let masterHomeSnapshot=null;
   let masterOrderSource,masterOrderUser,masterOrders=[];
   let orderQuery="",orderStatus="all",paymentMethod="all",navigationUser=null;
   let paymentBreakdownOpen=false;
@@ -144,6 +144,11 @@
       if(key==="growth"||key==="prospects")item.setAttribute("aria-label",label);
       item.append(navIcon(icon),el("span","",key==="wallet"?"Касса":key==="growth"?"Развитие":key==="prospects"?"Потенциальные":label));nav.append(item);
     }
+    nav.rdPrepareView=function*(key){
+      if(navigationUser!==currentUser?.id||currentRole!=="master"||!canShowMasterModule(key))return;
+      if(key==="home")drawMasterHome(true);
+      if(key==="clients")yield* drawMasterClients(true);
+    };
     // Prepare only the hidden section from the current account's local snapshot.
     // Navigation, header updates and refreshes stay in showMasterPage.
     nav.rdSwipePreview=key=>{
@@ -151,10 +156,8 @@
         key===masterModuleForPage(page)||!nav.querySelector('[data-mw-page="'+key+'"]')?.getClientRects().length)return null;
       const member=moneyContext();
       if(member?.role!=="master"||!navigationUser||member.actorId!==navigationUser)return null;
-      // Reuse a current view only. In particular, do not filter the assigned
-      // archive or build the directory before a swipe has been committed.
-      if(key==="home"&&(!masterHomeView||masterHomeRevision!==window.__rdOrdersRevision||
-        $("rdHome")?.dataset.date!==masterClock().date))return null;
+      // Never filter the assigned archive or build the directory during a drag.
+      if(key==="home"&&!masterHomeReady(true))return null;
       if(key==="clients"&&(masterOrderSource!==getOrders()||!masterClientsView?.canPreview?.()))return null;
       const node={orders,payments,reports,salary,settings,prospects:$("rdProspects"),wallet:$("rdWallet"),reminders:$("rdReminders"),home:$("rdHome"),clients:$("rdClients")}[key];
       if(!node?.hidden)return null;
@@ -235,7 +238,14 @@
   const masterDateLong=day=>parseDate(day).toLocaleDateString("ru-RU",{day:"numeric",month:"long"});
   const customerAmount=order=>window.__rdOrderCustomerTotal(order);
   const showOrders=()=>canShowMasterModule("orders");
-  function drawMasterHome(){
+  function masterHomeReady(preview=false){
+    const d=masterHomeSnapshot;
+    return d&&d.user===navigationUser&&d.revision===window.__rdOrdersRevision&&
+      d.orders.has(getOrders())&&d.loaded===ordersLoaded&&
+      (preview?d.date===masterClock().date:d.minute===Math.floor(Date.now()/60000));
+  }
+  function drawMasterHome(preview=false){
+    if(masterHomeReady())return;
     if(!masterHomeView&&window.__rdCreateDashboardView){
       const root=createMasterSection("rdHome","home");
       masterHomeView=window.__rdCreateDashboardView({
@@ -263,10 +273,12 @@
         }))
       });
     }
-    masterHomeView?.draw();
-    masterHomeRevision=window.__rdOrdersRevision;
+    if(preview)masterHomeView?.preview();
+    else masterHomeView?.draw();
+    masterHomeSnapshot={user:navigationUser,revision:window.__rdOrdersRevision,
+      orders:new WeakSet([getOrders()]),loaded:ordersLoaded,date:masterClock().date,minute:Math.floor(Date.now()/60000)};
   }
-  function drawMasterClients(){
+  function drawMasterClients(preview=false){
     if(!masterClientsView&&window.__rdCreateClientsView){
       const section=createMasterSection("rdClients","clients");
       masterClientsView=window.__rdCreateClientsView({
@@ -282,15 +294,17 @@
         customerAmount,dateLong:masterDateLong,cash:rub
       });
     }
+    if(preview)return masterClientsView.prepare();
     masterClientsView?.draw();
   }
   function updateNav(){
     const nav=$("mwMasterNav");if(!nav)return;
     const destination=masterModuleForPage(page);
     window.__rdSetActiveNavItem(nav,destination?nav.querySelector('[data-mw-page="'+destination+'"]'):null);
+    window.__rdPrepareSwipeNeighbors?.(nav);
   }
   function syncMasterNavigation(initial=false){
-    masterHomeRevision=null;
+    masterHomeSnapshot=null;
     const nav=$("mwMasterNav");
     // Phone notification controls are already available from the bell.
     // Keep an actual settings destination if the owner enables more tools.
@@ -310,6 +324,8 @@
     }
     for(const item of nav.querySelectorAll("[data-mw-page]"))item.hidden=!visible.includes(item.dataset.mwPage);
     nav.hidden=visible.length===0;
+    if(!visible.includes("clients"))masterClientsView?.reset();
+    if(!visible.includes("home"))masterHomeView?.reset();
     if(!initial&&visible.includes(masterModuleForPage(page))){
       updateNav();
       if(page==="home")drawMasterHome();
@@ -337,7 +353,7 @@
     if(which!==page){
       if(page==="settings")masterSettingsHub?.deactivate();
       window.__rdCloseHeaderMenus?.();
-      if(restore)scrollPositions.set(page,window.__rdViewportScroll.position());
+      if(restore)scrollPositions.set(page,$("mwMasterNav")?.rdSwipeFromScroll??window.__rdViewportScroll.position());
     }
     page=which;
     const key=masterModuleForPage(which);
@@ -1081,7 +1097,7 @@
     masterSources?.reset();masterSources=null;
     masterSalaryReport=null;
     masterHomeView?.reset();masterClientsView?.reset();
-    masterHomeRevision=null;
+    masterHomeSnapshot=null;
     masterOrderSource=null;masterOrderUser=null;masterOrders=[];
     masterPaymentSignature=null;masterProfitReport=null;masterPayrollReport=null;navigationUser=null;
     paymentBreakdownOpen=false;

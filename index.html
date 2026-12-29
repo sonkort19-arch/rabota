@@ -479,7 +479,7 @@
   <link rel="stylesheet" href="/staff.css?v=20261220-settlements">
   <link rel="stylesheet" href="/clients.css?v=20261220-prospects">
   <link rel="stylesheet" href="/reminders.css?v=20261220-prospects">
-  <link rel="stylesheet" href="/payments.css?v=20261220-payments">
+  <link rel="stylesheet" href="/payments.css?v=20261229-swipe1">
   <link rel="stylesheet" href="/payment-actions.css?v=20261220-payments">
   <link rel="stylesheet" href="/payment-staff.css?v=20261221-earn">
   <link rel="stylesheet" href="/payment-requests.css?v=20261221-earn">
@@ -492,7 +492,7 @@
   <link rel="stylesheet" href="/expenses.css?v=20261213-details">
   <link rel="stylesheet" href="/growth.css?v=20261213-details">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261220-workspace">
-  <link rel="stylesheet" href="/app-shell.css?v=20261229-dock2">
+  <link rel="stylesheet" href="/app-shell.css?v=20261229-swipe1">
   <script src="/app-viewport.js?v=20261212-mobile-input" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -989,7 +989,7 @@
   <script src="/app-services.js?v=20261228-navigation"></script>
   <script src="/modules/reminders.js?v=20261220-settlements"></script>
   <script src="/modules/prospect-navigation.js?v=20261220-prospects"></script>
-  <script src="/modules/wallet.js?v=20261221-earn"></script>
+  <script src="/modules/wallet.js?v=20261229-swipe1"></script>
   <script src="/modules/prospects.js?v=20261220-settlements"></script>
   <script src="/order-reschedule.js?v=20261220-workspace"></script>
   <script src="/order-master-actions.js?v=20261220-workspace"></script>
@@ -1184,13 +1184,19 @@
       if(!svg?.pauseAnimations||!svg.setCurrentTime)return;
       const duration=Math.max(...Array.from(waves,wave=>wave.getSimpleDuration()));
       swipingWaves=true;
+      svg.style.willChange="transform";
       svg.pauseAnimations();
       const start=svg.getCurrentTime()+duration;
       svg.setCurrentTime(start);
       for(const wave of waves)wave.beginElement();
       return {
         seek:progress=>svg.setCurrentTime(start+progress*duration),
-        finish(){swipingWaves=false;svg.setCurrentTime(start+duration+.01);svg.unpauseAnimations();}
+        finish(){
+          swipingWaves=false;
+          svg.setCurrentTime(start+duration+.01);
+          svg.unpauseAnimations();
+          svg.style.removeProperty("will-change");
+        }
       };
     };
     window.__rdModuleWaves=key=>{
@@ -4236,26 +4242,26 @@
   <script src="/modules/finance-workspace.js?v=20261220-settlements" defer></script>
   <script src="/expenses.js?v=20261220-payments" defer></script>
   <script src="/growth.js?v=20261220-settlements" defer></script>
-  <script src="/modules/clients.js?v=20261227-performance" defer></script>
+  <script src="/modules/clients.js?v=20261229-swipe1" defer></script>
   <script src="/modules/dashboard.js?v=20261220-prospects" defer></script>
   <script src="/modules/payment-history.js?v=20261227-performance" defer></script>
   <script src="/modules/payment-actions.js?v=20261220-payments" defer></script>
-  <script src="/modules/earn-statement.js?v=20261221-earn" defer></script>
+  <script src="/modules/earn-statement.js?v=20261229-swipe1" defer></script>
   <script src="/modules/payment-requests.js?v=20261221-earn" defer></script>
-  <script src="/modules/payment-staff.js?v=20261221-earn" defer></script>
-  <script src="/modules/payment-income.js?v=20261221-earn" defer></script>
-  <script src="/modules/payments.js?v=20261227-performance" defer></script>
-  <script src="/redesign.js?v=20261228-navigation" defer></script>
+  <script src="/modules/payment-staff.js?v=20261229-swipe1" defer></script>
+  <script src="/modules/payment-income.js?v=20261229-swipe1" defer></script>
+  <script src="/modules/payments.js?v=20261229-swipe1" defer></script>
+  <script src="/redesign.js?v=20261229-swipe1" defer></script>
   <script src="/master-notifications.js?v=20261221-earn" defer></script>
   <script src="/modules/prospect-push.js?v=20261220-settlements" defer></script>
   <script src="/orders-list.js?v=20261220-portraits" defer></script>
   <script src="/owner-parity.js?v=20261214-services" defer></script>
-  <script src="/orders-workspace.js?v=20261227-performance" defer></script>
+  <script src="/orders-workspace.js?v=20261229-swipe1" defer></script>
   <script src="/modules/helper.js?v=20261228-navigation" defer></script>
-  <script src="/modules/mobile-dock.js?v=20261229-dock2" defer></script>
-  <script src="/modules/module-swipe.js?v=20261229-dock" defer></script>
+  <script src="/modules/mobile-dock.js?v=20261229-swipe1" defer></script>
+  <script src="/modules/module-swipe.js?v=20261229-swipe1" defer></script>
   <script src="/app-start.js?v=20261212-shell" defer></script>
   <script src="/finance-payroll.js?v=20261221-earn" defer></script>
-  <script src="/money-workspace.js?v=20261228-navigation" defer></script>
+  <script src="/money-workspace.js?v=20261229-swipe1" defer></script>
 </body>
 </html>

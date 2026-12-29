@@ -37,6 +37,15 @@ body.rd #rdPayments .py-tabs .py-tab {
   padding:4px 1px; min-height:44px; line-height:1.16; border-radius:calc(var(--rd-card-radius) - 4px);
 }
 body.rd #rdPayments .py-tabs .py-tab[aria-current] {background:var(--rd-accent);color:#fff}
+body.rd #rdPayments > [data-rd-swipe-preview] {
+  padding-top:calc(6px + var(--rd-gap) + var(--py-nav-height, 0px) + var(--rd-gap));
+}
+body.rd #rdPayments > [data-rd-swipe-preview]:has(> .py-tabs) {padding-top:calc(6px + var(--rd-gap))}
+body.rd #rdPayments > [data-rd-swipe-preview] > #rdWallet[hidden] {display:block!important;margin:0 auto}
+body.rd #rdPayments > [data-rd-swipe-preview] > :is(.py-content,.py-tabs) {
+  max-width:680px;
+  margin-inline:auto;
+}
 body.rd #rdPayments .py-status:not(:empty) {
   display:grid; gap:10px; text-align:center; color:var(--rd-secondary); margin:var(--rd-gap) 0;
 }

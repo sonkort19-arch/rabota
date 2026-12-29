@@ -553,20 +553,24 @@
   }
   async function render(host,api){
     const prev=current&&current.host===host&&current.api.actorId===api.actorId?current:null;
-    reset();
+    if(prev)prev.controller.abort();
+    else reset();
     const s=current={api,host,controller:new AbortController(),
-      page:prev?.page??(api.section==="sources"?"sources":"overview"),
+      period:prev?.period,range:prev?.range,
+      page:api.section==="sources"&&prev?.api.section!=="sources"?"sources":prev?.page??"overview",
       metric:prev?.metric??"profit",sourceMetric:prev?.sourceMetric??"contacts"};
     const status=el("div","pinc","Считаем заработок…");status.setAttribute("role","status");
-    host.replaceChildren(status);
+    if(!prev?.range)host.replaceChildren(status);
+    host.inert=true;
     const timer=setTimeout(()=>s.controller.abort(),15000);
     try{
       const payload=await api.request("rpc/rabota_payment_income_v1","GET",undefined,{signal:s.controller.signal});
+      await root.__rdAfterSwipe?.();
       if(current!==s)return;
       ensure(payload?.user_id===api.actorId&&api.actorId);
       s.data=prepare(payload);
       s.names=new Map(api.orders.map(order=>[order.id,order.name]));
-      if(prev?.range){s.period=prev.period;s.range=prev.range;draw(s);}
+      if(s.range)draw(s);
       else period(s,"month",s.data.today);
     }catch(error){
       if(current!==s)return;
@@ -574,7 +578,8 @@
         error?.status===403||error?.code==="42501"?"Доступ к отчёту закрыт.":
         "Не удалось получить данные о заработке. Проверьте соединение.";
       status.append(button("Обновить",()=>{if(current===s)void render(host,api);},"pinc-link"));
-    }finally{clearTimeout(timer);}
+      host.replaceChildren(status);
+    }finally{clearTimeout(timer);if(current===s)host.inert=api.canInteract?.()===false;}
   }
   root.__rdPaymentIncome=Object.freeze({render,reset});
 })(typeof window==="undefined"?globalThis:window);

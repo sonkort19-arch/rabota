@@ -119,12 +119,20 @@ function uiIcon(name,extra=""){
 }
 let activePage="home",ready=false,lastOrderKey="",rdSearchTerm="",builtRole=null,calendarMode="week",calendarMaster="",calendarStatus="",calendarHideDone=false,calendarOpened=false;
 let clientsView=null,dashboardView=null,settingsHub=null,financeWorkspace=null,analyticsWorkspace=null,managerSalaryReport=null;
-let dashboardRevision=null,dashboardScope=null;
-function drawDashboard(){
- if(!dashboardView||activePage!=="home")return;
- dashboardView.draw();
- dashboardRevision=window.__rdOrdersRevision;
- dashboardScope=accessGeneration;
+let dashboardSnapshot=null;
+function dashboardReady(preview=false){
+ const d=dashboardSnapshot;
+ return d&&d.scope===accessGeneration&&d.revision===window.__rdOrdersRevision&&
+   d.orders.has(getOrders())&&d.loaded===ordersLoaded&&
+      (preview?d.date===masterClock().date:d.minute===Math.floor(Date.now()/60000));
+}
+function drawDashboard(preview=false){
+ if(!dashboardView||(!preview&&activePage!=="home")||dashboardReady())return;
+ // The overdue counter is time-sensitive even if the order snapshot is unchanged.
+ if(preview)dashboardView.preview();
+ else dashboardView.draw();
+ dashboardSnapshot={scope:accessGeneration,revision:window.__rdOrdersRevision,
+   orders:new WeakSet([getOrders()]),loaded:ordersLoaded,date:masterClock().date,minute:Math.floor(Date.now()/60000)};
 }
 const payrollScope=()=>currentRole+":"+String(currentUser?.id??"")+":"+accessGeneration;
 function writeManagerSalary(intent){
@@ -282,6 +290,52 @@ function appendNavButton(nav,key){
  }else nav.append(button);
 }
 const sectionScroll=new Map();
+// One optional, account-bound job. Only build immediate neighbours from
+// data already held by the current role. Do not fetch records on a guess.
+let preparation=null;
+function* nearbyViews(nav){
+ const buttons=Array.from(nav.querySelectorAll("button:not([hidden]):not(:disabled)"))
+   .filter(button=>button.getClientRects().length);
+ const index=buttons.findIndex(button=>button.getAttribute("aria-current")==="page");
+ if(index<0)return;
+ for(const button of [buttons[index-1],buttons[index+1]]){
+  if(!button)continue;
+  const key=button.dataset.page||button.dataset.mwPage;
+  if(key==="prospects"&&window.__rdCanShowModule(key))window.__rdProspects.preview();
+  else if(key==="home"||key==="clients")yield* nav.rdPrepareView(key);
+  yield;
+ }
+}
+function schedulePreparation(nav){
+ preparation=null;
+ if(!nav?.rdPrepareView||nav.hidden||document.hidden||app.hidden||!ordersLoaded||
+    !currentUser?.id||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const generation=accessGeneration,revision=window.__rdOrdersRevision,orders=getOrders();
+ const work=preparation=nearbyViews(nav);
+ function schedule(){
+  if(window.requestIdleCallback)requestIdleCallback(run);
+  else requestAnimationFrame(()=>setTimeout(run,0));
+ }
+ function run(deadline){
+  if(preparation!==work)return;
+  if(generation!==accessGeneration||revision!==window.__rdOrdersRevision||orders!==getOrders()||
+     document.hidden||app.hidden||nav.hidden){preparation=null;return;}
+  if(window.__rdModuleSwipeActive?.()){
+   const settled=window.__rdAfterSwipe?.();
+   if(settled)settled.then(schedule);
+   else requestAnimationFrame(schedule);
+   return;
+  }
+  const end=performance.now()+4;
+  do{
+   if(work.next().done){preparation=null;return;}
+  }while(performance.now()<end&&(!deadline||deadline.timeRemaining()>1));
+  schedule();
+ }
+ schedule();
+}
+window.__rdPrepareSwipeNeighbors=schedulePreparation;
+window.addEventListener("rd:orders-synced",()=>schedulePreparation($(currentRole==="master"?"mwMasterNav":"rdMobileNav")));
 function syncManagerNav(){
  if(!staffShell())return;
  for(const {key,button,marker} of optionalManagerButtons){
@@ -707,8 +761,15 @@ function build(){
    root:$(moduleRoots.growth),dbRequest:moduleRequest,scrollToTop:()=>restoreVerticalScroll(0)
   }));
  }
+ mobile.rdPrepareView=function*(key){
+  if(!ready||activePage===key||!canOpen(key))return;
+  if(key==="home"&&home.hidden&&(currentRole!=="helper"||window.__rdCan("orders.full")))drawDashboard(true);
+  if(key==="clients")yield* clientsView.prepare();
+ };
  mobile.rdSwipePreview=key=>{
   if(!ready||app.hidden||activePage===key||!canOpen(key))return null;
+  if(key==="finance"&&ownerPayments())return window.__rdPayments.preview();
+  if(currentRole==="helper"&&!window.__rdCan("orders.full")&&["home","orders"].includes(key))return null;
   const node={home,orders:$("ordersArea"),clients,prospects:$("rdProspects"),wallet:$("rdWallet"),reminders:$("rdReminders"),finance:$("financePanel"),settings,salary:$("rdManagerSalary")}[key];
   if(key==="settings"&&!settings.querySelector(".settings-menu:not([hidden])"))return null;
   if(!node?.hidden)return null;
@@ -722,11 +783,9 @@ function build(){
   }
   // A cancelled swipe must never group the whole directory or recompute
   // dashboard statistics. Cold views use the same titled panel as other tabs.
-  if(key==="home"&&(!home.childElementCount||dashboardScope!==accessGeneration||
-     dashboardRevision!==window.__rdOrdersRevision||home.dataset.date!==todayMoscow()))return null;
+  if(key==="home"&&!dashboardReady(true))return null;
   if(key==="clients"&&!clientsView.canPreview?.())return null;
   if(key==="finance"){
-   if(ownerPayments())return null;
    if(!window.__rdPreviewCashbook?.())return null;
    const cash=$("financeContent"),tab=node.querySelector('[data-finance-section="finance"]');
    cash.hidden=false;tab.setAttribute("aria-current","page");
@@ -757,12 +816,13 @@ function navigate(key,updateHistory=true,employeeId=null,paymentTab=null){
  const newMoney=ownerPayments()&&["finance","expenses","payroll","wallet"].includes(key);
  if(newMoney){
   paymentTab=key==="wallet"?"wallet":key==="payroll"?"staff":key==="expenses"?"cash":
-    paymentTab||(!updateHistory&&new URLSearchParams(location.search).get("section"))||"cash";
+    paymentTab||(updateHistory?window.__rdPayments.lastTab():new URLSearchParams(location.search).get("section"))||"cash";
   if(!updateHistory&&paymentTab==="staff")employeeId=window.history.state?.rabotaPayrollEmployee;
   key="finance";
  }
  const empty=key===null&&staffShell()&&defaultPage()===null;
  if(!ready||app.hidden||(!empty&&!canOpen(key)))return false;
+ if(activePage==="finance"&&ownerPayments())window.__rdPayments.rememberScroll(verticalScrollPosition());
  const finishOpen=window.__rdPerformance?.start(key,"open");
  // History and keyboard navigation can arrive before a finger releases the borrowed panel.
  window.__rdCancelModuleSwipe?.();
@@ -801,7 +861,7 @@ function navigate(key,updateHistory=true,employeeId=null,paymentTab=null){
  // first Orders view forces WebKit to lay out all the unfinished sections.
  const openingOrders=key==="orders"&&window.__rdCurrentPage===undefined;
  if(!openingOrders&&(changed||financeSectionChanged)){
-  sectionScroll.set(financeWorkspace?.activeSection()||activePage,verticalScrollPosition());
+  sectionScroll.set(financeWorkspace?.activeSection()||activePage,$("rdMobileNav").rdSwipeFromScroll??verticalScrollPosition());
  }
  if(activePage==="orders"&&key!=="orders"){
   window.__rdOrderReschedule?.close(false);
@@ -839,7 +899,7 @@ function navigate(key,updateHistory=true,employeeId=null,paymentTab=null){
  window.__rdReminders.show(key==="reminders");
  window.__rdProspects.show(key==="prospects");
  if(newMoney)window.__rdPayments.show(paymentTab,employeeId);
- else{window.__rdPayments?.reset();window.__rdWallet?.show(key==="wallet");}
+ else{window.__rdPayments?.hide();window.__rdWallet?.show(key==="wallet");}
  $("rdClients").hidden=key!=="clients";
  $("rdSettings").hidden=key!=="settings";
  if($("rdManagerSalary"))$("rdManagerSalary").hidden=key!=="salary";
@@ -869,17 +929,25 @@ function navigate(key,updateHistory=true,employeeId=null,paymentTab=null){
  if(isOrders||isCalendar){
   currentTab=requestedCalendar||isCalendar?"calendar":window.__rdOrdersWorkspace?.currentMode()||"calendar";
   if(isOrders)restoreOrderFilters(currentTab);
-  render(); // Legacy render triggers __rdRefresh, which rebuilds the selected view.
+  // A borrowed list already contains this page, including its grouped rows.
+  // Leave calendar rendering to the live schedule and availability model.
+  if(mobileNav.rdSwipeCommit===$("ordersArea")&&window.__rdOrdersWorkspace?.canResumeList())window.__rdOrdersWorkspace.refresh();
+  else render();
  }else if(key==="home"&&!duties){drawDashboard();}
  else if(key==="clients")clientsView?.draw();
  else if(key==="reports")analyticsWorkspace?.activate(new URLSearchParams(window.location.search).get("section"));
  else if(key==="salary"&&staffShell()&&!delegated)showManagerSalary();
  else if(!restricted)ownerModules.get(key)?.open(currentUser.id);
  if(!isOrders&&!isCalendar)window.__rdOrdersWorkspace?.refresh();
- restoreVerticalScroll(changed||financeSectionChanged?sectionScroll.get(financeSection||key)||0:0);
+ const scrollTop=newMoney?window.__rdPayments.scrollTop():
+   changed||financeSectionChanged?sectionScroll.get(financeSection||key)||0:0;
+ // The dock stopped momentum on horizontal lock. Avoid forcing layout
+ // between the panel handoff and the first paint of the committed view.
+ if(scrollTop||mobileNav.rdSwipeFromScroll!==0)restoreVerticalScroll(scrollTop);
  if(key==="settings")settingsHub?.activate();
  if(dismissedCashbook)$("appTitle").focus({preventScroll:true});
  finishOpen?.();
+ schedulePreparation(mobileNav);
  return true;
 }
 function showManagerSalary(){
@@ -937,17 +1005,22 @@ function refreshVisibleModule(){
 }
 window.addEventListener("rd:resume",refreshVisibleModule);
 window.__rdResetOwnerModules=()=>{
+ preparation=null;
  window.__rdPayments?.reset();
  settingsHub?.deactivate();
  settingsHub?.reset();
  window.__rdEmployeeFinance?.reset();
  helperDuties?.dispose();helperDuties=null;
  sectionScroll.clear();
+ rdSearchTerm=summaryFilter="";
+ for(const tab in orderTabFilters)orderTabFilters[tab]={master:"",status:"",search:""};
+ calendarOpened=false;
+ calendarExpandedOrders.clear();
  if($("rdOrderSearch"))$("rdOrderSearch").value="";
  window.__rdCloseHeaderMenus?.();
  for(const module of ownerModules.values())module.reset();
  dashboardView?.reset();
- dashboardScope=dashboardRevision=null;
+ dashboardSnapshot=null;
  analyticsWorkspace?.reset();
  financeWorkspace?.reset();
  managerSalaryReport?.dispose();managerSalaryReport=null;
@@ -1308,7 +1381,13 @@ function filterCards(){
  window.__rdOwnerParitySync?.();
 }
 window.__rdAccess=({visibilityChanged=false}={})=>{
- if(visibilityChanged)dashboardScope=null;
+ dashboardSnapshot=null;
+ if(visibilityChanged){
+  preparation=null;
+  if(!canOpen("clients"))clientsView?.reset();
+  if(!canOpen("home"))dashboardView?.reset();
+  for(const key of sectionScroll.keys())if(!canOpen(key))sectionScroll.delete(key);
+ }
  if(builtRole&&builtRole!==currentRole){
   // The old navigation must stay hidden even when the new document is slow.
   showScreen("startupScreen");
@@ -1335,6 +1414,7 @@ window.__rdAccess=({visibilityChanged=false}={})=>{
   else if(activePage==="home")drawDashboard();
   else if(activePage==="clients")clientsView?.draw();
   else if(activePage==="settings")settingsHub?.activate();
+  if(visibilityChanged)schedulePreparation($("rdMobileNav"));
  }
  else {
   const requested=locationPage();

@@ -81,6 +81,19 @@
     if (motion?.compact) animate(false);
   }
 
+  // A horizontal drag takes over from vertical momentum. Reveal the strip
+  // using its current mask, and fold it back if the transition is cancelled.
+  function beginSwipe(nav) {
+    stop();
+    if (!motion?.compact || motion.nav !== nav) return;
+    const {screen,button} = motion;
+    expand();
+    return () => {
+      if (!screen.hidden && button.isConnected && button.getAttribute("aria-current") === "page" &&
+          !document.documentElement.hasAttribute("data-rd-keyboard-open")) collapse(screen);
+    };
+  }
+
   function collapse(screen) {
     if (motion?.compact) return;
     if (!motion) {
@@ -237,5 +250,5 @@
   document.addEventListener("visibilitychange", reset);
   mobile.addEventListener("change", reset);
   reduced.addEventListener("change", reset);
-  window.__rdMobileDock = {reset, stop};
+  window.__rdMobileDock = {reset, stop, beginSwipe};
 })();

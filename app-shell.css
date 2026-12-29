@@ -147,10 +147,18 @@ body.rd [data-rd-swipe-preview] {
   position:fixed;
   box-sizing:border-box;
   overflow:hidden;
+  will-change:translate;
   pointer-events:none;
   padding:6px var(--rd-workspace-gutter) var(--rd-list-end);
 }
 body.rd #helperScreen [data-rd-swipe-preview] {padding:inherit}
+/* Avoid laying out every offscreen card when borrowing a cold layout.
+   Pages with a saved scroll offset need their exact geometry immediately. */
+body.rd [data-rd-swipe-top] :is(#rdClientsList > .rd-client,#orders > .rd-list-row) {
+  content-visibility:auto;
+  contain-intrinsic-block-size:auto 94px;
+}
+body.rd #appScreen[data-rd-swiping="module"] > :not([hidden],nav) {will-change:translate}
 body.rd .rd-swipe-loading {font-weight:700}
 body.rd .rd-swipe-loading::after {
   content:"";
@@ -285,7 +293,14 @@ body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
 }
 body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav)::-webkit-scrollbar {display:none}
 /* A module swipe drives the dock continuously between snap points. */
-body.rd:has([data-rd-swiping]) :is(#mwMasterNav,#rdMobileNav) {scroll-snap-type:none}
+body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav)[data-rd-tracking] {scroll-snap-type:none}
+body.rd .rd-swipe-pill {
+  position:absolute;
+  pointer-events:none;
+  border-radius:999px;
+  transform-origin:left center;
+  z-index:-1;
+}
 body.rd #helperScreen .rd-helper-nav {z-index:90;width:clamp(200px,62vw,260px)}
 body.rd > #rdMobileNav {display:none}
 
@@ -346,11 +361,11 @@ body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button[aria-current="pag
   background:rgba(69,60,158,.12);
   color:#231a60;
 }
-body.rd :is(#mwMasterNav,#rdMobileNav) > button[aria-current="page"]:is([data-page="orders"],[data-mw-page="orders"]) rect,
-body.rd :is(#mwMasterNav,#rdMobileNav) > button[aria-current="page"]:is([data-page="home"],[data-mw-page="home"]) path {
+body.rd :is(#mwMasterNav,#rdMobileNav) > button:is([aria-current="page"]:not([data-rd-deselected]),[data-rd-selected]):is([data-page="orders"],[data-mw-page="orders"]) rect,
+body.rd :is(#mwMasterNav,#rdMobileNav) > button:is([aria-current="page"]:not([data-rd-deselected]),[data-rd-selected]):is([data-page="home"],[data-mw-page="home"]) path {
   fill:currentColor;
 }
-body.rd :is(#mwMasterNav,#rdMobileNav) > button[aria-current="page"]:is([data-page="orders"],[data-mw-page="orders"]) path {
+body.rd :is(#mwMasterNav,#rdMobileNav) > button:is([aria-current="page"]:not([data-rd-deselected]),[data-rd-selected]):is([data-page="orders"],[data-mw-page="orders"]) path {
   stroke:#fff;
 }
 
@@ -650,7 +665,8 @@ body.rd #rdProspectStatus:not([hidden]) {
   pointer-events:none;
 }
 @media (max-width:790px) {
-  body.rd[data-rd-role]:has(#rdProspects:not([hidden]):not([data-rd-swipe-preview])) #rdScreenHeader #rdScreenBack[hidden] + #appTitle {
+  body.rd[data-rd-role]:has(#rdProspects:not([hidden]):not([data-rd-swipe-preview])) #rdScreenHeader #rdScreenBack[hidden] + #appTitle:not([data-rd-destination]),
+  body.rd #rdScreenHeader #rdScreenBack[hidden] + #appTitle[data-rd-destination="prospects"] {
     font-size:clamp(17px,5vw,22px);
     line-height:1.15;
   }

@@ -200,6 +200,7 @@
     };
     s.statement=root.__rdEarnStatement.render(box,{
       ...api,actions,detail:d,master:d.holder,today:d.today,id:d.id,current,
+      selection:s.selection,
       balance:()=>api.snapshot?.wallet_balance,
       denied:()=>{if(current())reset();},
       renderLog(host,rows){
@@ -214,13 +215,18 @@
       root.__rdPaymentRequests?.render(requests,{...api,detail:d,self,refresh,legacyPayout});
     }
   }
-  async function load(s,id){
+  async function load(s,id,retain=false){
     disposeStatement(s);
     const sequence=s.sequence;
+    if(s.id!==id)s.selection={};
     s.id=id;
-    s.box.replaceChildren(note("Загружаем расчёт…"));
+    // Keep an already rendered statement visible, but never let its payout
+    // controls run until its own guarded RPC has also completed.
+    s.box.inert=retain;
+    if(!retain)s.box.replaceChildren(note("Загружаем расчёт…"));
     try{
       const data=await s.api.request("rpc/rabota_payment_staff_v1","POST",{p_member:id});
+      await root.__rdAfterSwipe?.();
       if(state!==s||sequence!==s.sequence)return;
       if(!data?.id||data.id!==(s.self?s.api.actorId:id)||!Array.isArray(data.history)||
         (s.self&&data.role!=="manager"))throw Error("Некорректная выписка");
@@ -234,7 +240,7 @@
       s.box.replaceChildren(note(denied?"Нет доступа к расчёту.":"Не удалось загрузить расчёт."));
       if(!s.self&&!denied)s.box.append(back(s));
       if(!denied)s.box.append(button("Повторить","link",()=>load(s,id)));
-    }
+    }finally{if(state===s&&sequence===s.sequence)s.box.inert=false;}
   }
   function reset(){
     disposeStatement(state);
@@ -243,12 +249,17 @@
   }
   function render(host,api,self=false){
     const prev=state?.host===host&&state.self===self&&state.api.actorId===api.actorId?state:null;
+    if(prev&&!self&&prev.id&&prev.data?.id===prev.id&&(!api.employeeId||api.employeeId===prev.id)){
+      prev.api=api;
+      return load(prev,prev.id,true);
+    }
     reset();
     const s=state={host,api,self,box:el("div","staff"),paid:prev?.paid||false,month:prev?.month};
     host.replaceChildren(s.box);
-    const id=prev?prev.id:api.employeeId;
+    const id=prev&&prev.api.employeeId===api.employeeId?prev.id:api.employeeId;
     if(self||id)return load(s,self?null:id);
     directory(s);
   }
-  root.__rdPaymentStaff={render,renderSelf:(host,api)=>render(host,api,true),reset};
+  root.__rdPaymentStaff={render,renderSelf:(host,api)=>render(host,api,true),reset,
+    pause:()=>{if(state&&!state.self)disposeStatement(state);}};
 })(window);

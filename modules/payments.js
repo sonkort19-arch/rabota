@@ -50,7 +50,14 @@
   }
   const enabled=()=>root.__rdRights?.paymentsEnabled?.()&&currentRole==="owner"&&!!currentUser?.id;
   const panel=()=>document.getElementById("rdPayments");
+  const wallet=()=>document.getElementById("rdWallet");
   const valid=s=>state===s&&enabled()&&s.user===currentUser.id&&s.scope===accessGeneration;
+  const active=s=>valid(s)&&!panel().hidden;
+  const lastTab=()=>state&&valid(state)?state.tab:null;
+  const scrollTop=()=>state?.scroll[lastTab()]||0;
+  function rememberScroll(offset){
+    if(state&&active(state))state.scroll[state.tab]=offset;
+  }
   const intents=root.__rdCreateWriteIntents("owner-payments");
   let state=null,modal=null;
   function dismiss(){
@@ -71,15 +78,29 @@
     });
     document.body.append(d);d.showModal();return d;
   }
+  function pause(s){
+    clearInterval(s.poll);
+    s.controller?.abort();s.controller=null;
+    s.orderId=null;s.transferIds=null;
+    dismiss();root.__rdPaymentActions?.close();
+    if(s.tab==="staff")root.__rdPaymentStaff.pause();
+    if(s.body)s.body.inert=true;
+    s.stale=true;
+  }
+  function hide(){
+    if(!state)return;
+    if(!valid(state)||state.writing)return reset();
+    if(panel().hidden)return;
+    pause(state);
+    if(state.tab==="wallet")root.__rdWallet.show(false);
+    panel().hidden=true;
+  }
   function reset(){
     if(!state)return;
-    const s=state;state=null;clearInterval(s.poll);
-    s.controller?.abort();dismiss();root.__rdPaymentActions?.close();
+    const s=state;state=null;
+    pause(s);
     root.__rdPaymentIncome?.reset();root.__rdPaymentStaff?.reset();
-    if(s.tab==="wallet")root.__rdWallet.show(false);
-    for(const node of [panel(),document.getElementById("rdWallet")]){
-      if(node)node.ontouchstart=node.ontouchend=node.ontouchcancel=null;
-    }
+    root.__rdWallet.reset();
     panel().hidden=true;panel().replaceChildren();
   }
   const conflict=error=>["40001","PT409"].includes(error?.code);
@@ -102,7 +123,7 @@
   async function action(s,kind,data){
     check(s);
     if(s.writing)throw Error("Дождитесь сохранения операции.");
-    if(s.stale)throw Error("Сначала обновите остатки в кассе.");
+    if(!active(s)||s.stale)throw Error("Сначала обновите остатки в кассе.");
     if(!navigator.onLine)throw Error("Нет сети. Операция не отправлена.");
     const input={p_action:kind,p_data:data};
     s.writing=true;
@@ -149,7 +170,7 @@
     }finally{s.writing=false;}
   }
   function context(s){
-    return {snapshot:s.snapshot,actorId:s.user,orders:getOrders(),section:s.section,employeeId:s.employeeId,
+    return {snapshot:s.snapshot,actorId:s.user,get orders(){return getOrders();},section:s.section,employeeId:s.employeeId,
       request:(...args)=>request(s,...args),action:(kind,data)=>action(s,kind,data),
       refresh:()=>load(s,{force:true}),wallet:()=>go(s,"wallet"),openOrder:id=>openOrder(s,id),
       payout:(id,trigger)=>edit(s,"payout",{member_id:id},trigger),
@@ -418,45 +439,81 @@
         button("Касса Рауля","py-secondary",()=>{dismiss();go(s,"wallet");}));
     }else addRows(s,d,rows,"all",rows.length);
   }
-  function draw(s){
-    if(!valid(s))return;
-    if(s.tab==="wallet")return;
-    if(!s.snapshot)return;
-    const snap=s.snapshot;
-    if(s.tab==="staff")return root.__rdPaymentStaff.render(s.body,context(s));
-    if(s.tab==="income")return root.__rdPaymentIncome.render(s.body,context(s));
-    s.body.replaceChildren();
+  function cash(s){
+    const body=s.pages.cash;
+    body.replaceChildren();
     s.history=el("section","py-history");s.history.tabIndex=-1;
-    if(snap.started_at)s.body.append(hero(s),shortcuts(s));
-    else s.body.append(start(s));
-    s.body.append(obligations(s),s.history);
+    if(s.snapshot.started_at)body.append(hero(s),shortcuts(s));
+    else body.append(start(s));
+    body.append(obligations(s),s.history);
     historyView(s);
+    s.cashDay=model.day(Date.now());
+  }
+  function draw(s){
+    if(s.tab==="staff")return root.__rdPaymentStaff.render(s.body,context(s));
+    if(s.tab==="income")return income(s,s.section);
+    if(!s.cashDay)cash(s);
     if(s.orderId){historyForOrder(s,s.orderId);s.orderId=null;}
+  }
+  function income(s,section){
+    // The read-only report needs neither the cash snapshot nor a retained
+    // copy of the order list. It may finish while another tab owns the screen.
+    return root.__rdPaymentIncome.render(s.pages.income,{
+      actorId:s.user,section,get orders(){return getOrders();},
+      request:(...args)=>request(s,...args),openOrder:id=>openOrder(s,id),
+      canInteract:()=>active(s)&&s.tab==="income"&&!s.stale
+    });
+  }
+  // Prepare only immediate neighbours. The directory and cash use the same
+  // validated snapshot; a cold income report is an optional read, never a write.
+  function prepare(s){
+    const tab=s.tab;
+    const schedule=root.requestIdleCallback||root.requestAnimationFrame;
+    schedule(()=>{
+      if(!active(s)||s.tab!==tab||s.stale||document.hidden||panel().closest("[data-rd-swiping]"))return;
+      if(tab==="income"){
+        if(!s.cashDay)cash(s);
+        if(!s.pages.staff.childElementCount)
+          root.__rdPaymentStaff.render(s.pages.staff,{...context(s),employeeId:null});
+      }else if(!s.pages.income.childElementCount&&navigator.onLine&&!navigator.connection?.saveData&&
+          !/2g/.test(navigator.connection?.effectiveType)){
+        void income(s,"income");
+      }
+    });
   }
   function errorView(s,error){
     if(!valid(s))return;
     s.stale=true;
+    s.body.inert=true;
     if([401,403].includes(error?.status)||error?.code==="42501"){
-      s.snapshot=null;dismiss();root.__rdPaymentActions.close();
-      root.__rdPaymentStaff.reset();root.__rdPaymentIncome.reset();s.body.replaceChildren();
+      root.__rdCancelModuleSwipe?.();
+      s.snapshot=null;s.cashDay=null;dismiss();root.__rdPaymentActions.close();
+      root.__rdPaymentStaff.reset();root.__rdPaymentIncome.reset();root.__rdWallet.reset();
+      for(const body of Object.values(s.pages))body.replaceChildren();
+      s.history=null;
     }
     s.status.replaceChildren(el("span","",(s.snapshot?"Показаны прежние данные. ":"")+message(error)),
       button("Обновить","py-secondary",()=>load(s,{force:true})));
   }
   async function load(s,{force=false}={}){
-    if(!valid(s)||s.tab==="wallet")return;
+    if(!active(s)||s.tab==="wallet")return;
     if(s.controller&&!force)return;
+    if(force){s.stale=true;s.body.inert=true;}
     s.controller?.abort();
     const controller=s.controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),15000);
     try{
       const data=await request(s,"rpc/rabota_payments_v1","GET",undefined,{signal:controller.signal});
-      if(!valid(s)||s.controller!==controller)return;
-      const snap=model.verify(data,force?null:s.snapshot);
+      await root.__rdAfterSwipe?.();
+      if(!active(s)||s.controller!==controller)return;
+      const snap=model.verify(data,s.snapshot);
       const changed=snap!==s.snapshot;
+      if(changed||s.cashDay!==model.day(Date.now()))s.cashDay=null;
       s.status.replaceChildren();s.stale=false;
       s.snapshot=snap;
-      if(changed||force)draw(s);
+      s.body.inert=false;
+      if(changed||force||s.tab==="cash"&&!s.cashDay)draw(s);
+      if(force)prepare(s);
     }catch(error){
       if(valid(s)&&s.controller===controller)errorView(s,error);
     }finally{
@@ -465,27 +522,60 @@
     }
   }
   function go(s,to){
-    if(!valid(s)||s.writing||modal||s.tab===to)return;
+    if(!active(s)||s.writing||modal||s.tab===to)return;
     root.__rdNavigate("payments",true,null,to);
   }
-  function swipe(s,node){
-    let start;
-    node.ontouchstart=e=>{
-      start=null;
-      if(e.touches.length!==1||e.target.closest("dialog,form,select,input,textarea,[role=slider]"))return;
-      for(let n=e.target;n&&n!==node;n=n.parentElement)
-        if(n.scrollWidth>n.clientWidth+1&&["auto","scroll"].includes(getComputedStyle(n).overflowX))return;
-      const t=e.touches[0];if(t.clientX<22||innerWidth-t.clientX<22)return;
-      start={x:t.clientX,y:t.clientY};
-    };
-    node.ontouchend=e=>{
-      if(!start||e.touches.length||!valid(s))return;
-      const t=e.changedTouches[0],x=t.clientX-start.x,y=t.clientY-start.y;start=null;
-      if(Math.abs(x)<60||Math.abs(x)<2*Math.abs(y))return;
-      const next=tabs[tabs.findIndex(([k])=>k===s.tab)+(x<0?1:-1)];
-      if(next){if(e.cancelable)e.preventDefault();go(s,next[0]);}
-    };
-    node.ontouchcancel=()=>{start=null;};
+  // The global gesture controller handles axis locking, velocity, interruption
+  // and cancellation. The wallet lives next to the payments host in the shell.
+  function swipeContext(target){
+    const s=state;
+    if(!s||!active(s)||s.writing||modal||!target.closest("#appScreen"))return null;
+    const tab=s.tab,buttons=Array.from(s.nav.children),key=b=>b.dataset.paymentTab;
+    const screen=document.getElementById("appScreen");
+    const outgoing=tab==="wallet"?[wallet()]:[s.status,s.body];
+    return {buttons,key,index:buttons.findIndex(b=>key(b)===tab),dock:s.nav,screen,outgoing,
+      valid:()=>active(s)&&!s.writing&&!modal&&s.tab===tab,
+      commit:to=>go(s,to),
+      preview(to){
+        if(to==="wallet")root.__rdWallet.preview();
+        const body=to==="wallet"?wallet():s.pages[to];
+        const node=body.childElementCount?body:el("div","rd-panel rd-swipe-loading",tabs.find(([id])=>id===to)[1]);
+        const offset=s.scroll[to]||0;
+        // A scrolled page can have a partly or completely off-screen tab strip.
+        // Move both strips then, otherwise keep the shared strip in place.
+        const separate=screen.scrollTop>0||offset>0;
+        if(separate)outgoing.push(s.nav);
+        return {node,scrollTop:offset,mount(overlay){
+          if(separate){
+            const strip=s.nav.cloneNode(true);
+            for(const b of strip.children){
+              if(key(b)===to)b.setAttribute("aria-current","page");
+              else b.removeAttribute("aria-current");
+              b.removeAttribute("data-payment-tab");
+            }
+            overlay.prepend(strip);
+          }else overlay.style.setProperty("--py-nav-height",s.nav.offsetHeight+"px");
+          panel().append(overlay);
+        },cleanup(){
+          if(separate)outgoing.pop();
+          if(node!==wallet())node.remove();
+        }};
+      }};
+  }
+  function preview(){
+    if(!lastTab()||!panel().hidden)return null;
+    const view={node:panel(),scrollTop:scrollTop()};
+    if(state.tab==="wallet"){
+      root.__rdWallet.preview();
+      const marker=document.createComment("wallet"),content=wallet();
+      view.mount=overlay=>{
+        content.replaceWith(marker);
+        overlay.append(content);
+        document.getElementById("appScreen").append(overlay);
+      };
+      view.cleanup=()=>marker.replaceWith(content);
+    }
+    return view;
   }
   function show(section,employeeId){
     if(!enabled())return;
@@ -495,37 +585,42 @@
     if(!state||!valid(state)){
       reset();
       const s=state={user:currentUser.id,scope:accessGeneration,filter:"all",period:{kind:"today"},limit:40,
-        body:el("div","py-content"),status:el("div","py-status"),nav:el("nav","py-tabs")};
+        scroll:{},pages:{cash:el("div","py-content"),income:el("div","py-content"),staff:el("div","py-content")},
+        status:el("div","py-status"),nav:el("nav","py-tabs")};
       s.nav.setAttribute("aria-label","Разделы платежей");s.status.setAttribute("role","status");
       for(const [key,title] of tabs){
         const b=button(title,"py-tab",()=>go(s,key));
         b.dataset.paymentTab=key;s.nav.append(b);
       }
-      node.replaceChildren(s.nav,s.status,s.body);
-      s.poll=setInterval(()=>{
-        if(!document.hidden&&valid(s)&&!s.writing&&!modal&&!document.querySelector("dialog[open]")&&s.tab==="cash"&&s.snapshot?.started_at)
-          void load(s);
-      },30000);
-      swipe(s,node);
-      swipe(s,document.getElementById("rdWallet"));
+      node.replaceChildren(s.nav,s.status);
     }
-    const s=state;node.hidden=false;
-    dismiss();s.controller?.abort();s.controller=null;
-    root.__rdPaymentStaff.reset();root.__rdPaymentIncome.reset();
+    const s=state;
+    pause(s);
+    node.hidden=false;
     s.tab=tab;s.employeeId=employeeId;s.section=section;
     for(const b of s.nav.children){
       if(b.dataset.paymentTab===tab)b.setAttribute("aria-current","page");
       else b.removeAttribute("aria-current");
     }
-    s.body.replaceChildren();s.status.replaceChildren();
-    s.body.hidden=tab==="wallet";
+    if(s.body!==s.pages[tab]){
+      s.body?.remove();
+      s.body=s.pages[tab];
+      if(s.body)node.append(s.body);
+    }
+    s.status.replaceChildren();
     root.__rdWallet.show(tab==="wallet");
     if(tab==="wallet")return;
-    s.status.textContent="Проверяем данные…";
+    // The old rendering is read-only until the new snapshot is verified.
+    s.body.inert=true;
+    if(!s.body.childElementCount)s.status.textContent="Проверяем данные…";
+    if(tab==="cash")s.poll=setInterval(()=>{
+      if(!document.hidden&&active(s)&&!s.writing&&!modal&&!document.querySelector("dialog[open]")&&s.snapshot?.started_at)
+        void load(s);
+    },30000);
     void load(s,{force:true});
   }
   function refresh(){
-    if(state&&valid(state)&&!state.writing&&!modal&&!document.hidden&&!document.querySelector("dialog[open]"))
+    if(state&&active(state)&&!state.writing&&!modal&&!document.hidden&&!document.querySelector("dialog[open]"))
       void load(state,{force:true});
   }
   function openOrderHistory(id,transferIds=[]){
@@ -533,5 +628,5 @@
     state.orderId=id;state.transferIds=transferIds;
     return true;
   }
-  root.__rdPayments=Object.freeze({show,refresh,reset,openOrderHistory,enabled});
+  root.__rdPayments=Object.freeze({show,hide,refresh,reset,openOrderHistory,enabled,swipeContext,preview,lastTab,rememberScroll,scrollTop});
 })(window);

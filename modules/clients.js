@@ -9,9 +9,13 @@
  const compareClients=(a,b)=>b.last.localeCompare(a.last)||a.name.localeCompare(b.name,"ru");
  const pageSize=60;
 
- function buildClientIndex(orders,normalizePhone){
+ // One projection for foreground reads and idle preparation. Yield after
+ // bounded batches so a large archive need not block an incoming gesture.
+ function* projectClients(orders,normalizePhone){
   const groups=new Map(),seenOrders=new Set();
+  let batch=0;
   for(const order of orders){
+   if(++batch%128===0)yield;
    if(seenOrders.has(order.id))continue;
    seenOrders.add(order.id);
    const name=normalize(order.name),address=normalize(order.address),phone=normalizePhone(order.phone);
@@ -30,6 +34,7 @@
    if((order.date||"")>group.last)group.last=order.date;
   }
   for(const group of groups.values()){
+   if(++batch%128===0)yield;
    if(group.items.length===1){
     const [order]=group.items;
     group.name=clean(order.name);
@@ -45,6 +50,12 @@
    group.search=[...new Set(group.search)];
   }
   return {groups,suggested:[...groups.values()].sort(compareClients)};
+ }
+ function buildClientIndex(orders,normalizePhone){
+  const projection=projectClients(orders,normalizePhone);
+  let result;
+  do{result=projection.next();}while(!result.done);
+  return result.value;
  }
  // Immutable snapshots share unchanged rows. Rebuild only one customer's
  // visits for an ordinary edit. Membership changes use the full projection.
@@ -309,16 +320,30 @@
   }
   const historyAllowed=()=>root?.__rdCan?.("clients.history",true)!==false;
   function canPreview(){
-   return Boolean(lastRender&&clientOrders===getOrders()&&lastRender.loaded===hasLoadedOrders()&&
+   return Boolean(lastRender?.index===clientIndex&&clientOrders===getOrders()&&lastRender.loaded===hasLoadedOrders()&&
     lastRender.showHistory===historyAllowed()&&lastRender.showOrderActions===canOpenOrder()&&
     !lastRender.global&&(quick!=="recent"||lastRender.today===todayMoscow()));
   }
-  function renderClients(){
+  function* prepare(){
+   if(!section.hidden||!hasLoadedOrders()||selectedClientKey||canPreview())return;
+   const orders=getOrders();
+   if(clientOrders!==orders){
+    const index=yield* projectClients(orders,normalizePhone);
+    if(orders!==getOrders()||!section.hidden)return;
+    clientOrders=orders;
+    clientIndex=index;
+    yield;
+   }
+   if(section.hidden&&orders===getOrders())renderClients(true);
+  }
+  function renderClients(preview=false){
    const showHistory=historyAllowed();
    const selected=getClientIndex().groups.get(showHistory?selectedClientKey:null);
-   if(selected)setHeader(selected.name||"Карточка клиента",closeClientHistory,"Назад к клиентам");
-   else setHeader(title);
-   const local=clientsInput.value,global=getSearch(),showOrderActions=canOpenOrder();
+   if(!preview){
+    if(selected)setHeader(selected.name||"Карточка клиента",closeClientHistory,"Назад к клиентам");
+    else setHeader(title);
+   }
+   const local=clientsInput.value,global=preview?"":getSearch(),showOrderActions=canOpenOrder();
    const loaded=hasLoadedOrders();
    const filtersState={quick,count:count.value,withPhone:withPhone.checked};
    const today=quick==="recent"?todayMoscow():"";
@@ -353,7 +378,7 @@
    }
    lastRender={index:clientIndex,selected,local,global,page,showOrderActions,showHistory,loaded,today,values,cards,...filtersState};
   }
-  return {draw,canPreview,reset};
+  return {draw,canPreview,prepare,reset};
  }
  if(root)root.__rdCreateClientsView=createClientsView;
  if(typeof module!=="undefined"&&module.exports)module.exports={buildClientIndex,updateClientIndex,matchClient,filterClients,summarizeConfirmedOrders,recentStart,matchesFilters};

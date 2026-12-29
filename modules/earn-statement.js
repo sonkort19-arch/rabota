@@ -134,12 +134,12 @@
     const today=api.today,bar=el("label","bar","Период"),select=el("select","month");
     const choice={today:"Сегодня",week:"Неделя",month:"Месяц",previous:"Прошлый месяц",all:"Весь период",range:"Выбрать даты"};
     for(const [value,name] of Object.entries(choice))select.add(new Option(name,value));
-    select.value="month";bar.append(select);
+    select.value=api.selection?.key||"month";bar.append(select);
     const form=el("div","dates"),fields=["С","По"].map(title=>{
       const label=el("label","date",title),input=el("input","input");
       input.type="date";label.append(input);form.append(label);return input;
     });
-    const dates=span("month",today);
+    const dates=api.selection?.dates||span("month",today);
     fields.forEach((v,i)=>{v.value=dates[i];});
     form.hidden=true;
     const status=el("div","note");status.setAttribute("role","status");
@@ -153,6 +153,7 @@
       if(!valid()||quiet&&active)return;
       active?.abort();active=null;
       const [from,to]=span(select.value,today,fields[0].value,fields[1].value);
+      if(api.selection)Object.assign(api.selection,{key:select.value,dates:fields.map(f=>f.value)});
       form.hidden=select.value!=="range";
       if(!quiet)clear();
       if(!form.hidden&&(!from||!to||from>to)){status.textContent="Проверьте начало и конец периода.";return;}
@@ -162,6 +163,7 @@
       try{
         const data=await api.request("rpc/rabota_earn_statement_v1","POST",
           {p_member:api.id,p_from:from,p_to:to},{signal:controller.signal});
+        await root.__rdAfterSwipe?.();
         if(!valid()||active!==controller)return;
         if(data?.member_id!==api.id||data.role!==(api.master?"master":"manager")||!Array.isArray(data.orders))
           throw Error("Неверная выписка");

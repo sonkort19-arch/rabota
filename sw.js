@@ -1,4 +1,4 @@
-/* Performance update with versioned assets. Static application shell and Web Push. Account data always uses the network. */
+/* Interactive navigation release 20261229-swipe1. HTML digest versions the cache. Static application shell and Web Push. Account data always uses the network. */
 "use strict";
 const origin=self.location.origin;
 const shellUrl=origin+"/";
