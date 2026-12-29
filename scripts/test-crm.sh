@@ -17,7 +17,7 @@ case "${1:-}" in
       *) echo 'TEST_BROWSER must be chromium or webkit' >&2; exit 2 ;;
     esac
     export TEST_BROWSER_PATH="${TEST_BROWSER_PATH:-$(node -p 'require("playwright")[process.env.TEST_BROWSER].executablePath()')}"
-    suites=(startup-schedule-browser.cjs gesture-cache-browser.cjs order-update-browser.cjs whatsapp-raul-browser.cjs responsive-layout.cjs mobile-nav-stability.cjs
+    suites=(startup-schedule-browser.cjs gesture-cache-browser.cjs interactive-swipe-browser.cjs payment-swipe-browser.cjs order-update-browser.cjs whatsapp-raul-browser.cjs responsive-layout.cjs mobile-nav-stability.cjs
       module-navigation-browser.cjs reminders-browser.cjs business-settings-browser.cjs master-dense-layout.cjs unified-orders-browser.cjs
       order-reschedule-browser.cjs diagnostic-order-browser.cjs order-field-report-browser.cjs order-sources-sync-browser.cjs
       travel-surcharge-browser.cjs prospects-browser.cjs prospect-orders-browser.cjs prospect-report-browser.cjs prospect-push-browser.cjs prospects-mobile.cjs
