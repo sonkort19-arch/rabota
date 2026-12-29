@@ -530,7 +530,7 @@
   function swipeContext(target){
     const s=state;
     if(!s||!active(s)||s.writing||modal||!target.closest("#appScreen"))return null;
-    const tab=s.tab,buttons=Array.from(s.nav.children),key=b=>b.dataset.paymentTab;
+    const tab=s.tab,buttons=Array.from(s.nav.querySelectorAll("[data-payment-tab]")),key=b=>b.dataset.paymentTab;
     const screen=document.getElementById("appScreen");
     const outgoing=tab==="wallet"?[wallet()]:[s.status,s.body];
     return {buttons,key,index:buttons.findIndex(b=>key(b)===tab),dock:s.nav,screen,outgoing,
@@ -544,6 +544,7 @@
         // A scrolled page can have a partly or completely off-screen tab strip.
         // Move both strips then, otherwise keep the shared strip in place.
         const separate=screen.scrollTop>0||offset>0;
+        const navHeight=separate?0:s.nav.getBoundingClientRect().height;
         if(separate)outgoing.push(s.nav);
         return {node,scrollTop:offset,mount(overlay){
           if(separate){
@@ -554,7 +555,7 @@
               b.removeAttribute("data-payment-tab");
             }
             overlay.prepend(strip);
-          }else overlay.style.setProperty("--py-nav-height",s.nav.offsetHeight+"px");
+          }else overlay.style.setProperty("--py-nav-height",navHeight+"px");
           panel().append(overlay);
         },cleanup(){
           if(separate)outgoing.pop();
@@ -595,6 +596,7 @@
       node.replaceChildren(s.nav,s.status);
     }
     const s=state;
+    const previous=s.stale?null:s.snapshot;
     pause(s);
     node.hidden=false;
     s.tab=tab;s.employeeId=employeeId;s.section=section;
@@ -610,6 +612,7 @@
     s.status.replaceChildren();
     root.__rdWallet.show(tab==="wallet");
     if(tab==="wallet")return;
+    if(tab==="staff")void root.__rdWallet.prepare(previous);
     // The old rendering is read-only until the new snapshot is verified.
     s.body.inert=true;
     if(!s.body.childElementCount)s.status.textContent="Проверяем данные…";

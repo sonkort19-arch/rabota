@@ -245,7 +245,7 @@
     const canLink=()=>isOwner()&&canRead()&&host.__rdRights?.earningsEnabled?.()===true;
     let earlyOrders=[];
     let state=null,visible=false,generation=0,controller=null,timer,dialog=null,writing=false,subject=null;
-    let message="",linked=null,stale=true;
+    let message="",linked=null,stale=true,previewRead=null;
     const unresolved=new Map();
     function badge(count){
       const selector=host.__rdPayments?.enabled()?'[data-page="finance"] .rd-icon,[data-payment-tab="wallet"]':
@@ -273,7 +273,7 @@
       close();
       linked?.dispose();
       controller?.abort();
-      controller=null;
+      controller=previewRead=null;
       clearTimeout(timer);
       visible=writing=false;
       earlyOrders=[];
@@ -299,21 +299,39 @@
       clearTimeout(timer);
       if(canRead()&&!document.hidden)timer=setTimeout(refresh,visible?15000:45000);
     }
-    async function refresh(){
+    async function refresh({previewOnly=false}={}){
       if(!canRead()||!actor()){reset();return;}
       if((earlyOrders.length||dialog?.earlyDeposit)&&!canLink()){reset();return;}
       if(document.hidden||controller||writing)return;
-      const token=generation,user=actor(),full=visible;
+      const token=generation,user=actor(),full=visible||previewOnly;
       const abort=controller=new AbortController();
+      if(previewOnly)previewRead=abort;
       try{
         if(navigator.onLine===false)throw Error("Нет связи");
         const response=await rpc("v1",{p_count:!full},abort);
+        // A scope mismatch must invalidate the preview even mid-drag.
+        if(full&&typeof response?.master==="boolean"&&response.master!==!!isMaster()){
+          if(current(token,user)&&abort===controller){
+            host.__rdCancelModuleSwipe?.();
+            reset();
+          }
+          return;
+        }
         if(full)await host.__rdAfterSwipe?.();
         if(!current(token,user)||abort!==controller)return;
         if(!cents(response?.count)||response.count<0)throw Error("Ошибка снимка кассы.");
         badge(response.count);
+        if(full&&typeof response.master!=="boolean")throw Error("Ошибка снимка кассы.");
+        if(previewOnly){
+          if(!isOwner()||!host.__rdPayments?.enabled())return;
+          // Keep the rendering only. Drop event handlers and their references
+          // to the journal. A preview never becomes an actionable snapshot.
+          const screen=box("wl-screen wl-stack");
+          fillScreen(screen,response);
+          keepPreview(screen);
+          return;
+        }
         if(full&&visible){
-          if(typeof response.master!=="boolean"||response.master!==!!isMaster())throw Error("Изменились права.");
           const modified=stale||JSON.stringify(state)!==JSON.stringify(response);
           if(modified)state=response;
           stale=false;
@@ -350,7 +368,11 @@
         }
       }catch(error){
         if(!current(token,user)||abort!==controller)return;
-        if(denied(error)){reset();return;}
+        if(denied(error)){
+          if(visible||root.closest("[data-rd-swipe-preview]"))host.__rdCancelModuleSwipe?.();
+          reset();return;
+        }
+        if(previewOnly)return;
         if(visible){
           stale=true;
           earlyOrders=[];
@@ -360,7 +382,12 @@
           render();
         }
       }finally{
-        if(controller===abort){controller=null;schedule();}
+        if(previewRead===abort)previewRead=null;
+        if(controller===abort){
+          controller=null;
+          if(previewOnly&&visible)void refresh();
+          else schedule();
+        }
       }
     }
     function resume(){
@@ -372,6 +399,32 @@
     function preview(){
       if(!canRead()||subject&&subject!==actor()){reset();return;}
       if(!state&&!root.inert)root.replaceChildren(note("Загружаем кассу…"));
+    }
+    function keepPreview(screen){
+      root.inert=true;
+      root.replaceChildren(screen.cloneNode(true));
+    }
+    function prepare(snapshot){
+      if(visible||writing||document.hidden||!isOwner()||!host.__rdPayments?.enabled()||
+          !canRead()||!subject||subject!==actor()||previewRead)return;
+      // The owner's payment response and wallet use the same journal balance.
+      // Pending transfers and disputed amounts need the complete wallet reply.
+      if(!root.inert){
+        const screen=box("wl-screen wl-stack");
+        if(cents(snapshot?.wallet_balance)&&snapshot.wallet_pending===0&&snapshot.wallet_issues===0)
+          screen.append(headline({balance:snapshot.wallet_balance}));
+        else{
+          const card=box("wl-card wl-stack wl-main");
+          card.append(el("span","wl-label","Касса Рауля"),el("strong","wl-amount","—"));
+          screen.append(card);
+        }
+        keepPreview(screen);
+      }
+      if(!navigator.onLine||navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType))return;
+      // Supersede a count-only poll. The full response also supplies its badge.
+      controller?.abort();
+      controller=null;
+      return refresh({previewOnly:true});
     }
     function show(active){
       if(!canRead()){reset();return;}
@@ -387,9 +440,14 @@
       close();
       // Only the owner's payment tab may keep the previous rendering. No
       // financial state is reused and its controls stay inert until refresh.
-      if(!visible)root.inert=!!((root.inert||state&&!stale)&&isOwner()&&host.__rdPayments?.enabled());
+      if(!visible){
+        if(!isOwner()||!host.__rdPayments?.enabled())root.inert=false;
+        else if(state&&!stale&&root.firstElementChild)keepPreview(root.firstElementChild);
+      }
       state=null;
       stale=true;
+      // Finish the in-flight preview and then verify the active wallet.
+      if(visible&&controller&&controller===previewRead)return;
       controller?.abort();
       controller=null;
       if(!visible){if(!root.inert)root.replaceChildren();schedule();return;}
@@ -1340,6 +1398,10 @@
         root.replaceChildren(screen);
         return;
       }
+      fillScreen(screen,data);
+      root.replaceChildren(screen);
+    }
+    function fillScreen(screen,data){
       if(isMaster())screen.classList.add("wl-personal");
       if(data.pending)screen.append(pendingCard(data.pending,data));
       else if(cents(data.balance)&&(permitted("balance")||permitted("reverse")&&data.balance<0||
@@ -1382,8 +1444,7 @@
       if(scope.childElementCount)screen.append(scope);
       if(!screen.childElementCount)screen.append(note("Нет доступных операций."));
       screen.append(button("Обновить",()=>void refresh(),"wl-refresh"));
-      root.replaceChildren(screen);
     }
-    return {show,refresh,resume,reset,preview,openExpense,linkExpense,openLinkedVoid};
+    return {show,refresh,resume,reset,preview,prepare,openExpense,linkExpense,openLinkedVoid};
   };
 })(typeof window==="undefined"?null:window);

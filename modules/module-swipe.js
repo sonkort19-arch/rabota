@@ -82,10 +82,48 @@
       .filter(button => !button.disabled && visible(button));
   }
 
+  function moduleContext() {
+    const buttons = tabs(), index = buttons.findIndex(current);
+    return {buttons, index, dock:buttons[index]?.closest("nav")};
+  }
+
   function valid(g) {
     if (g.screen.hidden || g.scope !== scope() || blocked()) return false;
     if (g.internal) return g.payment.valid() && current(g.active) && visible(g.next) && !g.next.disabled;
     return current(g.active) && tabs()[g.index + g.direction] === g.next;
+  }
+
+  // The accent is a gradient, not a color. Clip the gradient and its white
+  // labels together over a stationary, dark set of labels. Both edges follow
+  // the drag, including between tabs of different widths.
+  function paymentHighlight(dock, active, next) {
+    const strip = dock.getBoundingClientRect();
+    const keyframe = button => {
+      const box = button.getBoundingClientRect();
+      const left = box.left - strip.left, top = box.top - strip.top;
+      const inset = [top, strip.right - box.right, strip.bottom - box.bottom, left];
+      return {
+        clipPath:"inset(" + inset.map(n => n+"px").join(" ") + " round " + getComputedStyle(button).borderRadius + ")",
+        backgroundPosition:left+"px "+top+"px",
+        backgroundSize:box.width+"px "+box.height+"px"
+      };
+    };
+    const frames = [keyframe(active),keyframe(next)];
+    const overlay = document.createElement("span");
+    overlay.className = "py-swipe-highlight";
+    overlay.inert = true;
+    overlay.setAttribute("aria-hidden","true");
+    for (const button of dock.children) {
+      const label = document.createElement("span");
+      label.className = "py-tab";
+      // The wallet can also contain a separate notification badge.
+      label.textContent = button.firstChild.textContent;
+      overlay.append(label);
+    }
+    dock.append(overlay);
+    const effect = overlay.animate(frames,{duration:1000,fill:"both"});
+    effect.pause();
+    return [effect];
   }
 
   // The moving pill lives in the scrollable strip, in the same coordinate
@@ -131,9 +169,11 @@
     const title = internal ? null : document.getElementById("appTitle");
     const heading = title && {title, from:title.textContent, key,
       to:next.getAttribute("aria-label") || next.lastElementChild?.textContent.trim() || next.textContent.trim()};
-    // Sample the strip before moving a potentially large list into the DOM.
-    const effects = highlight(active, next, dock, internal || folding);
     let view = internal ? payment.preview(key) : dock.rdSwipePreview?.(key);
+    // At different vertical scroll positions the two strips already travel
+    // with their own pages. Keep the selection intact on each of them.
+    const effects = internal ? (outgoing.includes(dock) ? [] : paymentHighlight(dock, active, next))
+      : highlight(active, next, dock, folding);
     if (view?.node.id === "ordersArea") {
       const orders = window.__rdOrdersWorkspace?.preview();
       view = orders ? {...view, ...orders} : null;
@@ -199,7 +239,7 @@
       if (!commit && current(g.active) && heading.title.textContent === heading.to) heading.title.textContent = heading.from;
     }
     delete g.dock.dataset.rdTracking;
-    g.dock.querySelector(".rd-swipe-pill")?.remove();
+    g.dock.querySelector(".rd-swipe-pill,.py-swipe-highlight")?.remove();
     if (start !== end) g.dock.scrollLeft = commit ? end : start;
     for (const el of outgoing) el.style.removeProperty("translate");
     if (marker.parentNode) marker.replaceWith(view.node);
@@ -249,20 +289,25 @@
 
   // Every input updates the logical offset. The release flush is synchronous:
   // changedTouches can be the first (or the only) sample for this frame.
-  function draw(g) {
+  function draw(g, now) {
     g.frame = 0;
     if (g !== gesture || !g.next || reduced.matches) return;
     if (!g.preview) {
       if (!valid(g)) return finish();
       mount(g);
     }
-    if (g.pending !== g.progress) paint(g, g.pending);
+    if (g.pending !== g.progress) {
+      paint(g, g.pending);
+      g.paintedAt = now;
+    }
   }
 
   function settle(commit, speed = 0) {
     const g = gesture;
     if (!g?.next || reduced.matches) return finish(commit);
     cancelAnimationFrame(g.frame);
+    const lastFrame = g.paintedAt;
+    const tail = Math.abs(g.pending - g.progress) * g.rect.width;
     draw(g);
     if (gesture !== g) return;
     g.settling = true;
@@ -275,13 +320,22 @@
     const velocity = Math.max(0, commit ? speed : -speed);
     const duration = Math.max(90, Math.min(150 + 135 * remaining / g.rect.width,
       3 * remaining / Math.max(velocity,.01)));
-    const tangent = Math.min(3, Math.max(1.35, velocity * duration / remaining));
-    // A cold mount can take a frame. Start the clock on the first display
-    // tick so even a coalesced flick presents its final touch position.
+    // At 1.5 the cubic starts with zero acceleration. Fast releases decelerate
+    // immediately. A release from rest can still ease into the return.
+    const minimum = Math.min(1.5, .6 + velocity * 1.6);
+    const tangent = Math.min(3, Math.max(minimum, velocity * duration / remaining));
+    const initialSpeed = tangent * remaining / duration;
     let start;
     function tick(now) {
       if (gesture !== g || !g.settling) return;
-      start ??= now;
+      if (start === undefined) {
+        // Continue from the last displayed frame. A final delta in touchend
+        // has already covered part (or all) of this frame's distance. Never
+        // advance a cold mount, a pause, or a long gap by a guessed frame.
+        const dt = now - lastFrame;
+        const advance = velocity && dt > 0 && dt < 35 ? Math.max(0, dt - tail / initialSpeed) : 0;
+        start = now - advance;
+      }
       const t = (now - start) / duration;
       if (t >= 1) return finish(commit);
       if (t > 0) paint(g, to + (from - to) * (1 - t) ** 2 * (1 + (2 - tangent) * t));
@@ -309,14 +363,15 @@
     const g = gesture;
     if (g?.settling && g.screen === screen && valid(g)) {
       cancelAnimationFrame(g.frame);
-      Object.assign(g, sample, {frame:0, settling:false, interrupted:true, pending:g.progress,
+      Object.assign(g, sample, {frame:0, settling:false, interrupted:true, paintedAt:undefined, pending:g.progress,
         origin:-g.direction * g.progress * g.rect.width});
       return;
     }
     finish();
-    const buttons = tabs(), index = buttons.findIndex(current);
-    if ((index < 0 || buttons.length < 2) && !payment) return;
-    gesture = {...sample, screen, global:{buttons,index,dock:buttons[index]?.closest("nav")},
+    // Inside payments only measure the global dock if we cross a boundary.
+    const global = payment ? null : moduleContext();
+    if (global && (global.index < 0 || global.buttons.length < 2)) return;
+    gesture = {...sample, screen, global,
       payment, scope:scope(), origin:0, frame:0};
   }, passive);
 
@@ -337,7 +392,8 @@
     else if (dt > 0 && delta) {
       const velocity = delta / dt;
       // Filter jitter without carrying momentum through a reversal.
-      g.speed = velocity * g.speed > 0 ? .35 * g.speed + .65 * velocity : velocity;
+      const weight = event.type === "touchend" && dt < 30 ? .3 : .65;
+      g.speed = velocity * g.speed > 0 ? g.speed + weight * (velocity - g.speed) : velocity;
     }
     if (delta) {
       g.lastX = finger.clientX;
@@ -350,9 +406,9 @@
       unmount(g);
       const p = g.payment;
       g.internal = !!(p && p.buttons[p.index + direction]);
-      const {buttons,index,dock} = g.internal ? p : g.global;
+      const {buttons,index,dock} = g.internal ? p : (g.global ||= moduleContext());
       Object.assign(g, {direction, index, dock, active:buttons[index],
-        next:index >= 0 && direction && buttons[index + direction], progress:null});
+        next:index >= 0 && direction && buttons[index + direction], progress:null, paintedAt:undefined});
     }
     g.pending = Math.min(1, Math.abs(offset) / g.rect.width);
     return true;
@@ -369,7 +425,7 @@
     if (event.touches.length !== 1 || !track(g, event, event.touches[0])) return abort(g);
     if (!g.locked || !g.next) return;
     if (event.cancelable) event.preventDefault();
-    if (!reduced.matches && !g.frame) g.frame = requestAnimationFrame(() => draw(g));
+    if (!reduced.matches && !g.frame) g.frame = requestAnimationFrame(now => draw(g, now));
   }, {passive:false});
 
   document.addEventListener("touchend", event => {

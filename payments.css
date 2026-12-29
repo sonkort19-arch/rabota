@@ -12,7 +12,8 @@ body.rd :is(#rdPayments,.py-sheet) :is(.py-content,.py-start,.py-actions,.py-his
 }
 body.rd :is(.py-sheet,#rdPayments) :is(h2,h3,p) {margin:0}
 body.rd :is(.py-sheet,#rdPayments) h2 {font-size:var(--rd-title-size); font-weight:var(--rd-title-weight)}
-body.rd :where(.py-sheet,#rdPayments) button[class^="py-"] {
+body.rd :where(.py-sheet,#rdPayments) button[class^="py-"],
+body.rd :where(#rdPayments) .py-swipe-highlight span {
   display:flex; align-items:center; justify-content:center; min-width:0; min-height:44px;
   padding:0; gap:7px; color:inherit; border:0; background:transparent;
   font-family:inherit; font-size:inherit; font-weight:600; line-height:1.24;
@@ -28,6 +29,7 @@ body.rd :is(.py-sheet,#rdPayments) [class^="py-"] svg {
   stroke-linecap:round; stroke-linejoin:round; stroke-width:1.85;
 }
 body.rd #rdPayments .py-tabs {
+  position:relative;
   grid-template-columns:.73fr 1.07fr 1.22fr .98fr; gap:2px; margin-bottom:var(--rd-gap);
   background:var(--rd-paper); border-radius:var(--rd-card-radius); padding:4px;
   box-shadow:var(--rd-card-shadow);
@@ -37,6 +39,19 @@ body.rd #rdPayments .py-tabs .py-tab {
   padding:4px 1px; min-height:44px; line-height:1.16; border-radius:calc(var(--rd-card-radius) - 4px);
 }
 body.rd #rdPayments .py-tabs .py-tab[aria-current] {background:var(--rd-accent);color:#fff}
+body.rd #rdPayments .py-tabs:has(> .py-swipe-highlight) > .py-tab[aria-current] {
+  background:transparent; color:var(--rd-secondary);
+}
+body.rd #rdPayments .py-swipe-highlight {
+  position:absolute; inset:0; pointer-events:none; display:grid;
+  grid-template-columns:inherit; gap:inherit; padding:inherit;
+  background:var(--rd-accent) no-repeat;
+}
+body.rd #rdPayments .py-swipe-highlight .py-tab {color:#fff;text-align:center}
+body.rd #rdPayments .py-tabs .rd-reminder-badge {z-index:1}
+body.rd #appScreen[data-rd-swiping="payments"] :is(#rdPayments > .py-content,#rdWallet:not([hidden])) {
+  will-change:translate;
+}
 body.rd #rdPayments > [data-rd-swipe-preview] {
   padding-top:calc(6px + var(--rd-gap) + var(--py-nav-height, 0px) + var(--rd-gap));
 }
