@@ -625,13 +625,13 @@ async function checkInteraction(s) {
   assert.equal(await page.locator("#masterTodaySummary").isVisible(), false, "empty day does not bring back the nearest banner");
   const nearestDay = page.locator(".ow-empty-next");
   await nearestDay.waitFor({ state: "visible" });
-  const scene = page.locator('#rdWorkspaceBackdrop[aria-hidden="true"] .ow-winter');
+  const scene = page.locator('#rdWorkspaceBackdrop[aria-hidden="true"] .rd-winter');
   assert.ok(await scene.isVisible(), role + ": winter scene behind the empty day");
   assert.equal(await scene.evaluate(el => getComputedStyle(el).pointerEvents), "none");
-  const animations = () => scene.evaluate(el => [el, el.querySelector(".ow-cabin")]
+  const animations = () => scene.evaluate(el => [el, el.querySelector(".rd-cabin")]
     .flatMap(layer => ["::before","::after"].map(pseudo => getComputedStyle(layer,pseudo).animationName)));
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  assert.ok((await animations()).includes("ow-snow"), "snow on the orders screen");
+  assert.ok((await animations()).includes("rd-snow"), "snow on the orders screen");
   await page.emulateMedia({ reducedMotion: "reduce" });
   assert.ok((await animations()).every(name => name === "none"), "static scene with reduced motion");
   assert.ok(await scene.isVisible());
@@ -666,6 +666,7 @@ async function checkWhatsAppSettings({ page, role }, nav, attribute) {
   const heading = header.getByRole("heading", { name: "WhatsApp", exact:true });
 
   await entry.tap();
+  assert.ok(await page.locator(".rd-winter").isVisible(), "winter scene in nested settings");
   const back = header.getByRole("button", { name: "Назад к настройкам", exact: true });
   assert.equal(await heading.evaluate(element => document.activeElement === element), true, "tap focuses the heading");
   assert.equal(await back.evaluate(element => getComputedStyle(element).outlineStyle), "none", "tap does not outline the back button");
@@ -683,12 +684,19 @@ async function checkWhatsAppSettings({ page, role }, nav, attribute) {
 }
 
 async function checkOwnerDashboard(page) {
+  const scene = page.locator("#rdWorkspaceBackdrop .rd-winter");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const snow = await scene.evaluateHandle(el => el.getAnimations({ subtree:true }).find(a => a.animationName === "rd-snow"));
   async function home() {
     await page.locator('#rdMobileNav [data-page="home"]').click();
     await page.locator("#rdHome").waitFor({ state: "visible" });
-    assert.equal(await page.locator(".ow-winter").isVisible(), false, "no order background on Home");
+    assert.ok(await scene.isVisible(), "winter scene on Home");
   }
   await home();
+  assert.ok(await scene.evaluate((el, animation) => el.getAnimations({ subtree:true }).includes(animation), snow),
+    "switching from Orders to Home keeps the same running snowfall");
+  await snow.dispose();
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.locator("#rdHome").getByRole("button", { name: /^Заказы сегодня:/ }).click();
   await namesInclude(page, ["Клиент Сегодня", "Работа Сегодня", "Готовый Сегодня"]);
   assert.equal(await selectedDay(page), TODAY, "Home Today opens the unified day view");
@@ -1024,6 +1032,7 @@ async function checkDialogsCloseOnExpiredSession(browser, role) {
       window.dispatchEvent(new Event("online"));
     });
     await page.locator("#loginScreen").waitFor();
+    assert.ok(await page.locator(".rd-winter").isVisible(), "winter scene on sign-in");
     assert.equal(await page.locator("#orderOverlay").isVisible(), false);
     assert.equal(await page.locator(".master-order-sheet, .rd-order-dialog, .rd-pay-overlay").count(), 0);
     assert.equal(await page.locator("#clientName").inputValue(), "");

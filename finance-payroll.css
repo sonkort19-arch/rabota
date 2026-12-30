@@ -310,7 +310,10 @@ body.rd .fp-empty-history{
   background:var(--rd-paper);border-radius:var(--rd-card-radius);color:var(--rd-ink);min-width:0;
 }
 body.rd .fp-empty-history>strong{font-size:var(--rd-item-size);font-weight:var(--rd-title-weight)}
-body.rd .fp-footer{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:4px}
+body.rd .fp-footer{
+  display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:4px;
+  padding-inline:var(--rd-card-pad);background:var(--rd-paper);border-radius:var(--rd-card-radius)
+}
 body.rd .fp-footer .fp-terms-card[open]{flex-basis:100%}
 body.rd .fp-footer .fp-refresh{
   min-height:44px;padding:0 2px;margin:0 0 0 auto;background:transparent;border:0;box-shadow:none;
