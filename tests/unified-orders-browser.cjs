@@ -625,6 +625,17 @@ async function checkInteraction(s) {
   assert.equal(await page.locator("#masterTodaySummary").isVisible(), false, "empty day does not bring back the nearest banner");
   const nearestDay = page.locator(".ow-empty-next");
   await nearestDay.waitFor({ state: "visible" });
+  const scene = page.locator('#rdWorkspaceBackdrop[aria-hidden="true"] .ow-winter');
+  assert.ok(await scene.isVisible(), role + ": winter scene behind the empty day");
+  assert.equal(await scene.evaluate(el => getComputedStyle(el).pointerEvents), "none");
+  const animations = () => scene.evaluate(el => [el, el.querySelector(".ow-cabin")]
+    .flatMap(layer => ["::before","::after"].map(pseudo => getComputedStyle(layer,pseudo).animationName)));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  assert.ok((await animations()).includes("ow-snow"), "snow on the orders screen");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.ok((await animations()).every(name => name === "none"), "static scene with reduced motion");
+  assert.ok(await scene.isVisible());
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await nearestDay.click();
   assert.equal(await selectedDay(page), TODAY, "empty-day shortcut navigates to the next booked day");
   await namesInclude(page, ["Клиент Сегодня"]);
@@ -675,6 +686,7 @@ async function checkOwnerDashboard(page) {
   async function home() {
     await page.locator('#rdMobileNav [data-page="home"]').click();
     await page.locator("#rdHome").waitFor({ state: "visible" });
+    assert.equal(await page.locator(".ow-winter").isVisible(), false, "no order background on Home");
   }
   await home();
   await page.locator("#rdHome").getByRole("button", { name: /^Заказы сегодня:/ }).click();
