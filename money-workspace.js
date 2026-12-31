@@ -351,6 +351,7 @@
       settings=$("mwMasterSettings"),orders=$("ordersArea"),finance=$("financePanel");
     if(!reports||!payments||!orders||!finance)return;
     if(which!==page){
+      window.__rdCancelModuleSwipe?.();
       if(page==="settings")masterSettingsHub?.deactivate();
       window.__rdCloseHeaderMenus?.();
       if(restore)scrollPositions.set(page,$("mwMasterNav")?.rdSwipeFromScroll??window.__rdViewportScroll.position());
@@ -359,7 +360,6 @@
     const key=masterModuleForPage(which);
     window.__rdMasterCurrentPage=page;
     window.__rdCurrentPage=key;
-    window.__rdModuleWaves?.(key);
     const noModules=$("rdNoModules"),restricted=$("rdRestrictedModule"),home=$("rdHome"),clients=$("rdClients");
     if(noModules)noModules.hidden=which!==null;
     const delegated=window.__rdEmployeeFinance?.show(key,"master");
@@ -397,7 +397,7 @@
     window.__rdOrdersWorkspace?.refresh?.();
     if(restore){
       const y=scrollPositions.get(which)||0;
-      window.__rdViewportScroll.restore(y);
+      if(y||$("mwMasterNav")?.rdSwipeFromScroll!==0)window.__rdViewportScroll.restore(y);
     }
     if(which==="settings")masterSettingsHub?.activate();
   }

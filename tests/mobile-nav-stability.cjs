@@ -159,6 +159,10 @@ async function assertOrderPages(page,label,expected){
 }
 async function assertDockMotion(page,scroller,scrollHeight,hasTouch){
  const dock=page.locator("#rdMobileNav");
+ const frost=()=>page.locator("#rdScreenHeader").evaluate(header=>{
+  const layer=getComputedStyle(header,"::before");
+  return {opacity:Number(layer.opacity),events:layer.pointerEvents};
+ });
  const compact=()=>dock.evaluate(nav=>nav.hasAttribute("data-rd-compact"));
  const opened=()=>page.waitForSelector("#rdMobileNav:not([data-rd-motion])",{timeout:3000});
  const move=(delta,options={})=>scroller.evaluate(async (node,{delta,touch,delay,restore,align})=>{
@@ -195,7 +199,10 @@ async function assertDockMotion(page,scroller,scrollHeight,hasTouch){
  const initial=await dock.boundingBox();
  assert.ok(initial.width>200);
  await page.evaluate(()=>window.__rdViewportScroll.restore(0));
- for(const dy of [12,12,15])await move(dy);
+ for(const [dy,opacity] of [[12,.375],[12,.75],[15,1]]){
+  await move(dy);
+  assert.deepEqual(await frost(),{opacity,events:"none"},"glass follows the first 32px without blocking taps");
+ }
  assert.equal(await compact(),false,"39px of slow scrolling keeps all modules visible");
  await move(1);
  await folded();
@@ -273,6 +280,7 @@ async function assertDockMotion(page,scroller,scrollHeight,hasTouch){
  await page.setViewportSize(size);
  await page.evaluate(()=>window.__rdViewportScroll.restore(0));
  await opened();
+ await page.waitForFunction(()=>getComputedStyle(document.getElementById("rdScreenHeader"),"::before").opacity==="0");
 }
 
 async function runOne(browser,label,device){

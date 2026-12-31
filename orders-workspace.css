@@ -401,3 +401,12 @@ body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #he
 body.rd :is(#helperScreen > [data-rd-swipe-preview="orders"],.rd-orders-open #helperScreen > .rd-helper-content) :is(.rd-helper-row>button,.primary){
   background:var(--rd-accent);color:#fff;border:0;border-radius:var(--rd-card-radius);
 }
+
+/* Day headings and pagination can scroll over the dark part of the picture. */
+body.rd-orders-open #appScreen.rd-unified-orders #orders :is(.owner-day-heading,.master-day-heading,.ow-list-pages,.ow-cancelled-toggle) {
+  background:#fafafff5;
+  border-radius:10px;
+  padding-inline:8px;
+}
+body.rd-orders-open #appScreen.rd-unified-orders #orders :is(.master-day-heading .muted,.owner-day-count,.ow-cancelled-toggle),
+body.rd-orders-open #appScreen.rd-unified-orders #ordersArea>.list-head #orderCount:not([hidden]) {color:#393b55}

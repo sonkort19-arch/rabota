@@ -3,8 +3,7 @@
 // Real shell and rAF, synthetic touch samples. The fixture blocks service workers
 // and handles all HTTP locally. --benchmark compares two builds in alternating order.
 // BASELINE_ROOT=/path/to/original BENCH_RUNS=3 node tests/interactive-swipe-browser.cjs --benchmark
-// SWIPE_EFFECTS=off disables both effects in this benchmark only. Use waves-off
-// or dock-off to isolate the animated SVG and translucent dock independently.
+// The optional waves-off switch is for comparisons with older builds.
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium, webkit } = require("playwright");
@@ -304,6 +303,33 @@ async function regression({page, state, requests}) {
   });
   assert.deepEqual(vertical,{allowed:true,scroll:90,preview:false});
   await page.locator("#rdMobileNav[data-rd-compact]").waitFor();
+
+  // Reach cards beyond the first screen before leaving. A different height
+  // estimate on the preview and live list would move the visible row.
+  const deep = await page.evaluate(async () => {
+    const {screen,frame,settled,preview,start,move,end} = window.swipeTest;
+    for (let i=0; i<12; i++) {
+      screen.scrollTop += 205;
+      await frame();
+    }
+    await frame();
+    const card = [250,300,350].map(y => document.elementFromPoint(130,y)?.closest(".rd-client")).find(Boolean);
+    if (!card) throw Error("missing client deep in the list");
+    const position = node => [node.scrollTop,card.getBoundingClientRect().top];
+    const before = position(screen);
+    start(60); move(270,150); end(290);
+    await settled("orders");
+    start(320); move(80,160);
+    await frame(); await frame();
+    const drag = position(preview());
+    end(65);
+    await settled("clients");
+    await frame(); await frame();
+    return {before,drag,after:position(screen)};
+  });
+  assert.ok(deep.before[0] > 2000, JSON.stringify(deep));
+  for (const point of [deep.drag,deep.after])
+    assert.ok(point.every((v,i)=>Math.abs(v-deep.before[i])<=1), JSON.stringify(deep));
 }
 
 // Both versions take the same path over 5 rendered drag frames. Measuring an
@@ -334,7 +360,6 @@ async function series(count) {
 }
 
 async function benchmark({page}, version, run) {
-  assert.equal(engine,"chromium","Performance.getMetrics requires Chromium");
   const effects = process.env.SWIPE_EFFECTS || "normal";
   assert.ok(["normal","off","waves-off","dock-off"].includes(effects));
   if (effects === "off" || effects === "waves-off") {
@@ -351,31 +376,35 @@ async function benchmark({page}, version, run) {
       box-shadow:none !important;
     }`});
   }
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Performance.enable");
+  // Both engines report browser animation intervals. Only Chromium exposes
+  // the extra main-thread and memory counters through CDP.
+  const cdp = engine === "chromium" ? await page.context().newCDPSession(page) : null;
+  await cdp?.send("Performance.enable");
   // Exercise the paginated list, not just the eight appointments for today.
   await page.evaluate(() => window.__rdOrdersWorkspace.selectMode("all"));
   assert.equal(await page.locator("#orders .rd-list-toggle").count(),40);
   const metrics = async () => Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map(m => [m.name,m.value]));
   await page.evaluate(series,2);
-  await cdp.send("HeapProfiler.collectGarbage");
-  const before = await metrics();
+  await cdp?.send("HeapProfiler.collectGarbage");
+  const before = cdp && await metrics();
   const frames = await page.evaluate(series,20);
-  const after = await metrics();
-  await cdp.send("HeapProfiler.collectGarbage");
-  const collected = await metrics();
+  const after = cdp && await metrics();
+  await cdp?.send("HeapProfiler.collectGarbage");
+  const collected = cdp && await metrics();
   const delta = name => after[name]-before[name];
   const round = number => Math.round(number*100)/100;
   const reported = frames.sort((a,b)=>a-b);
   const p = value => round(reported[Math.ceil(reported.length*value)-1]);
   // Count missing 60 Hz rAF intervals, not physically presented GPU frames.
   const missed60 = frames.reduce((sum,ms) => sum + Math.max(0,Math.round(ms*60/1000)-1),0);
-  console.log(JSON.stringify({version,run,engine,effects,browser:page.context().browser().version(),orders:orders.length,swipes:20,frames:frames.length,
-    p50ms:p(.5),p95ms:p(.95),maxMs:p(1),missed60,
+  const report = {version,run,engine,effects,browser:page.context().browser().version(),orders:orders.length,swipes:20,frames:frames.length,
+    p50ms:p(.5),p95ms:p(.95),maxMs:p(1),missed60};
+  if (cdp) Object.assign(report, {
     wallMs:round(delta("Timestamp")*1000),mainMs:round(delta("TaskDuration")*1000),
     busyPercent:round(delta("TaskDuration")*100/delta("Timestamp")),layouts:delta("LayoutCount"),
     heapMiB:[before,after,collected].map(m=>round(m.JSHeapUsedSize/(1024**2))),
-    listeners:[before,collected].map(m=>m.JSEventListeners), nodes:[before,collected].map(m=>m.Nodes)}));
+    listeners:[before,collected].map(m=>m.JSEventListeners), nodes:[before,collected].map(m=>m.Nodes)});
+  console.log(JSON.stringify(report));
 }
 
 (async () => {

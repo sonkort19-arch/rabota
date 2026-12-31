@@ -48,6 +48,8 @@ html.rd-app-open body.rd {
   background:var(--rd-header-surface);
 }
 body.rd #rdScreenHeader {
+  --rd-glass-edge:22px;
+  --rd-glass-color:#eef0fd;
   position:fixed;
   z-index:50;
   inset:var(--rd-viewport-top, 0px) 0 auto var(--rd-sidebar-width);
@@ -60,8 +62,43 @@ body.rd #rdScreenHeader {
   margin:0;
   padding:var(--rd-safe-top) var(--rd-header-right) 0
     calc(var(--rd-safe-left) + var(--rd-content-side-gap) + var(--rd-screen-gutter));
-  border-bottom:1px solid #eef0fb;
-  background:var(--rd-header-surface);
+  border-bottom:1px solid transparent;
+  background:linear-gradient(#edf0ff99,#e0deff00) no-repeat border-box rgb(243 244 253 / 4%);
+}
+
+/* Keep the edge over the first few pixels of the list. Only this layer
+   blurs the backdrop, so the controls and open popovers stay sharp. */
+body.rd #rdScreenHeader::before,
+body.rd #rdScreenHeader::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  pointer-events:none;
+  inset:0 0 calc(-1px - var(--rd-glass-edge));
+}
+body.rd #rdScreenHeader::before {
+  opacity:var(--rd-frost,0);
+  background:linear-gradient(rgb(242 245 255 / 42%),rgb(216 219 255 / 42%));
+  -webkit-backdrop-filter:blur(14px) saturate(135%);
+  backdrop-filter:blur(14px) saturate(135%);
+  --rd-fade:linear-gradient(#000 calc(100% - var(--rd-glass-edge)),transparent);
+  -webkit-mask-image:var(--rd-fade);
+  mask-image:var(--rd-fade);
+}
+/* Feather the scrollport boundary even when the browser skips GPU blur. */
+body.rd #rdScreenHeader::after {
+  top:calc(100% - 15px);
+  background:linear-gradient(transparent,var(--rd-glass-color) 16px,transparent);
+  opacity:calc(var(--rd-frost,0) * 4);
+}
+/* Preserve the clearance used by the keyboard and sticky report labels. */
+html[data-rd-keyboard-open] body.rd #rdScreenHeader,
+body.rd:has(#appScreen :focus-visible, #helperScreen :focus-visible, #rdReports:not([hidden]) #rdOrderFieldReport:not([hidden])) #rdScreenHeader {
+  --rd-glass-edge:8px;
+}
+@media (prefers-reduced-transparency:reduce) {
+  body.rd #rdScreenHeader {background:var(--rd-header-surface)}
+  body.rd #rdScreenHeader::before, body.rd #rdScreenHeader::after {content:none}
 }
 
 body.rd #rdScreenHeader .rd-header-heading {
@@ -101,12 +138,6 @@ body.rd #rdHeaderActions #rdProfile {position:static}
 /* The background and scrolling lists continue behind the floating dock. */
 html:not(.rd-app-open) #rdWorkspaceBackdrop {display:none}
 #rdWorkspaceBackdrop {pointer-events:none;overflow:hidden;background:#f0f2fd}
-#rdWorkspaceBackdrop svg {
-  position:absolute;
-  inset:auto 0 0;
-  width:100%;
-  height:calc(72px + var(--rd-content-bottom));
-}
 html.rd-app-open body.rd #rdWorkspaceBackdrop,
 html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
   position:fixed;
@@ -114,6 +145,9 @@ html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-m
   max-width:var(--rd-content-max);
   margin:0 auto;
 }
+/* The sky continues under the header. Scrollports and swipe previews
+   still start below it, including when the visual viewport moves. */
+html.rd-app-open body.rd #rdWorkspaceBackdrop {top:var(--rd-viewport-top, 0px)}
 html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
   width:auto;
   height:auto;
@@ -159,6 +193,12 @@ body.rd [data-rd-swipe-top] :is(#rdClientsList > .rd-client,#orders > .rd-list-r
   contain-intrinsic-block-size:auto 94px;
 }
 body.rd #appScreen[data-rd-swiping="module"] > :not([hidden],nav) {will-change:translate}
+/* Bound the moving surface of a long outgoing list. Never shorten a
+   scrolled list, since that could clamp scrollTop during a cancelled drag. */
+body.rd #appScreen[data-rd-swipe-start] > :is(#rdClients,#ordersArea) {
+  max-height:100vh;
+  overflow:clip;
+}
 body.rd .rd-swipe-loading {font-weight:700}
 body.rd .rd-swipe-loading::after {
   content:"";
@@ -366,7 +406,7 @@ body.rd :is(#mwMasterNav,#rdMobileNav) > button:is([aria-current="page"]:not([da
   fill:currentColor;
 }
 body.rd :is(#mwMasterNav,#rdMobileNav) > button:is([aria-current="page"]:not([data-rd-deselected]),[data-rd-selected]):is([data-page="orders"],[data-mw-page="orders"]) path {
-  stroke:#fff;
+  stroke:var(--rd-order-icon-lines,#fff);
 }
 
 body.rd > :is(#newOrderBtn,#newExpenseBtn) {display:none}
@@ -670,4 +710,30 @@ body.rd #rdProspectStatus:not([hidden]) {
     font-size:clamp(17px,5vw,22px);
     line-height:1.15;
   }
+}
+
+/* A single fixed scene stays mounted while the active workspace changes.
+   Sign-in and access screens scroll independently above the same backdrop. */
+.login-screen {position:relative;z-index:1}
+html:not(.rd-app-open) .login-screen:not([hidden]) ~ #rdWorkspaceBackdrop {
+  display:block;
+  position:fixed;
+  inset:0;
+  --rd-header-total:0px;
+}
+/* Keep standalone labels readable both over sky and over the dark trees
+   as long lists scroll. Leave the typography inside cards unchanged. */
+body.rd :is(#rdClientToolbar .rd-client-summary, #rdClientsList .rd-empty,
+  #rdReminders .rd-reminder-count, #rdReminders .rd-reminder-empty,
+  #rdProspects .pc-empty, .rd-helper-content > .rd-helper-muted) {
+  color:#393b55;
+}
+body.rd :is(.settings-group-title, .rd-report-section-title, .rd-client-pages .rd-muted,
+  .fp-history-title h3, .fp-owner-history > h3, .fp-owner-cards > h3,
+  .mw-subheading, .ex-history-heading, .gw-section-head h2, .gw-block-title, .gw-sub) {
+  width:fit-content;
+  max-width:100%;
+  padding-inline:8px;
+  border-radius:8px;
+  background:#fafaffd9;
 }
