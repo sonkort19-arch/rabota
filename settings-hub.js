@@ -3,12 +3,16 @@
 ((root)=>{
   const historyKey="rabotaSettings";
   const groups=[
-    ["Управление",["staff","pricing","diagnostic","scheduleRules","schedule"]],
+    ["Управление",["companySetup","staff","companies","pricing","diagnostic","scheduleRules","schedule"]],
     ["Финансы",["expenseCategories","paymentMethods","payrollRules"]],
     ["Коммуникации",["whatsapp","notifications"]],
     ["Приложение",["system","account"]]
   ];
   const entries={
+    companySetup:["Запуск компании","Пригласите мастера и подключите кассу",
+      '<path d="M4 5h16v15H4zM8 3v4m8-4v4M8 13l3 3 6-6"/>'],
+    companies:["Компании","Отдельные кабинеты и приглашения владельцев",
+      '<path d="M3 21h18M5 21V4h9v17M14 9h5v12M8 8h3m-3 4h3m-3 4h3"/>'],
     staff:["Сотрудники","Запросы на доступ и видимость модулей",
       '<circle cx="9" cy="8" r="3"/><path d="M3 19v-2a6 6 0 0 1 12 0v2m1-14a3 3 0 0 1 0 6m2 2a5 5 0 0 1 3 4v2"/>'],
     pricing:["Ценообразование","Промывка и стоимость выезда",

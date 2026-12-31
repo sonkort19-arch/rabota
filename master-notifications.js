@@ -378,6 +378,7 @@
     return Uint8Array.from(atob(base64),x=>x.charCodeAt(0));
   }
   async function subscribeDevice(stillCurrent){
+    if(!PUSH_PUBLIC_KEY)throw new Error("Уведомления для компании пока не настроены.");
     if(!window.isSecureContext||!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))
       throw new Error("Для уведомлений нужен поддерживаемый браузер и установленное приложение.");
     const isIOS=/iPad|iPhone|iPod/i.test(navigator.userAgent);

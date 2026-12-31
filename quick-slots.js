@@ -221,6 +221,7 @@
       select.append(option);
     });
     if(previous==="*"||names.some(n=>n===previous))choice=previous;
+    else if(typeof COMPANY_ORIGIN!=="undefined"&&COMPANY_ORIGIN)choice="*";
     else choice=names.find(n=>n.toLocaleLowerCase("ru")==="рауль")||names[0]||"*";
     select.value=choice;
   }

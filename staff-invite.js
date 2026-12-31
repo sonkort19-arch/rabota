@@ -1,7 +1,7 @@
 /* Invitation links are scoped to this tab until an authenticated account claims them. */
 "use strict";
 (function(root){
-  const fragmentKey="staff-invite";
+  const staffKey="staff-invite",companyKey="company-invite";
   const productionOrigin="https://rabota-rust.vercel.app";
   const storageKey="rabota-staff-invitation-v1";
   const tabLifetime=24*60*60*1000;
@@ -24,7 +24,7 @@
       const saved=JSON.parse(getStorage().getItem(storageKey));
       if(typeof saved?.proof==="string"&&tokenPattern.test(saved.proof)&&
         Number.isFinite(saved.expiresAt)&&saved.expiresAt>now()){
-        active={proof:saved.proof,expiresAt:saved.expiresAt,attemptedFor:saved.attemptedFor??null};
+        active={proof:saved.proof,company:saved.company===true,expiresAt:saved.expiresAt,attemptedFor:saved.attemptedFor??null};
       }else getStorage().removeItem(storageKey);
     }catch(error){/* The current page also works when storage is disabled. */}
 
@@ -36,12 +36,13 @@
     function save(entry){
       try{
         getStorage().setItem(storageKey,JSON.stringify({
-          proof:entry.proof,expiresAt:entry.expiresAt,attemptedFor:entry.attemptedFor
+          proof:entry.proof,company:entry.company,expiresAt:entry.expiresAt,attemptedFor:entry.attemptedFor
         }));
       }catch(error){/* Keep the invitation in memory until this page is closed. */}
     }
     function capture(){
       const hash=location.hash;
+      const fragmentKey=hash.startsWith("#"+companyKey)?companyKey:staffKey;
       if(hash!=="#"+fragmentKey&&!hash.startsWith("#"+fragmentKey+"=")){
         if(location.origin===productionOrigin&&hash.includes("access_token=")){
           const confirmation=new URLSearchParams(hash.slice(1));
@@ -59,7 +60,7 @@
         notice=unavailable;
         return true;
       }
-      const entry={proof:null,expiresAt:now()+tabLifetime,attemptedFor:null};
+      const entry={proof:null,company:fragmentKey===companyKey,expiresAt:now()+tabLifetime,attemptedFor:null};
       active=entry;
       entry.ready=digestStaffInvite(token,crypto).then(proof=>{
         if(active!==entry)return;
@@ -79,15 +80,19 @@
       return "signup?"+new URLSearchParams({redirect_to:productionOrigin+"/"});
     }
     function loginHint(){
-      if(pending())return "Для подключения войдите с почтой из приглашения. Если аккаунта ещё нет, зарегистрируйтесь.";
+      if(pending())return active.company?
+        "Вас пригласили стать владельцем компании. Зарегистрируйтесь с указанной в приглашении почтой, подтвердите её и войдите.":
+        "Для подключения войдите с почтой из приглашения. Если аккаунта ещё нет, зарегистрируйтесь.";
       return notice?.message??"";
     }
-    async function accept({user,member,claim,isCurrent=()=>true}){
+    async function accept({user,member,claim,claimCompany,isCurrent=()=>true}){
       if(!pending())return notice;
       const entry=active;
       await entry.ready;
       if(!isCurrent()||active!==entry)return active?null:notice;
-      if(member?.active&&entry.attemptedFor===user.id){
+      if(entry.company&&!claimCompany)return unavailable;
+      const matches=role=>entry.company?role==="owner":["manager","master","helper"].includes(role);
+      if(member?.active&&matches(member.role)&&entry.attemptedFor===user.id){
         // The authoritative membership read can confirm a commit after a lost response.
         discard();
         return null;
@@ -95,9 +100,9 @@
       entry.attemptedFor=member?.active?null:user.id;
       save(entry);
       try{
-        const receipt=await claim(entry.proof);
+        const receipt=await (entry.company?claimCompany:claim)(entry.proof);
         if(!isCurrent()||active!==entry)return null;
-        if(receipt?.user_id===user.id&&receipt.active&&["manager","master","helper"].includes(receipt.role))
+        if(receipt?.user_id===user.id&&receipt.active&&matches(receipt.role))
           return {accepted:true};
         return retry;
       }catch(error){
