@@ -60,7 +60,7 @@ node scripts/company-slot.cjs /secure/north
 
 ## Проверки разработки
 
-Код проверен на ветке codex/company-workspaces с базой 166632a и версией приложения bafbcd3. Команды для повторения доступны ниже.
+Код проверен на ветке codex/company-workspaces с базой 166632a и версией приложения 1d687a7. Команды для повторения доступны ниже.
 
 ```bash
 npm ci --prefix scripts --ignore-scripts --no-audit --no-fund
