@@ -208,15 +208,21 @@ window.__rdCompanySetup=function({make,rights,readTeam,openTeam,bind,recheck}){
     }
     const label=make("label","","Ответственный за кассу"),select=make("select");
     select.append(new Option("Выберите мастера",""));
+    const displayName=row=>row.full_name||row.master_name||row.email;
+    const names=masters.map(displayName);
     for(const row of masters){
-      const title=row.full_name||row.master_name||row.email;
-      select.append(new Option(title+(row.email&&row.email!==title?" · "+row.email:""),row.user_id));
+      const title=displayName(row);
+      const duplicate=names.indexOf(title)!==names.lastIndexOf(title);
+      select.append(new Option(title+(duplicate&&row.email?" · "+row.email:""),row.user_id));
     }
     label.append(select);
     const save=button("Подключить кассу",async()=>{
       const id=select.value;
       if(!id||!allowed()||generation!==revision)return;
-      if(!confirm("Подключить кассу мастеру «"+select.selectedOptions[0].text+"»? Изменить ответственного здесь будет нельзя."))return;
+      const master=masters.find(row=>row.user_id===id);
+      if(!master)return;
+      const identity=[...new Set([displayName(master),master.email].filter(Boolean))].join(" · ");
+      if(!confirm("Подключить кассу мастеру «"+identity+"»? Изменить ответственного здесь будет нельзя."))return;
       select.disabled=save.disabled=true;
       status.textContent="Подключаем кассу…";
       try{
@@ -239,9 +245,13 @@ window.__rdCompanySetup=function({make,rights,readTeam,openTeam,bind,recheck}){
       }
     },"company-primary");
     save.disabled=true;
-    select.addEventListener("change",()=>{save.disabled=!select.value;});
+    select.addEventListener("change",()=>{
+      const master=masters.find(row=>row.user_id===select.value);
+      status.textContent=master?.email||"";
+      save.disabled=!master;
+    });
     status.textContent="";
-    box.append(label,note("Начальные условия для выбранного мастера — 50% и доплата 1 500 ₽. Назначить ответственного здесь можно один раз."),save);
+    box.append(label,status,note("Начальные условия для выбранного мастера — 50% и доплата 1 500 ₽. Назначить ответственного здесь можно один раз."),save);
   }
   return {mount(target){panel=target;},allowed,enter,leave:reset,reset};
 };

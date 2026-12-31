@@ -48,6 +48,10 @@ async function run(browser){
       return route.fulfill({path:file});
     }
     if(url.origin!=="https://db.example.test")return route.abort();
+    if(url.pathname.endsWith("/rabota_payroll_snapshot_v3"))return json({
+      version:3,state:"active",accounting_version:1,master_id:identity,activated_at:"2026-11-24T09:00:00Z",
+      earned:0,paid:0,due:0,orders:[],payouts:[],accounting_receipts:[],accounting_payouts:[],refunds:[],holds:[]
+    });
     if(url.pathname.endsWith("/user"))return json({id:identity,email:"operator@example.test"});
     if(url.pathname.endsWith("/rabota_members"))return json([{user_id:identity,role:"owner",active:true}]);
     return json([]);

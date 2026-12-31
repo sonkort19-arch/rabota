@@ -55,6 +55,11 @@ async function activate(context, directory, id) {
     if (req.method() === "OPTIONS") return respond({});
     const endpoint = url.pathname.split("/").at(-1);
     calls.push(endpoint);
+    if(endpoint==="rabota_payroll_snapshot_v3"){
+      if(!holder)return reject("payroll read before the first wallet exists");
+      return respond({version:3,state:"active",accounting_version:1,master_id:holder,activated_at:"2026-11-24T09:00:00Z",
+        earned:0,paid:0,due:0,orders:[],payouts:[],accounting_receipts:[],accounting_payouts:[],refunds:[],holds:[]});
+    }
     if (req.headers().apikey !== key) return reject("incorrect project key");
     if (endpoint === "signup") {
       if (url.searchParams.get("redirect_to") !== origin+"/") return reject("incorrect confirmation redirect");
@@ -100,6 +105,7 @@ async function activate(context, directory, id) {
   await page.locator("#loginSubmit").click();
   await page.locator("#appScreen.rd-owner").waitFor();
   const settings = page.locator("#rdSettings");
+  assert.equal(await page.locator("#syncStatus").isVisible(),false);
   await page.getByRole("button",{name:"Настроить компанию"}).click();
   await settings.getByRole("button",{name:"Открыть сотрудников"}).click();
   assert.equal(await settings.locator('[data-settings-page="companies"]').count(),0);
@@ -122,8 +128,10 @@ async function activate(context, directory, id) {
   await page.getByRole("button",{name:"Назад к настройкам",exact:true}).click();
   const setup=settings.locator('[data-settings-panel="companySetup"]');
   await setup.locator("select").selectOption(master.user_id);
+  await setup.getByText(master.email,{exact:true}).waitFor();
   await setup.getByRole("button",{name:"Подключить кассу"}).click();
   await page.waitForFunction(()=>window.__rdRights.walletMasterId()!==null);
+  await page.waitForFunction(()=>!document.getElementById("appScreen").hidden);
   assert.equal(holder,master.user_id);
   assert.deepEqual(await page.evaluate(id=>[
     window.__rdWhatsApp.isRaul({master:"Тест",assignedUserId:id}),
@@ -132,6 +140,7 @@ async function activate(context, directory, id) {
   ],holder),[true,false,false]);
   assert.equal(await page.locator("#rdCompanyStart").isVisible(),false);
   assert.equal(calls.filter(name=>name==="rabota_company_wallet_v1").length,1);
+  assert.ok(calls.includes("rabota_payroll_snapshot_v3"));
   return async()=>{
     assert.ok(await page.evaluate(expected=>
       JSON.parse(localStorage.getItem("rabota-auth-session-v1")).access_token===expected,session));

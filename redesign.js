@@ -841,6 +841,9 @@ function retryOwnerProfitReport(){
 window.__rdWorkspaceIcon=uiIcon;
 function navigate(key,updateHistory=true,employeeId=null,paymentTab=null){
  key=pageKey(key);
+ const needsSetup=currentRole==="owner"&&["finance","expenses","payroll","wallet"].includes(key)&&
+   companySetupPending();
+ if(needsSetup)key="settings";
  const newMoney=ownerPayments()&&["finance","expenses","payroll","wallet"].includes(key);
  if(newMoney){
   paymentTab=key==="wallet"?"wallet":key==="payroll"?"staff":key==="expenses"?"cash":
@@ -973,6 +976,7 @@ function navigate(key,updateHistory=true,employeeId=null,paymentTab=null){
  // between the panel handoff and the first paint of the committed view.
  if(scrollTop||mobileNav.rdSwipeFromScroll!==0)restoreVerticalScroll(scrollTop);
  if(key==="settings")settingsHub?.activate();
+ if(needsSetup)settingsHub?.openSection("companySetup");
  if(dismissedCashbook)$("appTitle").focus({preventScroll:true});
  finishOpen?.();
  schedulePreparation(mobileNav);

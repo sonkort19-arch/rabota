@@ -1078,8 +1078,11 @@
       if(window.__rdRights.ready())return currentRole==="master"&&window.__rdCan("orders.create");
       return currentRole==="master" && String(currentMasterName||"").trim().toLocaleLowerCase("ru")==="рауль";
     }
+    function companySetupPending(){
+      return Boolean(COMPANY_ORIGIN&&window.__rdRights.ready()&&!window.__rdRights.walletMasterId());
+    }
     function canCreateOrder() {
-      if(COMPANY_ORIGIN&&window.__rdRights.ready()&&!window.__rdRights.walletMasterId())return false;
+      if(companySetupPending())return false;
       return canShowModule("orders")&&window.__rdCan("orders.create",
         currentRole==="owner"||currentRole==="manager"||raulCanCreateOrder());
     }
@@ -3282,6 +3285,7 @@
     // Join an active payroll request, but never treat a cached lookup waiting on the ledger as a new verification.
     let verifyPayrollOnOpen=false,financeUsedCachedPayroll=false;
     function openPayroll(){
+      if(currentRole==="owner"&&companySetupPending())return;
       if(currentRole!=="owner"&&currentRole!=="master")return;
       verifyPayrollOnOpen=true;
       if(financeUsedCachedPayroll)financeReader.invalidate();
@@ -3358,6 +3362,9 @@
       if(currentRole==="owner"||currentRole==="master")markFinanceStale({orders:false});
     }
     function refreshFinance(fresh=false,{maxAge=0}={}){
+      // The unbound company has no payroll projection yet. The initial
+      // wallet assignment refreshes access and starts the first real read.
+      if(currentRole==="owner"&&companySetupPending())return Promise.resolve(null);
       if(currentRole!=="owner"&&currentRole!=="master")return Promise.resolve(null);
       if(fresh)markFinanceStale({orders:false});
       return financeReader.refresh({maxAge});
@@ -3757,7 +3764,7 @@
       currentMasterName=name;
       void readAssignableMasters().catch(()=>{});
       void window.__rdBusinessSettings.load().catch(()=>{});
-      void readPayroll().catch(()=>{});
+      if(!(currentRole==="owner"&&companySetupPending()))void readPayroll().catch(()=>{});
       document.getElementById("rdProfileRole").textContent=currentRole==="owner"?"Владелец":
         currentRole==="master"?"Мастер":currentRole==="helper"?"Помощник":"Менеджер";
       window.__rdCloseHeaderMenus();
@@ -4236,7 +4243,7 @@
   <script src="/modules/business-settings-view.js?v=20261220-portraits" defer></script>
   <script src="/modules/system-settings.js?v=20261220-settlements" defer></script>
   <script src="/settings-hub.js?v=20261231-company" defer></script>
-  <script src="/modules/companies.js?v=20261231-company" defer></script>
+  <script src="/modules/companies.js?v=20261231-company2" defer></script>
   <script src="/profit-report.js?v=20261220-settlements" defer></script>
   <script src="/order-field-report-model.js?v=20261220-settlements" defer></script>
   <script src="/order-field-report.js?v=20261220-settlements" defer></script>
@@ -4255,7 +4262,7 @@
   <script src="/modules/payment-staff.js?v=20261231-swipe3" defer></script>
   <script src="/modules/payment-income.js?v=20261229-swipe1" defer></script>
   <script src="/modules/payments.js?v=20261229-swipe2" defer></script>
-  <script src="/redesign.js?v=20261231-company" defer></script>
+  <script src="/redesign.js?v=20261231-company2" defer></script>
   <script src="/master-notifications.js?v=20261231-company" defer></script>
   <script src="/modules/prospect-push.js?v=20261231-swipe3" defer></script>
   <script src="/orders-list.js?v=20261220-portraits" defer></script>
