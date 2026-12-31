@@ -186,10 +186,9 @@ body.rd [data-rd-swipe-preview] {
   padding:6px var(--rd-workspace-gutter) var(--rd-list-end);
 }
 body.rd #helperScreen [data-rd-swipe-preview] {padding:inherit}
-/* Keep client cards contained across the handoff. Live order rows and
-   scrolled order previews need full geometry for status groups and paging. */
-body.rd #rdClientsList > .rd-client,
-body.rd [data-rd-swipe-top] #orders > .rd-list-row {
+/* Avoid laying out every offscreen card when borrowing a cold layout.
+   Pages with a saved scroll offset need their exact geometry immediately. */
+body.rd [data-rd-swipe-top] :is(#rdClientsList > .rd-client,#orders > .rd-list-row) {
   content-visibility:auto;
   contain-intrinsic-block-size:auto 94px;
 }
