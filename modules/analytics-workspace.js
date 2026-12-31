@@ -113,10 +113,18 @@
       delegated?.render();
       if(canReadSources())marketing.render();
     }
-    function activate(section){
-      if(moved&&section==="marketing")return root.__rdNavigate("payments",true,null,"sources");
+    function syncMenu(){
       if(!moved)marketingEntry.closest(".rd-report-section").hidden=!canReadSources();
       delegated?.sync();
+    }
+    function previewMenu(){
+      if(menu.hidden)return false;
+      syncMenu();
+      return true;
+    }
+    function activate(section){
+      if(moved&&section==="marketing")return root.__rdNavigate("payments",true,null,"sources");
+      syncMenu();
       if(section==="marketing"&&canReadSources()||(owner&&["finance","orders","prospects"].includes(section))){
         delegated?.close();
         if(owner&&section!=="finance")profit.close();
@@ -135,7 +143,7 @@
       if(owner){profit.reset();orders.reset();prospects?.reset();}
       delegated?.reset();marketing.reset();menu.hidden=false;
     }
-    return {activate,render,reset,profitOpen:()=>owner&&profit.isOpen()};
+    return {activate,previewMenu,render,reset,profitOpen:()=>owner&&profit.isOpen()};
   }
   root.__rdCreateAnalyticsWorkspace=mount;
 })(window);

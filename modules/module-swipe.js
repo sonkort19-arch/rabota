@@ -208,7 +208,9 @@
     else screen.append(panel);
     view?.restore?.();
     if (view?.scrollTop) panel.scrollTop = view.scrollTop;
-    g.preview = {view, refold, folding, panel, outgoing, marker, effects, start, end, heading};
+    // Measure a restored offset only once, after the browser has clamped it.
+    const frost = window.__rdViewportScroll.swipeFrost(g.scroll, view?.scrollTop ? panel.scrollTop : 0);
+    g.preview = {view, refold, folding, panel, outgoing, marker, effects, start, end, heading, frost};
   }
 
   function paint(g, progress) {
@@ -216,6 +218,7 @@
     const {panel, outgoing, effects, start, end, heading} = g.preview;
     // Scrolling can force layout. Do it before changing the heading or panels.
     if (start !== end) g.dock.scrollLeft = start + (end - start) * progress;
+    g.preview.frost?.(progress);
     if (heading) {
       const text = progress >= .5 ? heading.to : heading.from;
       if (heading.title.textContent !== text) {
@@ -234,6 +237,7 @@
   function unmount(g, commit = false) {
     if (!g.preview) return;
     const {view, panel, outgoing, marker, start, end, heading} = g.preview;
+    g.preview.frost?.(commit ? 1 : 0);
     if (start !== end) g.dock.scrollLeft = commit ? end : start;
     if (heading) {
       delete heading.title.dataset.rdDestination;
@@ -279,6 +283,7 @@
       if (current(g.next)) view?.restore?.();
       else if (preview) g.dock.scrollLeft = preview.start;
     } finally {
+      if (commit && current(g.active)) preview?.frost?.(0);
       if (g.dock) {
         delete g.dock.rdSwipeFromScroll;
         delete g.dock.rdSwipeAligned;

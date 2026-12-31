@@ -414,6 +414,23 @@ async function helper(browser){
     await f.open({balance:350000,count:0,revision:1});
     assert.match(await f.panel.innerText(),/К получению/);
     assert.doesNotMatch(await f.panel.innerText(),/Сверка|Добавить|История|Получил|Отдал/);
+    await f.page.emulateMedia({reducedMotion:"no-preference"});
+    await f.page.locator('#helperScreen [data-page="orders"]').click();
+    await f.page.locator("#helperScreen").evaluate(screen=>{
+      for(const [type,clientX] of [["touchstart",320],["touchmove",70]]){
+        const finger={identifier:1,clientX,clientY:330};
+        screen.dispatchEvent(Object.assign(new Event(type,{bubbles:true,cancelable:true}),
+          {touches:[finger],changedTouches:[finger]}));
+      }
+    });
+    const preview=f.page.locator('#helperScreen [data-rd-swipe-preview="wallet"]');
+    // Staff balances must be fetched again. The placeholder itself must be
+    // visible during the gesture, without exposing the previous balance.
+    await preview.locator("#rdWallet").getByText("Загружаем кассу…").waitFor();
+    assert.equal(await preview.locator(".wl-amount").count(),0);
+    assert.equal(await preview.evaluate(node=>node.inert),true);
+    await f.page.evaluate(()=>window.__rdCancelModuleSwipe());
+    assert.equal(await f.panel.isVisible(),false);
     assert.equal(f.control.writes.length,0);
     assert.equal(await f.nav.locator(".rd-reminder-badge").count(),0);
   }finally{await f.close();}

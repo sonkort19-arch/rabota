@@ -543,5 +543,8 @@ window.__rdCreateGrowth = function createGrowth({root, dbRequest, scrollToTop = 
   });
   tools.hidden = true;
   $("gwRetry").addEventListener("click", () => void refresh());
-  return { open, refresh, reset };
+  function canPreview(userId) {
+    return Boolean(userId && userId === ownerId && rows && !editor && renderedOn === moscowToday());
+  }
+  return { open, refresh, reset, canPreview };
 };
