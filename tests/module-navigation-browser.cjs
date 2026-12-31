@@ -971,6 +971,51 @@ async function swipeOn(target, dx, {x=195, dy=5, cancel=false, multi=false, stal
   assert.equal(await touchSequence(target, points), false, "reduced motion never mounts a preview");
 }
 
+const winterScene = '#rdWorkspaceBackdrop[aria-hidden="true"] > .rd-winter';
+
+async function assertWinterBounds(page) {
+  const bounds = await page.locator(winterScene).evaluate(scene => {
+    const screen = document.querySelector("#appScreen:not([hidden]),#helperScreen:not([hidden])");
+    const {left,right} = screen.getBoundingClientRect();
+    const box = scene.getBoundingClientRect();
+    return {
+      position:getComputedStyle(scene.parentNode).position, pointer:getComputedStyle(scene).pointerEvents,
+      actual:[box.left,box.top,box.right,box.bottom], expected:[left,0,right,innerHeight],
+    };
+  });
+  assert.equal(bounds.position, "fixed");
+  assert.equal(bounds.pointer, "none");
+  assert.ok(bounds.actual.every((value,i) => Math.abs(value-bounds.expected[i]) < 1),
+    "winter covers the workspace from above the header to behind the dock " + JSON.stringify(bounds));
+  return bounds.actual;
+}
+
+// Keep references in the page so restarting identical CSS keyframes fails the check.
+async function watchSnowfall(page) {
+  const scene = page.locator(winterScene);
+  const layers = await scene.evaluateHandle(node => node.getAnimations({subtree:true})
+    .filter(animation => animation.animationName === "rd-snow")
+    .map(animation => ({animation, start:animation.currentTime})));
+  return {
+    async check() {
+      const state = await scene.evaluate((node, layers) => {
+        const live = node.getAnimations({subtree:true});
+        return layers.map(({animation,start}) => live.includes(animation) &&
+          animation.playState === "running" && animation.currentTime > start);
+      }, layers);
+      assert.deepEqual(state, [true,true], "both original snowfall layers keep moving");
+    },
+    dispose:() => layers.dispose(),
+  };
+}
+
+async function assertStaticWinter(page) {
+  const scene = page.locator(winterScene);
+  assert.ok(await scene.isVisible());
+  assert.deepEqual(await scene.evaluate(node => node.getAnimations({subtree:true})
+    .map(animation => animation.animationName).filter(Boolean)), [], "reduced motion keeps the scene still");
+}
+
 // Compare the shell to its own palette, regardless of which module is selected.
 function shellReader(dock, {from,to}) {
   const box = node => {
@@ -996,6 +1041,7 @@ function shellReader(dock, {from,to}) {
     }
     const fixed = {
       body:surface(document.body), backdrop:surface(document.getElementById("rdWorkspaceBackdrop")),
+      winter:box(document.querySelector(".rd-winter")), cabin:box(document.querySelector(".rd-cabin")),
       header:surface(document.getElementById("rdScreenHeader")), dock:surface(dock),
       title:heading,
       actions:[...document.querySelectorAll("#pushBellBtn,.rd-helper-bell,#rdProfileTrigger")]
@@ -1032,6 +1078,8 @@ async function assertContinuousSwipe(page, nav, from, to) {
   await page.emulateMedia({reducedMotion:"no-preference"});
   await page.waitForFunction(() => !matchMedia("(prefers-reduced-motion: reduce)").matches);
   await frame();
+  await assertWinterBounds(page);
+  const snow = await watchSnowfall(page);
   const reader = await nav.evaluateHandle(shellReader, {from,to});
   const shell = () => reader.evaluate(read => read());
   const initial = await shell();
@@ -1065,6 +1113,7 @@ async function assertContinuousSwipe(page, nav, from, to) {
     assert.deepEqual(await handoff.evaluate(result => result.first), initial, "stable shell at swipe completion");
     await handoff.dispose();
     assert.deepEqual(await shell(), initial);
+    await snow.check();
     await assertDockCentered(nav);
   }
   if (!helper) {
@@ -1089,6 +1138,8 @@ async function assertContinuousSwipe(page, nav, from, to) {
   } else {
     nextLeft = await tap(to);
     await tap(from);
+    // The helper reloads its schedule on each visit. Wait for the preview data.
+    await content.locator(".rd-helper-row h2").waitFor();
   }
   await frame();
   const url = page.url(), area = await screen.boundingBox(), start = await content.boundingBox();
@@ -1102,8 +1153,7 @@ async function assertContinuousSwipe(page, nav, from, to) {
     assert.ok(await preview.evaluate(node => node.inert && node.childElementCount > 0));
     const section = {home:"#rdHome",clients:"#rdClients",prospects:"#rdProspects",finance:"#financePanel",payments:"#mwMasterPayments",orders:".rd-helper-content"}[to];
     assert.ok(await preview.locator(section).isVisible(), "the adjacent module renders during the gesture");
-    assert.ok(await page.locator("#rdWorkspaceBackdrop svg").evaluate(node =>
-      node.animationsPaused() && node.querySelector("path").getPointAtLength(0).y > 13));
+    await snow.check();
     assert.ok(Math.abs((await content.boundingBox()).x - start.x + 170) <= 1);
     assert.deepEqual((await shell()).fixed, initial.fixed, "only the two changing tabs may interpolate");
     const expectedLeft = startLeft + (nextLeft-startLeft)*170/area.width;
@@ -1128,8 +1178,6 @@ async function assertContinuousSwipe(page, nav, from, to) {
       assert.ok(x === undefined || x < next.x, "release continues toward the adjacent page");
     }
     await checkHandoff(handoff);
-    assert.ok(await page.locator("#rdWorkspaceBackdrop svg").evaluate(node =>
-      !node.animationsPaused() && node.querySelector("path").getPointAtLength(0).y === 13));
     assert.equal(await current(), action === "commit" ? to : from);
     if (action !== "commit") {
       assert.equal(page.url(), url);
@@ -1147,10 +1195,12 @@ async function assertContinuousSwipe(page, nav, from, to) {
     assert.equal(await current(), to);
     assert.ok(Math.abs(await nav.evaluate(node => node.scrollLeft) - nextLeft) <= 1, "cancel restores the strip");
   }
+  await snow.dispose();
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   await frame();
   await swipeOn(target, 44);
+  await assertStaticWinter(page);
   assert.equal(await current(), from, "a short fast flick switches back immediately");
   assert.deepEqual(await shell(), initial);
   await reader.dispose();
@@ -1309,31 +1359,42 @@ async function moduleSwipes(browser) {
       assert.deepEqual(f.writes, []);
     } finally { await f.close(); }
   }
+  // The helper has a separate, full-width scrollport with its own inset padding.
+  const helper = await fixture(browser, root, 390, "helper", {standalone:true, safeArea:safeAreaInsets});
+  const {page} = helper;
+  try {
+    await page.route("**/rpc/rabota_helper_access_v1", route => route.fulfill({
+      json:{employee_id:"fixture-helper",hidden_modules:[]},
+    }));
+    await page.route("**/rpc/rabota_helper_payroll_v1", route => route.fulfill({
+      json:{employee_id:"fixture-helper",employee_name:"Помощник",fee:1500,today,
+        earned:0,paid:0,due:0,overpaid:0,accruals:[],payouts:[]},
+    }));
+    await page.goto(origin);
+    await page.locator("#helperScreen .rd-helper-row h2").waitFor();
+    const dock = await assertDock(page, "helper", "home", ["home","orders","salary","settings"]);
+    assertDockInsets(dock, safeAreaInsets);
+    await assertContinuousSwipe(page, page.locator("#helperScreen .rd-helper-nav"), "home", "orders");
+    assert.deepEqual(helper.writes, []);
+  } finally { await helper.close(); }
 }
 
-async function checkModuleWaves(page, role) {
-  const svg = page.locator("#rdWorkspaceBackdrop svg");
+async function checkWinterNavigation(page, role) {
   const other = role === "master" ? "payments" : "home";
-  // Sample the SVG timeline deterministically, even on a busy runner.
-  const sample = seconds => svg.evaluate(async (node, delta) => {
-    node.setCurrentTime(node.getCurrentTime() + delta);
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    return Array.from(node.querySelectorAll("path"), path => path.getPointAtLength(0).y);
-  }, seconds);
-  await svg.evaluate(node => node.pauseAnimations());
-  const rest = await sample(0);
-  assert.deepEqual(rest, [13,70]);
+  const bounds = await assertWinterBounds(page);
+  await assertStaticWinter(page);
   await page.emulateMedia({reducedMotion:"no-preference"});
-  await switchSection(page, role, other);
-  const moving = await sample(.32);
-  assert.ok(moving[0] > rest[0] && moving[1] < rest[1], "the two waves move in opposite directions");
-  assert.deepEqual(await sample(1), rest, "the wave settles after a single transition");
-  await switchSection(page, role, other);
-  assert.deepEqual(await sample(.32), rest, "reselecting a module keeps the background still");
+  const snow = await watchSnowfall(page);
+  for (const action of ["switch","reselect"]) {
+    await switchSection(page, role, other);
+    assert.deepEqual(await assertWinterBounds(page), bounds, action + " keeps the winter scene fixed");
+    await snow.check();
+  }
+  await snow.dispose();
   await page.emulateMedia({reducedMotion:"reduce"});
   await switchSection(page, role, "orders");
-  assert.deepEqual(await sample(.32), rest, "reduced motion keeps the original curves");
-  await svg.evaluate(node => node.unpauseAnimations());
+  await assertStaticWinter(page);
+  assert.deepEqual(await assertWinterBounds(page), bounds);
 }
 
 async function safeAreaLayout(browser, width, role, height = 760, insets = safeAreaInsets) {
@@ -1342,7 +1403,7 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
   try {
     await page.goto(origin);
     await switchSection(page, role, "orders");
-    if (width === 320) await checkModuleWaves(page, role);
+    if (width === 320) await checkWinterNavigation(page, role);
     assert.match(await page.locator('meta[name="viewport"]').getAttribute("content"), /viewport-fit=cover/);
     assert.equal(await page.evaluate(() => navigator.standalone && matchMedia("(display-mode: standalone)").matches), true);
     await page.locator('#owViewSwitch [data-ow-mode="all"]').click();
@@ -1358,8 +1419,7 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
     assertDockInsets(dock, insets);
     await page.locator("#owSearchToggle").click();
     await checkFieldKeyboard(page.locator("#owSearchInput"));
-    const waves = await page.locator("#rdWorkspaceBackdrop svg").boundingBox();
-    assert.ok(Math.abs(waves.y + waves.height - dock.viewport) < 1, "waves extend behind the floating dock");
+    const winter = await assertWinterBounds(page);
     await page.locator("#owSearchClose").click();
     assertDockInsets(await assertDock(page, role, "orders"), insets);
     const bell = page.locator("#rdScreenHeader #pushBellBtn"), popup = page.locator("#pushPopover");
@@ -1394,6 +1454,7 @@ async function safeAreaLayout(browser, width, role, height = 760, insets = safeA
       return {content:node.scrollTop, document:document.scrollingElement.scrollTop};
     });
     assert.deepEqual(scrolled, {content:280, document:0}, "only the shared working area scrolls");
+    assert.deepEqual(await assertWinterBounds(page), winter, "the backdrop stays fixed on a scrolled list");
     await assertHeaderLayout(page, "orders", header);
     assertDockInsets(await assertDock(page, role, "orders"), insets);
     await assertInlineOrderAction(page,dock,insets);
@@ -2485,7 +2546,7 @@ async function ownerPayrollOverview(browser){
     }finally{await f.close();}
   }
 }
-module.exports = { fixture, go, dockTabs, legacyLinks, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, managerSalarySwipe, assertContinuousSwipe, swipeOn, modalFocus, clientFilters, archivedLeadLinks, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview, payrollReopen, assertPayrollReopen };
+module.exports = { fixture, go, dockTabs, legacyLinks, assertHeaderLayout, assertDock, assertDockCentered, moduleSwipes, managerSalarySwipe, assertContinuousSwipe, swipeOn, safeAreaLayout, modalFocus, clientFilters, archivedLeadLinks, clientsAndStaff, settingsHubLayout, salesAndGrowthStatus, assignableStaff, ownerPayrollOverview, payrollReopen, assertPayrollReopen };
 if (require.main === module) (async () => {
   const browser = await (browserName === "webkit" ? webkit : chromium).launch({
     executablePath: process.env.TEST_BROWSER_PATH || undefined,

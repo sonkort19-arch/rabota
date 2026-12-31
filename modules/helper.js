@@ -274,7 +274,10 @@
    function open(key){
      if(!valid()||(key==="notices"?root.__rdCan?.("settings.notifications",true)===false:!allowed.has(key)))return;
      if(page===key&&key==="salary"&&report)return;
-     if(page!==key){controller?.abort();controller=null;disposeReport();}
+     if(page!==key){
+       if(!embedded)root.__rdCancelModuleSwipe?.();
+       controller?.abort();controller=null;disposeReport();
+     }
      page=key;setTitle(labels[key]||"Работа");
      for(const item of nav.querySelectorAll("button"))item.setAttribute("aria-current",item.dataset.page===key?"page":"false");
      rootNode.scrollTop=0;content.scrollTop=0;void refresh();
@@ -292,6 +295,7 @@
      nav.classList.toggle("rd-helper-nav-wallet",allowed.has("wallet"));
    }
    function setPermissions(values){
+     if(!embedded)root.__rdCancelModuleSwipe?.();
      resetPayroll();schedule=homeNotices=null;
      allowed=new Set(roleModules.filter(k=>!values.includes(k)&&
        (k!=="wallet"||wallet&&root.__rdWallet&&root.__rdCan?.("wallet.enabled"))));
@@ -301,17 +305,13 @@
    }
    async function refresh(){
      if(!valid())return;
-     if(!embedded){
-       document.body.classList.toggle("rd-orders-open",page==="orders");
-       root.__rdModuleWaves?.(page);
-     }
+     if(!embedded)document.body.classList.toggle("rd-orders-open",page==="orders");
      content.hidden=page==="wallet";
      if(wallet)root.__rdWallet?.show(page==="wallet");
      if(content.hidden){content.replaceChildren();return;}
      // Keep the committed schedule frame in place until the live request settles.
      const preview=nav.rdSwipeCommit;
      if(preview){
-       rootNode.scrollTop=0;
        for(const child of preview.children)child.inert=true;
      }
      if(page==="salary"){

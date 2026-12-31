@@ -138,12 +138,6 @@ body.rd #rdHeaderActions #rdProfile {position:static}
 /* The background and scrolling lists continue behind the floating dock. */
 html:not(.rd-app-open) #rdWorkspaceBackdrop {display:none}
 #rdWorkspaceBackdrop {pointer-events:none;overflow:hidden;background:#f0f2fd}
-#rdWorkspaceBackdrop svg {
-  position:absolute;
-  inset:auto 0 0;
-  width:100%;
-  height:calc(72px + var(--rd-content-bottom));
-}
 html.rd-app-open body.rd #rdWorkspaceBackdrop,
 html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
   position:fixed;
@@ -192,9 +186,9 @@ body.rd [data-rd-swipe-preview] {
   padding:6px var(--rd-workspace-gutter) var(--rd-list-end);
 }
 body.rd #helperScreen [data-rd-swipe-preview] {padding:inherit}
-/* Avoid laying out every offscreen card when borrowing a cold layout.
-   Pages with a saved scroll offset need their exact geometry immediately. */
-body.rd [data-rd-swipe-top] :is(#rdClientsList > .rd-client,#orders > .rd-list-row) {
+/* Keep the same containment while dragging and after the handoff. The
+   browser retains measured heights as cards leave the scrollport. */
+body.rd :is(#rdClientsList > .rd-client,#orders > .rd-list-row) {
   content-visibility:auto;
   contain-intrinsic-block-size:auto 94px;
 }

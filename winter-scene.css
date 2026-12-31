@@ -51,24 +51,22 @@
   .rd-cabin {opacity:.3}
 }
 @media (prefers-reduced-motion:no-preference) {
-  /* Each layer travels one complete tile, so it loops without a jump. */
+  /* Travel one tile per cycle. Only overscan by the fall and lateral drift. */
   .rd-winter::before,.rd-winter::after {
     content:"";
     position:absolute;
     z-index:1;
-    inset:calc(-256px - 8%) -18% -8%;
+    --rd-fall:256px;
+    inset:calc(0px - var(--rd-fall)) -12px 0;
     background:url("/icons/orders-snow-v1.svg") repeat;
-    rotate:4deg;
     animation:rd-snow 6s linear infinite;
     opacity:.83;
   }
   .rd-winter::before {
     background-size:179px 154px;
     background-position:36px 17px;
-    inset-block-start:calc(-308px - 8%);
-    --rd-fall:308px;
-    rotate:-5deg;
-    animation:rd-snow 15s linear -5s infinite;
+    --rd-fall:154px;
+    animation:rd-snow 7.5s linear -5s infinite;
     opacity:.6;
   }
   /* Anchor chimney smoke and warm lights in the illustration's coordinates. */
@@ -106,10 +104,10 @@
   }
   @keyframes rd-snow {
     0% {transform:translate(0,0)}
-    25% {transform:translate(10px,calc(var(--rd-fall,256px) * .25))}
-    50% {transform:translate(6px,calc(var(--rd-fall,256px) * .5))}
-    75% {transform:translate(-8px,calc(var(--rd-fall,256px) * .75))}
-    100% {transform:translate(0,var(--rd-fall,256px))}
+    25% {transform:translate(10px,calc(var(--rd-fall) * .25))}
+    50% {transform:translate(6px,calc(var(--rd-fall) * .5))}
+    75% {transform:translate(-8px,calc(var(--rd-fall) * .75))}
+    100% {transform:translate(0,var(--rd-fall))}
   }
   @keyframes rd-smoke {
     0% {opacity:0;transform:scale(.55,.35)}

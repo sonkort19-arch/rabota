@@ -72,25 +72,32 @@ async function nativeInput(browser){
      Object.defineProperty(e,"timeStamp",{value:timeStamp});
      app.dispatchEvent(e);
     };
-    const seek=[],waves=window.__rdSwipeWaves;
-    window.__rdSwipeWaves=()=>{
-     const curve=waves();
-     return {seek(value){seek.push(value);curve?.seek(value);},finish(){curve?.finish();}};
+    // The incoming panel is positioned before insertion. Once mounted, each
+    // style write moves it. Count the records even if a browser batches them.
+    const selector='[data-rd-swipe-preview="clients"]';
+    let paints=0;
+    const count=records=>{
+     for(const record of records)if(record.target.matches(selector))paints++;
     };
-    const preview=()=>document.querySelector('[data-rd-swipe-preview="clients"]');
+    const observer=new MutationObserver(count);
+    observer.observe(app,{subtree:true,attributeFilter:["style"]});
     input("touchstart",280,10);
     for(let i=1;i<=12;i++)input("touchmove",280-i*10,10+i);
-    const beforeFrame=seek.length;
+    count(observer.takeRecords());
+    const beforeFrame=paints;
     await frame();
-    const drag={cold:!!preview()?.querySelector(".rd-swipe-loading"),list:document.querySelectorAll(".rd-client").length,
-      paints:seek.length,beforeFrame,fraction:seek[0],expected:120/app.getBoundingClientRect().width};
+    count(observer.takeRecords());
+    observer.disconnect();
+    const panel=app.querySelector(selector);
+    const drag={cold:!!panel.querySelector(".rd-swipe-loading"),list:document.querySelectorAll(".rd-client").length,
+      paints,beforeFrame,offset:app.getBoundingClientRect().right-panel.getBoundingClientRect().left};
     input("touchcancel",160,50);
     return drag;
    });
    await page.locator("[data-rd-swipe-preview]").waitFor({state:"detached"});
    assert.equal(result.beforeFrame,0);
    assert.equal(result.paints,1);
-   assert.ok(Math.abs(result.fraction-result.expected)<.001);
+   assert.ok(Math.abs(result.offset-120)<.1,"the first frame uses the last of twelve 10px moves");
    assert.equal(result.cold,true);
    assert.equal(result.list,0,"cancelled cold preview did not build directory rows");
    assert.equal(await page.evaluate(()=>window.__rdCurrentPage),"orders");

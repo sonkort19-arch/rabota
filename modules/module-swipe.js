@@ -38,8 +38,10 @@
   });
   window.__rdSetActiveNavItem = (nav, selected) => {
     const previous = nav.querySelector('[aria-current="page"]');
-    for (const button of nav.querySelectorAll("[data-page], [data-mw-page]"))
-      button.setAttribute("aria-current", button === selected ? "page" : "false");
+    for (const button of nav.querySelectorAll("[data-page], [data-mw-page]")) {
+      const value = button === selected ? "page" : "false";
+      if (button.getAttribute("aria-current") !== value) button.setAttribute("aria-current", value);
+    }
     if (!nav.matches("#rdMobileNav,#mwMasterNav")) return;
     if (selected !== previous && nav.hasAttribute("data-rd-motion")) window.__rdMobileDock?.reset();
     if (!observed.has(nav)) {
@@ -199,19 +201,19 @@
       panel.append(loading);
     }
     screen.dataset.rdSwiping = internal ? "payments" : "module";
+    dock.dataset.rdTracking = "";
     if (view?.mount) view.mount(panel);
     else screen.append(panel);
     view?.restore?.();
     if (view?.scrollTop) panel.scrollTop = view.scrollTop;
-    else panel.dataset.rdSwipeTop = "";
-    dock.dataset.rdTracking = "";
-    const waves = internal ? null : window.__rdSwipeWaves?.();
-    g.preview = {view, refold, folding, panel, outgoing, marker, effects, waves, start, end, heading};
+    g.preview = {view, refold, folding, panel, outgoing, marker, effects, start, end, heading};
   }
 
   function paint(g, progress) {
     g.progress = progress;
-    const {panel, outgoing, effects, waves, start, end, heading} = g.preview;
+    const {panel, outgoing, effects, start, end, heading} = g.preview;
+    // Scrolling can force layout. Do it before changing the heading or panels.
+    if (start !== end) g.dock.scrollLeft = start + (end - start) * progress;
     if (heading) {
       const text = progress >= .5 ? heading.to : heading.from;
       if (heading.title.textContent !== text) {
@@ -221,17 +223,16 @@
         heading.title.dataset.rdDestination = progress >= .5 ? heading.key : page(g.active);
       }
     }
-    if (start !== end) g.dock.scrollLeft = start + (end - start) * progress;
     const distance = g.rect.width * g.direction;
     for (const el of outgoing) el.style.translate = -progress * distance + "px";
     panel.style.translate = (1-progress) * distance + "px";
     for (const effect of effects) effect.currentTime = progress * 1000;
-    waves?.seek(progress);
   }
 
   function unmount(g, commit = false) {
     if (!g.preview) return;
     const {view, panel, outgoing, marker, start, end, heading} = g.preview;
+    if (start !== end) g.dock.scrollLeft = commit ? end : start;
     if (heading) {
       delete heading.title.dataset.rdDestination;
       delete g.active.dataset.rdDeselected;
@@ -240,7 +241,6 @@
     }
     delete g.dock.dataset.rdTracking;
     g.dock.querySelector(".rd-swipe-pill,.py-swipe-highlight")?.remove();
-    if (start !== end) g.dock.scrollLeft = commit ? end : start;
     for (const el of outgoing) el.style.removeProperty("translate");
     if (marker.parentNode) marker.replaceWith(view.node);
     view?.cleanup?.();
@@ -253,7 +253,6 @@
   function releaseEffects(preview) {
     if (!preview) return;
     for (const effect of preview.effects) effect.cancel();
-    preview.waves?.finish();
   }
 
   function finish(commit = false) {
