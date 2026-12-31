@@ -66,7 +66,7 @@
       display(view,saving?null:view.on,friendlyError(error));
     }finally{view.busy=false;}
   }
-  function render(container){
+  function render(container,preview=false){
     if(!container||!allowed())return;
     if(control?.container===container&&control.actor===currentUser.id&&container.contains(control.button))return;
     const button=make("button","secondary prospect-push-button");
@@ -74,8 +74,14 @@
     button.setAttribute("aria-label","Уведомления о моих звонках на этом телефоне");
     const bell=document.querySelector("#pushBellBtn svg")?.cloneNode(true);
     if(bell)button.append(bell);
-    const caption=make("span","","…");
+    const caption=make("span","",supported()&&Notification.permission==="granted"?"…":"Выкл");
     button.append("Push",caption);
+    // Reserve the same space on first swipe without checking a subscription.
+    if(preview){
+      button.disabled=true;
+      container.replaceChildren(button);
+      return;
+    }
     const status=make("div","prospect-push-message");
     status.hidden=true;
     status.setAttribute("role","status");

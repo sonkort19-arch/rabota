@@ -170,11 +170,7 @@
         if(step!=="menu")return null;
         renderMaster({preview:true});
       }
-      if(key==="settings"){
-        const menu=settings.querySelector(".settings-menu:not([hidden])");
-        const notices=menu?.querySelector('[data-settings-page="notifications"]');
-        if(!notices||notices.hidden!==!canShowMasterModule("orders"))return null;
-      }
+      if(key==="settings"&&!masterSettingsHub?.previewMenu())return null;
       return node.firstChild?{node,scrollTop:scrollPositions.get(destination(key))||0}:null;
     };
     document.body.append(nav);masterReady=true;

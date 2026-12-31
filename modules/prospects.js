@@ -251,7 +251,7 @@
       if(active){
         if(!view)build();
         if(!interval){
-          if(!view.tools.hasChildNodes())push(view.tools);
+          push(view.tools);
           void load();
           interval=setInterval(load,5000);
         }
@@ -263,6 +263,7 @@
     }
     function preview(){
       if(!view&&canRead())build();
+      if(view&&!view.tools.hasChildNodes())push(view.tools,true);
       return root;
     }
     function reset(){

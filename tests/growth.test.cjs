@@ -83,6 +83,17 @@ function fixture(initial) {
   };
 }
 
+test("a swipe only borrows a loaded plan belonging to the active owner", async () => {
+  const {model,reads} = fixture([]);
+  assert.equal(model.canPreview(owner),false);
+  await model.open(owner);
+  assert.equal(model.canPreview(owner),true);
+  assert.equal(model.canPreview("different-owner"),false);
+  model.reset();
+  assert.equal(model.canPreview(owner),false);
+  assert.equal(reads.length,1);
+});
+
 test("MOBA distinguishes unfinished, finished and overdue work across periods", async () => {
   const f = fixture([
     record("1", "day", "Открытая задача", date),

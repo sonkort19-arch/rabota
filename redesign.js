@@ -770,9 +770,15 @@ function build(){
   if(!ready||app.hidden||activePage===key||!canOpen(key))return null;
   if(key==="finance"&&ownerPayments())return window.__rdPayments.preview();
   if(currentRole==="helper"&&!window.__rdCan("orders.full")&&["home","orders"].includes(key))return null;
-  const node={home,orders:$("ordersArea"),clients,prospects:$("rdProspects"),wallet:$("rdWallet"),reminders:$("rdReminders"),finance:$("financePanel"),settings,salary:$("rdManagerSalary")}[key];
-  if(key==="settings"&&!settings.querySelector(".settings-menu:not([hidden])"))return null;
+  const node={home,orders:$("ordersArea"),clients,prospects:$("rdProspects"),wallet:$("rdWallet"),
+    reminders:$("rdReminders"),finance:$("financePanel"),settings,salary:$("rdManagerSalary"),
+    reports,growth:$(moduleRoots.growth)}[key];
   if(!node?.hidden)return null;
+  // Only borrow permission-filtered menus and the current owner's ready plan.
+  // Opening subpages, fetching records and changing history wait for commit.
+  if(key==="settings"&&!settingsHub.previewMenu())return null;
+  if(key==="reports"&&!analyticsWorkspace?.previewMenu())return null;
+  if(key==="growth"&&(currentRole!=="owner"||!ownerModules.get(key)?.canPreview(currentUser?.id)))return null;
   if(key==="prospects")window.__rdProspects.preview();
   if(key==="wallet")window.__rdWallet.preview();
   let cleanup;

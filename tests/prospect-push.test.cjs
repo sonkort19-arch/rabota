@@ -126,6 +126,10 @@ test("push route waits for login, consumes the fragment once and respects revoca
 test("prospect phone toggle is explicit, deduplicated and scoped to the current account",async()=>{
   const p=page();
   p.signIn();
+  p.api.render(p.container,true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(p.container.children[0].disabled,true);
+  assert.deepEqual(p.writes,[]);
   p.api.render(p.container);
   p.api.render(p.container);
   const wait=()=>new Promise(resolve=>setImmediate(resolve));

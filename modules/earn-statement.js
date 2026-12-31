@@ -178,8 +178,10 @@
       }finally{clearTimeout(timeout);if(active===controller)active=null;}
     }
     select.onchange=()=>load();for(const f of fields)f.onchange=()=>load();
-    load();
-    return {refresh:()=>load(true),dispose(){disposed=true;active?.abort();clear();}};
+    return {ready:load(),refresh:()=>load(true),dispose({retain=false}={}){
+      disposed=true;active?.abort();
+      if(!retain)clear();
+    }};
   }
   root.__rdEarnStatement=Object.freeze({render});
 })(window);

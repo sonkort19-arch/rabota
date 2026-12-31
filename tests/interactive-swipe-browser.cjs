@@ -164,6 +164,78 @@ function flickHandoff({hz,tail}) {
   }
 }
 
+async function visualContinuity(browser) {
+  const f = await fixture(browser, root, 390, "owner", {height:844,standalone:true});
+  const {page} = f;
+  try {
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await page.goto("https://crm.test/?view=home");
+    await page.locator("#rdHome .rd-panel").first().waitFor();
+    await page.evaluate(installInput);
+    await page.evaluate(() => window.__rdNavigate("orders"));
+    await page.locator('#owViewSwitch [data-ow-mode="all"]').click();
+    await page.locator("#orders .owner-day-heading").first().waitFor();
+    const result = await page.evaluate(async () => {
+      const {screen,frame,settled,preview,start,move,end,send} = window.swipeTest;
+      document.documentElement.dataset.rdSky = "night";
+      const glass = () => Number(getComputedStyle(document.getElementById("rdScreenHeader"),"::before").opacity);
+      const appearance = port => {
+        const heading = port.querySelector(".owner-day-heading");
+        const css = getComputedStyle(heading);
+        return [css.backgroundColor,css.paddingLeft,getComputedStyle(heading.querySelector(".owner-day-count")).color,
+          port.scrollTop,port.querySelector(".rd-list-row").getBoundingClientRect().top];
+      };
+      screen.scrollTop = screen.scrollHeight;
+      await frame(); await frame();
+      const live = appearance(screen), opacity = [glass()];
+      start(80); move(275,180);
+      await frame();
+      opacity.push(glass());
+      send("touchcancel",275,50);
+      await settled("orders");
+      opacity.push(glass());
+      start(80); move(275,180); end(310);
+      await settled("home");
+      opacity.push(glass());
+      start(300); move(105,180);
+      await frame();
+      opacity.push(glass());
+      const during = appearance(preview());
+      end(80);
+      await settled("orders");
+      opacity.push(glass());
+      return {live,during,after:appearance(screen),opacity};
+    });
+    assert.ok(result.live[3]>32,JSON.stringify(result));
+    assert.notEqual(result.live[0],"rgba(0, 0, 0, 0)");
+    assert.deepEqual(result.during,result.live,"day headings and bottom scroll position during return");
+    assert.deepEqual(result.after,result.live);
+    assert.deepEqual(result.opacity,[1,.5,1,0,.5,1],"glass follows drag, cancel and commit");
+
+    await page.evaluate(() => window.__rdNavigate("growth"));
+    await page.locator("#gwContent .gw-task").first().waitFor();
+    const borrowed = await page.evaluate(async () => {
+      const {frame,settled,preview,start,move,end,send} = window.swipeTest;
+      const visible = [];
+      for (const [direction,selector,next] of [
+        [1,"#rdReports .rd-report-item","reports"], [-1,"#gwContent .gw-task","growth"],
+        [-1,"#rdSettings .settings-row",null]
+      ]) {
+        const x = direction>0 ? 80 : 300, drag = x+direction*195;
+        start(x); move(drag,180);
+        await frame();
+        visible.push(!!preview()?.querySelector(selector)?.getClientRects().length);
+        if (next) end(drag);
+        else send("touchcancel",drag,50);
+        await settled(next || "growth");
+      }
+      return visible;
+    });
+    assert.deepEqual(borrowed,[true,true,true],"local menus and the loaded plan replace placeholders");
+    assert.deepEqual(f.writes,[]);
+  } finally { await f.close(); }
+}
+
 async function regression({page, state, requests}) {
   for (const hz of [60,120]) for (const tail of [0,4]) {
     const {before,atRelease,steps} = await page.evaluate(flickHandoff,{hz,tail});
@@ -411,6 +483,7 @@ async function benchmark({page}, version, run) {
   const browser = await ({chromium,webkit})[engine].launch({executablePath:process.env.TEST_BROWSER_PATH});
   try {
     if (!process.argv.includes("--benchmark")) {
+      await visualContinuity(browser);
       await workspace(browser, root, regression);
       console.log("PASS",engine,"interactive release, cancellation, reversal, interruption, slow network, scroll restoration, 20 flicks and vertical scroll",orders.length);
       return;

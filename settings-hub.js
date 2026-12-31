@@ -101,6 +101,15 @@
       if(replace)root.history.replaceState(state,"");
       else root.history.pushState(state,"");
     }
+    function syncMenu(){
+      for(const [key,row] of rows)row.hidden=!allowed(key);
+      for(const {group,keys} of groupNodes)group.hidden=!keys.some(allowed);
+    }
+    function previewMenu(){
+      if(menu.hidden)return false;
+      syncMenu();
+      return true;
+    }
     function render(next,{focus=false,keyboard=false}={}){
       const previous=route;
       const pageChanged=!active||previous.page!==next.page;
@@ -108,12 +117,11 @@
       if(active&&pageChanged)sections[previous.page]?.leave?.();
       active=true;
       route=next;
+      syncMenu();
       for(const [key,row] of rows){
-        row.hidden=!allowed(key);
         row.setAttribute("aria-expanded",String(key===route.page));
         panels.get(key).hidden=key!==route.page;
       }
-      for(const {group,keys} of groupNodes)group.hidden=!keys.some(allowed);
       menu.hidden=Boolean(route.page);
       const section=sections[route.page];
       const memberTitle=route.page==="staff"?section.member?.(route.member,route.section):null;
@@ -173,7 +181,7 @@
         else render(next,{focus:true});
       }
     });
-    return {activate,showMember,openSection:key=>open(key),deactivate(){
+    return {activate,previewMenu,showMember,openSection:key=>open(key),deactivate(){
       if(active)sections[route.page]?.leave?.();
       active=false;returning=false;
     },reset(){

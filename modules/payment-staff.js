@@ -45,8 +45,8 @@
     if(onClick)body.append(el("span","arrow","›"));
     return body;
   }
-  function disposeStatement(s){
-    s?.statement?.dispose();
+  function disposeStatement(s,retain=false){
+    s?.statement?.dispose({retain});
     if(s){s.statement=null;s.sequence=(s.sequence||0)+1;}
     root.__rdPaymentRequests?.reset();
   }
@@ -177,8 +177,11 @@
     bar.append(select);
     box.append(bar,body);period(s,body);
   }
-  function earnings(s){
-    const {api,box,data:d,self}=s;
+  async function earnings(s,retain){
+    const {api,data:d,self}=s;
+    // Keep the previous, inert statement in place until the second guarded
+    // read finishes. Never expose a partial report during a return swipe.
+    const box=retain?document.createDocumentFragment():s.box;
     const actions=el("div","period"),current=()=>s===state&&s.data===d;
     box.replaceChildren();
     if(!self)box.append(back(s),el("h3","name",d.name));
@@ -198,7 +201,7 @@
       if(!self&&api.refresh)return api.refresh();
       return load(s,s.id);
     };
-    s.statement=root.__rdEarnStatement.render(box,{
+    const statement=s.statement=root.__rdEarnStatement.render(box,{
       ...api,actions,detail:d,master:d.holder,today:d.today,id:d.id,current,
       selection:s.selection,
       balance:()=>api.snapshot?.wallet_balance,
@@ -209,6 +212,11 @@
         host.replaceChildren(log);events(s,body,rows);
       }
     });
+    if(retain){
+      await statement.ready;
+      if(!current()||s.statement!==statement)return;
+      s.box.replaceChildren(box);
+    }
     if(!d.holder&&d.active){
       const requests=el("div","period");
       actions.prepend(requests);
@@ -216,7 +224,7 @@
     }
   }
   async function load(s,id,retain=false){
-    disposeStatement(s);
+    disposeStatement(s,retain);
     const sequence=s.sequence;
     if(s.id!==id)s.selection={};
     s.id=id;
@@ -230,9 +238,10 @@
       if(state!==s||sequence!==s.sequence)return;
       if(!data?.id||data.id!==(s.self?s.api.actorId:id)||!Array.isArray(data.history)||
         (s.self&&data.role!=="manager"))throw Error("Некорректная выписка");
+      const sameRole=s.data?.role===data.role&&s.data?.holder===data.holder;
       s.data=data;
       if(root.__rdRights?.earningsEnabled?.()&&root.__rdEarnStatement&&
-        (data.holder||data.role==="manager"&&data.configured!==false))earnings(s);
+        (data.holder||data.role==="manager"&&data.configured!==false))await earnings(s,retain&&sameRole);
       else details(s);
     }catch(error){
       if(state!==s||sequence!==s.sequence)return;
@@ -261,5 +270,5 @@
     directory(s);
   }
   root.__rdPaymentStaff={render,renderSelf:(host,api)=>render(host,api,true),reset,
-    pause:()=>{if(state&&!state.self)disposeStatement(state);}};
+    pause:()=>{if(state&&!state.self)disposeStatement(state,true);}};
 })(window);

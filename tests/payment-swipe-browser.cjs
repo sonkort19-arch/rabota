@@ -68,16 +68,22 @@ async function run(browser){
       if(panel?.dataset.rdSwipePreview==="wallet"&&!panel.querySelector("#rdWallet[inert] .wl-main"))
         throw Error("The incoming wallet must already have a read-only balance card");
       const rect=panel?.getBoundingClientRect(),area=screen.getBoundingClientRect();
+      const frost=Number(getComputedStyle(document.getElementById("rdScreenHeader"),"::before").opacity);
+      const expected=(Math.min(1,screen.scrollTop/32)*210+Math.min(1,panel.scrollTop/32)*180)/390;
+      if(Math.abs(expected-frost)>.001)throw Error("Header opacity "+frost+" vs "+expected);
       const state={to:panel?.dataset.rdSwipePreview,url:location.href,
+        top:panel.scrollTop,
         aligned:!!rect&&Math.abs(rect.x-area.x-(left?210:-210))<1&&Math.abs(rect.y-area.y)<1,
         outgoing:parseFloat(source.style.translate),incoming:parseFloat(panel?.style.translate),
         inert:panel?.inert};
       send(cancel?"touchcancel":"touchend",dx);
       return state;
     },{selector,left,cancel});
-    assert.deepEqual(middle,{to,url:original,aligned:true,outgoing:left?-180:180,incoming:left?210:-210,inert:true});
+    const {top,...state}=middle;
+    assert.deepEqual(state,{to,url:original,aligned:true,outgoing:left?-180:180,incoming:left?210:-210,inert:true});
     await settled();
     if(cancel)assert.equal(page.url(),original);
+    return top;
   };
   try{
     await page.emulateMedia({reducedMotion:"no-preference"});
@@ -87,7 +93,11 @@ async function run(browser){
     await page.locator(".py-card").click();
     await drag(".py-all","income",true,true);
     assert.equal(await tab("cash").getAttribute("aria-current"),"page");
-    await page.evaluate(()=>document.getElementById("appScreen").scrollTop=280);
+    const cashBottom=await page.locator("#appScreen").evaluate(screen=>{
+      screen.scrollTop=screen.scrollHeight;
+      return screen.scrollTop;
+    });
+    assert.ok(cashBottom>280);
     await drag(".py-row","income");
     await ready(".py-content:not([inert]) .pinc-toggle");
     await page.getByLabel("Предыдущий период").click();
@@ -120,8 +130,24 @@ async function run(browser){
     assert.equal(await tab("wallet").getAttribute("aria-current"),"page");
     await ready("#rdWallet:not([inert]) .wl-screen");
     assert.equal(await page.locator("#appScreen > #rdWallet").count(),1);
-    await drag(".wl-screen","staff",false);
-    await ready(".py-content:not([inert]) .pys-hero");
+    // Both the payment snapshot and the employee statement must be checked
+    // again. Keep the complete previous report visible but inert until then.
+    let releaseStatement;
+    const pendingStatement=new Promise(resolve=>{releaseStatement=resolve;});
+    await page.route("**/rpc/rabota_earn_statement_v1",async route=>{
+      await pendingStatement;await route.fallback();
+    },{times:1});
+    block();
+    try{
+      await drag(".wl-screen","staff",false);
+      assert.equal(await page.locator(".py-content[inert] .pys-hero").count(),1);
+      const read=page.waitForRequest("**/rpc/rabota_earn_statement_v1");
+      unblock();
+      await read;
+      assert.equal(await page.locator(".pys-staff[inert] .pys-hero").count(),1);
+      assert.equal(await page.locator(".pys-month").inputValue(),"previous");
+    }finally{releaseStatement();}
+    await ready(".py-content:not([inert]) .pys-staff:not([inert]) .pys-hero");
     // A completed background read should already be drawn before touchstart.
     await page.waitForFunction(()=>document.querySelector("#rdWallet[hidden][inert] .wl-amount")?.textContent.includes("29,00"));
     await drag(".pys-hero","wallet",true,true);
@@ -158,9 +184,9 @@ async function run(browser){
     unblock();
     await ready(".py-content:not([inert]) .pinc-toggle");
     block();
-    await drag(".pinc","cash",false);
+    assert.equal(await drag(".pinc","cash",false),cashBottom);
     await ready(".py-content[inert] .py-card[aria-pressed=true]");
-    assert.equal(await page.evaluate(()=>document.getElementById("appScreen").scrollTop),280);
+    assert.equal(await page.evaluate(()=>document.getElementById("appScreen").scrollTop),cashBottom);
     assert.equal(await page.locator(".py-status").innerText(),"");
     assert.equal(await page.locator(".py-expense").evaluate(node=>!!node.closest("[inert]")),true);
     unblock();
