@@ -54,6 +54,8 @@ body.rd #appScreen[data-rd-swiping="payments"] :is(#rdPayments > .py-content,#rd
 }
 body.rd #rdPayments > [data-rd-swipe-preview] {
   padding-top:calc(6px + var(--rd-gap) + var(--py-nav-height, 0px) + var(--rd-gap));
+  /* Match the host's bottom margin so a saved scroll offset fits at the end. */
+  padding-bottom:calc(var(--rd-list-end) + var(--rd-gap));
 }
 body.rd #rdPayments > [data-rd-swipe-preview]:has(> .py-tabs) {padding-top:calc(6px + var(--rd-gap))}
 body.rd #rdPayments > [data-rd-swipe-preview] > #rdWallet[hidden] {display:block!important;margin:0 auto}
