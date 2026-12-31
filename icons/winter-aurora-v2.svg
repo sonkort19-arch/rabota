@@ -11,12 +11,6 @@
       <stop offset=".7" stop-color="#ab78ff" stop-opacity=".46"/>
       <stop offset="1" stop-color="#70eaff" stop-opacity="0"/>
     </linearGradient>
-    <pattern id="rays" width="34" height="420" patternUnits="userSpaceOnUse" patternTransform="skewX(-11)">
-      <path fill="#fff" opacity=".54" d="M0 0h34v420H0z"/>
-      <path stroke="#fff" stroke-opacity=".3" stroke-width="2" d="M3 0v420m12 0v-420m4 0v420m11 0v-420"/>
-      <path stroke="#fff" stroke-opacity=".15" stroke-width="6" d="M8 0v420m15 0v-420"/>
-    </pattern>
-    <mask id="curtain"><path d="M0 0h520v420H0z" fill="url(#rays)"/></mask>
     <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
       <feGaussianBlur stdDeviation="10"/>
     </filter>
@@ -27,7 +21,7 @@
     <use href="#arc" fill="url(#veil)"/>
     <use href="#wave" fill="url(#iris)"/>
   </g>
-  <g mask="url(#curtain)">
+  <g opacity=".6">
     <use href="#arc" fill="url(#veil)"/>
     <use href="#wave" fill="url(#iris)"/>
   </g>
