@@ -125,6 +125,9 @@
 /* Cross-fade the lighting without moving or replacing the illustration.
    The original dusk scene also serves as the fallback without JavaScript. */
 .rd-dawn,.rd-daylight,.rd-moonlight {opacity:0;visibility:hidden}
+/* Daylight still uses dusk through its mask. At night and dawn the new
+   layer covers it completely. The visibility transition waits for the fade. */
+:is([data-rd-sky="morning"],[data-rd-sky="night"]) .rd-dusk {visibility:hidden}
 [data-rd-sky="morning"] .rd-dawn,
 [data-rd-sky="day"] .rd-daylight,
 [data-rd-sky="night"] .rd-moonlight {opacity:1;visibility:visible}
@@ -190,10 +193,12 @@
 .rd-moonlight::after {
   content:"";
   position:absolute;
-  inset:0;
-  background:var(--rd-scene) center bottom / 100% 100% no-repeat;
-  mask-image:radial-gradient(ellipse 14cqh 12cqh at var(--rd-roof-x) 78%,#000 40%,transparent),
-    radial-gradient(ellipse 9cqh 13cqh at var(--rd-tree-x) 73%,#000b,transparent);
+  /* Only the bottom 40% contains light. Keep the image at its original
+     scale and the two centres at 78% and 73% of the full scene. */
+  inset:60% 0 0;
+  background:var(--rd-scene) center bottom / 100% 250% no-repeat;
+  mask-image:radial-gradient(ellipse 14cqh 12cqh at var(--rd-roof-x) 45%,#000 40%,transparent),
+    radial-gradient(ellipse 9cqh 13cqh at var(--rd-tree-x) 32.5%,#000b,transparent);
 }
 .rd-moonlight::before {
   content:"";

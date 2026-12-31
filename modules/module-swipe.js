@@ -202,6 +202,7 @@
       panel.append(loading);
     }
     screen.dataset.rdSwiping = internal ? "payments" : "module";
+    if (!internal && g.scroll === 0) screen.dataset.rdSwipeStart = "";
     dock.dataset.rdTracking = "";
     if (view?.mount) view.mount(panel);
     else screen.append(panel);
@@ -246,6 +247,7 @@
     if (marker.parentNode) marker.replaceWith(view.node);
     view?.cleanup?.();
     panel.remove();
+    delete g.screen.dataset.rdSwipeStart;
     delete g.screen.dataset.rdSwiping;
     if (!commit && g.preview.refold) g.preview.refold();
     g.preview = null;

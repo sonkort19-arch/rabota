@@ -194,6 +194,12 @@ body.rd [data-rd-swipe-top] #orders > .rd-list-row {
   contain-intrinsic-block-size:auto 94px;
 }
 body.rd #appScreen[data-rd-swiping="module"] > :not([hidden],nav) {will-change:translate}
+/* Bound the moving surface of a long outgoing list. Never shorten a
+   scrolled list, since that could clamp scrollTop during a cancelled drag. */
+body.rd #appScreen[data-rd-swipe-start] > :is(#rdClients,#ordersArea) {
+  max-height:100vh;
+  overflow:clip;
+}
 body.rd .rd-swipe-loading {font-weight:700}
 body.rd .rd-swipe-loading::after {
   content:"";
