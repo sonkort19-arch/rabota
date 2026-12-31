@@ -48,6 +48,8 @@ html.rd-app-open body.rd {
   background:var(--rd-header-surface);
 }
 body.rd #rdScreenHeader {
+  --rd-glass-edge:22px;
+  --rd-glass-color:#eef0fd;
   position:fixed;
   z-index:50;
   inset:var(--rd-viewport-top, 0px) 0 auto var(--rd-sidebar-width);
@@ -60,8 +62,43 @@ body.rd #rdScreenHeader {
   margin:0;
   padding:var(--rd-safe-top) var(--rd-header-right) 0
     calc(var(--rd-safe-left) + var(--rd-content-side-gap) + var(--rd-screen-gutter));
-  border-bottom:1px solid #eef0fb;
-  background:var(--rd-header-surface);
+  border-bottom:1px solid transparent;
+  background:linear-gradient(#edf0ff99,#e0deff00) no-repeat border-box rgb(243 244 253 / 4%);
+}
+
+/* Keep the edge over the first few pixels of the list. Only this layer
+   blurs the backdrop, so the controls and open popovers stay sharp. */
+body.rd #rdScreenHeader::before,
+body.rd #rdScreenHeader::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  pointer-events:none;
+  inset:0 0 calc(-1px - var(--rd-glass-edge));
+}
+body.rd #rdScreenHeader::before {
+  opacity:var(--rd-frost,0);
+  background:linear-gradient(rgb(242 245 255 / 42%),rgb(216 219 255 / 42%));
+  -webkit-backdrop-filter:blur(14px) saturate(135%);
+  backdrop-filter:blur(14px) saturate(135%);
+  --rd-fade:linear-gradient(#000 calc(100% - var(--rd-glass-edge)),transparent);
+  -webkit-mask-image:var(--rd-fade);
+  mask-image:var(--rd-fade);
+}
+/* Feather the scrollport boundary even when the browser skips GPU blur. */
+body.rd #rdScreenHeader::after {
+  top:calc(100% - 15px);
+  background:linear-gradient(transparent,var(--rd-glass-color) 16px,transparent);
+  opacity:calc(var(--rd-frost,0) * 4);
+}
+/* Preserve the clearance used by the keyboard and sticky report labels. */
+html[data-rd-keyboard-open] body.rd #rdScreenHeader,
+body.rd:has(#appScreen :focus-visible, #helperScreen :focus-visible, #rdReports:not([hidden]) #rdOrderFieldReport:not([hidden])) #rdScreenHeader {
+  --rd-glass-edge:8px;
+}
+@media (prefers-reduced-transparency:reduce) {
+  body.rd #rdScreenHeader {background:var(--rd-header-surface)}
+  body.rd #rdScreenHeader::before, body.rd #rdScreenHeader::after {content:none}
 }
 
 body.rd #rdScreenHeader .rd-header-heading {
@@ -114,6 +151,9 @@ html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-m
   max-width:var(--rd-content-max);
   margin:0 auto;
 }
+/* The sky continues under the header. Scrollports and swipe previews
+   still start below it, including when the visual viewport moves. */
+html.rd-app-open body.rd #rdWorkspaceBackdrop {top:var(--rd-viewport-top, 0px)}
 html.rd-app-open body.rd #appScreen:is(.rd-owner,.rd-manager,.rd-master.master-mode) {
   width:auto;
   height:auto;
@@ -712,19 +752,16 @@ body.rd :is(.settings-group-title, .rd-report-section-title, .rd-client-pages .r
   left:50%;
   transform:translateX(-50%);
   width:100%;
-  height:calc(100% + var(--rd-header-total));
+  height:100%;
   mask-image:linear-gradient(transparent var(--rd-header-total),#000 calc(var(--rd-header-total) + 90px));
   background:
     linear-gradient(#eff0ff66 0%,#edeaff50 36%,transparent 58%),
     var(--rd-scene) center bottom / 100% 100% no-repeat;
 }
 @media (max-aspect-ratio: 3/5) {
+  body.rd #rdScreenHeader {--rd-glass-color:#dadbfa}
   .rd-winter {
     background:linear-gradient(#c3c3f5,#f0d7ee 54%,#b9c9ef);
-  }
-  body.rd #rdScreenHeader {
-    background-image:linear-gradient(#c0c4f7,#c3c3f5);
-    border-bottom-color:#c3c3f5;
   }
 }
 /* Measure the workspace, excluding any sidebar. Keep the wide shot centered
@@ -732,7 +769,7 @@ body.rd :is(.settings-group-title, .rd-report-section-title, .rd-client-pages .r
 @container (aspect-ratio > 2/3) {
   .rd-cabin {
     --rd-scene:url("/icons/orders-cabin-wide-v1.webp");
-    width:max(100%, calc(1.6 * (100cqh + var(--rd-header-total))));
+    width:max(100%,160cqh);
   }
 }
 @container (max-height:500px) {

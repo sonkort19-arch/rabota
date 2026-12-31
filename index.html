@@ -492,7 +492,7 @@
   <link rel="stylesheet" href="/expenses.css?v=20261213-details">
   <link rel="stylesheet" href="/growth.css?v=20261213-details">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261231-winter2">
-  <link rel="stylesheet" href="/app-shell.css?v=20261231-winter2">
+  <link rel="stylesheet" href="/app-shell.css?v=20261231-frost1">
   <script src="/app-viewport.js?v=20261212-mobile-input" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -1169,12 +1169,30 @@
     }
     function restoreVerticalScroll(value){
       window.__rdMobileDock?.stop();
-      document.getElementById("appScreen").scrollTop=Math.max(0,Number(value)||0);
+      const screen=document.getElementById("appScreen");
+      screen.scrollTop=Math.max(0,Number(value)||0);
+      // Safari may dispatch the scroll event after the new tab is painted.
+      syncHeaderFrost(screen);
     }
     window.__rdViewportScroll={
       position:verticalScrollPosition,
       restore:restoreVerticalScroll
     };
+    const screenHeader=document.getElementById("rdScreenHeader");
+    // Track the active scrollport, including restored positions on tab changes.
+    // Only the first 32px change the glass. Leave the dock's gesture logic alone.
+    let headerFrost=0;
+    function syncHeaderFrost(screen){
+      if(screen.hidden)return;
+      const progress=Math.min(1,Math.max(0,screen.scrollTop/32));
+      if(progress===headerFrost)return;
+      headerFrost=progress;
+      screenHeader.style.setProperty("--rd-frost",String(progress));
+    }
+    for(const id of ["appScreen","helperScreen"]){
+      const screen=document.getElementById(id);
+      screen.addEventListener("scroll",()=>syncHeaderFrost(screen),{passive:true});
+    }
     const waves=document.querySelectorAll("#rdWorkspaceBackdrop animate");
     const reducedMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
     let waveModule=null,swipingWaves=false;
@@ -1217,13 +1235,17 @@
         document.getElementById(id).hidden = (id !== which);
       });
       const appOpen=which==="appScreen"||which==="helperScreen";
-      document.getElementById("rdScreenHeader").hidden=!appOpen;
+      screenHeader.hidden=!appOpen;
       document.documentElement.classList.toggle("rd-app-open",appOpen);
       if(!appOpen){
         waveModule=null;
         document.body.classList.remove("rd-orders-open");
       }
-      if(appOpen)document.body.dataset.rdRole=currentRole;
+      if(appOpen){
+        document.body.dataset.rdRole=currentRole;
+        const screen=document.getElementById(which);
+        requestAnimationFrame(()=>syncHeaderFrost(screen));
+      }
       else{
         delete document.body.dataset.rdRole;
         window.__rdCloseHeaderMenus?.();
