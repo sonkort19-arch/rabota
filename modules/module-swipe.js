@@ -182,6 +182,7 @@
     }
     const panel = document.createElement("div");
     panel.dataset.rdSwipePreview = key;
+    if (!view?.scrollTop && view?.node.id === "ordersArea") panel.dataset.rdSwipeTop = "";
     panel.inert = true;
     panel.setAttribute("aria-hidden", "true");
     Object.assign(panel.style, {left:rect.x+"px", top:rect.y+"px", width:rect.width+"px", height:rect.height+"px"});
