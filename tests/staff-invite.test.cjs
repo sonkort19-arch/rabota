@@ -126,3 +126,38 @@ test("an invitation proof expires in the browser tab",async()=>{
   assert.equal(tab.controller.pending(),false);
   assert.equal(tab.contents.size,0);
 });
+
+test("owner links survive a reload, never use staff acceptance, and require an owner receipt",async()=>{
+  const tab=fixture({hash:"#company-invite="+token});
+  assert.equal(tab.location.hash,"");
+  assert.match(tab.controller.loginHint(),/владельцем/);
+  const claim=()=>assert.fail("company link reached a staff RPC");
+  const invalid=await tab.controller.accept({user,claim});
+  assert.equal(invalid.retry,false);
+  const reload=fixture({hash:"",previous:tab});
+  const unexpected=await reload.controller.accept({user,claim,claimCompany:async value=>{
+    assert.equal(value,proof);
+    return member;
+  }});
+  assert.equal(unexpected.retry,true);
+  const activated=await reload.controller.accept({user,claim,claimCompany:async value=>{
+    assert.equal(value,proof);
+    return {...member,role:"owner"};
+  }});
+  assert.equal(activated.accepted,true);
+  const restored=fixture({hash:"",previous:tab});
+  assert.equal(await restored.controller.accept({user,claim,member:{...member,role:"owner"},
+    claimCompany:()=>assert.fail("lost receipt should reconcile from the active owner")}),null);
+  assert.equal(restored.controller.pending(),false);
+});
+
+test("replacing an owner link with an employee link drops the previous proof",async()=>{
+  const {controller,location}=fixture({hash:"#company-invite="+token});
+  location.hash="#staff-invite="+"2".repeat(64);
+  assert.equal(controller.capture(),true);
+  const result=await controller.accept({user,claimCompany:()=>assert.fail("unexpected owner RPC"),claim:async value=>{
+    assert.notEqual(value,proof);
+    return member;
+  }});
+  assert.equal(result.accepted,true);
+});

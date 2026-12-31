@@ -157,7 +157,7 @@ test("Android installed splash matches the native canvas with a stable first fra
 });
 
 test("bootstrap watchdog and recovery exist before the first blocking external script", () => {
-  const script = '<script src="/staff-invite.js?v=20261205-helper-role">';
+  const script = '<script src="/staff-invite.js?v=20261231-company">';
   const index = html.indexOf(script);
   assert.ok(index > html.indexOf('id="bootstrapRecovery"'));
   assert.ok(index > html.indexOf("const timeout = setTimeout"));

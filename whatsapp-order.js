@@ -57,6 +57,10 @@
   }
   function clean(value){return String(value??"").trim().replace(/\s+/g," ");}
   function isRaul(order){
+    if(typeof COMPANY_ORIGIN!=="undefined"&&COMPANY_ORIGIN){
+      const holder=root.__rdRights.walletMasterId();
+      return Boolean(holder&&order?.assignedUserId===holder);
+    }
     return clean(order?.master).toLocaleLowerCase("ru")==="рауль";
   }
   function dateInMoscow(date){

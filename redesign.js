@@ -667,6 +667,16 @@ function build(){
   setHeader:(...args)=>window.__rdSetScreenHeader(...args),
   scrollToTop:()=>restoreVerticalScroll(0),back:$("rdScreenBack"),heading:$("appTitle"),
   sections:{
+   ...(currentRole==="owner"&&window.__rdCompanySetup&&COMPANY_ORIGIN?
+    {companySetup:window.__rdCompanySetup({
+     make:makeNode,rights:window.__rdRights,readTeam:()=>window.__rdLoadTeam({force:true}),
+     openTeam:()=>settingsHub.openSection("staff"),
+     bind:id=>sharedServices.withRequestDeadline(signal=>dbRequest("rpc/rabota_company_wallet_v1","POST",
+       {p_master_id:id},{signal}),12000,"Сервер не подтвердил подключение."),
+     recheck:()=>checkAccess({foreground:true})
+    })}:{}),
+   ...(currentRole==="owner"&&window.__rdCompanySection&&!COMPANY_ORIGIN?
+    {companies:window.__rdCompanySection({request:sharedServices.companyRequest,make:makeNode})}:{}),
    ...(currentRole==="owner"?{staff:{
     mount(panel){const team=$("teamPanel");team.hidden=false;panel.append(team);},
     enter:()=>void window.__rdLoadTeam().then(()=>settingsHub.activate()),
@@ -730,6 +740,18 @@ function build(){
    app.insertBefore(salary,$("ordersArea"));
  }
  $("ordersArea").prepend(search,ordersTitle,orderStats,orderTools,orderToolbarHome,calendar,calendarNav,board);
+ if(currentRole==="owner"&&window.__rdCompanySetup&&COMPANY_ORIGIN){
+   const setup=makeNode("section","panel company-start");
+   setup.id="rdCompanyStart";
+   const start=makeNode("button","primary","Настроить компанию");
+   start.type="button";
+   start.addEventListener("click",()=>{
+     if(currentRole==="owner"&&navigate("settings"))settingsHub.openSection("companySetup");
+   });
+   setup.append(makeNode("strong","","Добро пожаловать!"),
+    makeNode("p","","До первого заказа пригласите мастера и подключите кассу."),start);
+   $("ordersArea").prepend(setup);
+ }
  const listHead=$("ordersArea").querySelector(".list-head");
  const listActions=makeNode("div","rd-orders-list-actions");
  listActions.append($("orderCount"),filterToggle);
@@ -890,6 +912,7 @@ function navigate(key,updateHistory=true,employeeId=null,paymentTab=null){
  // Revisiting calendar later keeps an explicitly selected date.
  if((isOrders||isCalendar)&&!calendarOpened){selectedDate=todayMoscow();calendarOpened=true;}
  $("ordersArea").hidden=!(isOrders||isCalendar);
+ if($("rdCompanyStart"))$("rdCompanyStart").hidden=!isOrders||!window.__rdRights.ready()||Boolean(window.__rdRights.walletMasterId());
  const dismissedCashbook=financeSection?financeWorkspace?.show(financeSection,currentUser?.id,{employeeId}):financeWorkspace?.hide();
  $("rdHome").hidden=duties||key!=="home";
  if($("rdAssignments")){

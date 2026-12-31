@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#fbfcff">
   <meta name="referrer" content="no-referrer">
-  <link rel="preload" as="script" href="/staff-invite.js?v=20261205-helper-role">
+  <link rel="preload" as="script" href="/staff-invite.js?v=20261231-company">
   <link rel="preconnect" href="https://yedzfmibceboncrytbqz.supabase.co" crossorigin>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/rabota-soft-blue-192.png">
@@ -475,7 +475,7 @@
   <link rel="stylesheet" href="/order-field-report.css?v=20261214-sources-period">
   <link rel="stylesheet" href="/prospect-report.css?v=20261220-prospects">
   <link rel="stylesheet" href="/contextual-search.css?v=20261213-type">
-  <link rel="stylesheet" href="/settings-hub.css?v=20261213-details">
+  <link rel="stylesheet" href="/settings-hub.css?v=20261231-company">
   <link rel="stylesheet" href="/staff.css?v=20261220-settlements">
   <link rel="stylesheet" href="/clients.css?v=20261220-prospects">
   <link rel="stylesheet" href="/reminders.css?v=20261220-prospects">
@@ -967,7 +967,7 @@
 
   <!-- Start the invitation code after the recovery controls exist, but before all
        dependent scripts. Its early preload preserves parallel downloading. -->
-  <script src="/staff-invite.js?v=20261205-helper-role"></script>
+  <script src="/staff-invite.js?v=20261231-company"></script>
   <script src="/order-notes.js?v=20261111-notes1"></script>
   <script src="/order-sync.js?v=20261227-performance"></script>
   <script src="/order-model.js?v=20261227-performance"></script>
@@ -978,7 +978,7 @@
   <script src="/calendar-model.js?v=20261227-performance"></script>
   <script src="/finance-model.js?v=20261221-earn"></script>
   <script src="/master-ui.js?v=20261220-portraits"></script>
-  <script src="/app-services.js?v=20261228-navigation"></script>
+  <script src="/app-services.js?v=20261231-company"></script>
   <script src="/modules/reminders.js?v=20261220-settlements"></script>
   <script src="/modules/prospect-navigation.js?v=20261220-prospects"></script>
   <script src="/modules/wallet.js?v=20261229-swipe2"></script>
@@ -992,6 +992,11 @@
   <script>
 
     "use strict";
+    const COMPANY_ORIGIN = "";
+    if(COMPANY_ORIGIN && location.origin!==COMPANY_ORIGIN){
+      document.body.textContent="Откройте приложение по адресу вашей компании.";
+      throw Error("Неверный адрес кабинета");
+    }
     // Публичный ключ безопасен в браузере. Доступ к заказам контролирует RLS в Supabase.
     const SUPABASE_URL = "https://yedzfmibceboncrytbqz.supabase.co";
     const SUPABASE_KEY = "sb_publishable_tSqbw3aeAgxYuzHhQurCuw_yDze4ZNn";
@@ -1074,6 +1079,7 @@
       return currentRole==="master" && String(currentMasterName||"").trim().toLocaleLowerCase("ru")==="рауль";
     }
     function canCreateOrder() {
+      if(COMPANY_ORIGIN&&window.__rdRights.ready()&&!window.__rdRights.walletMasterId())return false;
       return canShowModule("orders")&&window.__rdCan("orders.create",
         currentRole==="owner"||currentRole==="manager"||raulCanCreateOrder());
     }
@@ -3554,6 +3560,7 @@
           const inviteRevision=staffInvitation.revision();
           const isCurrent=()=>generation===accessGeneration&&!signal.aborted&&staffInvitation.revision()===inviteRevision;
           let invitation=await staffInvitation.accept({user,member,isCurrent,
+            claimCompany:COMPANY_ORIGIN?proof=>dbRequest("rpc/rabota_company_claim_v1","POST",{p_proof:proof},{signal}):null,
             claim:proof=>dbRequest("rpc/rabota_staff_accept_invite","POST",{p_token:proof},{signal})});
           if(!isCurrent())return null;
           if(invitation?.accepted||invitation?.verifyMembership){
@@ -4221,14 +4228,15 @@
   <script src="/winter-clock.js?v=20261231-sky1" defer></script>
   <script src="/order-payment.js?v=20261221-earn" defer></script>
   <script src="/order-availability.js?v=20261227-performance" defer></script>
-  <script src="/quick-slots.js?v=20261227-performance" defer></script>
-  <script src="/whatsapp-order.js?v=20261227-performance" defer></script>
+  <script src="/quick-slots.js?v=20261231-company" defer></script>
+  <script src="/whatsapp-order.js?v=20261231-company" defer></script>
   <script src="/whatsapp-client.js?v=20261220-prospects" defer></script>
   <script src="/modules/order-source.js?v=20261214-order-sources" defer></script>
-  <script src="/whatsapp-settings.js?v=20261220-prospects" defer></script>
+  <script src="/whatsapp-settings.js?v=20261231-company" defer></script>
   <script src="/modules/business-settings-view.js?v=20261220-portraits" defer></script>
   <script src="/modules/system-settings.js?v=20261220-settlements" defer></script>
-  <script src="/settings-hub.js?v=20261231-swipe3" defer></script>
+  <script src="/settings-hub.js?v=20261231-company" defer></script>
+  <script src="/modules/companies.js?v=20261231-company" defer></script>
   <script src="/profit-report.js?v=20261220-settlements" defer></script>
   <script src="/order-field-report-model.js?v=20261220-settlements" defer></script>
   <script src="/order-field-report.js?v=20261220-settlements" defer></script>
@@ -4247,8 +4255,8 @@
   <script src="/modules/payment-staff.js?v=20261231-swipe3" defer></script>
   <script src="/modules/payment-income.js?v=20261229-swipe1" defer></script>
   <script src="/modules/payments.js?v=20261229-swipe2" defer></script>
-  <script src="/redesign.js?v=20261231-swipe3" defer></script>
-  <script src="/master-notifications.js?v=20261221-earn" defer></script>
+  <script src="/redesign.js?v=20261231-company" defer></script>
+  <script src="/master-notifications.js?v=20261231-company" defer></script>
   <script src="/modules/prospect-push.js?v=20261231-swipe3" defer></script>
   <script src="/orders-list.js?v=20261220-portraits" defer></script>
   <script src="/owner-parity.js?v=20261214-services" defer></script>

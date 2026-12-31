@@ -427,7 +427,23 @@
       });
       if(!response.ok)throw new Error("Не удалось отключить подписку на уведомления.");
     }
-    return {authRequest,dbRequest,removePushSubscription,withRequestDeadline,phoneForDisplay,
+    async function companyRequest(change,signal){
+      const scope=getScope();
+      await ensureSession();
+      const session=getSession();
+      if(!session?.access_token||getScope()!==scope||signal.aborted)throw Error("Сеанс изменился.");
+      const headers={Authorization:"Bearer "+session.access_token};
+      if(change)headers["Content-Type"]="application/json";
+      const response=await requestFetch("/api/companies",{
+        method:change?"POST":"GET",headers,signal,mode:"same-origin",credentials:"omit",
+        redirect:"error",referrerPolicy:"origin",cache:"no-store",body:change?JSON.stringify(change):undefined
+      });
+      if(!response.ok)throw Object.assign(Error("Ошибка управления компаниями"),{status:response.status});
+      const result=await response.json();
+      if(getScope()!==scope||signal.aborted)throw Error("Сеанс изменился.");
+      return result;
+    }
+    return {authRequest,dbRequest,companyRequest,removePushSubscription,withRequestDeadline,phoneForDisplay,
       normalizePhone,friendlyError,sameAuthSession,authTokenSubject,diagnostics,canPreload,resetReads,invalidateReads:reads.invalidate};
   }
   if(root){

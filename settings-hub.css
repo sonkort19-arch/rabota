@@ -189,3 +189,39 @@ body.rd .settings-hub #teamPanel {color:inherit;padding:0;margin:0;border:0;back
 @media(prefers-reduced-motion:reduce) {
   .settings-hub .settings-row {transition:none}
 }
+
+.settings-hub .company-card,
+.settings-hub .company-card :is(form,label) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:var(--rd-gap);
+  overflow-wrap:anywhere;
+}
+.settings-hub .company-card [hidden] {display:none!important}
+.settings-hub .company-card :is(h3,p) {margin:0}
+.settings-hub .company-card label {gap:6px;font-weight:600}
+.settings-hub .company-card :is(input,select) {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:var(--rd-touch-target);
+  padding:10px 12px;
+  color:var(--rd-ink);
+  font-size:16px;
+  background:var(--rd-paper);
+  border:1px solid var(--rd-line);
+  border-radius:var(--rd-control-radius);
+}
+.settings-hub .company-card .company-primary {background:var(--rd-accent);color:#fff}
+.settings-hub .company-card .company-revoke {color:#b42336}
+.settings-hub .company-card .company-status {color:var(--rd-brand)}
+body.rd .company-start:not([hidden]) {
+  display:grid;
+  gap:10px;
+  margin-bottom:var(--rd-gap);
+  padding:var(--rd-card-pad);
+  color:var(--rd-ink);
+  background:var(--rd-paper);
+  border-radius:var(--rd-card-radius);
+}
+body.rd .company-start p {margin:0;color:var(--rd-secondary)}

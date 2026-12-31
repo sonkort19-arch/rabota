@@ -48,6 +48,13 @@
       refreshPreview();
     }
     function refreshPreview(){
+      if(typeof COMPANY_ORIGIN!=="undefined"&&COMPANY_ORIGIN){
+        previewOrder.assignedUserId=root.__rdRights.walletMasterId();
+        if(!previewOrder.assignedUserId){
+          previews.order.textContent=previews.daily.textContent="Предпросмотр появится после подключения кассы мастера.";
+          return;
+        }
+      }
       const templates=read();
       previews.order.textContent=api.singleDraft(previewOrder,{templates});
       previews.daily.textContent=api.dailyDraft([previewOrder],now,{templates});
