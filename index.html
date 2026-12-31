@@ -489,10 +489,11 @@
   <link rel="stylesheet" href="/order-portraits.css?v=20261220-portraits">
   <link rel="stylesheet" href="/profile-photo.css?v=20261220-portraits">
   <link rel="stylesheet" href="/portrait-editor.css?v=20261220-portraits">
+  <link rel="stylesheet" href="/winter-scene.css?v=20261231-sky1">
   <link rel="stylesheet" href="/expenses.css?v=20261213-details">
   <link rel="stylesheet" href="/growth.css?v=20261213-details">
   <link rel="stylesheet" href="/orders-workspace.css?v=20261231-winter2">
-  <link rel="stylesheet" href="/app-shell.css?v=20261231-frost1">
+  <link rel="stylesheet" href="/app-shell.css?v=20261231-sky1">
   <script src="/app-viewport.js?v=20261212-mobile-input" defer></script>
   <script src="/pwa-runtime.js?v=20261126-pwa" async></script>
 </head>
@@ -593,7 +594,17 @@
                   M0 70C199 70 219 41 360 14V70Z"/>
       </path>
     </svg>
-    <div class="rd-winter"><div class="rd-cabin"></div></div>
+    <div class="rd-winter">
+      <div class="rd-cabin">
+        <div class="rd-dusk"></div>
+        <div class="rd-dawn"></div>
+        <div class="rd-daylight"></div>
+        <div class="rd-moonlight">
+          <div class="rd-aurora"></div>
+          <div class="rd-moon"></div>
+        </div>
+      </div>
+    </div>
   </div>
   <section id="helperScreen" hidden aria-label="Кабинет помощника"></section>
   <header id="rdScreenHeader" hidden>
@@ -4246,6 +4257,7 @@
     },10000);
 
   </script>
+  <script src="/winter-clock.js?v=20261231-sky1" defer></script>
   <script src="/order-payment.js?v=20261221-earn" defer></script>
   <script src="/order-availability.js?v=20261227-performance" defer></script>
   <script src="/quick-slots.js?v=20261227-performance" defer></script>

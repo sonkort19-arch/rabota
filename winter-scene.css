@@ -1,0 +1,382 @@
+/* All phases share one source image and the same horizon and cabin coordinates. */
+.rd-winter {
+  position:absolute;
+  inset:0;
+  container-type:size;
+  overflow:hidden;
+  pointer-events:none;
+  background:linear-gradient(var(--rd-header-surface,#f3f4fd),#f0d7ee 54%,#c6c9f3 75%,#b9c9ef);
+}
+.rd-cabin {
+  --rd-scene:url("/icons/orders-cabin-v1.webp");
+  --rd-sun-x:31%;
+  --rd-moon-x:77%;
+  --rd-roof-x:59%;
+  --rd-tree-x:21%;
+  --rd-horizon:61.3%;
+  position:absolute;
+  bottom:0;
+  left:50%;
+  transform:translateX(-50%);
+  width:100%;
+  height:100%;
+}
+.rd-cabin > div {position:absolute;inset:0}
+.rd-dusk {
+  mask-image:linear-gradient(transparent var(--rd-header-total),#000 calc(var(--rd-header-total) + 90px));
+  background:
+    linear-gradient(#eff0ff66 0%,#edeaff50 36%,transparent 58%),
+    var(--rd-scene) center bottom / 100% 100% no-repeat;
+}
+@media (max-aspect-ratio: 3/5) {
+  html body.rd #rdScreenHeader {--rd-glass-color:#dadbfa}
+  .rd-winter {
+    background:linear-gradient(#c3c3f5,#f0d7ee 54%,#b9c9ef);
+  }
+}
+/* Measure the workspace, excluding any sidebar. Keep the wide shot centered
+   on the cabin when the workspace is narrower than the panorama. */
+@container (aspect-ratio > 2/3) {
+  .rd-cabin {
+    --rd-scene:url("/icons/orders-cabin-wide-v1.webp");
+    --rd-sun-x:37%;
+    --rd-moon-x:62%;
+    --rd-roof-x:52%;
+    --rd-tree-x:40%;
+    --rd-horizon:56%;
+    width:max(100%,160cqh);
+  }
+}
+@container (max-height:500px) {
+  .rd-cabin {opacity:.3}
+}
+@media (prefers-reduced-motion:no-preference) {
+  /* Each layer travels one complete tile, so it loops without a jump. */
+  .rd-winter::before,.rd-winter::after {
+    content:"";
+    position:absolute;
+    z-index:1;
+    inset:calc(-256px - 8%) -18% -8%;
+    background:url("/icons/orders-snow-v1.svg") repeat;
+    rotate:4deg;
+    animation:rd-snow 6s linear infinite;
+    opacity:.83;
+  }
+  .rd-winter::before {
+    background-size:179px 154px;
+    background-position:36px 17px;
+    inset-block-start:calc(-308px - 8%);
+    --rd-fall:308px;
+    rotate:-5deg;
+    animation:rd-snow 15s linear -5s infinite;
+    opacity:.6;
+  }
+  /* Anchor chimney smoke and warm lights in the illustration's coordinates. */
+  .rd-cabin::before {
+    content:"";
+    position:absolute;
+    z-index:1;
+    left:74.4%;
+    bottom:34%;
+    width:4.7%;
+    height:6%;
+    background:radial-gradient(ellipse closest-side,#fff9fa99,transparent);
+    transform-origin:center bottom;
+    animation:rd-smoke 4.8s ease-out infinite;
+  }
+  .rd-cabin::after {
+    content:"";
+    position:absolute;
+    inset:61% 0 15%;
+    --glint:#fff8cb 2%,#ffba56a8 23%,transparent 100%;
+    background:
+      radial-gradient(circle 10px at 21% 15%,var(--glint)),
+      radial-gradient(circle 8px at 17% 34%,var(--glint)),
+      radial-gradient(circle 14px at 24.5% 57%,var(--glint)),
+      radial-gradient(circle 11px at 16.8% 59%,var(--glint)),
+      radial-gradient(circle 9px at 27.3% 73%,var(--glint)),
+      radial-gradient(circle 13px at 50% 75%,var(--glint)),
+      radial-gradient(ellipse 11% 18% at 60% 50%,#ffe88991,transparent),
+      radial-gradient(ellipse 12% 15% at 67% 77%,#ffcd749c,transparent);
+    animation:rd-lights 3.3s ease-in-out infinite alternate;
+  }
+  @container (aspect-ratio > 2/3) {
+    .rd-cabin::before {left:55.7%;bottom:32.4%;width:1.6%}
+    .rd-cabin::after {inset:62.5% 36.8% 13.7% 34.2%}
+  }
+  @keyframes rd-snow {
+    0% {transform:translate(0,0)}
+    25% {transform:translate(10px,calc(var(--rd-fall,256px) * .25))}
+    50% {transform:translate(6px,calc(var(--rd-fall,256px) * .5))}
+    75% {transform:translate(-8px,calc(var(--rd-fall,256px) * .75))}
+    100% {transform:translate(0,var(--rd-fall,256px))}
+  }
+  @keyframes rd-smoke {
+    0% {opacity:0;transform:scale(.55,.35)}
+    28% {opacity:.7}
+    68% {opacity:.36;transform:translate(34%,-50%) scale(1.45,1.2) rotate(9deg)}
+    100% {opacity:0;transform:translate(110%,-115%) scale(2.3,1.55) rotate(25deg)}
+  }
+  @keyframes rd-lights {
+    0%,67% {opacity:.22}
+    36% {opacity:.8}
+    100% {opacity:1}
+  }
+}
+
+/* Cross-fade the lighting without moving or replacing the illustration.
+   The original dusk scene also serves as the fallback without JavaScript. */
+.rd-dawn,.rd-daylight,.rd-moonlight {opacity:0;visibility:hidden}
+[data-rd-sky="morning"] .rd-dawn,
+[data-rd-sky="day"] .rd-daylight,
+[data-rd-sky="night"] .rd-moonlight {opacity:1;visibility:visible}
+.rd-dawn {
+  background:
+    radial-gradient(ellipse 66% 20% at 33% 60%,#ffb16b8c,transparent),
+    linear-gradient(#acbfee,#f9c4d6 45%,#ffd1ad 59%,#ccadd6 72%,#98b2eb),
+    var(--rd-scene) center bottom / 100% 100% no-repeat;
+  background-blend-mode:screen,soft-light,normal;
+}
+.rd-dawn::before,.rd-daylight::before {
+  content:"";
+  position:absolute;
+  border-radius:50%;
+  width:4cqh;
+  aspect-ratio:1;
+  left:var(--rd-sun-x);
+  top:var(--rd-horizon);
+  transform:translate(-50%,-50%);
+  background:linear-gradient(#fffef0,#ffefbb);
+  box-shadow:0 0 1cqh #fff4bf,0 0 5cqh 1.8cqh #ffbf78ce,0 0 10cqh 5cqh #ffdc988c;
+}
+.rd-dawn::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(#ffdae1b3,#ffbbb84a 43%,#ffe8cd30 57%,transparent 73%);
+}
+.rd-daylight {
+  background:
+    linear-gradient(#78bcff55,transparent 58%,#b1e6ff3d 74%,#b4e3ff70),
+    linear-gradient(#3479dc,#54a5ec 42%,#b6dfff 61%,#75ace5c2 68%,#5f9dddbb 100%),
+    var(--rd-scene) center bottom / 100% 100% no-repeat;
+  background-blend-mode:screen,color,normal;
+  filter:brightness(1.09);
+  mask-image:radial-gradient(ellipse 14cqh 11cqh at var(--rd-roof-x) 78%,#0005 25%,#000);
+}
+.rd-daylight::before {
+  left:var(--rd-moon-x);
+  background:white;
+  box-shadow:0 0 2cqh .8cqh white,0 0 7cqh 3cqh #fffadaaf;
+}
+.rd-daylight::after {
+  content:"";
+  position:absolute;
+  top:var(--rd-horizon);
+  left:var(--rd-moon-x);
+  width:78cqh;
+  aspect-ratio:1;
+  transform:translate(-50%,-50%);
+  background:repeating-conic-gradient(#fffad700 0deg,#fffad741 3deg,#fffad700 9deg,#fffad725 14deg,#fffad700 25deg);
+  mask-image:radial-gradient(closest-side,#000,transparent);
+}
+
+/* Cool the moonlit snow, leaving pools of warm light at the house and tree. */
+.rd-moonlight {
+  background:
+    linear-gradient(#162755,#1e396f 35%,#41639e 56%,#75bbec 65%,#8dace6 83%,#487cbb),
+    linear-gradient(#5776b8,#4281ba 62%,#5378be),
+    var(--rd-scene) center bottom / 100% 100% no-repeat;
+  background-blend-mode:multiply,color,normal;
+}
+.rd-moonlight::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:var(--rd-scene) center bottom / 100% 100% no-repeat;
+  mask-image:radial-gradient(ellipse 14cqh 12cqh at var(--rd-roof-x) 78%,#000 40%,transparent),
+    radial-gradient(ellipse 9cqh 13cqh at var(--rd-tree-x) 73%,#000b,transparent);
+}
+.rd-moonlight::before {
+  content:"";
+  position:absolute;
+  inset:0 0 38%;
+  background:url("/icons/winter-stars-v1.svg") repeat 0 0 / 290px 241px;
+  mask-image:linear-gradient(#000 72%,transparent);
+}
+.rd-aurora {
+  position:absolute;
+  inset:12% -12% 39%;
+  background:url("/icons/winter-aurora-v1.svg") center bottom / 100% 100% no-repeat;
+}
+.rd-moon {
+  position:absolute;
+  top:var(--rd-horizon);
+  left:var(--rd-moon-x);
+  width:4cqh;
+  aspect-ratio:1;
+  border-radius:50%;
+  transform:translate(-50%,-50%);
+  box-shadow:0 0 1.2cqh #eeffffc2,0 0 4cqh 1cqh #bce7ff8c,0 0 8cqh 4cqh #d9eaff33;
+  background:
+    radial-gradient(circle at 26% 38%,#b5cce962 8%,transparent 10%),
+    radial-gradient(circle at 57% 72%,#a7c7e557 11%,transparent 13%),
+    radial-gradient(circle at 35% 54%,#b5cce947 12%,transparent 14%),
+    radial-gradient(circle at 63% 37%,#fffef3 28%,#e0f0ff 62%,#b9d8fc 90%);
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  .rd-cabin > div,.rd-winter::before,.rd-winter::after {transition:opacity 2s ease,visibility 2s}
+  [data-rd-sky="morning"] .rd-winter::after {opacity:.36}
+  [data-rd-sky="day"] .rd-winter::before {opacity:.38}
+  [data-rd-sky="day"] .rd-winter::after {opacity:.16}
+  [data-rd-sky="night"] .rd-winter::after {opacity:.55}
+  [data-rd-sky="night"] .rd-aurora {animation:rd-polar-light 13s ease-in-out infinite alternate}
+  [data-rd-sky="night"] .rd-moonlight::before {animation:rd-twinkle 4s ease-in-out infinite alternate}
+  [data-rd-sky="morning"] .rd-dawn::before {animation:rd-twinkle 6s ease-in-out infinite alternate}
+  [data-rd-sky="day"] .rd-daylight::after {animation:rd-rays 120s linear infinite}
+  /* Daylight glints on the snow instead of the evening lights. */
+  [data-rd-sky="day"] .rd-cabin::after {
+    inset:81% 0 0;
+    --glint:#fff 10%,#f7ffffaa 32%,transparent;
+    background:
+      radial-gradient(circle 5px at 16% 39%,var(--glint)),
+      radial-gradient(circle 3px at 29% 56%,var(--glint)),
+      radial-gradient(circle 5px at 46% 28%,var(--glint)),
+      radial-gradient(circle 4px at 64% 38%,var(--glint)),
+      radial-gradient(circle 6px at 86% 20%,var(--glint)),
+      radial-gradient(circle 4px at 93% 59%,var(--glint));
+  }
+  @keyframes rd-twinkle {from {opacity:.6} to {opacity:1}}
+  @keyframes rd-polar-light {
+    from {opacity:.65;transform:translateX(-4%) skewX(-5deg)}
+    to {opacity:1;transform:translateX(5%) skewX(8deg)}
+  }
+  @keyframes rd-rays {to {transform:translate(-50%,-50%) rotate(360deg)}}
+}
+
+/* Only the scene follows local time. No changes to calendar or status colours. */
+html[data-rd-sky="day"] body.rd #rdScreenHeader {--rd-glass-color:#d4edff}
+html[data-rd-sky="morning"] body.rd #rdScreenHeader {--rd-glass-color:#f6dcea}
+html.rd-app-open[data-rd-sky="night"] body.rd {--rd-header-surface:#132348}
+html[data-rd-sky="night"] body.rd #rdScreenHeader {
+  --rd-glass-color:#202f55;
+  background:linear-gradient(#07142f8c,transparent) no-repeat border-box rgb(235 241 255 / 4%);
+}
+html[data-rd-sky="night"] body.rd #rdScreenHeader::before {
+  background:linear-gradient(rgb(20 35 71 / 42%),rgb(35 53 89 / 42%));
+}
+html[data-rd-sky="night"] body.rd #rdScreenHeader #appTitle {color:#f5f8ff}
+html[data-rd-sky="night"] body.rd #rdScreenHeader :is(#rdScreenBack,#pushBellBtn,.rd-helper-bell) {
+  color:#e4e9ff;background:#b9d1ff20;border-color:#eaf1ff42;
+}
+html[data-rd-sky="night"] body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
+  --rd-dock-ink:#e0e9ff;
+  --rd-order-icon-lines:#364d86;
+  background:rgb(18 32 67 / 74%);
+  box-shadow:inset 0 0 0 1px #e5f2ff4a,0 5px 16px #04133233;
+}
+html[data-rd-sky="night"] body.rd :is(#mwMasterNav,#rdMobileNav,.rd-helper-nav) > button[aria-current="page"] {
+  color:white;
+  background:rgb(145 163 255 / 34%);
+}
+html[data-rd-sky="night"] .rd-winter {background:linear-gradient(#132348,#26467a 60%,#24385d)}
+@media (prefers-reduced-transparency:reduce) {
+  html[data-rd-sky="night"] body.rd :is(#rdScreenHeader,#mwMasterNav,#rdMobileNav,.rd-helper-nav) {
+    background:#182547;
+  }
+}
+/* Night surfaces. Keep form controls, status colours and modal palettes local. */
+html[data-rd-sky="night"] {
+  --rd-night-card:rgb(24 37 71 / 84%);
+  --rd-night-line:rgb(193 213 255 / 24%);
+  --rd-night-ice:rgb(224 233 255 / 94%);
+  --rd-night-text:#f6f8ff;
+  --rd-night-note:#cedaf6;
+  --rd-night-link:#bad6ff;
+}
+html[data-rd-sky="night"] body.rd #rdSideNav {
+  background:#132344;
+  border-color:var(--rd-night-line);
+}
+html[data-rd-sky="night"] body.rd #rdSideNav :is(.rd-brand small,.rd-nav-btn,.rd-icon) {
+  color:var(--rd-night-note);
+}
+html[data-rd-sky="night"] body.rd #rdSideNav .rd-brand strong {color:var(--rd-night-text)}
+html[data-rd-sky="night"] body.rd #rdSideNav .rd-nav-btn:is(:hover,[aria-current="page"]) {
+  background:#88adff33;
+  color:var(--rd-night-text);
+}
+html[data-rd-sky="night"] body.rd :is(#appScreen,#helperScreen,.login-screen)
+  :is(.rd-home-primary-panel,.settings-group-rows,.rd-report-section-items,
+      .rd-helper-card,.rd-client,.gw-hero,.gw-card,.gw-empty,.mw-money-stat,.mw-owner-row,
+      .mw-entry,.mw-notice,.mw-payment-breakdown,.fp-person-summary-item,.fp-guarantee,
+      .fp-ledger-row,.fp-footer,.fp-empty-history,.login-card,#orders > .empty) {
+  --rd-ink:var(--rd-night-text);
+  --rd-secondary:var(--rd-night-note);
+  --rd-line:var(--rd-night-line);
+  --rd-paper:var(--rd-night-card);
+  color:var(--rd-ink);
+  background:var(--rd-night-card);
+  border-color:var(--rd-line);
+  box-shadow:inset 0 1px 0 #e1edff21,0 5px 16px #04133226;
+}
+html[data-rd-sky="night"] body.rd :is(.login-card,.rd-home-primary-panel,.settings-group-rows,
+  .rd-report-section-items,#orders > .empty,.gw-hero,.fp-guarantee) {
+  -webkit-backdrop-filter:blur(14px);
+  backdrop-filter:blur(14px);
+}
+html[data-rd-sky="night"] body.rd #appScreen :is(.rd-home-metric,.rd-report-item) {
+  color:var(--rd-night-text);
+  background:#b8d7ff15;
+  border-color:var(--rd-night-line);
+}
+html[data-rd-sky="night"] body.rd #appScreen :is(.rd-home-metric,.rd-home-control-row,.settings-row,.rd-report-item):is(:hover,:active) {
+  background:#b8d7ff29;
+}
+html[data-rd-sky="night"] body.rd :is(#appScreen,#helperScreen)
+  :is(.settings-group-title,.rd-report-section-title,.rd-client-pages .rd-muted,
+      .fp-history-title h3,.fp-owner-history > h3,.fp-owner-cards > h3,
+      .mw-subheading,.ex-history-heading,.gw-section-head h2,.gw-block-title,.gw-sub) {
+  color:var(--rd-night-text);
+  background:var(--rd-night-card);
+}
+html[data-rd-sky="night"] body.rd :is(#appScreen,#helperScreen)
+  :is(#rdClientToolbar .rd-client-summary,#rdClientsList .rd-empty,
+      #rdReminders .rd-reminder-count,#rdReminders .rd-reminder-count strong,
+      #rdReminders .rd-reminder-empty,#rdProspects .pc-empty,.rd-helper-content > .rd-helper-muted,
+      .rd-helper-row h2,.mw-payments-heading,.gw-status-filter,.ex-month-controls strong,.ex-filter,
+      #ordersArea #listTitle,
+      #ordersArea .list-head #orderCount:not([hidden])) {
+  color:var(--rd-night-text);
+  text-shadow:0 1px 5px #0c1937;
+}
+html[data-rd-sky="night"] body.rd :is(#appScreen,#helperScreen)
+  :is(.rd-helper-card .rd-helper-row strong,.rd-client-detail,.rd-client-detail svg,.rd-home-primary-panel .rd-panel-heading .rd-svgicon,
+      .fp-person-summary-item > strong,.fp-footer .fp-refresh,.gw-hero > strong) {
+  color:var(--rd-night-link);
+}
+html[data-rd-sky="night"] body.rd :is(#appScreen,#helperScreen)
+  .fp-terms-card[open] {
+  background:var(--rd-night-card);
+  color:var(--rd-night-note);
+}
+html[data-rd-sky="night"] body.rd :is(#appScreen,#helperScreen) .fp-ledger-row .fp-positive {color:#81ebc5}
+html[data-rd-sky="night"] body.rd #appScreen .mw-owner-row .mw-minus {color:#ffb2bc!important}
+html[data-rd-sky="night"] body.rd #appScreen .mw-owner-row .mw-plus {color:#81ebc5!important}
+html[data-rd-sky="night"] body.rd #appScreen .rd-report-item .pr-report-arrow {color:var(--rd-night-note)}
+html[data-rd-sky="night"] body.rd :is(#appScreen,#helperScreen) .fp-ledger-row .fp-negative {color:#ffb2bc}
+html[data-rd-sky="night"] body.rd .fp-v3-payroll .fp-period-header {background:var(--rd-night-ice)}
+html[data-rd-sky="night"] body.rd #appScreen .gw-month-row.is-complete .gw-month-copy strong {color:#81ebc5}
+html[data-rd-sky="night"] body.rd .login-card :is(h1,h2,label) {color:var(--rd-night-text)}
+html[data-rd-sky="night"] body.rd .login-card .auth-message {color:#ffb2bc}
+html[data-rd-sky="night"] body.rd .login-card input {background:#0e1e3ba8;color:var(--rd-night-text);color-scheme:dark}
+/* Compact schedule controls retain their semantic day and status colors. */
+html[data-rd-sky="night"] body.rd #appScreen.rd-unified-orders #ordersArea
+  :is(#calendarPanel.master-calendar-compact,#orders > .rd-list-row,#orders > .master-schedule-card) {
+  background:var(--rd-night-ice);
+  border-color:var(--rd-night-line);
+}
+html[data-rd-sky="night"] body.rd #appScreen.rd-unified-orders #orders .ow-empty-next {
+  background:#aac9ff1c;color:var(--rd-night-link);border-color:#b6d8ff55;
+}

@@ -310,6 +310,30 @@ async function checkTimeLayout(page, context) {
   assert.deepEqual(problems, [], context + ": the whole time fits on one line before the customer name");
 }
 
+async function checkLocalSky(browser) {
+  const s = await session(browser, "owner", 390);
+  try {
+    const { page } = s;
+    const scene = page.locator("#rdWorkspaceBackdrop .rd-winter");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await chooseDay(page, EMPTY_DAY);
+    // The device is in Moscow. Changing its clock must leave the selected booking date alone.
+    for (const [time, sky, layer] of [
+      ["06:00", "morning", "rd-dawn"], ["10:00", "day", "rd-daylight"],
+      ["17:00", "evening", "rd-dusk"], ["22:00", "night", "rd-moonlight"]
+    ]) {
+      await page.clock.setFixedTime(new Date(TODAY + "T" + time + ":00+03:00"));
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      assert.equal(await page.locator("html").getAttribute("data-rd-sky"), sky);
+      assert.equal(await scene.locator("." + layer).evaluate(el => getComputedStyle(el).opacity), "1");
+      assert.equal(await scene.evaluate(el => el.getAnimations({subtree:true}).length), 0);
+      assert.equal(await selectedDay(page), EMPTY_DAY);
+    }
+  } finally {
+    await s.close();
+  }
+}
+
 async function checkGeometry(s) {
   const { page, role, width } = s;
   assert.equal(await selectedDay(page), TODAY, role + ": Moscow date, not UTC date");
@@ -1405,6 +1429,8 @@ async function checkLargeOrderList(browser,kind){
     args: kind === "chromium" ? ["--no-sandbox"] : [],
   });
   try {
+    await checkLocalSky(browser);
+    console.log("PASS", kind, "local winter light preserves the chosen day with motion disabled");
     await checkDraftAvailability(browser,kind);
     console.log("PASS",kind,"mobile draft recalculates every date and offers exact booking times without writes");
     const roles = process.env.RABOTA_TEST_ROLES?.split(",") || ["owner", "manager", "master"];
